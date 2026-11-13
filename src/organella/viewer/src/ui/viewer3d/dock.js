@@ -870,6 +870,36 @@ function sceneAddInstances(ctx, stage, style) {
   }
 }
 
+/** The middle of a geometry's bounding box. */
+function boxCentre(geometry) {
+  var p = geometry.positions, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (var i = 0; i + 2 < p.length; i += 3) {
+    for (var k = 0; k < 3; k++) { if (p[i + k] < lo[k]) lo[k] = p[i + k]; if (p[i + k] > hi[k]) hi[k] = p[i + k]; }
+  }
+  return [0, 1, 2].map(function(k){ return (lo[k] + hi[k]) / 2; });
+}
+
+/**
+ * Where each whole-structure mask goes when the explode slider is up: out from the middle of the object by its own
+ * distance from it, as an instance goes along its direction. A mask is one piece with no direction of its own, so
+ * its direction is the one from the object's middle (the mask that bounds it, or else all of them) to its own middle.
+ * The mask that bounds the object stays where it is.
+ */
+function maskOffsets(ctx) {
+  var factor = sceneState.explode, out = new Map();
+  var bounding = (OBJECTS[0] || {}).object_mask_name;
+  var masks = ctx.loaded.masks.filter(function(m){ return !m.flat; });
+  if (!factor || !masks.length) return out;
+  var centres = new Map(masks.map(function(m){ return [m, boxCentre(m.geometry)]; }));
+  var whole = masks.find(function(m){ return bounding != null && m.entity === String(bounding); });
+  var middle = whole ? centres.get(whole) : [0, 1, 2].map(function(k) {
+    return masks.reduce(function(sum, m){ return sum + centres.get(m)[k]; }, 0) / masks.length; });
+  masks.forEach(function(m) {
+    out.set(m, m === whole ? [0, 0, 0] : [0, 1, 2].map(function(k){ return (centres.get(m)[k] - middle[k]) * factor; }));
+  });
+  return out;
+}
+
 /** The whole-structure masks. Only the one that bounds the object is see-through; the rest are shapes of their own. */
 function sceneAddMasks(ctx, stage, style) {
   var THREE = stage.THREE, explain = ctx.explain;
@@ -881,8 +911,10 @@ function sceneAddMasks(ctx, stage, style) {
   var bounding = (OBJECTS[0] || {}).object_mask_name;
   // The structure with the fewest vertices is drawn nearest: a part (sheets, tubules) shows over the whole it sits in (the ER).
   var bySize = ctx.loaded.masks.slice().sort(function(a, b){ return b.geometry.positions.length - a.geometry.positions.length; });
+  var shifts = maskOffsets(ctx);
   ctx.loaded.masks.forEach(function(mask) {
     var rank = bySize.indexOf(mask);
+    var shift = shifts.get(mask) || [0, 0, 0];
     var geometry = mergeInstances(THREE, [{ geometry: mask.geometry,
       rgb: explain ? toLinearRgb(((explain.targets || []).indexOf(mask.entity) >= 0) ? REFERENCE_COLOUR : litEntColour(mask.entity)) : style.colourOf(mask) }]);
     if (!geometry) return;
@@ -906,9 +938,10 @@ function sceneAddMasks(ctx, stage, style) {
       polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -40 * rank
     }));
     if (!seeThrough) { surface.castShadow = true; surface.receiveShadow = true; }
+    surface.position.set(shift[0], shift[1], shift[2]);
     stage.scene.add(surface);
     // A big mask has levels of detail too: refined where the camera is close, like the instances.
-    if (!mask.flat && mask.levels) multiresAttach(ctx, stage, [{ levels: mask.levels, key: mask.entity + '|mask', offset: [0, 0, 0],
+    if (!mask.flat && mask.levels) multiresAttach(ctx, stage, [{ levels: mask.levels, key: mask.entity + '|mask', offset: shift,
       rgb: style.colourOf(mask) }], surface);
   });
 }
@@ -1460,7 +1493,8 @@ function sceneBuildControls(ctx, summary) {
   // Exploding needs each instance's direction from the object centre, which rides in the
   // geometry file. Geometry written before that was carried has none, and a slider that
   // silently does nothing is worse than no slider.
-  if (!PLANAR && ctx.loaded && ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; })) {
+  if (!PLANAR && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
+      || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
     ctx.controls.appendChild(slider('Explode', {
       min: 0, max: 2, step: 0.1, value: sceneState.explode,
       format: function(v){ return v.toFixed(1) + '×'; }

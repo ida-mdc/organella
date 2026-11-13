@@ -191,7 +191,8 @@ function tilesAttach(ctx, stage, items, mesh) {
       var rgb = w.item.rgb, offset = w.item.offset || [0, 0, 0];
       entry.material.copy(mesh.material);
       entry.material.vertexColors = false;
-      entry.material.color.setRGB(rgb[0], rgb[1], rgb[2]);
+      // The colour is already linear, as a vertex colour is; setRGB would take it for sRGB and wash it out.
+      entry.material.color.setRGB(rgb[0], rgb[1], rgb[2], stage.THREE.LinearSRGBColorSpace);
       entry.tiles.group.position.set(offset[0], offset[1], offset[2]);
       entry.tiles.group.visible = true;
       entry.tiles.group.updateMatrixWorld(true);
@@ -243,5 +244,16 @@ function tilesRedraw() {
     _tiles.redraw = 0;
     var stage = _tiles.stage;
     if (stage && stage.renderer.domElement.isConnected) stage.draw();
+  });
+}
+
+// Which of the two ways of drawing the big meshes is in use, said in the corner, since the two look alike.
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('DOMContentLoaded', function() {
+    var note = document.createElement('div');
+    note.textContent = TILES_ON ? '3D: 3d-tiles-renderer' : '3D: classic fragments (add ?tiles=1 for 3d-tiles-renderer)';
+    note.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;font:11px system-ui;color:#6a727c;background:rgba(255,255,255,.85);'
+      + 'border:1px solid #d3cfc2;border-radius:9px;padding:1px 8px;pointer-events:none';
+    document.body.appendChild(note);
   });
 }
