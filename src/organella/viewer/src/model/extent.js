@@ -15,6 +15,12 @@ function totalExtent(row) {
   return v != null ? v : row.total_area_um2;
 }
 
+/** An object's `<prefix>_<axis>` column, which a report names with the axis in capitals (size_Z) or without (size_z). */
+function axisValue(object, prefix, axis) {
+  var v = object[prefix + '_' + axis];
+  return v != null ? v : object[prefix + '_' + axis.toLowerCase()];
+}
+
 /** The region a structure's share is measured against, and where that number came from.
  *
  * A bounded object has an extent of its own, and that is the denominator: the share *of the
@@ -30,13 +36,11 @@ function analysedExtent(object) {
   if (shape && shape.length == null && shape.toArray) shape = shape.toArray();  // Arrow list
   // A report written now says the region's size on each axis in size_Z, size_Y, size_X, and no longer as one list.
   if (!shape || !shape.length) {
-    var axes = object.size_Z != null ? ['Z', 'Y', 'X'] : ['Y', 'X'];
-    shape = axes.map(function(a){ return object['size_' + a]; });
+    var axes = axisValue(object, 'size', 'Z') != null ? ['Z', 'Y', 'X'] : ['Y', 'X'];
+    shape = axes.map(function(a){ return axisValue(object, 'size', a); });
     if (shape.some(function(v){ return v == null; })) return null;
   }
-  var sizes = shape.length === 3
-    ? [object.pixel_size_Z, object.pixel_size_Y, object.pixel_size_X]
-    : [object.pixel_size_Y, object.pixel_size_X];
+  var sizes = (shape.length === 3 ? ['Z', 'Y', 'X'] : ['Y', 'X']).map(function(a){ return axisValue(object, 'pixel_size', a); });
   var value = 1;
   for (var i = 0; i < shape.length; i++) {
     if (sizes[i] == null) return null;

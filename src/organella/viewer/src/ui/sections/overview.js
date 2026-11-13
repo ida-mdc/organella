@@ -234,6 +234,25 @@ function foldLongTable(host, rows) {
   host.appendChild(button);
 }
 
+/**
+ * The voxel size of the objects in scope, in nm: "16 nm isotropic" when every axis is the same, else "21 × 16 × 16 nm (z, y, x)".
+ * Objects of different sizes are listed one after another; empty where the report does not say.
+ */
+function resolutionText() {
+  var seen = [];
+  filteredObjects().forEach(function(object) {
+    var axes = axisValue(object, 'pixel_size', 'Z') != null ? ['Z', 'Y', 'X'] : ['Y', 'X'];
+    var sizes = axes.map(function(a){ return axisValue(object, 'pixel_size', a); });
+    if (sizes.some(function(v){ return v == null || !isFinite(v); })) return;
+    var nm = sizes.map(function(v){ return Number((v * 1000).toPrecision(3)); });
+    var text = nm.every(function(v){ return v === nm[0]; })
+      ? nm[0] + ' nm isotropic'
+      : nm.join(' \u00d7 ') + ' nm (' + axes.join(', ').toLowerCase() + ')';
+    if (seen.indexOf(text) < 0) seen.push(text);
+  });
+  return seen.join('; ');
+}
+
 function renderOverview() {
   var terms = extentTerms();
   var cols = structureColumns();
@@ -256,6 +275,9 @@ function renderOverview() {
   renderGlance();
   setText('fact-cells-label', Noun(summary.objects !== 1));
   setText('fact-cells', String(summary.objects || 1));
+  var resolution = resolutionText();
+  document.getElementById('fact-resolution-row').style.display = resolution ? '' : 'none';
+  setText('fact-resolution', resolution);
   document.getElementById('fact-reach-row').style.display = REPORT_REACH_UM === null ? 'none' : '';
   setText('fact-reach', REPORT_REACH_UM === null ? '' : fmtValue(REPORT_REACH_UM) + ' \u00b5m: a distance further than this reads as the cap');
   setText('fact-structures-label', 'Structure' + (cols.length === 1 ? '' : 's'));
