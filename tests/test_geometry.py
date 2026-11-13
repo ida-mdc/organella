@@ -171,3 +171,16 @@ def test_an_instance_past_the_voxel_cap_is_meshed_from_every_nth_voxel_and_still
     assert coarse_n < whole_n
     np.testing.assert_allclose(coarse_low, whole_low, atol=0.25)
     np.testing.assert_allclose(coarse_high, whole_high, atol=0.25)
+
+
+def test_geometry_written_by_another_version_of_the_meshing_code_is_made_again_even_when_reuse_is_asked(tmp_path, monkeypatch):
+    from organella.geometry import writer
+
+    settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    destination = tmp_path / "m" / "cell_a" / FILENAME
+    stamps = []
+    for version in (writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION + 1):
+        monkeypatch.setattr(writer, "MESH_CODE_VERSION", version)
+        process(OneSample(build_sample()), DEFAULT, ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", True))
+        stamps.append(destination.stat().st_mtime_ns)
+    assert stamps[0] == stamps[1] and stamps[2] != stamps[1]

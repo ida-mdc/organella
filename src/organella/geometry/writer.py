@@ -26,6 +26,10 @@ log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
 SETTINGS_FILENAME = "settings.json"
+# What the meshing code produces, as a number to raise whenever a change to it alters the surfaces written under the same
+# settings (how a level is sampled, closed or cut): the settings cannot tell, so without it a rerun with --reuse-geometry
+# keeps geometry the current code would no longer write.
+MESH_CODE_VERSION = 2
 
 # Payload headers as columns of their own, so how big a surface is can be read without decoding it.
 COLUMNS = [
@@ -135,7 +139,7 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
     levels = ("multires_min_vertices", "multires_fragment_vertices")
     keys += tuple(k for k in levels if getattr(settings, k) != getattr(type(settings), k))
     plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in ((k, getattr(settings, k)) for k in keys)}
-    blob = json.dumps({**plain, "ellipsoid_min_fit": ELLIPSOID_MIN_FIT, "voxel": sample.voxel_size.um, "mask": sample.object_mask, "shape": sample.shape},
+    blob = json.dumps({**plain, "ellipsoid_min_fit": ELLIPSOID_MIN_FIT, "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.um, "mask": sample.object_mask, "shape": sample.shape},
                       sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
 
