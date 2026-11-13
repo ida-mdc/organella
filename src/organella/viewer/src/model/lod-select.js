@@ -162,6 +162,24 @@ function selectCut(tree, view, options) {
 }
 
 
+/**
+ * How a vertex budget is split between meshes that each want some: nobody gets more than it wants, and what the small ones leave
+ * over is shared out equally among the big ones. Splitting in proportion to size on screen instead gave a whole-cell outline most
+ * of the budget it did not need, and left the structure being looked at too few vertices to reach its finest level.
+ *
+ *   demands  vertices each mesh would use if nothing limited it
+ *   returns  the vertices each may use, in the same order
+ */
+function budgetShares(demands, budget) {
+  var order = demands.map(function(d, i){ return i; }).sort(function(a, b){ return demands[a] - demands[b]; });
+  var shares = new Array(demands.length), left = budget;
+  order.forEach(function(i, rank) {
+    shares[i] = Math.min(demands[i], left / (order.length - rank));
+    left -= shares[i];
+  });
+  return shares;
+}
+
 /** The keys of the cells of a cubic grid (cell `size`) that a node's box, moved by `offset`, touches. */
 function blockKeys(node, offset, size) {
   var lo = [0, 1, 2].map(function(a){ return Math.floor((node.min[a] + offset[a]) / size); });

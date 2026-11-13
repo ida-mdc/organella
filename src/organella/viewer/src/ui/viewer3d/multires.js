@@ -151,7 +151,6 @@ function multiresUpdate(m) {
   // Every mesh wants the same level at the same distance (the finest error any of them has, doubling per level), and shares
   // the vertex budget in proportion to its size on screen: one mesh that spent it all would leave its neighbours coarse.
   var baseError = Math.min.apply(null, m.records.map(function(r){ return r.tree.levels[0].error; }));
-  var onScreen = candidates.reduce(function(n, c){ return n + c.px; }, 0) || 1;
   var asks = [];
   var isLoaded = function(record) { return function(node){ return _fragmentCache.has(fragmentKey(m, record, node)); }; };
   var ready = [];
@@ -165,9 +164,16 @@ function multiresUpdate(m) {
       return;
     }
     c.loaded = loaded;
-    c.options = { tolerancePx: MULTIRES_TOLERANCE_PX, maxVertices: MULTIRES_VERTEX_BUDGET * c.px / onScreen, baseError: baseError };
+    c.options = { tolerancePx: MULTIRES_TOLERANCE_PX, maxVertices: Infinity, baseError: baseError };
     ready.push(c);
   });
+  // What each would spend if the budget did not limit it, and the budget shared out on that: a mesh that wants little leaves the
+  // rest to the ones that want more.
+  var shares = budgetShares(ready.map(function(c) {
+    var wanted = selectCut(c.record.tree, c.local, Object.assign({}, c.options, { isLoaded: function(){ return true; } })).wanted;
+    return wanted.reduce(function(n, node){ return n + node.vertices; }, 0);
+  }), MULTIRES_VERTEX_BUDGET);
+  ready.forEach(function(c, i){ c.options.maxVertices = shares[i]; });
 
   // A block of space gets a finer level only once every mesh in it has what it wants there (blockCaps), so no label runs ahead
   // of its neighbour. Pinned to a level, the choice is the reader's and nothing waits.

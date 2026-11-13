@@ -10,8 +10,8 @@ import vm from 'node:vm';
 const here = dirname(fileURLToPath(import.meta.url));
 const context = vm.createContext({ console, Map, Set, Math, Array, Object });
 vm.runInContext(readFileSync(join(here, '../../src/organella/viewer/src/model/lod-select.js'), 'utf8'), context);
-const { buildFragmentTree, selectCut, boxInFrustum, distanceToBox, blockCaps } = vm.runInContext(
-  '({ buildFragmentTree, selectCut, boxInFrustum, distanceToBox, blockCaps })', context);
+const { buildFragmentTree, selectCut, boxInFrustum, distanceToBox, blockCaps, budgetShares } = vm.runInContext(
+  '({ buildFragmentTree, selectCut, boxInFrustum, distanceToBox, blockCaps, budgetShares })', context);
 
 // Level 0: a 4x4 plate of cells (z = 0) of side 1; level 1: 2x2 of side 2; level 2: one cell of side 4.
 function manifest() {
@@ -103,6 +103,16 @@ assert.deepEqual(levelsOf(buildFragmentTree(other)), levelsOf(tree));
     { tree: b, view, offset: [0, 0, 0], loaded: has(b, rootOnly), options }], 3, 4);
   assert.ok(gate.missing.some((w) => w.record === 1 && w.node.level === 1), 'what the neighbour lacks is asked for, coarsest first');
   assert.deepEqual(run(all), selectCut(a, view, {}).draw.map((n) => n.level), 'both complete: what the camera asks for');
+}
+
+// A vertex budget: nobody gets more than it asks, what the small ones leave goes to the big ones, and it never overspends.
+{
+  const sum = (a) => a.reduce((n, v) => n + v, 0);
+  assert.deepEqual(budgetShares([10, 20, 30], 1000), [10, 20, 30], 'everyone fits: everyone gets what it wants');
+  const split = budgetShares([100, 5000, 5000], 1100);
+  assert.deepEqual(split, [100, 500, 500], 'the small one is served, the big ones share the rest equally');
+  assert.ok(sum(budgetShares([900, 800, 700, 5], 1000)) <= 1000 + 1e-9, 'never over the budget');
+  assert.deepEqual(budgetShares([], 10), []);
 }
 
 // A cell the coarse levels lost is still reachable: it is a root of its own.
