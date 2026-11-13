@@ -30,6 +30,7 @@ ui/charts/pairs
 ui/charts/populations
 ui/charts/significance-marks
 ui/sections/overview
+ui/sections/connected
 ui/sections/contacts
 ui/sections/file-table
 ui/sections/glance

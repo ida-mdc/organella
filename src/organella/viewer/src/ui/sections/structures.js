@@ -104,6 +104,14 @@ function renderEntityStats() {
         + ' distances - the distance at which it is close to <b>both</b> - and the curve shows'
         + ' the share of them at or below it.</p>'
       + '<div data-slot="both"></div>'
+      + '<div class="subsection-label mt-3" data-slot="connect-label" style="display:none">Which'
+        + ' ' + named + ' are connected to another structure?</div>'
+      + '<p class="subsection-desc" data-slot="connect-desc" style="display:none">Pick a structure'
+        + ' and the distance that counts as connected: a ' + named + ' closer than that to the'
+        + ' structure is connected, and the charts redraw as you move the slider. Nothing is'
+        + ' measured again, the recorded closest-point distances are only read against your'
+        + ' threshold.</p>'
+      + '<div data-slot="connect"></div>'
       + '<div class="subsection-label mt-3" data-slot="hist-label" style="display:none">How much'
         + ' of the body of each ' + named + ' lies near a structure?</div>'
       + '<p class="subsection-desc" data-slot="hist-desc" style="display:none">Every voxel'
@@ -196,6 +204,13 @@ function renderEntityStats() {
         series: facets.split(rows, fallback), dims: dims, noun: ent, entity: ent,
         allMean: dims.every(function(c){ return /_mean_um$/.test(c); })
       });
+    }
+
+    // ── connected to a structure, at a distance the reader sets ───────────────
+    var cCols = dCols.filter(function(c){ return c !== 'distance_to_closest_same_type_um'; });
+    if (cCols.length) {
+      reveal('connect-label'); reveal('connect-desc');
+      renderConnected(slot('connect'), rows, ent, cCols, facets);
     }
 
     // ── how much of the body lies near a structure ────────────────────────────
