@@ -23,6 +23,7 @@ ui/viewer3d/scene-controls
 ui/viewer3d/stage
 ui/viewer3d/surfaces
 ui/viewer3d/multires
+ui/viewer3d/tiles
 ui/viewer3d/polarity-overlay
 ui/viewer3d/dock
 ui/viewer3d/specs

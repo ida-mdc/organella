@@ -1,7 +1,3 @@
-var THREE_VERSION = '0.160.0';
-
-var CDN_THREE = 'https://cdn.jsdelivr.net/npm/three@' + THREE_VERSION + '/build/three.module.js';
-
 // Whatever the width, this many thumbnails is enough: each is its own WebGL render.
 var MAX_THUMBS = 60;
 
@@ -11,10 +7,10 @@ var GALLERY_ROWS = [1, 2, 4];
 
 var _threePromise = null;
 
-/** three.js as an ES module, loaded once and only when something is about to be drawn. */
+/** three.js as an ES module (the import map in index.html says where from), loaded once and only when something is about to be drawn. */
 function loadThree() {
   if (!_threePromise) {
-    _threePromise = import(CDN_THREE).catch(function(err) {
+    _threePromise = import('three').catch(function(err) {
       _threePromise = null;
       throw err;
     });
@@ -146,6 +142,7 @@ function makeStage(THREE, canvas, opts) {
     camera.up.set(0, planar ? -1 : 1, 0);      // an image has its rows running down the screen
     camera.lookAt(target);
     placeKey();                              // the light rides with the camera
+    if (stage.beforeRender) stage.beforeRender();   // whatever draws by what the camera sees looks before the frame is made
     renderer.render(scene, camera);
     if (stage.onCamera) stage.onCamera();    // whatever draws by what the camera sees (levels of detail) looks again
   };

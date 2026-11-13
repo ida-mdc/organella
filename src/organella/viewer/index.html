@@ -6,6 +6,15 @@
 <title>Organella Report</title>
 <!-- Every image here is inlined, favicon included: the page has to keep working as the one
      file somebody copied out of an install, with no server and nothing beside it. -->
+<!-- Where the modules the viewer imports come from. three is imported by name so that the viewer and the tile renderer share one copy of it. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "3d-tiles-renderer/three": "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.4/build/index.three.js"
+} }
+</script>
 <link rel="icon" href="data:image/png;base64,@favicon.png">
 <style>
 /*@styles/font.css*/

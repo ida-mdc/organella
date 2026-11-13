@@ -39,6 +39,7 @@ function fragmentKey(m, record, node) { return m.objectId + '|' + record.key + '
 
 /** Stop refining the scene that was on show: its fragments go with the stage's next clear. */
 function multiresReset(stage) {
+  tilesReset(stage);
   if (_multires && _multires.timer) clearTimeout(_multires.timer);
   _multires = null;
   if (stage) stage.onCamera = null;
@@ -51,6 +52,7 @@ function multiresReset(stage) {
  * the same, and its index array is where a refined instance's coarse copy is emptied.
  */
 function multiresAttach(ctx, stage, items, mesh) {
+  if (TILES_ON) return tilesAttach(ctx, stage, items, mesh);
   var ranges = mesh.geometry.userData.ranges || [];
   var records = [];
   items.forEach(function(item, i) {
