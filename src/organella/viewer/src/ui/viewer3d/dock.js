@@ -668,13 +668,20 @@ function sceneRefreshPolar(ctx) {
 function sceneColourByMetric(ctx, inSubject) {
   var explain = ctx.explain, colourOf;
   var values = inSubject.map(function(i){ return i.metric; }).filter(function(v){ return v !== null && isFinite(v); });
-  var low = Math.min.apply(null, values), high = Math.max.apply(null, values);
-  var span = high - low || 1;
+  // The ends are the 2nd and 98th percentile, not the extremes: a few very large instances would otherwise leave all the
+  // others one colour. A positive metric that spans more than a factor of thirty is spread on a log scale for the same reason.
+  var sorted = values.slice().sort(function(a, b){ return a - b; });
+  var at = function(q){ return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0; };
+  // A chart being explained keeps its own full range.
+  var low = explain ? at(0) : at(0.02), high = explain ? at(1 - 1e-9) : at(0.98);
+  var logged = !explain && low > 0 && high / low > 30;
+  var place = function(v){ return logged ? Math.log(v) : v; };
+  var span = place(high) - place(low) || 1;
   var byDistance = !!explain && (explain.kind === 'distance' || explain.kind === 'both');
   var ramp = byDistance ? distRampAt : viridisAt;
   colourOf = function(item) {
     return isFinite(item.metric) && item.metric !== null
-      ? ramp((item.metric - low) / span) : [0.4, 0.4, 0.4].map(toLinear);
+      ? ramp(Math.min(1, Math.max(0, (place(Math.max(item.metric, logged ? low : -Infinity)) - place(low)) / span))) : [0.4, 0.4, 0.4].map(toLinear);
   };
   // Which colour was which value, from the instances actually on screen.
   if (values.length) {
@@ -838,7 +845,7 @@ function sceneAddInstances(ctx, stage, style) {
       // amount to all three channels, so the brightest faces - the ones being looked at -
       // lose their chroma. Measured on the old value, the highlights came back at a third
       // of the saturation they were handed. Nearly black keeps the sheen and the colour.
-      shininess: 14, specular: 0x0d0d10
+      shininess: 5, specular: 0x050505
     }));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -849,7 +856,7 @@ function sceneAddInstances(ctx, stage, style) {
   var faintSurfaces = mergeInstances(THREE, faint);
   if (faintSurfaces) {
     stage.scene.add(new THREE.Mesh(faintSurfaces, new THREE.MeshPhongMaterial({
-      vertexColors: true, side: THREE.DoubleSide, shininess: 14, specular: 0x0d0d10,
+      vertexColors: true, side: THREE.DoubleSide, shininess: 5, specular: 0x050505,
       transparent: true, opacity: 0.16, depthWrite: false })));
   }
   var outlines = mergeInstances(THREE, ctx.loaded.instances
@@ -928,7 +935,7 @@ function sceneAddMasks(ctx, stage, style) {
     var targeted = !!explain && (explain.targets || []).indexOf(mask.entity) >= 0;
     var surface = new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({
       vertexColors: true, side: THREE.DoubleSide,
-      shininess: 14, specular: 0x0d0d10,
+      shininess: 5, specular: 0x050505,
       transparent: seeThrough, opacity: encloses ? (targeted ? 0.3 : 0.12) : targeted ? 0.5 : asContext ? 0.16 : 1,
       depthWrite: !seeThrough,
       // Structures that share a membrane (ER and its sheets and tubules) put surfaces in the same place, and the depth buffer
