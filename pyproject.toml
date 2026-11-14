@@ -35,6 +35,7 @@ dependencies = [
     "edt>=2.4.0",
     "kimimaro>=4.0.0",
     "fast-simplification>=0.1.6",
+    "DracoPy>=2.0",
     "scikit-image>=0.23.0",
     "SimpleITK>=2.3",
     "polars>=1.0.0",

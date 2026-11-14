@@ -1,4 +1,4 @@
-// Open a served report whose big meshes have levels of detail in headless Chrome, zoom in, and print what was refined, as JSON.
+// Open a served report whose big meshes are 3D Tiles tilesets in headless Chrome, zoom in, and print what was refined, as JSON.
 //
 //   node multires-check.mjs http://127.0.0.1:8052/?data=/report.parquet [timeoutSeconds]
 //
@@ -56,11 +56,11 @@ await Promise.all(['Runtime', 'Log', 'Page', 'Network'].map((d) => send(`${d}.en
 await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
 
-const state = `JSON.stringify(typeof _multires === 'undefined' || !_multires ? { records: 0 } : {
-  records: _multires.records.length,
-  refined: _multires.records.filter((r) => r.shown.size).length,
-  finest: _multires.records.filter((r) => [...r.shown.keys()].some((id) => String(id).startsWith('0:'))).length,
-  failed: _multires.failed.size })`;
+// A mesh is refined once a tile of its tileset is drawn; the finest tiles are the ones named 0_*.glb.
+const state = `JSON.stringify(typeof _tiles === 'undefined' ? { records: 0 } : {
+  records: _tiles.entries.size,
+  refined: [..._tiles.entries.values()].filter((e) => e.ready).length,
+  finest: [...performance.getEntriesByType('resource')].filter((r) => /\\/0_[\\d_]+\\.glb$/.test(r.name)).length })`;
 const deadline = Date.now() + Number(timeoutSeconds) * 1000;
 let now = { records: 0 };
 while (Date.now() < deadline && !now.records) { await sleep(1000); const raw = await evaluate(state); if (raw) now = JSON.parse(raw); }
@@ -73,22 +73,22 @@ for (let step = 0; step < 60 && Date.now() < deadline && !(now.finest > 0); step
 }
 // The full-size look at one instance reads its finest level whole: its vertices must be the finest level's.
 const whole = await evaluate(`(async () => {
-  const record = _multires && _multires.records[0]; if (!record) return null;
-  const levels = record.item.levels, geometry = await multiresFinest(GEOMETRY[0], levels);
-  return JSON.stringify({ read: geometry ? geometry.positions.length / 3 : 0, wanted: levels.levels[0].fragments.reduce((n, f) => n + f.nv, 0) });
+  const entry = [..._tiles.entries.values()][0]; if (!entry) return null;
+  const geometry = await tilesFinest(GEOMETRY[0].meshes, entry.levels);
+  return JSON.stringify({ read: geometry ? geometry.positions.length / 3 : 0 });
 })()`);
 // Pinning a chart repaints the scene in its explaining form: the big meshes must still be refined there.
 const pinned = await evaluate(`(async () => {
-  const record = _multires.records.find((r) => !r.key.endsWith('|mask')); if (!record) return null;
-  const entity = record.key.split('|')[0], col = Object.keys(INSTANCES[0]).find((k) => /volume/.test(k) && typeof INSTANCES[0][k] === 'number');
+  const entry = [..._tiles.entries.values()].find((e) => !e.key.endsWith('|mask')); if (!entry) return null;
+  const entity = entry.key.split('|')[1].split('|')[0], col = Object.keys(INSTANCES[0]).find((k) => /volume/.test(k) && typeof INSTANCES[0][k] === 'number');
   pinToViewer(metricSpec(entity, col));
   await new Promise((r) => setTimeout(r, 6000));
-  return JSON.stringify({ explain: !!sceneState.explain, records: _multires ? _multires.records.length : 0,
-    refined: _multires ? _multires.records.filter((r) => r.shown.size).length : 0 });
+  return JSON.stringify({ explain: !!sceneState.explain, records: _tiles.entries.size,
+    refined: [..._tiles.entries.values()].filter((e) => e.ready).length });
 })()`);
-const meshBin = [...requests.values()].filter((r) => /meshes\.bin/.test(r.url));
+const meshBin = [...requests.values()].filter((r) => /\.glb$/.test(r.url));
 console.log(JSON.stringify({ first, ...now, whole: whole ? JSON.parse(whole) : null, pinned: pinned ? JSON.parse(pinned) : null, statuses: [...new Set(meshBin.map((r) => r.status).filter((v) => v !== undefined))],
-  rangeRequests: meshBin.length,
+  tileRequests: meshBin.length,
   geometry: [...requests.values()].filter((r) => /geometry\.parquet/.test(r.url)).map((r) => [r.status, r.range]), problems }));
 await closeBrowser();
 process.exit(0);

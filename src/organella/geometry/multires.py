@@ -1,4 +1,4 @@
-"""A big mesh as several levels of detail, each cut into spatial fragments the viewer fetches by byte range.
+"""A big mesh as several levels of detail, each cut into spatial fragments (the tiles of a 3D Tiles tileset, see tileset.py).
 
 Level 0 is the mesh as meshed; every further level is the one before it decimated to about a quarter of the vertices,
 down to a few thousand. A level is cut on a regular grid, each triangle going to the cell holding its centroid, so a
@@ -6,14 +6,12 @@ fragment is a small mesh of its own and the fragments of one level together are 
 (one origin, a cell twice as wide per level), which makes the fragments a tree. Neighbouring fragments of different
 levels do not meet exactly: the cracks are the price of loading only what is close.
 
-Fragments are ``quantised_payload`` bytes, raw-deflated one by one so a range read decodes without its neighbours, and
-concatenated in one ``meshes.bin`` per object. The manifest that says where each one is stays small enough to live in the
-geometry file, in the row of the mesh it describes.
+Each mesh is a folder ``tiles/<name>/`` under its object's folder: a ``tileset.json`` and a glb per fragment. The geometry
+file's ``multires`` column holds the path of the tileset, relative to the geometry file, and its bounding sphere.
 """
 from __future__ import annotations
 
 import json
-import zlib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,12 +22,12 @@ from scipy.sparse.csgraph import connected_components
 
 from organella.geometry import workers
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.geometry.tileset import glb, write_tileset
 from organella.geometry.surfaces import DECIMATION_AGGRESSION, _decimated
 
-FILENAME = "meshes.bin"
+DIRNAME = "tiles"
 # Where a row carries the coarser meshes the writer made from the distance field, until its levels are built.
 COARSER = "_coarser"
-MANIFEST_VERSION = 1
 
 # A mesh with fewer vertices than this is not worth fragmenting: one payload in the geometry file is as cheap.
 MIN_VERTICES = 6_000
@@ -64,7 +62,7 @@ MIN_FACES_FOR_FOLD_GATE = 1000
 @dataclass
 class Fragment:
     cell: tuple[int, int, int]
-    payload: bytes            # deflated quantised payload
+    tile: bytes               # the glb
     vertices: int
     triangles: int
 
@@ -135,11 +133,6 @@ def _level_size_limit(vertices: int) -> float:
     return MAX_LEVEL_SIZE if vertices >= 2 * MIN_FACES_FOR_FOLD_GATE else 0.9
 
 
-def _deflate(raw: bytes) -> bytes:
-    packer = zlib.compressobj(level=6, wbits=-zlib.MAX_WBITS)   # raw deflate: what DecompressionStream('deflate-raw') reads
-    return packer.compress(raw) + packer.flush()
-
-
 def _grid(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int) -> tuple[np.ndarray, float]:
     """Where the grid starts, and the side of a cell on the finest level: one that holds about ``fragment_vertices`` of the
     mesh's vertices where the surface passes through it, taking a cell the surface crosses to hold 1.5 side² of it."""
@@ -162,8 +155,7 @@ def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: flo
     level = Level(error_um=_edge_error(xyz, faces), origin=tuple(float(v) for v in origin), cell_um=(side, side, side))
     for start, stop in zip(starts, stops):
         used, local = np.unique(faces[start:stop], return_inverse=True)
-        raw = quantised_payload(xyz[used], local.reshape(-1, 3).astype(np.uint32))
-        level.fragments.append(Fragment(tuple(int(v) for v in cells[start]), _deflate(raw), len(used), int(stop - start)))
+        level.fragments.append(Fragment(tuple(int(v) for v in cells[start]), glb(xyz[used], local.reshape(-1, 3)), len(used), int(stop - start)))
     return level
 
 
@@ -222,44 +214,6 @@ def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
     return quantised_payload(np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.uint32))
 
 
-class MeshFile:
-    """Appends the fragments of many meshes to one ``meshes.bin`` and hands back each mesh's manifest."""
-
-    def __init__(self, path: Path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self.path, self._out, self._offset = path, path.open("wb"), 0
-
-    def add(self, levels: list[Level]) -> bytes:
-        described = []
-        for level in levels:
-            fragments = []
-            for fragment in level.fragments:
-                fragments.append({"ijk": list(fragment.cell), "off": self._offset, "size": len(fragment.payload),
-                                  "nv": fragment.vertices, "nt": fragment.triangles})
-                self._out.write(fragment.payload)
-                self._offset += len(fragment.payload)
-            described.append({"error": level.error_um, "origin": list(level.origin), "cell": list(level.cell_um),
-                              "fragments": fragments})
-        return json.dumps({"v": MANIFEST_VERSION, "file": FILENAME, "levels": described}, separators=(",", ":")).encode()
-
-    def close(self) -> None:
-        self._out.close()
-
-    def __enter__(self) -> "MeshFile":
-        return self
-
-    def __exit__(self, *_) -> None:
-        self.close()
-
-
-def read_fragment(path: Path, entry: dict) -> tuple[np.ndarray, np.ndarray]:
-    """One fragment back out of ``meshes.bin``: what the viewer does with a byte range, for tests and checks."""
-    with path.open("rb") as handle:
-        handle.seek(entry["off"])
-        raw = zlib.decompress(handle.read(entry["size"]), -zlib.MAX_WBITS)
-    return decode_quantised(raw)
-
-
 def _is_big(row: dict, min_vertices: int) -> bool:
     payload = row.get("surface")
     if row.get("surface_kind") != "mesh" or not payload:
@@ -268,34 +222,42 @@ def _is_big(row: dict, min_vertices: int) -> bool:
     return vertices is not None and vertices >= min_vertices
 
 
+def _tile_name(row: dict) -> str:
+    """The folder of a mesh's tiles: its structure and label (a whole-structure mask has no label of its own)."""
+    return f"{row['entity_name']}_{row.get('label_id') or 0}".replace("/", "_")
+
+
+def store_levels(row: dict, folder: Path, levels: list[Level]) -> None:
+    """Writes a mesh's tileset under ``folder`` and points the row's ``multires`` at it."""
+    name = f"{DIRNAME}/{_tile_name(row)}"
+    row["multires"] = json.dumps({"tileset": f"{name}/tileset.json", **write_tileset(folder / name, levels)}, separators=(",", ":")).encode()
+
+
 def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
                 coarsest_vertices: int = COARSEST_VERTICES, mask_vertices: int = MASK_STORED_VERTICES) -> int:
-    """Gives every big mesh row levels of detail: its fragments go to ``folder/meshes.bin``, its manifest to ``multires`` and
-    its coarsest level to ``surface``. Returns how many rows got them; with none, no ``meshes.bin`` is left behind.
+    """Gives every big mesh row levels of detail: its tileset goes to ``folder/tiles/<name>/``, that path to ``multires`` and
+    its coarsest level to ``surface``. Returns how many rows got them.
 
     ``min_vertices`` of 0 turns it off. Rows are changed in place.
     """
-    target, done = folder / FILENAME, 0
+    done = 0
     if min_vertices > 0:
-        with MeshFile(target) as meshes:
-            wanted = [row for row in rows if _is_big(row, min_vertices)]
-            # Several meshes at a time: each one's decimation runs in a worker process, so the threads only wait on them.
-            # A window of them, not all, so decoded meshes are not all alive together.
-            width = max(1, workers.pool_size())
-            with ThreadPoolExecutor(width) as threads:
-                for start in range(0, len(wanted), 2 * width):
-                    window = wanted[start:start + 2 * width]
-                    built = threads.map(lambda row: build_levels(*decode_quantised(row["surface"]), fragment_vertices, coarsest_vertices,
-                                                                 row.pop(COARSER, None),
-                                                                 mask_vertices if row.get("entity_kind") == "mask" else 0), window)
-                    for row, (levels, (coarse_xyz, coarse_faces)) in zip(window, built):    # in row order, so offsets are stable
-                        if len(levels) < 2:    # decimation gave nothing coarser: there is nothing to choose between
-                            continue
-                        row["multires"] = meshes.add(levels)
-                        row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
-                        done += 1
+        wanted = [row for row in rows if _is_big(row, min_vertices)]
+        # Several meshes at a time: each one's decimation runs in a worker process, so the threads only wait on them.
+        # A window of them, not all, so decoded meshes are not all alive together.
+        width = max(1, workers.pool_size())
+        with ThreadPoolExecutor(width) as threads:
+            for start in range(0, len(wanted), 2 * width):
+                window = wanted[start:start + 2 * width]
+                built = threads.map(lambda row: build_levels(*decode_quantised(row["surface"]), fragment_vertices, coarsest_vertices,
+                                                             row.pop(COARSER, None),
+                                                             mask_vertices if row.get("entity_kind") == "mask" else 0), window)
+                for row, (levels, (coarse_xyz, coarse_faces)) in zip(window, built):
+                    if len(levels) < 2:    # decimation gave nothing coarser: there is nothing to choose between
+                        continue
+                    store_levels(row, folder, levels)
+                    row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
+                    done += 1
     for row in rows:
         row.pop(COARSER, None)     # the meshes of rows that were not big enough, or when levels are off, are not kept
-    if not done:
-        target.unlink(missing_ok=True)
     return done

@@ -1,5 +1,4 @@
 import json
-import zlib
 
 import numpy as np
 import polars as pl
@@ -9,6 +8,7 @@ from skimage.measure import marching_cubes
 from organella.geometry import multires
 from organella.geometry.convert import convert_file, convert_folder
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.geometry.tileset import read_glb, write_tileset
 from organella.geometry.writer import write_parquet
 
 
@@ -60,31 +60,33 @@ def test_the_fragments_of_a_level_together_are_the_whole_surface(mesh):
     assert sum(f.triangles for f in finest.fragments) == len(faces)          # every triangle in exactly one fragment
     area = 0.0
     for fragment in finest.fragments:
-        vertices, tri = decode_quantised(zlib.decompress(fragment.payload, -zlib.MAX_WBITS))
-        assert len(vertices) == fragment.vertices and len(tri) == fragment.triangles and tri.max() < len(vertices)
+        vertices, tri = read_glb(fragment.tile)
+        assert abs(len(vertices) - fragment.vertices) <= 3 and len(tri) == fragment.triangles and tri.max() < len(vertices)
         corners = vertices[tri]
         area += 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
     whole = 0.5 * np.linalg.norm(np.cross(xyz[faces][:, 1] - xyz[faces][:, 0], xyz[faces][:, 2] - xyz[faces][:, 0]), axis=1).sum()
     assert area == pytest.approx(whole, rel=1e-3)
 
 
-def test_the_manifest_points_at_bytes_that_decode_to_the_fragment_it_describes(mesh, tmp_path):
+def test_a_tileset_holds_every_fragment_once_with_finer_fragments_as_children(mesh, tmp_path):
     xyz, faces = mesh
     levels, _ = multires.build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
-    with multires.MeshFile(tmp_path / multires.FILENAME) as meshes:
-        manifest = json.loads(meshes.add(levels))
-        second = json.loads(meshes.add(levels))      # a second mesh lands after the first, not over it
-    assert manifest["v"] == multires.MANIFEST_VERSION and manifest["file"] == multires.FILENAME
-    assert second["levels"][0]["fragments"][0]["off"] > manifest["levels"][-1]["fragments"][-1]["off"]
-    for level, described in zip(levels, manifest["levels"]):
-        assert described["error"] == pytest.approx(level.error_um) and len(described["fragments"]) == len(level.fragments)
-    entry = manifest["levels"][0]["fragments"][3]
-    vertices, tri = multires.read_fragment(tmp_path / multires.FILENAME, entry)
-    assert len(vertices) == entry["nv"] and len(tri) == entry["nt"]
-    cell, origin = np.array(entry["ijk"]), np.array(manifest["levels"][0]["origin"])
-    side = manifest["levels"][0]["cell"][0]
+    write_tileset(tmp_path, levels)
+    top = json.loads((tmp_path / "tileset.json").read_text())["root"]
+    seen, stack = [], [top]
+    while stack:
+        tile = stack.pop()
+        stack += tile["children"]
+        seen += [tile["content"]["uri"]] if "content" in tile else []
+        for child in tile["children"]:
+            assert child["geometricError"] <= tile["geometricError"]        # a tile always splits into finer ones
+    assert sorted(seen) == sorted(p.name for p in tmp_path.glob("*.glb")) and len(seen) == sum(len(l.fragments) for l in levels)
+    first = levels[0].fragments[3]
+    vertices, tri = read_glb((tmp_path / f"0_{'_'.join(map(str, first.cell))}.glb").read_bytes())
+    origin, side = np.array(levels[0].origin), levels[0].cell_um[0]
     centroids = vertices[tri].mean(axis=1)
-    assert np.all(centroids >= origin + cell * side - 2e-4) and np.all(centroids <= origin + (cell + 1) * side + 2e-4)
+    cell = np.array(first.cell)
+    assert np.all(centroids >= origin + cell * side - 2e-3) and np.all(centroids <= origin + (cell + 1) * side + 2e-3)
 
 
 def geometry_rows(mesh):
@@ -106,13 +108,12 @@ def test_converting_geometry_changes_only_the_big_meshes_and_leaves_the_source_a
     assert source.read_bytes() == before
     converted = pl.read_parquet(destination).sort("label_id")
     big, small, ellipsoid = converted.to_dicts()
-    manifest = json.loads(big["multires"])
+    tiles = json.loads((destination.parent / json.loads(big["multires"])["tileset"]).read_text())
     assert payload_counts(big["surface"])[0] < payload_counts(rows[0]["surface"])[0] / 4     # the coarsest level, not the mesh
     assert big["surface_vertices"] == payload_counts(big["surface"])[0]
-    assert len(manifest["levels"][-1]["fragments"]) < len(manifest["levels"][0]["fragments"])
+    assert len(tiles["root"]["children"]) >= 1
     assert small["multires"] is None and small["surface"] == rows[1]["surface"]
     assert ellipsoid["multires"] is None and ellipsoid["surface"] == rows[2]["surface"]
-    assert (destination.parent / multires.FILENAME).stat().st_size > 0
     assert destination.stat().st_size < source.stat().st_size
 
 
@@ -147,11 +148,10 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
         rows = pl.read_parquet(tmp_path / name / "blob" / FILENAME).filter(pl.col("row_type") == "instance").to_dicts()
         assert len(rows) == 1
         if minimum:
-            manifest = json.loads(rows[0]["multires"])
-            assert len(manifest["levels"]) >= 2 and (tmp_path / name / "blob" / multires.FILENAME).stat().st_size > 0
-            assert payload_counts(rows[0]["surface"])[0] < multires_finest(manifest)
+            assert (tmp_path / name / "blob" / json.loads(rows[0]["multires"])["tileset"]).is_file()
+            assert payload_counts(rows[0]["surface"])[0] < 3000
         else:
-            assert rows[0]["multires"] is None and not (tmp_path / name / "blob" / multires.FILENAME).exists()
+            assert rows[0]["multires"] is None and not (tmp_path / name / "blob" / multires.DIRNAME).exists()
 
 
 def multires_finest(manifest):

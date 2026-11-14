@@ -851,7 +851,7 @@ function sceneAddInstances(ctx, stage, style) {
     mesh.receiveShadow = true;
     stage.scene.add(mesh);
     // The big meshes in it have levels of detail: refine them where the camera is close enough to tell.
-    multiresAttach(ctx, stage, solid, mesh);
+    tilesAttach(ctx, stage, solid, mesh);
   }
   var faintSurfaces = mergeInstances(THREE, faint);
   if (faintSurfaces) {
@@ -948,7 +948,7 @@ function sceneAddMasks(ctx, stage, style) {
     surface.position.set(shift[0], shift[1], shift[2]);
     stage.scene.add(surface);
     // A big mask has levels of detail too: refined where the camera is close, like the instances.
-    if (!mask.flat && mask.levels) multiresAttach(ctx, stage, [{ levels: mask.levels, key: mask.entity + '|mask', offset: shift,
+    if (!mask.flat && mask.levels) tilesAttach(ctx, stage, [{ levels: mask.levels, key: mask.entity + '|mask', offset: shift,
       rgb: style.colourOf(mask) }], surface);
   });
 }
@@ -957,7 +957,7 @@ function sceneAddMasks(ctx, stage, style) {
 function scenePaint(ctx) {
   var stage = _objectStage;
   if (!stage || !ctx.loaded || !ctx.isLatest()) return;
-  multiresReset(stage);
+  tilesReset(stage);
   stage.clear();
   sceneApplyThreshold(ctx);
   var style = sceneStyle(ctx, sceneColouring(ctx));
@@ -1510,22 +1510,6 @@ function sceneBuildControls(ctx, summary) {
       scenePaint(ctx);
       if (_objectStage) _objectStage.fit();
     }));
-  }
-
-  var depth = multiresDepth(ctx.loaded);
-  if (depth > 1) {
-    var levels = ['auto'], names = new Map([['auto', 'automatic (by distance)']]);
-    for (var level = 0; level < depth; level++) {
-      levels.push(String(level));
-      names.set(String(level), level + (level === 0 ? ' (finest)' : level === depth - 1 ? ' (coarsest)' : ''));
-    }
-    if (levels.indexOf(String(sceneState.levelPin)) < 0) sceneState.levelPin = 'auto';
-    var control = selector('Level of detail', levels, sceneState.levelPin, function(value) {
-      sceneState.levelPin = value;
-      multiresRefresh();
-    }, names);
-    control.title = 'Draw every big mesh at one level of detail, to look at each level in turn';
-    ctx.controls.appendChild(control);
   }
 
   var chips = document.createElement('div');

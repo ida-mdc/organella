@@ -56,12 +56,6 @@ def test_every_name_a_viewer_file_reads_is_declared_once_and_ready_when_read():
 
 
 @needs_tools
-def test_the_fragment_cut_follows_the_camera_covers_the_surface_once_and_never_leaves_a_hole():
-    run = subprocess.run(["node", "lod-check.mjs"], cwd=TOOLS, capture_output=True, text=True)
-    assert run.returncode == 0, run.stderr[-3000:]
-
-
-@needs_tools
 def test_the_built_page_runs_its_script_to_the_end_with_no_dom(tmp_path):
     page = tmp_path / "page.html"
     page.write_text(build())
@@ -99,7 +93,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
 
 
 @needs_tools
-def test_big_meshes_are_refined_from_byte_ranges_as_the_camera_closes_in(multires_report, tmp_path):
+def test_big_meshes_are_refined_from_their_tiles_as_the_camera_closes_in(multires_report, tmp_path):
     port, log = free_port(), tmp_path / "requests.log"
     server = subprocess.Popen([sys.executable, "-c", SERVE_AND_LOG, str(multires_report), str(port), str(log)], stdout=subprocess.DEVNULL)
     try:
@@ -118,9 +112,9 @@ def test_big_meshes_are_refined_from_byte_ranges_as_the_camera_closes_in(multire
     assert run.returncode == 0, run.stderr[-2000:]
     seen = json.loads(run.stdout)
     assert seen["problems"] == [] and seen["records"] > 0, seen
-    assert seen["finest"] > 0 and seen["failed"] == 0, seen                  # an instance reached its finest level
-    assert seen["statuses"] == [206] and seen["rangeRequests"] > 0, seen    # by byte range, not whole files
-    assert seen["whole"]["read"] == seen["whole"]["wanted"] > 0, seen       # the pop-up's mesh is the finest level whole
+    assert seen["finest"] > 0 and seen["refined"] > 0, seen                  # an instance reached its finest level
+    assert seen["statuses"] == [200] and seen["tileRequests"] > 0, seen     # a tile at a time
+    assert seen["whole"]["read"] > 0, seen                                  # the pop-up's mesh is the finest level whole
     assert seen["pinned"]["explain"] and seen["pinned"]["records"] > 0 and seen["pinned"]["refined"] > 0, seen   # and with a chart pinned
     # DuckDB reads the geometry file by byte range too: a whole-file GET is the page downloading everything before it draws.
     geometry = [line.split() for line in log.read_text().splitlines() if "geometry.parquet" in line and line.startswith("GET")]

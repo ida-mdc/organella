@@ -279,6 +279,62 @@ wheels = [
 ]
 
 [[package]]
+name = "dracopy"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/e1/e8611bc37f7e3700e09692abb11ae7a821e97da344b05a8087f99b1aef2a/dracopy-2.2.0.tar.gz", hash = "sha256:feb7b7997dab749262d0b015524efb069cc4b53044920850310878c9011b618e", size = 83311208 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1b/53/4f2b3db2846c9d3d74ee8e962037149adc4f05658d20c2f983f74a52f855/dracopy-2.2.0-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:f454ab5957abca66161ab62fac8a2b81805ba243f8ca8e91f91457fb1c01e262", size = 2813438 },
+    { url = "https://files.pythonhosted.org/packages/ac/cd/8aa5cefd304b2b55116305cf12829997117601cd4fc608434352a11bce98/dracopy-2.2.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:905f1b51b38b6ae84cf17bc13ccb26635133e099cd30ae8da74a118410c595c2", size = 2597167 },
+    { url = "https://files.pythonhosted.org/packages/36/20/714c749aec7694c814b2d4ef69be8a9320239c119b118e15f37343db5630/dracopy-2.2.0-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:679789993216218245696f46bdb0b4adc8ece59937f43fd1faa862ff6efae9db", size = 4893119 },
+    { url = "https://files.pythonhosted.org/packages/f7/52/4e060fc3b1d7acb550d58f6cd6ef2c01d3f05b306d9a4a5207bdbd485106/dracopy-2.2.0-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f7e12ddbc6d0cded9c9bc52d8fa20cd1a85ca90c975920f84bef6b138e8b7e8f", size = 5047514 },
+    { url = "https://files.pythonhosted.org/packages/ba/22/81413066693a59d7a844489e66f35d8017149f8a5db581d2090df4da0054/dracopy-2.2.0-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:35b2d020457222c2c033dcafb5b3330f4a8a199976734762feaf48e9ad1bf4e6", size = 5983014 },
+    { url = "https://files.pythonhosted.org/packages/3e/b4/ebd6ca43e5000ea89dfb4b5c8a414b806b69a874e351ae404d6d85483eef/dracopy-2.2.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:e4e8675dd971fa720d7693c5c906a2cae605dcf7e0d8f599740b061601023c37", size = 6137290 },
+    { url = "https://files.pythonhosted.org/packages/36/b3/2117a53942fb5b53ed1fe3de7e9d505f9ced7cdb223d8024971c64b0ff70/dracopy-2.2.0-cp311-cp311-win32.whl", hash = "sha256:b128e6352e10a57812e73c4ec29df7b907b19e353225f807b14cfc3e6a8bc332", size = 4551212 },
+    { url = "https://files.pythonhosted.org/packages/24/c3/239dfae4f93d216f1c23e63304ecc7c927accb3ead259b53a25ce24f2646/dracopy-2.2.0-cp311-cp311-win_amd64.whl", hash = "sha256:2b77eb70d3006c7ff93aa8d1979751895dbd4a388b98ec826fbd1602f95eece3", size = 5234895 },
+    { url = "https://files.pythonhosted.org/packages/e3/c3/1eb5c04e6451093bdf2afa14f60052068491cc9cd3cdbee39b1e27dd612b/dracopy-2.2.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:b448739191468927fd1a82fc6acd8d51d22e7f24f26b615b00aae444f7a4a37e", size = 2804073 },
+    { url = "https://files.pythonhosted.org/packages/a8/cd/142c5fa1d788ba9de831ec4e087e026cf4e8a440939769177a1a3002fb8c/dracopy-2.2.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:d9a1f1d7a627b4deb4c86cf567d40f04037025104b2954d6589d846e2a210891", size = 2597742 },
+    { url = "https://files.pythonhosted.org/packages/8e/db/d69d6ea8238c702f89675d649b2a982ee7ffbf7830e3e7fa39e41ec7031f/dracopy-2.2.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c0216fbdc6c0cfe003c527ddecb0cd83cd4b5840162a916687b945297e22f664", size = 4867822 },
+    { url = "https://files.pythonhosted.org/packages/d9/7e/1a3609c823afcb74fae0f3520c5d417367412db28fdd8aa9402925ab96cf/dracopy-2.2.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:862a3e20c129d05ef1cdf54216c8b122fb0e46ecfd01112d86ed1736e58a5209", size = 5005757 },
+    { url = "https://files.pythonhosted.org/packages/79/e8/df44ec6d0304d0d6980756a3f343d797d947657f896371b9d3b7164ad997/dracopy-2.2.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:8fa61307735a624ecafcbf725bffcc1fa2720d810eda4c230ba29216009c1da7", size = 5939946 },
+    { url = "https://files.pythonhosted.org/packages/41/05/c11e0d8f75d6493aaf7fa7c50684c60ab19e29a8ba79cd85e58060575c9d/dracopy-2.2.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:f4e482cf21c05dba52f3a3f03ca34dfd4290316df45fbade2923c9f2f2b340fe", size = 6091418 },
+    { url = "https://files.pythonhosted.org/packages/e2/0a/ede51ee5fff56c91999648e01cdfbc5494b33f0ec047e7b6173ebffb0a40/dracopy-2.2.0-cp312-cp312-win32.whl", hash = "sha256:7db303ca9fd2747e1aaa98ff96ed022f4bb2309435114084be916e90937f7d18", size = 4550102 },
+    { url = "https://files.pythonhosted.org/packages/c1/25/2bcc71cfe17b08ef22d7512d4cabaac3f2f6c05cc6bb32633a17707d8aea/dracopy-2.2.0-cp312-cp312-win_amd64.whl", hash = "sha256:95d5abce48ba75d9ebc2cf8ded97904057c69f25c4d88aaba265d22493867a1a", size = 5231968 },
+    { url = "https://files.pythonhosted.org/packages/45/7b/9227301fbb6d4b4977cbc3e7ee24f19ce49ecf813416653a3d0095209b19/dracopy-2.2.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:0f2ba507a5b88f760384e08bb09464be6702a9c3a5d20dec5b9a69711beed248", size = 2804194 },
+    { url = "https://files.pythonhosted.org/packages/dc/e9/7ff57820f658fcfac3cb0e12be099baf031ea1f35c8180ebe67057bb5849/dracopy-2.2.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:67b58a1a99f505876651122688c9bf70b3809f7ff47d34a85471cf14481c5826", size = 2597489 },
+    { url = "https://files.pythonhosted.org/packages/08/b8/a1031ca2625a275727eebd2c904622fd75ab3729dc5fdb08c871962b0698/dracopy-2.2.0-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:94af90d8ccf3bebb39f7e71be71cc43802f2fda57e8d11fe397c19ef3ed5e0fe", size = 4863717 },
+    { url = "https://files.pythonhosted.org/packages/e3/83/73182872913fd59b8a03a5e75d1a192c6b2c9a3bc4c7e221dad2631cb09f/dracopy-2.2.0-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ea0fc4a58554e74cf796ee058dbd434d4081923c206fdeac286c73f571eb4328", size = 4998219 },
+    { url = "https://files.pythonhosted.org/packages/59/7d/2f9654ca25ee550341cb6384c5cd9372df28167c3d0018fc3acf348e9a50/dracopy-2.2.0-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:6cf1f0d0b3cdc4a6c0da617d3d4a2c718b26ce2d746e778d1ab07938d58f2b28", size = 5941256 },
+    { url = "https://files.pythonhosted.org/packages/49/75/736956992cef65dd6734bf1d160e69f73d4eae1a6f2e476c8293f461c606/dracopy-2.2.0-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:0dba7b30e72e39c20dd74a5df21f1f82c08724133fba553d7f89136270b2325c", size = 6086236 },
+    { url = "https://files.pythonhosted.org/packages/ff/e9/c3f91f33ea47de381df8feea47d5cee7a8a4e5f0660692f61bb912537a2e/dracopy-2.2.0-cp313-cp313-win32.whl", hash = "sha256:584f17d884815907be24e45fe2cba43a0f1f6967613280cac28a85c2ee1f9937", size = 4549661 },
+    { url = "https://files.pythonhosted.org/packages/6e/3b/760e99aa7a35deaaf7df66959425cd461ed7de7b734d1bc8193a7e3dcb64/dracopy-2.2.0-cp313-cp313-win_amd64.whl", hash = "sha256:f48bf90f5651a957db9ffba03057aa224ec9bd815927749d4101737a48b547eb", size = 5232241 },
+    { url = "https://files.pythonhosted.org/packages/31/77/810774115a073c9411898dd39f4061f31c4867419f42ceafeeb675ada9ea/dracopy-2.2.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:430ff833976f01389db67bae522b070ad3ff0061f86449081c450ba3512ef1a9", size = 2805476 },
+    { url = "https://files.pythonhosted.org/packages/ef/44/4fe0abb5744a4dab0e392f9b8e388d8729ae755645d90a112944829f9f88/dracopy-2.2.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:6fc2732c23a73155401a28d149fce76804b7cf4c4c8858a4a3248c1580277596", size = 2598311 },
+    { url = "https://files.pythonhosted.org/packages/00/62/167b22236f1d5f9542d8de8ed007f882cc3e455c887f9c14fba2164dd2f1/dracopy-2.2.0-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:92cdfd61138c47ae3e1f5b537595556f96fc6968a3e1077d046e44065059869b", size = 4864213 },
+    { url = "https://files.pythonhosted.org/packages/59/8a/94e7858526b4675efbb855f5164e3f4fb0b5a7387238ab2667c34f6cd7ea/dracopy-2.2.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6d81fd39267d77af05ed6c9fe05243351d91952c80c163785182565226074391", size = 4999267 },
+    { url = "https://files.pythonhosted.org/packages/67/99/d145500284cc131383612c59babc3652e76347921d7f5825639715743bd7/dracopy-2.2.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:e00fa1135905c66c53477a6d91ffd9970c0fdb5a97a447709768e72daee61201", size = 5936922 },
+    { url = "https://files.pythonhosted.org/packages/27/69/cedf74f816ecb9b982598db64ca0de7acb2327ddac9f5ada5cbbcad1e1f3/dracopy-2.2.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:6524b2bf8069cdd1b547e68e4a0f3f278fc8d7bf0f53b71548915b70b8362f7e", size = 6083151 },
+    { url = "https://files.pythonhosted.org/packages/76/56/2f2fa8ee38aab71c1efac82fca0b955acd1cf2c37f811152b42770ac334c/dracopy-2.2.0-cp314-cp314-win32.whl", hash = "sha256:c3476f5ee29a9a0235416b12ecafba9f13f3da10fcd5239ab81c214a0ef90680", size = 4610980 },
+    { url = "https://files.pythonhosted.org/packages/98/cf/491e842a82d6269d455c5e11e7b7711dc63a278bf56581e6708ea0127bac/dracopy-2.2.0-cp314-cp314-win_amd64.whl", hash = "sha256:f75f2f1bef007022caa098cfb8508358cc5afb52297621cd29ef9b16b7712d0b", size = 5310551 },
+    { url = "https://files.pythonhosted.org/packages/a3/57/587a92ff1e78b0cca1383b3ccd0099e58338d23516a2f95de36951ee74cf/dracopy-2.2.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:4c9a2fb7467ce1a53bc8ff3383d350c8307a6cbcb685ef3f78fdb35004562dce", size = 2812025 },
+    { url = "https://files.pythonhosted.org/packages/41/2f/b9c32410a7cc914e01cf0a0ebd5cd0a6bc195a2a589a941c7a33fa1e7477/dracopy-2.2.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:40e2f588da86fddce2c0c52c272b5f7ee02079115071bb11d2e73d72525a6d78", size = 2605496 },
+    { url = "https://files.pythonhosted.org/packages/d2/e3/7e9e18105a47cd76d6ba09ad8b2e084bc9f6db4a817201fceeb3c043865e/dracopy-2.2.0-cp314-cp314t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1e583d3fc63e31daa2275db590fea3bc7c2c3954cb1e4c5c58613d0547f7647c", size = 4858659 },
+    { url = "https://files.pythonhosted.org/packages/41/68/f6fb16c8de98edba5eb016a7c9b2dffdbc015e565e00472a44ab4d704f40/dracopy-2.2.0-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b63c769db5146ef0387b60fb6d83335d17ef5b8a7e944b9aa6f9e3a966f7720d", size = 4962014 },
+    { url = "https://files.pythonhosted.org/packages/5f/01/f88aca928e43414035d408e68ca056f6b0cd4c3b5879f8a6556be21c89cf/dracopy-2.2.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:5f5fa0f7117b74b7a857e04018d5675c42c6c399c9c1c99f6b9d470f51266670", size = 5926350 },
+    { url = "https://files.pythonhosted.org/packages/ed/b4/e5857aaf3896ac8047ecb671626fef27a992fac313250f7d263f96d4a1aa/dracopy-2.2.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:8757de610489438ec4ff49beb33036791df323dfb2ff9aa71a09b4f730b933e5", size = 6039932 },
+    { url = "https://files.pythonhosted.org/packages/e7/31/7b39252c72eedaeb662b2ddaeec98f1a0426b8dc567105f17f344939aec2/dracopy-2.2.0-cp314-cp314t-win32.whl", hash = "sha256:d41afdac5c018620afca3b332ef779f4408fd87b70b699fe4920b181c8d2e3cb", size = 4619599 },
+    { url = "https://files.pythonhosted.org/packages/1f/c0/1e157cac1a967a6647db16418e2f6d81b21844aa42ba45be25d2339f34ad/dracopy-2.2.0-cp314-cp314t-win_amd64.whl", hash = "sha256:225bd07673fbbcc3806aae7fb145f1b4b1e2f5da6289a0b6e98c31412862e08a", size = 5318179 },
+    { url = "https://files.pythonhosted.org/packages/6d/95/73e058b7ab1903f06f23f74727ec4a560eb31b9bba1253ceeb41f822e0fa/dracopy-2.2.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:3842efee57675413d81d97f3a229f180dfdf14b43cefb7d7fa3da93be08f8ff8", size = 2804973 },
+    { url = "https://files.pythonhosted.org/packages/ed/cd/cbb13f7b4666ca6f46894a9e7cf33e15f76c2d1826d440115625d0402b15/dracopy-2.2.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:2bb989b812c30ae6cf94e3ac9342652e0a801f22c48c353f142df2608f4b4f4e", size = 2597682 },
+    { url = "https://files.pythonhosted.org/packages/40/b6/ee24e539465df7243ad5290176dc15d4b52a2d9be194801399dd054754ae/dracopy-2.2.0-cp315-cp315-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:8607a92df66f03344c0f3522cc57705b3ec531a78d93fdb2cb8530899987f951", size = 4862696 },
+    { url = "https://files.pythonhosted.org/packages/bd/a6/2c603359d4f5019c01005f2ab4d2a60eccb274c20d0e958747579f804337/dracopy-2.2.0-cp315-cp315-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:728ad0afbc3723d94b943eea1d39f11d1af6af9dcd70c7bfe38a7262aaf467f1", size = 4995712 },
+    { url = "https://files.pythonhosted.org/packages/2e/bc/1a7a81cbc18efff46a88b7ea1102d2181340a62c9deffc837c2b9b610b1a/dracopy-2.2.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:6a07eb19097f2c178bf5cf35c62540ad16d51ebc8d2994888f42d9ea487825c8", size = 5937595 },
+    { url = "https://files.pythonhosted.org/packages/eb/ea/8a3b73064fe653c523492c8331a36e4c9f54db24ee4821ca1c027281d766/dracopy-2.2.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:435478e86d73f17f195431d2bfb5aee4c5253fe4c45ca242025034e181f917fd", size = 6089586 },
+    { url = "https://files.pythonhosted.org/packages/76/f6/81fc737664f734171d23d084eb5d2bce78e7c19aec6c5d4989f48e5166aa/dracopy-2.2.0-cp315-cp315-win32.whl", hash = "sha256:175ef982f86e530dc0734dbd3f49b17813ab30491c79f68655f9dc43e390c83c", size = 4610824 },
+    { url = "https://files.pythonhosted.org/packages/61/5d/ce83d5285d87af273ec94439ded9b3b099d8530276991397814609741a20/dracopy-2.2.0-cp315-cp315-win_amd64.whl", hash = "sha256:bd4b87131a7f011aa16d6fae65b38ddadcc23e2a13a90bc1630a3a9a29513974", size = 5310406 },
+]
+
+[[package]]
 name = "edt"
 version = "3.1.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1379,6 +1435,7 @@ source = { editable = "." }
 dependencies = [
     { name = "click" },
     { name = "dask", extra = ["array"] },
+    { name = "dracopy" },
     { name = "edt" },
     { name = "fast-simplification" },
     { name = "imagecodecs", version = "2026.3.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1412,6 +1469,7 @@ requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "dask", extras = ["array"], specifier = ">=2025.1" },
     { name = "distributed", marker = "extra == 'distributed'", specifier = ">=2025.1" },
+    { name = "dracopy", specifier = ">=2.0" },
     { name = "edt", specifier = ">=2.4.0" },
     { name = "fast-simplification", specifier = ">=0.1.6" },
     { name = "imagecodecs" },

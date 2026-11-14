@@ -1,21 +1,19 @@
-// Levels of detail through the library 3d-tiles-renderer (three.js), in place of choosing fragments ourselves.
+// Levels of detail through the library 3d-tiles-renderer (three.js).
 //
-// A mesh that has levels is one tileset: its fragments are the tiles, a fragment's children are the fragments of the next finer
-// level inside its cell, and the library picks, loads, caches and drops them by how large each one's error looks on screen. The
-// tileset is made here from the manifest the geometry row holds, and a tile's bytes are the fragment's byte range, inflated and
-// wrapped as a glb (a plugin answers the library's fetch with them). Each mesh has a renderer and a group of its own, so the
-// explode is the group's position, and its colour is its material's: moving or colouring an instance touches nothing else.
-//
-// On with `?tiles=1` while it is tried beside the code in multires.js.
+// A mesh with levels is a 3D Tiles tileset on disk (tiles/<mesh>/tileset.json and a Draco glb per tile, written by the
+// geometry step), and the library picks, loads, caches and drops its tiles by how large each one's error looks on screen.
+// Each mesh has a renderer and a group of its own, so the explode is the group's position, and its colour is its
+// material's: moving or colouring an instance touches nothing else.
 
-var TILES_ON = typeof location !== 'undefined' && /[?&]tiles=1(&|$)/.test(location.search);
 // How wide the error of a tile may look on screen before the next finer one is wanted.
 var TILES_ERROR_PX = 1.5;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
+var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
 var _tilesLibrary = null;
-var _tiles = { stage: null, entries: new Map(), base: null, generation: 0, redraw: 0 };
+var _tilesLoader = null;
+var _tiles = { stage: null, entries: new Map(), generation: 0, redraw: 0 };
 
 /** The library, loaded once and only when a mesh with levels is about to be drawn. */
 function tilesLibrary() {
@@ -25,90 +23,47 @@ function tilesLibrary() {
   return _tilesLibrary;
 }
 
-/** The manifest of a mesh as a 3D Tiles tileset (an object, not text). Every mesh of a scene shares `base`, the error of the finest level, doubling per level. */
-function tilesetOf(levels, base) {
-  var nodes = new Map(), roots = [], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  levels.levels.forEach(function(level, l) {
-    level.fragments.forEach(function(f) {
-      var min = [0, 1, 2].map(function(a){ return level.origin[a] + f.ijk[a] * level.cell[a]; });
-      var half = level.cell.map(function(c){ return c / 2 * 1.01; });
-      var mid = [0, 1, 2].map(function(a){ return min[a] + level.cell[a] / 2; });
-      for (var a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], min[a]); hi[a] = Math.max(hi[a], min[a] + level.cell[a]); }
-      nodes.set(l + ':' + f.ijk.join(','), {
-        boundingVolume: { box: [mid[0], mid[1], mid[2], half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]] },
-        geometricError: base * Math.pow(2, l), refine: 'REPLACE', content: { uri: 'f' + f.off + '_' + f.size + '.glb' },
-        children: [], level: l, ijk: f.ijk
-      });
+/** The glTF loader that reads a tile: Draco-compressed, as the tiles are written. Shared by every mesh. */
+function tilesGltfLoader() {
+  if (!_tilesLoader) {
+    _tilesLoader = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]).then(function(m) {
+      var draco = new m[1].DRACOLoader().setDecoderPath(DRACO_DECODERS);
+      return new m[0].GLTFLoader().setDRACOLoader(draco);
     });
-  });
-  // A cell is held by the cell of the next level up that has its index halved on every axis; one a coarser level lost has no parent.
-  nodes.forEach(function(tile) {
-    var up = nodes.get((tile.level + 1) + ':' + tile.ijk.map(function(v){ return v >> 1; }).join(','));
-    (up ? up.children : roots).push(tile);
-  });
-  var mid = [0, 1, 2].map(function(a){ return (lo[a] + hi[a]) / 2; }), half = [0, 1, 2].map(function(a){ return (hi[a] - lo[a]) / 2; });
-  // The top has no content, so it must always split: with a small error it would count as fine enough and draw nothing.
-  var json = { asset: { version: '1.0' }, geometricError: 1e9, root: { geometricError: 1e9, refine: 'REPLACE', children: roots,
-    boundingVolume: { box: [mid[0], mid[1], mid[2], half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]] } } };
-  return { json: json, centre: mid, radius: Math.sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]) };
-}
-
-/**
- * A fragment's inflated payload as a glb. glTF is Y-up and the library turns it to Z-up, (x, y, z) becoming (x, -z, y), so
- * the vertices are written as (x, z, -y) and come out where they are.
- */
-function glbOfPayload(raw) {
-  var g = decodePayload(raw, 3);
-  if (!g) throw new Error('empty fragment');
-  var n = g.positions.length / 3, normals = vertexNormals(g.positions, g.indices);
-  var positions = new Float32Array(n * 3), turned = new Float32Array(n * 3);
-  var min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (var i = 0; i < n; i++) {
-    var p = [g.positions[3 * i], g.positions[3 * i + 2], -g.positions[3 * i + 1]];
-    for (var a = 0; a < 3; a++) { positions[3 * i + a] = p[a]; min[a] = Math.min(min[a], p[a]); max[a] = Math.max(max[a], p[a]); }
-    turned[3 * i] = normals[3 * i]; turned[3 * i + 1] = normals[3 * i + 2]; turned[3 * i + 2] = -normals[3 * i + 1];
   }
-  var indices = Uint32Array.from(g.indices);
-  var body = new Uint8Array(positions.byteLength + turned.byteLength + indices.byteLength);
-  body.set(new Uint8Array(positions.buffer), 0);
-  body.set(new Uint8Array(turned.buffer), positions.byteLength);
-  body.set(new Uint8Array(indices.buffer), positions.byteLength + turned.byteLength);
-  var doc = {
-    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, mode: 4 }] }],
-    buffers: [{ byteLength: body.length }],
-    bufferViews: [
-      { buffer: 0, byteOffset: 0, byteLength: positions.byteLength, target: 34962 },
-      { buffer: 0, byteOffset: positions.byteLength, byteLength: turned.byteLength, target: 34962 },
-      { buffer: 0, byteOffset: positions.byteLength + turned.byteLength, byteLength: indices.byteLength, target: 34963 }],
-    accessors: [
-      { bufferView: 0, componentType: 5126, count: n, type: 'VEC3', min: min, max: max },
-      { bufferView: 1, componentType: 5126, count: n, type: 'VEC3' },
-      { bufferView: 2, componentType: 5125, count: indices.length, type: 'SCALAR' }]
-  };
-  var json = new TextEncoder().encode(JSON.stringify(doc)), jsonPad = (4 - json.length % 4) % 4, bodyPad = (4 - body.length % 4) % 4;
-  var total = 12 + 8 + json.length + jsonPad + 8 + body.length + bodyPad;
-  var out = new Uint8Array(total), view = new DataView(out.buffer);
-  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, total, true);
-  view.setUint32(12, json.length + jsonPad, true); view.setUint32(16, 0x4e4f534a, true);
-  out.set(json, 20); out.fill(0x20, 20 + json.length, 20 + json.length + jsonPad);
-  var at = 20 + json.length + jsonPad;
-  view.setUint32(at, body.length + bodyPad, true); view.setUint32(at + 4, 0x004e4942, true);
-  out.set(body, at + 8);
-  return out.buffer;
+  return _tilesLoader;
 }
 
-/** Answers the library's fetches for one mesh: its tileset is the one made from its manifest, and a tile is a byte range of its file. */
-function tilesPlugin(entry) {
-  return {
-    name: 'ORGANELLA_FRAGMENTS',
-    fetchData: function(url) {
-      if (/tileset\.json$/.test(url)) return Promise.resolve(entry.json);
-      var m = /f(\d+)_(\d+)\.glb$/.exec(url);
-      if (!m) return null;
-      return entry.source.read(+m[1], +m[2]).then(inflateRaw).then(glbOfPayload);
-    }
-  };
+/** The `multires` cell of a geometry row, parsed: where the mesh's tileset is and its bounding sphere; null for a mesh without levels. */
+function levelsOf(bytes) {
+  if (!bytes || !bytes.length) return null;
+  try {
+    var made = JSON.parse(new TextDecoder().decode(bytes));
+    return made && made.tileset ? made : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/** The bytes of a file beside an object's geometry, by its path from there: from the URL it is served at, or from the dropped File. */
+function tileBytes(meshes, path) {
+  if (meshes.files) {
+    var file = meshes.files[path];
+    return file ? file.arrayBuffer() : Promise.reject(new Error('no ' + path + ' in the dropped folder'));
+  }
+  return fetch(meshes.url + path).then(function(response) {
+    if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
+    return response.arrayBuffer();
+  });
+}
+
+/** What the library fetches for a mesh whose folder was dropped on the page: no URL serves it, so its tiles are read from their Files. */
+function droppedFilesPlugin(meshes, prefix) {
+  return { name: 'ORGANELLA_DROPPED_FILES', fetchData: function(url) {
+    return url.indexOf(prefix) === 0 ? tileBytes(meshes, decodeURIComponent(url.slice(prefix.length))).then(function(buffer) {
+      return new Response(buffer);
+    }) : null;
+  } };
 }
 
 /** Empty the coarse copy of the mesh in the merged buffer, which the tiles now draw; put it back with tilesShowCoarse. */
@@ -150,32 +105,31 @@ function tilesReset(stage) {
   }
 }
 
-/** Draw the mesh's tiles instead of its coarse copy once they come; same arguments as multiresAttach. */
+/** Draw the mesh's tiles instead of its coarse copy once they come; `items` are what was merged, in order, and `mesh` the merged Mesh. */
 function tilesAttach(ctx, stage, items, mesh) {
   var ranges = mesh.geometry.userData.ranges || [], wanted = [];
   items.forEach(function(item, i) { if (item.levels && ranges[i]) wanted.push({ item: item, range: ranges[i] }); });
   if (!wanted.length) return;
-  var source = fragmentSourceOf(ctx.current, wanted[0].item.levels.file);
-  if (!source) return;
+  var meshes = ctx.current.meshes;
+  if (!meshes) return;
   var generation = _tiles.generation, objectId = ctx.current.id;
-  tilesLibrary().then(function(library) {
+  Promise.all([tilesLibrary(), tilesGltfLoader()]).then(function(loaded) {
+    var library = loaded[0];
     if (generation !== _tiles.generation) return;            // painted again while the library loaded
-    if (_tiles.stage !== stage) { _tiles.entries.forEach(tilesDispose); _tiles.entries.clear(); _tiles.stage = stage; _tiles.base = null; }
+    if (_tiles.stage !== stage) { _tiles.entries.forEach(tilesDispose); _tiles.entries.clear(); _tiles.stage = stage; }
     _tiles.entries.forEach(function(entry, key) { if (entry.objectId !== objectId) { tilesDispose(entry); _tiles.entries.delete(key); } });
-    // Every mesh of the scene shares one base error, so the same level is wanted at the same distance whichever mesh it is.
-    if (_tiles.base === null) {
-      _tiles.base = Math.min.apply(null, wanted.map(function(w){ return w.item.levels.levels[0].error; }));
-    }
     stage.beforeRender = tilesUpdate;
     wanted.forEach(function(w) {
       var key = objectId + '|' + w.item.key, entry = _tiles.entries.get(key);
       if (!entry) {
-        entry = { key: key, objectId: objectId, stage: stage, source: source, ready: false, saved: null };
-        var made = tilesetOf(w.item.levels, _tiles.base);
-        entry.json = made.json; entry.centre = made.centre; entry.radius = made.radius;
+        entry = { key: key, objectId: objectId, stage: stage, ready: false, saved: null,
+                  levels: w.item.levels, centre: w.item.levels.centre, radius: w.item.levels.radius };
         entry.material = mesh.material.clone();
-        entry.tiles = new library.TilesRenderer(new URL('tiles/' + encodeURIComponent(key) + '/tileset.json', location.href).href);
-        entry.tiles.registerPlugin(tilesPlugin(entry));
+        // A dropped folder has no URL: tiles are asked for under a made-up one, and answered from the Files.
+        var base = meshes.files ? 'https://dropped.invalid/' + encodeURIComponent(objectId) + '/' : meshes.url;
+        entry.tiles = new library.TilesRenderer(base + w.item.levels.tileset);
+        if (meshes.files) entry.tiles.registerPlugin(droppedFilesPlugin(meshes, base));
+        entry.tiles.manager.addHandler(/\.glb$/i, loaded[1]);
         entry.tiles.errorTarget = TILES_ERROR_PX;
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
@@ -206,6 +160,7 @@ function tilesAttach(ctx, stage, items, mesh) {
 function tilesModel(entry, scene) {
   scene.traverse(function(child) {
     if (!child.isMesh) return;
+    child.geometry.computeVertexNormals();       // the tiles carry triangles only
     child.material = entry.material;
     if (entry.mesh) { child.castShadow = entry.mesh.castShadow; child.receiveShadow = entry.mesh.receiveShadow; }
   });
@@ -247,13 +202,40 @@ function tilesRedraw() {
   });
 }
 
-// Which of the two ways of drawing the big meshes is in use, said in the corner, since the two look alike.
-if (typeof document !== 'undefined' && document.addEventListener) {
-  document.addEventListener('DOMContentLoaded', function() {
-    var note = document.createElement('div');
-    note.textContent = TILES_ON ? '3D: 3d-tiles-renderer' : '3D: classic fragments (add ?tiles=1 for 3d-tiles-renderer)';
-    note.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;font:11px system-ui;color:#6a727c;background:rgba(255,255,255,.85);'
-      + 'border:1px solid #d3cfc2;border-radius:9px;padding:1px 8px;pointer-events:none';
-    document.body.appendChild(note);
+/**
+ * The finest level of one mesh whole, for the look at a single instance: the leaves of its tileset (each the finest tile
+ * of its place) read, decoded and joined into one geometry, in the (x, y, z) the 3D code draws.
+ */
+async function tilesFinest(meshes, levels) {
+  var folder = levels.tileset.slice(0, levels.tileset.lastIndexOf('/') + 1);
+  var tileset = JSON.parse(new TextDecoder().decode(await tileBytes(meshes, levels.tileset)));
+  var uris = [], stack = [tileset.root];
+  while (stack.length) {
+    var tile = stack.pop();
+    if (tile.children && tile.children.length) stack.push.apply(stack, tile.children);
+    else if (tile.content) uris.push(tile.content.uri);
+  }
+  var loader = await tilesGltfLoader();
+  var parts = await Promise.all(uris.map(async function(uri) {
+    var gltf = await loader.parseAsync(await tileBytes(meshes, folder + uri), '');
+    var geometry = null;
+    gltf.scene.traverse(function(child) { if (child.isMesh) geometry = child.geometry; });
+    return geometry;
+  }));
+  parts = parts.filter(Boolean);
+  if (!parts.length) return null;
+  var vertices = parts.reduce(function(n, g){ return n + g.attributes.position.count; }, 0);
+  var positions = new Float32Array(vertices * 3);
+  var indices = new Uint32Array(parts.reduce(function(n, g){ return n + g.index.count; }, 0));
+  var at = 0, atIndex = 0;
+  parts.forEach(function(g) {
+    var p = g.attributes.position.array;
+    for (var i = 0; i < p.length; i += 3) {        // glTF is Y-up: (x, z, -y) back to (x, y, z)
+      positions[3 * at + i] = p[i]; positions[3 * at + i + 1] = -p[i + 2]; positions[3 * at + i + 2] = p[i + 1];
+    }
+    for (var j = 0; j < g.index.count; j++) indices[atIndex + j] = g.index.array[j] + at;
+    at += g.attributes.position.count;
+    atIndex += g.index.count;
   });
+  return { positions: positions, indices: indices };
 }

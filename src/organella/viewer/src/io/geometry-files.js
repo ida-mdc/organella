@@ -41,8 +41,8 @@ async function useGeometryFiles(fileList, named) {
   var owners = await queryRows(geometryOwnersSql(registered));
   var groupOf = {};
   OBJECTS.forEach(function(r){ groupOf[r.object_id] = r.group_id; });
-  // What sits beside each geometry file - its meshes.bin, if it has levels of detail - is read by byte range
-  // out of the File itself, so the other files of the same folder are kept with the entry.
+  // What sits beside each geometry file - its tiles/ folder, if it has levels of detail - is read from the Files
+  // themselves, so everything under the same folder is kept with the entry, by its path from there.
   var beside = {};
   files.forEach(function(f, i) {
     var path = f.webkitRelativePath || '';
@@ -50,7 +50,7 @@ async function useGeometryFiles(fileList, named) {
     var siblings = {};
     [...fileList].forEach(function(other) {
       var p = other.webkitRelativePath || '';
-      if (folder && p.indexOf(folder) === 0 && p.indexOf('/', folder.length) < 0) siblings[p.slice(folder.length)] = other;
+      if (folder && p.indexOf(folder) === 0) siblings[p.slice(folder.length)] = other;
     });
     beside[registeredNameOf(registered[i])] = siblings;
   });

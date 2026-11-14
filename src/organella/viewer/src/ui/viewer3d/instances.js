@@ -110,7 +110,7 @@ async function openInstance(item, title) {
   stage.setPlanar(PLANAR);
   // The card is drawn from the coarsest level; the full-size look wants the finest, and shows the coarse one until it is read.
   if (item.levels && item.meshes) {
-    multiresFinest({ meshes: item.meshes }, item.levels).then(function(geometry) {
+    tilesFinest(item.meshes, item.levels).then(function(geometry) {
       if (!geometry || !overlay.isConnected) return;
       stage.clear();
       addInstance(stage, Object.assign({}, item, { geometry: geometry }), item.hex);

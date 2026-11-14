@@ -36,7 +36,7 @@ def test_levels_come_out_the_same_whether_the_meshes_were_simplified_here_or_in_
         field = rng.normal(size=(34, 34, 34)).astype(np.float32)
         from scipy import ndimage
         vertices, faces, _, _ = marching_cubes(ndimage.gaussian_filter(field, 2.5), level=0.0)
-        rows.append({"surface": quantised_payload(vertices[:, ::-1].astype(np.float32) * 0.1, faces.astype(np.uint32)), "surface_kind": "mesh"})
+        rows.append({"entity_name": "m", "label_id": len(rows), "surface": quantised_payload(vertices[:, ::-1].astype(np.float32) * 0.1, faces.astype(np.uint32)), "surface_kind": "mesh"})
     made = {}
     for count in (0, 2):
         workers.configure(count)
@@ -44,7 +44,7 @@ def test_levels_come_out_the_same_whether_the_meshes_were_simplified_here_or_in_
             copy = [dict(r) for r in rows]
             folder = tmp_path / f"w{count}"
             assert multires.give_levels(copy, folder, min_vertices=500, fragment_vertices=400, coarsest_vertices=150) == 3
-            made[count] = ([(r["multires"], r["surface"]) for r in copy], (folder / multires.FILENAME).read_bytes())
+            made[count] = ([(r["multires"], r["surface"]) for r in copy], {f.relative_to(folder).as_posix(): f.read_bytes() for f in sorted(folder.rglob("*")) if f.is_file()})
         finally:
             workers.configure(0)
             workers.shutdown()

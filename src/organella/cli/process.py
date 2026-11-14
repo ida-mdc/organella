@@ -101,10 +101,11 @@ def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path |
 @mesh_workers_option
 def multires_command(geometry: Path, out_dir: Path, min_vertices: int, fragment_vertices: int, coarsest_vertices: int,
                      threads: int | None, mesh_workers: int | None) -> None:
-    """Give the big meshes of existing geometry levels of detail the viewer loads by range, without meshing again.
+    """Give the big meshes of existing geometry levels of detail as 3D Tiles, without meshing again.
 
     GEOMETRY is a <report>_meshes folder. Its geometry is left as it is; the converted copy is smaller to open and
-    holds the levels in meshes.bin beside each geometry.parquet.
+    holds the levels as tiles/<mesh>/tileset.json beside each geometry.parquet. Levels written as a meshes.bin
+    (the format before 3D Tiles) are re-encoded as they are.
     """
     from organella.geometry.convert import convert_folder
 
