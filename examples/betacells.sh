@@ -10,6 +10,6 @@ set -eu
 data=${1:?folder holding low/ and high/}
 out=${2:-betacells.parquet}
 
-organella process "$data" -o "$out" --object-mask membrane --object-noun cell \
+organella process "$data" -p high -p low -o "$out" --object-mask membrane --object-noun cell \
     --with-mesh --distance-histograms --voxel-size-um 0.016,0.016,0.016 \
     --baseline-exclude nucleus --geometry-as microtubules=tube+skeleton

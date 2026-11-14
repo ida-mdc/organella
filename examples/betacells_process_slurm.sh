@@ -18,6 +18,6 @@ data=${1:?usage: sbatch examples/betacells_process_slurm.sh DATA OUT.parquet}
 out=${2:?usage: sbatch examples/betacells_process_slurm.sh DATA OUT.parquet}
 
 cd "${SLURM_SUBMIT_DIR:-.}"
-uv run organella process "$data" -o "$out" --threads "${SLURM_CPUS_PER_TASK:-16}" \
+uv run organella process "$data" -p high -p low -o "$out" --threads "${SLURM_CPUS_PER_TASK:-16}" \
     --object-mask membrane --object-noun cell --with-mesh --distance-histograms \
     --voxel-size-um 0.016,0.016,0.016 --baseline-exclude nucleus --geometry-as microtubules=tube+skeleton
