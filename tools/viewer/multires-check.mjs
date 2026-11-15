@@ -56,9 +56,12 @@ await Promise.all(['Runtime', 'Log', 'Page', 'Network'].map((d) => send(`${d}.en
 await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
 
-// A mesh is refined once a tile of its tileset is drawn; the finest tiles are the ones named 0_*.glb.
+// A structure is refined once all the tiles it asked for have come; the finest tiles are the ones named 0_*.glb.
 const state = `JSON.stringify(typeof _tiles === 'undefined' ? { records: 0 } : {
   records: _tiles.entries.size,
+  members: [..._tiles.entries.values()].reduce((n, e) => n + e.members.length, 0),
+  shared: [..._tiles.entries.values()].filter((e) => e.members.length > 1).length,
+  stray: [..._tiles.entries.values()].filter((e) => e.idsSeen && [...e.idsSeen].some((id) => id >= e.count)).length,
   refined: [..._tiles.entries.values()].filter((e) => e.ready).length,
   finest: [...performance.getEntriesByType('resource')].filter((r) => /\\/0_[\\d_]+\\.glb$/.test(r.name)).length })`;
 const deadline = Date.now() + Number(timeoutSeconds) * 1000;
@@ -71,6 +74,8 @@ for (let step = 0; step < 60 && Date.now() < deadline && !(now.finest > 0); step
   await sleep(700);
   const raw = await evaluate(state); if (raw) now = JSON.parse(raw);
 }
+// Stopped zooming: the tiles asked for come, and the structures switch from their coarse copies to them.
+for (let k = 0; k < 40 && Date.now() < deadline + 30000 && !now.refined; k++) { await sleep(500); const raw = await evaluate(state); if (raw) now = JSON.parse(raw); }
 // The full-size look at one instance reads its finest level whole: its vertices must be the finest level's.
 const whole = await evaluate(`(async () => {
   const entry = [..._tiles.entries.values()][0]; if (!entry) return null;
@@ -79,8 +84,8 @@ const whole = await evaluate(`(async () => {
 })()`);
 // Pinning a chart repaints the scene in its explaining form: the big meshes must still be refined there.
 const pinned = await evaluate(`(async () => {
-  const entry = [..._tiles.entries.values()].find((e) => !e.key.endsWith('|mask')); if (!entry) return null;
-  const entity = entry.key.split('|')[1].split('|')[0], col = Object.keys(INSTANCES[0]).find((k) => /volume/.test(k) && typeof INSTANCES[0][k] === 'number');
+  const entry = [..._tiles.entries.values()].find((e) => !e.key.endsWith('_mask/tileset.json')); if (!entry) return null;
+  const entity = entry.key.split('|')[1].split('/')[1], col = Object.keys(INSTANCES[0]).find((k) => /volume/.test(k) && typeof INSTANCES[0][k] === 'number');
   pinToViewer(metricSpec(entity, col));
   await new Promise((r) => setTimeout(r, 6000));
   return JSON.stringify({ explain: !!sceneState.explain, records: _tiles.entries.size,

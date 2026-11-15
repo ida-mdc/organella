@@ -6,8 +6,10 @@ fragment is a small mesh of its own and the fragments of one level together are 
 (one origin, a cell twice as wide per level), which makes the fragments a tree. Neighbouring fragments of different
 levels do not meet exactly: the cracks are the price of loading only what is close.
 
-Each mesh is a folder ``tiles/<name>/`` under its object's folder: a ``tileset.json`` and a glb per fragment. The geometry
-file's ``multires`` column holds the path of the tileset, relative to the geometry file, and its bounding sphere.
+A structure is one tileset: ``tiles/<structure>/`` under its object's folder holds a ``tileset.json`` and a glb per fragment, and
+the fragments of a level cover every big instance of the structure, each vertex carrying the id of its instance (EXT_mesh_features),
+so a viewer draws a whole structure from one set of tiles and colours, hides or moves instances by id. A whole-structure mask is a
+tileset of its own. The geometry file's ``multires`` column holds, per instance, the tileset's path, the instance's id and bounding sphere.
 """
 from __future__ import annotations
 
@@ -37,6 +39,11 @@ COARSEST_VERTICES = 2_000
 # A whole-structure mask is one mesh for the whole cell, so its stored surface (what is drawn before any fragment arrives) is the
 # finest level with this many vertices: a few thousand is a handful of triangles across the cell. An instance keeps the coarsest.
 MASK_STORED_VERTICES = 200_000
+# A structure's level is only cut if its error is at most this share of the structure's extent. A level coarser than that is drawn only
+# while the whole structure is under about 150 px across (1.5 px of error target over a hundredth), where the surface kept in the
+# geometry file does as well and the tiles would be the structure's most expensive way to show almost nothing. The two finest levels are
+# always cut, so there is always a choice.
+LEVEL_ERROR_SHARE = 0.01
 # Each level keeps about this share of the vertices of the one before.
 LEVEL_KEEP = 0.25
 MAX_LEVELS = 8
@@ -143,8 +150,9 @@ def _grid(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int) -> tuple[n
     return low, max(side, float((high - low).max()) / 256.0)     # never a grid of millions of cells for a thin, long mesh
 
 
-def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float) -> Level:
-    """One level cut on the grid that starts at ``origin``; each triangle goes to the cell holding its centroid."""
+def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float, ids: np.ndarray | None = None,
+               error_um: float | None = None) -> Level:
+    """One level cut on the grid that starts at ``origin``; each triangle goes to the cell holding its centroid. ``ids`` is the instance of each vertex."""
     centroids = xyz[faces].astype(np.float64).mean(axis=1)
     cells = np.clip(np.floor((centroids - origin) / side), 0, 2 ** 20 - 1).astype(np.int64)
     keys = (cells[:, 0] << 40) | (cells[:, 1] << 20) | cells[:, 2]
@@ -152,33 +160,26 @@ def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: flo
     keys, faces, cells = keys[order], faces[order], cells[order]
     starts = np.flatnonzero(np.r_[True, keys[1:] != keys[:-1]])
     stops = np.r_[starts[1:], len(keys)]
-    level = Level(error_um=_edge_error(xyz, faces), origin=tuple(float(v) for v in origin), cell_um=(side, side, side))
+    level = Level(error_um=_edge_error(xyz, faces) if error_um is None else error_um, origin=tuple(float(v) for v in origin), cell_um=(side, side, side))
     for start, stop in zip(starts, stops):
         used, local = np.unique(faces[start:stop], return_inverse=True)
-        level.fragments.append(Fragment(tuple(int(v) for v in cells[start]), glb(xyz[used], local.reshape(-1, 3)), len(used), int(stop - start)))
+        level.fragments.append(Fragment(tuple(int(v) for v in cells[start]), glb(xyz[used], local.reshape(-1, 3), None if ids is None else ids[used]), len(used), int(stop - start)))
     return level
 
 
-def build_levels(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int = FRAGMENT_VERTICES,
-                 coarsest_vertices: int = COARSEST_VERTICES,
+def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = COARSEST_VERTICES,
                  coarser: list[tuple[np.ndarray, np.ndarray]] | None = None,
-                 stored_vertices: int = 0) -> tuple[list[Level], tuple[np.ndarray, np.ndarray]]:
-    """The levels, finest first, and the mesh the geometry file keeps as the instance's surface: the finest level with at most
-    ``stored_vertices`` vertices, or the coarsest if none is that small (and with 0, always the coarsest).
+                 stored_vertices: int = 0) -> tuple[list[tuple[np.ndarray, np.ndarray]], tuple[np.ndarray, np.ndarray]]:
+    """The mesh at each level of detail, finest first, and the mesh the geometry file keeps as the instance's surface: the finest
+    level with at most ``stored_vertices`` vertices, or the coarsest if none is that small (and with 0, always the coarsest).
 
-    The grids are nested: one origin, and a cell twice the side of the level below it, so a coarse fragment is the union
-    of at most eight finer ones and the viewer can swap one for the others anywhere on the surface without a gap or an
-    overlap. A level has a quarter of the vertices of the one before and a cell of four times the area, so fragments stay
-    about the same size all the way up.
-
-    ``coarser`` are meshes of the same surface made from the volume (the distance field sampled on wider grids), finest
-    first. They are the levels after the first, as far as they go: a sheet or a tube survives being sampled coarsely
-    where it does not survive collapsing its edges. Once they run out, or when there are none, the last level is
-    decimated further.
+    A level has about a quarter of the vertices of the one before. ``coarser`` are meshes of the same surface made from the
+    volume (the distance field sampled on wider grids), finest first. They are the levels after the first, as far as they go:
+    a sheet or a tube survives being sampled coarsely where it does not survive collapsing its edges. Once they run out, or
+    when there are none, the last level is decimated further.
     """
     xyz, faces = np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64)
-    origin, side = _grid(xyz, faces, fragment_vertices)
-    levels = [_fragments(xyz, faces, origin, side)]
+    levels = [(xyz, faces)]
     finest_area = _area(xyz, faces)
     stored = (xyz, faces) if len(xyz) <= stored_vertices else None
     for next_xyz, next_faces in coarser or []:
@@ -195,7 +196,7 @@ def build_levels(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int = FR
         if len(next_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(np.asarray(next_xyz, dtype=np.float32), next_faces) > MAX_FOLDED:
             continue
         xyz, faces = np.asarray(next_xyz, dtype=np.float32), np.asarray(next_faces, dtype=np.int64)
-        levels.append(_fragments(xyz, faces, origin, side * 2 ** len(levels)))
+        levels.append((xyz, faces))
         stored = stored or ((xyz, faces) if len(xyz) <= stored_vertices else None)
     # With meshes from the volume the ladder is theirs: they run to the widest grid that still holds the surface, and
     # simplifying the last of them would only add the folds that sampling does not have.
@@ -204,9 +205,48 @@ def build_levels(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int = FR
         if len(smaller_xyz) >= len(xyz) * _level_size_limit(len(xyz)) or not _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
             break      # simplifying stalls, or wrecks the surface (folds, lost area, pieces): this is the coarsest level it can have
         xyz, faces = smaller_xyz, smaller_faces.astype(np.int64)
-        levels.append(_fragments(xyz, faces, origin, side * 2 ** len(levels)))
+        levels.append((xyz, faces))
         stored = stored or ((xyz, faces) if len(xyz) <= stored_vertices else None)
     return levels, stored or (xyz, faces)
+
+
+def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_vertices: int = FRAGMENT_VERTICES,
+               error_share: float | None = LEVEL_ERROR_SHARE) -> list[Level]:
+    """The levels of a structure as fragments: ``instances`` are the ``level_meshes`` of each instance, and a level is all of them
+    together (one that has no coarser mesh than it has keeps its coarsest). Every vertex carries the position of its instance in
+    the list, so a viewer can tell the instances apart inside one tile.
+
+    The ladder ends before the first level (after the two finest) whose error is more than ``error_share`` of the structure's extent;
+    ``None`` cuts every level.
+
+    The grids are nested: one origin, a cell twice the side of the level below it, so a coarse fragment is the union
+    of at most eight finer ones and the viewer can swap one for the others anywhere on the surface without a gap or an
+    overlap. A level has a quarter of the vertices of the one before and a cell of four times the area, so fragments stay
+    about the same size all the way up.
+    """
+    levels, origin, side, extent = [], None, 0.0, 0.0
+    for k in range(max(len(ladder) for ladder in instances)):
+        meshes = [ladder[min(k, len(ladder) - 1)] for ladder in instances]
+        counts = np.array([len(m[0]) for m in meshes])
+        xyz = np.concatenate([m[0] for m in meshes]).astype(np.float32)
+        faces = np.concatenate([m[1].astype(np.int64) + start for m, start in zip(meshes, np.cumsum(counts) - counts)])
+        error = _edge_error(xyz, faces)
+        if origin is None:
+            origin, side = _grid(xyz, faces, fragment_vertices)
+            extent = float((xyz.max(axis=0) - xyz.min(axis=0)).max())
+        elif error_share is not None and k >= 2 and error > error_share * extent:
+            break
+        ids = np.repeat(np.arange(len(meshes), dtype=np.uint32), counts)
+        levels.append(_fragments(xyz, faces, origin, side * 2 ** k, ids, error))
+    return levels
+
+
+def build_levels(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int = FRAGMENT_VERTICES, error_share: float | None = None,
+                 **options) -> tuple[list[Level], tuple[np.ndarray, np.ndarray]]:
+    """One mesh's levels as fragments, every one of them unless ``error_share`` says where to stop (see ``cut_levels``), and the surface
+    the geometry file keeps for it (``level_meshes`` has the options)."""
+    ladder, stored = level_meshes(xyz, faces, **options)
+    return cut_levels([ladder], fragment_vertices, error_share), stored
 
 
 def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
@@ -222,40 +262,64 @@ def _is_big(row: dict, min_vertices: int) -> bool:
     return vertices is not None and vertices >= min_vertices
 
 
+def _is_mask(row: dict) -> bool:
+    return row.get("entity_kind") == "mask"
+
+
 def _tile_name(row: dict) -> str:
-    """The folder of a mesh's tiles: its structure and label (a whole-structure mask has no label of its own)."""
-    return f"{row['entity_name']}_{row.get('label_id') or 0}".replace("/", "_")
+    """The folder of a structure's tiles: its name, and ``_mask`` for the whole-structure mask, which is a mesh of its own beside the instances."""
+    return f"{row['entity_name']}{'_mask' if _is_mask(row) else ''}".replace("/", "_")
 
 
-def store_levels(row: dict, folder: Path, levels: list[Level]) -> None:
-    """Writes a mesh's tileset under ``folder`` and points the row's ``multires`` at it."""
-    name = f"{DIRNAME}/{_tile_name(row)}"
-    row["multires"] = json.dumps({"tileset": f"{name}/tileset.json", **write_tileset(folder / name, levels)}, separators=(",", ":")).encode()
+def _sphere(xyz: np.ndarray) -> dict:
+    """Centre and radius (µm) of the sphere around a mesh's bounding box."""
+    low, high = xyz.min(axis=0).astype(np.float64), xyz.max(axis=0).astype(np.float64)
+    return {"centre": ((low + high) / 2).tolist(), "radius": float(np.linalg.norm(high - low) / 2)}
+
+
+def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: list[Level]) -> None:
+    """Writes the tileset that holds ``rows`` (the instances of one structure, in the order the levels were cut) under ``folder`` and points
+    each row's ``multires`` at it. A row's cell holds the tileset, the row's id (the feature id its vertices carry in the tiles), how many
+    ids there are, its own bounding sphere as ``centre`` and ``radius``, and the tileset's as ``tileset_centre`` and ``tileset_radius``."""
+    name = f"{DIRNAME}/{_tile_name(rows[0])}"
+    whole = write_tileset(folder / name, levels)
+    for position, (row, sphere) in enumerate(zip(rows, spheres)):
+        row["multires"] = json.dumps({"tileset": f"{name}/tileset.json", "id": position, "count": len(rows), **sphere,
+                                      "tileset_centre": whole["centre"], "tileset_radius": whole["radius"]}, separators=(",", ":")).encode()
 
 
 def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
                 coarsest_vertices: int = COARSEST_VERTICES, mask_vertices: int = MASK_STORED_VERTICES) -> int:
-    """Gives every big mesh row levels of detail: its tileset goes to ``folder/tiles/<name>/``, that path to ``multires`` and
-    its coarsest level to ``surface``. Returns how many rows got them.
+    """Gives every big mesh row levels of detail: the big instances of a structure share one tileset in ``folder/tiles/<name>/`` (so does
+    a structure's whole-cell mask, apart from them), that path goes to the row's ``multires`` and its coarsest level to ``surface``.
+    Returns how many rows got them.
 
     ``min_vertices`` of 0 turns it off. Rows are changed in place.
     """
     done = 0
     if min_vertices > 0:
-        wanted = [row for row in rows if _is_big(row, min_vertices)]
+        groups: dict[tuple[str, bool], list[dict]] = {}
+        for row in rows:
+            if _is_big(row, min_vertices):
+                groups.setdefault((row["entity_name"], _is_mask(row)), []).append(row)
         # Several meshes at a time: each one's decimation runs in a worker process, so the threads only wait on them.
-        # A window of them, not all, so decoded meshes are not all alive together.
+        # A window of them, not all, so decoded meshes are not all alive together (only their levels are, until the structure is cut).
         width = max(1, workers.pool_size())
         with ThreadPoolExecutor(width) as threads:
-            for start in range(0, len(wanted), 2 * width):
-                window = wanted[start:start + 2 * width]
-                built = threads.map(lambda row: build_levels(*decode_quantised(row["surface"]), fragment_vertices, coarsest_vertices,
-                                                             row.pop(COARSER, None),
-                                                             mask_vertices if row.get("entity_kind") == "mask" else 0), window)
-                for row, (levels, (coarse_xyz, coarse_faces)) in zip(window, built):
-                    if len(levels) < 2:    # decimation gave nothing coarser: there is nothing to choose between
-                        continue
-                    store_levels(row, folder, levels)
+            for members in groups.values():
+                made = []
+                for start in range(0, len(members), 2 * width):
+                    window = members[start:start + 2 * width]
+                    stored_limit = mask_vertices if _is_mask(window[0]) else 0
+                    made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
+                                                                             row.pop(COARSER, None), stored_limit), window))
+                # A mesh that decimation gave nothing coarser has nothing to choose between: it stays one payload in the geometry file.
+                kept = [(row, ladder, stored) for row, (ladder, stored) in made if len(ladder) >= 2]
+                if not kept:
+                    continue
+                levels = cut_levels([ladder for _, ladder, _ in kept], fragment_vertices)
+                store_levels([row for row, _, _ in kept], [_sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
+                for row, _, (coarse_xyz, coarse_faces) in kept:
                     row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
                     done += 1
     for row in rows:

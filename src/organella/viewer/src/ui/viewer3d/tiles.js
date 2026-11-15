@@ -1,15 +1,16 @@
 // Levels of detail through the library 3d-tiles-renderer (three.js).
 //
-// A mesh with levels is a 3D Tiles tileset on disk (tiles/<mesh>/tileset.json and a Draco glb per tile, written by the
-// geometry step), and the library picks, loads, caches and drops its tiles by how large each one's error looks on screen.
-// Each mesh has a renderer and a group of its own, so the explode is the group's position, and its colour is its
-// material's: moving or colouring an instance touches nothing else.
+// A structure with levels is one 3D Tiles tileset on disk (tiles/<structure>/tileset.json and a Draco glb per tile, written by the
+// geometry step) that holds every big instance of it, each vertex carrying the id of its instance (_FEATURE_ID_0). The library picks,
+// loads, caches and drops its tiles by how large each one's error looks on screen. A structure has one renderer and one material, and
+// a small texture with a row per instance says what each looks like: its colour, how far the explode moves it, whether it is drawn
+// at all. Colouring, hiding or moving an instance is a write into that texture.
 
 // How wide the error of a tile may look on screen before the next finer one is wanted.
 var TILES_ERROR_PX = 1.5;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
-var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
+var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/';
 
 var _tilesLibrary = null;
 var _tilesLoader = null;
@@ -66,20 +67,75 @@ function droppedFilesPlugin(meshes, prefix) {
   } };
 }
 
-/** Empty the coarse copy of the mesh in the merged buffer, which the tiles now draw; put it back with tilesShowCoarse. */
+// The texture a structure is drawn from: two RGBA float texels per instance id. The first is the colour (linear) and whether it is drawn
+// (alpha 1 or 0), the second the explode offset in µm along the volume's x, y, z.
+var LOOKUP_WIDTH = 512;
+
+function makeLookup(THREE, count) {
+  var height = Math.max(1, Math.ceil(2 * count / LOOKUP_WIDTH));
+  var data = new Float32Array(LOOKUP_WIDTH * height * 4);
+  var texture = new THREE.DataTexture(data, LOOKUP_WIDTH, height, THREE.RGBAFormat, THREE.FloatType);
+  texture.minFilter = texture.magFilter = THREE.NearestFilter;
+  texture.needsUpdate = true;
+  return { data: data, texture: texture };
+}
+
+/** Say what every instance of the structure looks like at this paint: the ones in ``members`` as given, the others not drawn. */
+function tilesWriteLookup(entry) {
+  var data = entry.lookup.data;
+  data.fill(0);
+  entry.maxOffset = 0;
+  entry.members.forEach(function(m) {
+    var at = 8 * m.id, offset = m.offset || [0, 0, 0];
+    data[at] = m.rgb[0]; data[at + 1] = m.rgb[1]; data[at + 2] = m.rgb[2]; data[at + 3] = 1;
+    data[at + 4] = offset[0]; data[at + 5] = offset[1]; data[at + 6] = offset[2];
+    entry.maxOffset = Math.max(entry.maxOffset, Math.hypot(offset[0], offset[1], offset[2]));
+  });
+  entry.lookup.texture.needsUpdate = true;
+}
+
+// What the vertex shader does with the lookup, for the surface material and for the shadow's depth material alike: the instance's
+// explode offset (taken from world space back into the tile's own, Y-up, frame) and, for an instance not drawn, a place outside the view.
+var LOOKUP_VERTEX_DECLARATIONS = [
+  'attribute float _feature_id_0;', 'uniform sampler2D uLookup;', 'varying vec3 vInstanceColour;',
+  'vec4 lookupTexel(int k) { ivec2 size = textureSize(uLookup, 0); return texelFetch(uLookup, ivec2(k % size.x, k / size.x), 0); }'].join('\n');
+var LOOKUP_VERTEX_OFFSET = [
+  'int instanceId = int(_feature_id_0 + 0.5);', 'vec4 instanceLook = lookupTexel(2 * instanceId);',
+  'vInstanceColour = instanceLook.rgb;', 'transformed += inverse(mat3(modelMatrix)) * lookupTexel(2 * instanceId + 1).xyz;'].join('\n');
+var LOOKUP_VERTEX_HIDE = 'if (instanceLook.a < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
+
+function patchedWithLookup(material, lookup, colours) {
+  material.onBeforeCompile = function(shader) {
+    shader.uniforms.uLookup = { value: lookup.texture };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + LOOKUP_VERTEX_DECLARATIONS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + LOOKUP_VERTEX_OFFSET)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n' + LOOKUP_VERTEX_HIDE);
+    if (colours) shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vInstanceColour;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vInstanceColour;');
+  };
+  material.customProgramCacheKey = function() { return colours ? 'organella-lookup-colour' : 'organella-lookup-depth'; };
+  return material;
+}
+
+/** Empty the coarse copies of the structure's instances in the merged buffer, which the tiles now draw; put them back with tilesShowCoarse. */
 function tilesHideCoarse(entry) {
-  if (entry.saved || !entry.mesh) return;
-  var index = entry.mesh.geometry.index, range = entry.range;
-  entry.saved = index.array.slice(range.start, range.start + range.count);
-  index.array.fill(0, range.start, range.start + range.count);        // degenerate triangles: nothing drawn
+  if (!entry.mesh) return;
+  var index = entry.mesh.geometry.index;
+  entry.members.forEach(function(m) {
+    if (m.saved) return;
+    m.saved = index.array.slice(m.range.start, m.range.start + m.range.count);
+    index.array.fill(0, m.range.start, m.range.start + m.range.count);        // degenerate triangles: nothing drawn
+  });
   index.needsUpdate = true;
 }
 
 function tilesShowCoarse(entry) {
-  if (!entry.saved || !entry.mesh) { entry.saved = null; return; }
-  entry.mesh.geometry.index.array.set(entry.saved, entry.range.start);
-  entry.mesh.geometry.index.needsUpdate = true;
-  entry.saved = null;
+  entry.members.forEach(function(m) {
+    if (m.saved && entry.mesh) { entry.mesh.geometry.index.array.set(m.saved, m.range.start); entry.mesh.geometry.index.needsUpdate = true; }
+    m.saved = null;
+  });
 }
 
 function tilesDispose(entry) {
@@ -87,13 +143,16 @@ function tilesDispose(entry) {
   entry.stage.scene.remove(entry.tiles.group);
   entry.tiles.dispose();
   entry.material.dispose();
+  entry.depthMaterial.dispose();
+  entry.lookup.texture.dispose();
 }
 
 /** The stage was cleared: the merged meshes the entries hold are gone, and each one is attached again by what paints next. */
 function tilesReset(stage) {
   _tiles.generation++;
   _tiles.entries.forEach(function(entry) {
-    entry.saved = null;
+    entry.members.forEach(function(m) { m.saved = null; });
+    entry.members = [];
     entry.mesh = null;
     entry.attached = false;
     entry.tiles.group.visible = false;
@@ -105,7 +164,8 @@ function tilesReset(stage) {
   }
 }
 
-/** Draw the mesh's tiles instead of its coarse copy once they come; `items` are what was merged, in order, and `mesh` the merged Mesh. */
+/** Draw each structure's tiles instead of the coarse copies of its instances once they come; ``items`` are what was merged, in order,
+ *  and ``mesh`` the merged Mesh. An item's ``levels`` say which tileset it is in and which id its vertices carry there. */
 function tilesAttach(ctx, stage, items, mesh) {
   var ranges = mesh.geometry.userData.ranges || [], wanted = [];
   items.forEach(function(item, i) { if (item.levels && ranges[i]) wanted.push({ item: item, range: ranges[i] }); });
@@ -114,25 +174,38 @@ function tilesAttach(ctx, stage, items, mesh) {
   if (!meshes) return;
   var generation = _tiles.generation, objectId = ctx.current.id;
   Promise.all([tilesLibrary(), tilesGltfLoader()]).then(function(loaded) {
-    var library = loaded[0];
+    var library = loaded[0], THREE = stage.THREE;
     if (generation !== _tiles.generation) return;            // painted again while the library loaded
     if (_tiles.stage !== stage) { _tiles.entries.forEach(tilesDispose); _tiles.entries.clear(); _tiles.stage = stage; }
     _tiles.entries.forEach(function(entry, key) { if (entry.objectId !== objectId) { tilesDispose(entry); _tiles.entries.delete(key); } });
     stage.beforeRender = tilesUpdate;
+    var structures = new Map();
     wanted.forEach(function(w) {
-      var key = objectId + '|' + w.item.key, entry = _tiles.entries.get(key);
+      var path = w.item.levels.tileset;
+      if (!structures.has(path)) structures.set(path, []);
+      structures.get(path).push(w);
+    });
+    structures.forEach(function(group, path) {
+      var key = objectId + '|' + path, entry = _tiles.entries.get(key), first = group[0].item.levels;
       if (!entry) {
-        entry = { key: key, objectId: objectId, stage: stage, ready: false, saved: null,
-                  levels: w.item.levels, centre: w.item.levels.centre, radius: w.item.levels.radius };
-        entry.material = mesh.material.clone();
+        // A tileset written before structures shared one has a single mesh in it: id 0 of 1, and its own sphere.
+        var count = first.count || 1;
+        entry = { key: key, objectId: objectId, stage: stage, ready: false, members: [], count: count, maxOffset: 0, levels: first,
+                  centre: first.tileset_centre || first.centre, radius: first.tileset_radius || first.radius };
+        entry.lookup = makeLookup(THREE, count);
+        entry.material = patchedWithLookup(mesh.material.clone(), entry.lookup, true);
+        entry.depthMaterial = patchedWithLookup(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), entry.lookup, false);
         // A dropped folder has no URL: tiles are asked for under a made-up one, and answered from the Files.
         var base = meshes.files ? 'https://dropped.invalid/' + encodeURIComponent(objectId) + '/' : meshes.url;
-        entry.tiles = new library.TilesRenderer(base + w.item.levels.tileset);
+        entry.tiles = new library.TilesRenderer(base + path);
         if (meshes.files) entry.tiles.registerPlugin(droppedFilesPlugin(meshes, base));
         entry.tiles.manager.addHandler(/\.glb$/i, loaded[1]);
         entry.tiles.errorTarget = TILES_ERROR_PX;
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
+        // Every tile asked for has come: the tiles cover the surface now, so the coarse copies can go (not at the first tile, which
+        // covers its own corner and no more).
+        entry.tiles.addEventListener('tiles-load-end', function() { entry.ready = true; if (entry.attached) tilesHideCoarse(entry); tilesRedraw(); });
         entry.tiles.addEventListener('needs-update', tilesRedraw);
         entry.tiles.addEventListener('load-error', function(event) { console.warn('a mesh tile would not load:', event.url, event.error); });
         stage.scene.add(entry.tiles.group);
@@ -140,14 +213,15 @@ function tilesAttach(ctx, stage, items, mesh) {
       }
       entry.attached = true;
       entry.mesh = mesh;
-      entry.range = w.range;
-      // What the merged mesh was given at this paint: its material's looks, the instance's colour, the explode as the group's place.
-      var rgb = w.item.rgb, offset = w.item.offset || [0, 0, 0];
-      entry.material.copy(mesh.material);
+      // What the merged mesh was given at this paint: the material's looks, and for each instance its colour and its place in the explode.
+      entry.members = group.map(function(w) {
+        return { id: w.item.levels.id || 0, range: w.range, rgb: w.item.rgb, offset: w.item.offset || [0, 0, 0], saved: null };
+      });
+      var copy = mesh.material;
+      entry.material.copy(copy);
       entry.material.vertexColors = false;
-      // The colour is already linear, as a vertex colour is; setRGB would take it for sRGB and wash it out.
-      entry.material.color.setRGB(rgb[0], rgb[1], rgb[2], stage.THREE.LinearSRGBColorSpace);
-      entry.tiles.group.position.set(offset[0], offset[1], offset[2]);
+      entry.material.color.setRGB(1, 1, 1, THREE.LinearSRGBColorSpace);      // the colour comes from the lookup, already linear
+      tilesWriteLookup(entry);
       entry.tiles.group.visible = true;
       entry.tiles.group.updateMatrixWorld(true);
       if (entry.ready) tilesHideCoarse(entry);
@@ -156,19 +230,31 @@ function tilesAttach(ctx, stage, items, mesh) {
   });
 }
 
-/** A tile arrived: it takes the mesh's material, and the first one covers the coarse copy, which is then emptied. */
+/** The glTF loader reads a vertex attribute under a lower-case name; the shader and the readers here ask for _feature_id_0. Null for a
+ *  tile written without ids (one mesh to a tileset). */
+function tilesIdsOf(geometry) {
+  var attributes = geometry.attributes;
+  if (!attributes._feature_id_0 && attributes._FEATURE_ID_0) geometry.setAttribute('_feature_id_0', attributes._FEATURE_ID_0);
+  return geometry.attributes._feature_id_0 || null;
+}
+
+/** A tile arrived: it takes the structure's material and the lookup shader. */
 function tilesModel(entry, scene) {
   scene.traverse(function(child) {
     if (!child.isMesh) return;
     child.geometry.computeVertexNormals();       // the tiles carry triangles only
+    // A tile without ids is all instance 0 (id 0 of 1, which is what its row says).
+    if (!tilesIdsOf(child.geometry)) child.geometry.setAttribute('_feature_id_0', new entry.stage.THREE.BufferAttribute(new Float32Array(child.geometry.attributes.position.count), 1));
+    var ids = child.geometry.attributes._feature_id_0.array;
+    entry.idsSeen = entry.idsSeen || new Set();
+    for (var i = 0; i < ids.length; i++) entry.idsSeen.add(Math.round(ids[i]));       // which instances' triangles have come, for the checks
     child.material = entry.material;
+    child.customDepthMaterial = entry.depthMaterial;
     if (entry.mesh) { child.castShadow = entry.mesh.castShadow; child.receiveShadow = entry.mesh.receiveShadow; }
   });
-  entry.ready = true;
-  tilesHideCoarse(entry);
 }
 
-/** Before every frame: each mesh big enough on screen looks at the camera again; the others stay as their coarse copy. */
+/** Before every frame: each structure big enough on screen looks at the camera again; the others stay as their coarse copies. */
 function tilesUpdate() {
   var stage = _tiles.stage;
   if (!stage) return;
@@ -179,10 +265,10 @@ function tilesUpdate() {
   var sphere = new THREE.Sphere();
   _tiles.entries.forEach(function(entry) {
     if (!entry.attached) return;
-    var offset = entry.tiles.group.position;
-    sphere.center.set(entry.centre[0] + offset.x, entry.centre[1] + offset.y, entry.centre[2] + offset.z);
-    sphere.radius = entry.radius;
-    var px = entry.radius * focalPx / Math.max(camera.position.distanceTo(sphere.center), 1e-9);
+    // The explode moves instances out of the structure's sphere, by at most the largest offset.
+    sphere.center.set(entry.centre[0], entry.centre[1], entry.centre[2]);
+    sphere.radius = entry.radius + entry.maxOffset;
+    var px = sphere.radius * focalPx / Math.max(camera.position.distanceTo(sphere.center), 1e-9);
     var on = !posed && px >= TILES_MIN_PX && frustum.intersectsSphere(sphere);
     entry.tiles.group.visible = on;
     if (!on) { tilesShowCoarse(entry); return; }
@@ -203,17 +289,26 @@ function tilesRedraw() {
 }
 
 /**
- * The finest level of one mesh whole, for the look at a single instance: the leaves of its tileset (each the finest tile
- * of its place) read, decoded and joined into one geometry, in the (x, y, z) the 3D code draws.
+ * The finest level of one instance whole, for the look at a single instance: the leaves of its structure's tileset that lie where the
+ * instance does (each the finest tile of its place) read, decoded, and the triangles with the instance's id joined into one geometry,
+ * in the (x, y, z) the 3D code draws.
  */
 async function tilesFinest(meshes, levels) {
   var folder = levels.tileset.slice(0, levels.tileset.lastIndexOf('/') + 1);
   var tileset = JSON.parse(new TextDecoder().decode(await tileBytes(meshes, levels.tileset)));
+  var wantedId = levels.id || 0, centre = levels.centre, radius = levels.radius;
+  // A tile's box is [centre, three half-axes] in the volume's µm; the instance's sphere reaches into it or it is not this instance's tile.
+  var near = function(tile) {
+    var box = tile.boundingVolume && tile.boundingVolume.box;
+    if (!box || !centre) return true;
+    return Math.abs(centre[0] - box[0]) <= box[3] + radius && Math.abs(centre[1] - box[1]) <= box[7] + radius
+        && Math.abs(centre[2] - box[2]) <= box[11] + radius;
+  };
   var uris = [], stack = [tileset.root];
   while (stack.length) {
     var tile = stack.pop();
     if (tile.children && tile.children.length) stack.push.apply(stack, tile.children);
-    else if (tile.content) uris.push(tile.content.uri);
+    else if (tile.content && near(tile)) uris.push(tile.content.uri);
   }
   var loader = await tilesGltfLoader();
   var parts = await Promise.all(uris.map(async function(uri) {
@@ -222,20 +317,21 @@ async function tilesFinest(meshes, levels) {
     gltf.scene.traverse(function(child) { if (child.isMesh) geometry = child.geometry; });
     return geometry;
   }));
-  parts = parts.filter(Boolean);
-  if (!parts.length) return null;
-  var vertices = parts.reduce(function(n, g){ return n + g.attributes.position.count; }, 0);
-  var positions = new Float32Array(vertices * 3);
-  var indices = new Uint32Array(parts.reduce(function(n, g){ return n + g.index.count; }, 0));
-  var at = 0, atIndex = 0;
-  parts.forEach(function(g) {
-    var p = g.attributes.position.array;
-    for (var i = 0; i < p.length; i += 3) {        // glTF is Y-up: (x, z, -y) back to (x, y, z)
-      positions[3 * at + i] = p[i]; positions[3 * at + i + 1] = -p[i + 2]; positions[3 * at + i + 2] = p[i + 1];
+  var positions = [], indices = [], at = 0;
+  parts.filter(Boolean).forEach(function(g) {
+    var p = g.attributes.position.array, ids = tilesIdsOf(g), index = g.index.array, remap = new Map();
+    for (var t = 0; t < index.length; t += 3) {
+      if (ids && Math.round(ids.array[index[t]]) !== wantedId) continue;        // another instance's triangle
+      for (var k = 0; k < 3; k++) {
+        var v = index[t + k], made = remap.get(v);
+        if (made === undefined) {
+          made = at++; remap.set(v, made);
+          positions.push(p[3 * v], -p[3 * v + 2], p[3 * v + 1]);               // glTF is Y-up: (x, z, -y) back to (x, y, z)
+        }
+        indices.push(made);
+      }
     }
-    for (var j = 0; j < g.index.count; j++) indices[atIndex + j] = g.index.array[j] + at;
-    at += g.attributes.position.count;
-    atIndex += g.index.count;
   });
-  return { positions: positions, indices: indices };
+  if (!indices.length) return null;
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
 }

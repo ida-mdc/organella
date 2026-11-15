@@ -1,4 +1,8 @@
 import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -8,7 +12,7 @@ from skimage.measure import marching_cubes
 from organella.geometry import multires
 from organella.geometry.convert import convert_file, convert_folder
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.geometry.tileset import read_glb, write_tileset
+from organella.geometry.tileset import read_glb, read_glb_ids, write_tileset
 from organella.geometry.writer import write_parquet
 
 
@@ -76,9 +80,9 @@ def test_a_tileset_holds_every_fragment_once_with_finer_fragments_as_children(me
     seen, stack = [], [top]
     while stack:
         tile = stack.pop()
-        stack += tile["children"]
+        stack += tile.get("children", [])
         seen += [tile["content"]["uri"]] if "content" in tile else []
-        for child in tile["children"]:
+        for child in tile.get("children", []):
             assert child["geometricError"] <= tile["geometricError"]        # a tile always splits into finer ones
     assert sorted(seen) == sorted(p.name for p in tmp_path.glob("*.glb")) and len(seen) == sum(len(l.fragments) for l in levels)
     first = levels[0].fragments[3]
@@ -87,6 +91,22 @@ def test_a_tileset_holds_every_fragment_once_with_finer_fragments_as_children(me
     centroids = vertices[tri].mean(axis=1)
     cell = np.array(first.cell)
     assert np.all(centroids >= origin + cell * side - 2e-3) and np.all(centroids <= origin + (cell + 1) * side + 2e-3)
+
+
+VALIDATOR = Path(__file__).parent.parent / "tools" / "viewer" / "node_modules" / ".bin" / "3d-tiles-validator"
+if not (shutil.which("node") and VALIDATOR.exists()) and os.environ.get("CI"):
+    raise RuntimeError("the tileset test needs node and `npm ci` in tools/viewer")
+
+
+@pytest.mark.skipif(not (shutil.which("node") and VALIDATOR.exists()), reason="needs node and `npm ci` in tools/viewer")
+def test_a_structure_tileset_passes_the_3d_tiles_validator_with_no_errors_and_no_warnings(mesh, tmp_path):
+    xyz, faces = mesh
+    ladders = [multires.level_meshes(xyz + shift, faces, coarsest_vertices=300)[0] for shift in (0.0, 3.0)]
+    write_tileset(tmp_path, multires.cut_levels(ladders, 400))
+    run = subprocess.run([str(VALIDATOR), "--tilesetFile", str(tmp_path / "tileset.json")], capture_output=True, text=True, timeout=300)
+    report = json.loads(run.stdout[run.stdout.index("{"):run.stdout.rindex("}") + 1])
+    problems = [i["message"] for i in report["issues"] if i["severity"] in ("ERROR", "WARNING")]
+    assert run.returncode == 0 and report["numErrors"] == 0 and report["numWarnings"] == 0, problems
 
 
 def geometry_rows(mesh):
@@ -115,6 +135,64 @@ def test_converting_geometry_changes_only_the_big_meshes_and_leaves_the_source_a
     assert small["multires"] is None and small["surface"] == rows[1]["surface"]
     assert ellipsoid["multires"] is None and ellipsoid["surface"] == rows[2]["surface"]
     assert destination.stat().st_size < source.stat().st_size
+
+
+def test_levels_much_coarser_than_the_structure_is_big_are_not_cut_but_the_two_finest_always_are(mesh):
+    xyz, faces = mesh
+    ladder, _ = multires.level_meshes(xyz, faces, coarsest_vertices=300)
+    everything = multires.cut_levels([ladder], 400, error_share=None)
+    extent = float((xyz.max(axis=0) - xyz.min(axis=0)).max())
+    assert len(everything) >= 4 and everything[-1].error_um > 0.01 * extent
+    limited = multires.cut_levels([ladder], 400)
+    assert 2 <= len(limited) < len(everything)
+    assert all(level.error_um <= 0.01 * extent for level in limited[2:])
+    assert [l.error_um for l in limited] == [l.error_um for l in everything[:len(limited)]]      # the same levels, only fewer
+    assert len(multires.cut_levels([ladder], 400, error_share=1e-9)) == 2
+
+
+def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_whose_they_are(mesh, tmp_path):
+    xyz, faces = mesh
+    rows = [{"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": label, "surface_kind": "mesh",
+             "surface": quantised_payload(xyz + shift, faces.astype(np.uint32))} for label, shift in ((7, 0.0), (9, 3.0))]
+    rows.append({"object_id": "a", "entity_name": "er", "entity_kind": "mask", "row_type": "mask", "label_id": 0, "surface_kind": "mesh",
+                 "surface": rows[0]["surface"]})
+    assert multires.give_levels(rows, tmp_path, min_vertices=5000, fragment_vertices=400, coarsest_vertices=300) == 3
+    first, second, mask = (json.loads(row["multires"]) for row in rows)
+    assert first["tileset"] == second["tileset"] != mask["tileset"]
+    assert (first["id"], second["id"], first["count"]) == (0, 1, 2) and (mask["id"], mask["count"]) == (0, 1)
+    assert np.allclose(np.array(second["centre"]) - np.array(first["centre"]), 3.0, atol=1e-2)      # each row has its own sphere
+    assert first["tileset_radius"] > first["radius"]                                                   # the tileset's holds both
+    seen = set()
+    for tile in (tmp_path / first["tileset"]).parent.glob("*.glb"):
+        ids = read_glb_ids(tile.read_bytes())
+        assert len(ids) == len(read_glb(tile.read_bytes())[0])
+        seen |= set(ids.tolist())
+    assert seen == {0, 1}
+    assert {p.name for p in (tmp_path / multires.DIRNAME).iterdir()} == {"er", "er_mask"}
+
+
+def test_levels_stored_before_3d_tiles_are_cut_again_into_a_tileset_per_structure(mesh, tmp_path):
+    import zlib
+    xyz, faces = mesh
+    ladder, _ = multires.level_meshes(xyz, faces, coarsest_vertices=300)
+    rows, blob = [], b""
+    for label in (1, 2):
+        levels = []
+        for k, (lx, lf) in enumerate(ladder):
+            raw = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
+            packed = raw.compress(quantised_payload(lx, lf.astype(np.uint32))) + raw.flush()
+            levels.append({"error": 0.01 * 2 ** k, "origin": [0, 0, 0], "cell": [1.0, 1.0, 1.0],
+                           "fragments": [{"off": len(blob), "size": len(packed), "ijk": [0, 0, 0], "nv": len(lx), "nt": len(lf)}]})
+            blob += packed
+        rows.append({"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": label, "surface_kind": "mesh",
+                     "surface": quantised_payload(*ladder[-1][:1], ladder[-1][1].astype(np.uint32)), "multires": json.dumps({"levels": levels}).encode()})
+    source = write_parquet(tmp_path / "in" / "a" / "geometry.parquet", rows)
+    (source.parent / "meshes.bin").write_bytes(blob)
+    made = convert_folder(tmp_path / "in", tmp_path / "out", fragment_vertices=400)
+    assert made == {"a": 2}
+    cells = [json.loads(r["multires"]) for r in pl.read_parquet(tmp_path / "out" / "a" / "geometry.parquet").sort("label_id").to_dicts()]
+    assert cells[0]["tileset"] == cells[1]["tileset"] and (cells[0]["id"], cells[1]["id"]) == (0, 1)
+    assert (tmp_path / "out" / "a" / cells[0]["tileset"]).is_file()
 
 
 def test_a_folder_is_converted_object_by_object_and_never_onto_itself(mesh, tmp_path):
