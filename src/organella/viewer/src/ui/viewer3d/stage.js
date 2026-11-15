@@ -42,7 +42,7 @@ function makeStage(THREE, canvas, opts) {
   // granule is in front of which. It is one extra pass over the same merged geometry, so the
   // gallery, which draws one instance per thumbnail dozens of times, leaves it off.
   renderer.shadowMap.enabled = shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(45, 1, 0.001, 1e6);
   var target = new THREE.Vector3();
