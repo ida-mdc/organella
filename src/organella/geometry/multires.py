@@ -57,8 +57,8 @@ MAX_PIECES_GROWTH = 1.1
 # A level is worth having only if it is clearly smaller than the one before: a simplifier that stalls leaves 24k, 18k, 16k
 # vertices of nearly the same mesh, which are three levels to fetch and none to choose between.
 MAX_LEVEL_SIZE = 0.6
-# A level sampled from the volume must keep this share of the finest level's surface area (it is taken a little outside the
-# true surface, so it can have more).
+# A level sampled from the volume must keep this share of the finest level's surface area: a sheet thinner than the grid step
+# loses most of it, and the ladder ends there.
 MIN_COARSE_AREA = 0.3
 # And a level is not kept if more than this share of its edges are folded over (see _folded): the finest levels have next to none.
 MAX_FOLDED = 0.01

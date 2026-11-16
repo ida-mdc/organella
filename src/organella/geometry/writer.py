@@ -29,7 +29,7 @@ SETTINGS_FILENAME = "settings.json"
 # What the meshing code produces, as a number to raise whenever a change to it alters the surfaces written under the same
 # settings (how a level is sampled, closed or cut): the settings cannot tell, so without it a rerun with --reuse-geometry
 # keeps geometry the current code would no longer write.
-MESH_CODE_VERSION = 2
+MESH_CODE_VERSION = 3
 
 # Payload headers as columns of their own, so how big a surface is can be read without decoding it.
 COLUMNS = [

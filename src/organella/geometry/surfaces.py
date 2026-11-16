@@ -122,6 +122,21 @@ def _decimated_here(xyz: np.ndarray, faces: np.ndarray, reduction: float, **opti
 RAW_VERTICES = 4_000_000
 
 
+# A coarse level sampled on the true surface may be in this many times the finest level's pieces, plus a few, before it is taken outside.
+COARSE_PIECES_GROWTH = 1.1
+COARSE_PIECES_SLACK = 5
+
+
+def _pieces(xyz: np.ndarray, faces: np.ndarray) -> int:
+    """How many connected pieces a triangle mesh is in."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    f = np.asarray(faces, dtype=np.int64)
+    edges = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
+    graph = coo_matrix((np.ones(len(edges), dtype=np.int8), (edges[:, 0], edges[:, 1])), shape=(len(xyz), len(xyz)))
+    return int(connected_components(graph, directed=False)[0])
+
+
 def _grown(stride: int, first: int, finest: float) -> float:
     """How far outside the true surface (µm) a field sampled every ``stride`` voxels is taken, instead of every ``first``: half
     the difference in step, so a sheet thinner than the step still has a surface."""
@@ -144,12 +159,12 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
                          coarsest_vertices: int = 2_000, min_vertices: int = 6_000) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
     """``generate_mesh``, and up to ``coarser`` further meshes of the same distance field, each sampled on a grid twice as
-    wide as the one before, as (vertices, faces).
+    wide as the one before, as (vertices, faces), on the same zero level of the field.
 
     Those are the coarse levels of detail. Decimating the finest mesh cannot make a network of thin sheets and tubes much
     smaller (collapsing an edge of a sheet two voxels thick breaks it), but a distance field sampled every 2nd, 4th, 8th
-    voxel can: the surface is taken a little outside the true one, by half the sampling step, so a sheet thinner than the
-    step still has a surface and stays one piece. Stops once a level is down to ``coarsest_vertices``.
+    voxel can. A level that falls apart on the true surface (a sheet thinner than the step) is taken a little outside it instead.
+    Stops once a level is down to ``coarsest_vertices``.
     """
     if binary.sum() < 8:
         return b"", []
@@ -212,6 +227,7 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
     except Exception as error:  # a speck too small to enclose a surface is ordinary
         log.debug("meshing failed (%s); emitting no geometry", error)
         return b"", []
+    finest_pieces = _pieces(xyz, faces)
     levels, previous, stride = [], len(xyz), step
     if previous < min_vertices:
         coarser = 0
@@ -219,8 +235,12 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
         stride *= 2
         try:
             # Not decimated: collapsing edges of a mesh of thin sheets leaves folded-over triangles and needles that a mesh
-            # sampled from the field does not have, and the grid already gives a quarter of the vertices per step.
-            cx, cf = mesh_at(stride, _grown(stride, first, finest))
+            # sampled from the field does not have, and the grid already gives a quarter of the vertices per step. The surface is
+            # the field's zero level, not moved outward, so a tube keeps its thickness and the gaps between tubes stay open. Only
+            # when that falls apart (a sheet thinner than the step) is the level taken a little outside, which keeps it in one piece.
+            cx, cf = mesh_at(stride, 0.0)
+            if _pieces(cx, cf) > COARSE_PIECES_GROWTH * finest_pieces + COARSE_PIECES_SLACK:
+                cx, cf = mesh_at(stride, _grown(stride, first, finest))
         except Exception as error:   # a level the field cannot give (nothing left at this step) ends the ladder
             log.debug("no coarser mesh at step %d (%s)", stride, error)
             break
