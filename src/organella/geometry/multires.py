@@ -6,7 +6,7 @@ fragment is a small mesh of its own and the fragments of one level together are 
 (one origin, a cell twice as wide per level), which makes the fragments a tree. Neighbouring fragments of different
 levels do not meet exactly: the cracks are the price of loading only what is close.
 
-A structure is one tileset: ``tiles/<structure>/`` under its object's folder holds a ``tileset.json`` and a glb per fragment, and
+A structure is one tileset: ``tiles/<structure>.3tz`` under its object's folder (a 3D Tiles archive: a ``tileset.json`` and a glb per fragment) holds it, and
 the fragments of a level cover every big instance of the structure, each vertex carrying the id of its instance (EXT_mesh_features),
 so a viewer draws a whole structure from one set of tiles and colours, hides or moves instances by id. A whole-structure mask is a
 tileset of its own. The geometry file's ``multires`` column holds, per instance, the tileset's path, the instance's id and bounding sphere.
@@ -22,7 +22,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from organella.geometry import workers
+from organella.geometry import archive, workers
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import glb, write_tileset
 from organella.geometry.surfaces import DECIMATION_AGGRESSION, _decimated
@@ -281,16 +281,16 @@ def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: li
     """Writes the tileset that holds ``rows`` (the instances of one structure, in the order the levels were cut) under ``folder`` and points
     each row's ``multires`` at it. A row's cell holds the tileset, the row's id (the feature id its vertices carry in the tiles), how many
     ids there are, its own bounding sphere as ``centre`` and ``radius``, and the tileset's as ``tileset_centre`` and ``tileset_radius``."""
-    name = f"{DIRNAME}/{_tile_name(rows[0])}"
+    name = f"{DIRNAME}/{_tile_name(rows[0])}{archive.EXTENSION}"
     whole = write_tileset(folder / name, levels)
     for position, (row, sphere) in enumerate(zip(rows, spheres)):
-        row["multires"] = json.dumps({"tileset": f"{name}/tileset.json", "id": position, "count": len(rows), **sphere,
+        row["multires"] = json.dumps({"tileset": name, "id": position, "count": len(rows), **sphere,
                                       "tileset_centre": whole["centre"], "tileset_radius": whole["radius"]}, separators=(",", ":")).encode()
 
 
 def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
                 coarsest_vertices: int = COARSEST_VERTICES, mask_vertices: int = MASK_STORED_VERTICES) -> int:
-    """Gives every big mesh row levels of detail: the big instances of a structure share one tileset in ``folder/tiles/<name>/`` (so does
+    """Gives every big mesh row levels of detail: the big instances of a structure share one tileset in ``folder/tiles/<name>.3tz`` (so does
     a structure's whole-cell mask, apart from them), that path goes to the row's ``multires`` and its coarsest level to ``surface``.
     Returns how many rows got them.
 

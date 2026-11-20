@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from organella.geometry import multires
+from organella.geometry import archive, multires
 from organella.geometry.payloads import decode_quantised
 from organella.geometry.writer import COLUMNS, FILENAME, SETTINGS_FILENAME, _BLOBS, _INTS, _TEXT, write_parquet
 
@@ -71,4 +71,45 @@ def convert_folder(source: Path, destination: Path, **options) -> dict[str, int]
         settings = file.parent / SETTINGS_FILENAME
         if settings.exists():
             (target.parent / SETTINGS_FILENAME).write_bytes(settings.read_bytes())
+    return made
+
+
+def pack_file(source: Path, destination: Path) -> int:
+    """One object's geometry.parquet whose tilesets are folders (``tiles/<name>/tileset.json`` and its glbs), rewritten with each tileset as a
+    ``tiles/<name>.3tz`` archive beside the new file. The tiles are copied byte for byte; how many tilesets were packed is returned."""
+    rows = pl.read_parquet(source).to_dicts()
+    packed: set[str] = set()
+    for row in rows:
+        if not row.get("multires"):
+            continue
+        manifest = json.loads(row["multires"])
+        reference = manifest.get("tileset", "")
+        if reference.endswith(archive.EXTENSION) or not reference.endswith("/tileset.json"):
+            continue
+        folder = reference[: -len("/tileset.json")]
+        if folder not in packed:
+            files = {path.name: path.read_bytes() for path in (source.parent / folder).iterdir() if path.is_file()}
+            archive.write_3tz(destination.parent / (folder + archive.EXTENSION), files)
+            packed.add(folder)
+        manifest["tileset"] = folder + archive.EXTENSION
+        row["multires"] = json.dumps(manifest, separators=(",", ":")).encode()
+    write_parquet(destination, rows)
+    return len(packed)
+
+
+def pack_folder(source: Path, destination: Path) -> dict[str, int]:
+    """Every ``<object>/geometry.parquet`` under ``source`` rewritten under ``destination`` with its tilesets as 3D Tiles archives.
+
+    The source is never touched. Objects whose levels are not tilesets (a meshes.bin, or none) are copied as they are.
+    """
+    if source.resolve() == destination.resolve():
+        raise ValueError("the packed geometry has to go somewhere else than the geometry it is made from")
+    made = {}
+    for file in sorted(source.glob(f"*/{FILENAME}")):
+        target = destination / file.parent.name / FILENAME
+        target.parent.mkdir(parents=True, exist_ok=True)
+        made[file.parent.name] = pack_file(file, target)
+        for extra in (SETTINGS_FILENAME, "meshes.bin"):
+            if (file.parent / extra).exists():
+                (target.parent / extra).write_bytes((file.parent / extra).read_bytes())
     return made

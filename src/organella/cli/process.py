@@ -117,6 +117,23 @@ def multires_command(geometry: Path, out_dir: Path, min_vertices: int, fragment_
     click.echo(f"written to {out_dir}")
 
 
+@main.command("pack")
+@click.argument("geometry", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("-o", "--out-dir", required=True, type=click.Path(path_type=Path), help="Where the packed <object>/ folders go. Not the folder they are made from.")
+def pack_command(geometry: Path, out_dir: Path) -> None:
+    """Pack the 3D Tiles of existing geometry into one .3tz archive per structure, without meshing again.
+
+    GEOMETRY is a <report>_meshes folder whose tiles/<structure>/ folders hold a tileset.json and a glb per fragment.
+    The copy holds each as tiles/<structure>.3tz, the OGC 3D Tiles archive: thousands of small files become a few
+    large ones, which copy and upload quickly and are still read a tile at a time by range requests.
+    """
+    from organella.geometry.convert import pack_folder
+
+    for name, count in pack_folder(geometry, out_dir).items():
+        click.echo(f"{name}: {count} tileset(s) packed")
+    click.echo(f"written to {out_dir}")
+
+
 @main.command("mesh")
 @click.argument("input", type=click.Path(exists=True, path_type=Path))
 @click.option("-o", "--out-dir", required=True, type=click.Path(path_type=Path), help="Where <object>/geometry.parquet goes.")

@@ -17,6 +17,8 @@ from pathlib import Path
 import DracoPy
 import numpy as np
 
+from organella.geometry import archive
+
 # Position bits of a tile's Draco stream, on the box of the fragment: at the sizes of a fragment this is well below a voxel.
 POSITION_BITS = 14
 COMPRESSION_LEVEL = 7
@@ -126,16 +128,23 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) ->
                      "boundingVolume": {"box": [*mid, half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]]}}}
 
 
-def write_tileset(folder: Path, levels: list) -> dict:
-    """``folder/tileset.json`` and a glb per fragment beside it. Returns the centre and radius (µm) of the mesh's bounding sphere,
+def write_tileset(destination: Path, levels: list) -> dict:
+    """The tileset of ``levels`` at ``destination``: a ``.3tz`` archive (see ``archive``) when that is its suffix, otherwise a folder of
+    ``tileset.json`` and a glb per fragment beside it. Returns the centre and radius (µm) of the mesh's bounding sphere,
     which a viewer wants before it has any reason to read the tileset: it only reads those of the meshes it can see."""
-    folder.mkdir(parents=True, exist_ok=True)
     names = {}
+    files = {}
     for l, level in enumerate(levels):
         for fragment in level.fragments:
             names[(l, fragment.cell)] = f"{l}_{'_'.join(map(str, fragment.cell))}.glb"
-            (folder / names[(l, fragment.cell)]).write_bytes(fragment.tile)
+            files[names[(l, fragment.cell)]] = fragment.tile
     described = tileset(levels, names)
-    (folder / "tileset.json").write_text(json.dumps(described, separators=(",", ":")))
+    files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
+    if destination.suffix == archive.EXTENSION:
+        archive.write_3tz(destination, files)
+    else:
+        destination.mkdir(parents=True, exist_ok=True)
+        for name, data in files.items():
+            (destination / name).write_bytes(data)
     box = described["root"]["boundingVolume"]["box"]
     return {"centre": box[:3], "radius": float(np.hypot.reduce([box[3], box[7], box[11]]))}
