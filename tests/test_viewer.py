@@ -114,7 +114,7 @@ def test_big_meshes_are_refined_from_their_tiles_as_the_camera_closes_in(multire
     assert seen["problems"] == [] and seen["records"] > 0, seen
     assert seen["finest"] > 0 and seen["refined"] > 0, seen                  # an instance reached its finest level
     assert seen["shared"] > 0 and seen["records"] < seen["members"] and seen["stray"] == 0, seen    # a structure is one renderer for all its instances
-    assert seen["statuses"] == [200] and seen["tileRequests"] > 0, seen     # a tile at a time
+    assert seen["statuses"] == [206] and seen["tileRequests"] > 0, seen     # a range of an archive at a time, a tile at a time
     assert seen["whole"]["read"] > 0, seen                                  # the pop-up's mesh is the finest level whole
     assert seen["pinned"]["explain"] and seen["pinned"]["records"] > 0 and seen["pinned"]["refined"] > 0, seen   # and with a chart pinned
     # DuckDB reads the geometry file by byte range too: a whole-file GET is the page downloading everything before it draws.

@@ -1,7 +1,7 @@
 // Levels of detail through the library 3d-tiles-renderer (three.js).
 //
-// A structure with levels is one 3D Tiles tileset on disk (tiles/<structure>/tileset.json and a Draco glb per tile, written by the
-// geometry step) that holds every big instance of it, each vertex carrying the id of its instance (_FEATURE_ID_0). The library picks,
+// A structure with levels is one 3D Tiles tileset on disk (tiles/<structure>.3tz, an archive of its tileset.json and a Draco glb per tile,
+// written by the geometry step) that holds every big instance of it, each vertex carrying the id of its instance (_FEATURE_ID_0). The library picks,
 // loads, caches and drops its tiles by how large each one's error looks on screen. A structure has one renderer and one material, and
 // a small texture with a row per instance says what each looks like: its colour, how far the explode moves it, whether it is drawn
 // at all. Colouring, hiding or moving an instance is a write into that texture.
@@ -56,6 +56,22 @@ function tileBytes(meshes, path) {
     if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
     return response.arrayBuffer();
   });
+}
+
+// The archives opened so far, so each one's central directory is read once: by URL, or by the File of a dropped folder.
+var _archives = new Map(), _droppedArchives = new WeakMap();
+
+/** A reader of the tileset archive at ``path`` (a .3tz beside an object's geometry): ``read(name)`` gives a file of it. */
+function tilesArchive(meshes, path) {
+  if (meshes.files) {
+    var file = meshes.files[path];
+    if (!file) return null;
+    if (!_droppedArchives.has(file)) _droppedArchives.set(file, archiveReader(archiveFromFile(file)));
+    return _droppedArchives.get(file);
+  }
+  var url = meshes.url + path;
+  if (!_archives.has(url)) _archives.set(url, archiveReader(archiveFromUrl(url)));
+  return _archives.get(url);
 }
 
 /** What the library fetches for a mesh whose folder was dropped on the page: no URL serves it, so its tiles are read from their Files. */
@@ -197,8 +213,14 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.depthMaterial = patchedWithLookup(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), entry.lookup, false);
         // A dropped folder has no URL: tiles are asked for under a made-up one, and answered from the Files.
         var base = meshes.files ? 'https://dropped.invalid/' + encodeURIComponent(objectId) + '/' : meshes.url;
-        entry.tiles = new library.TilesRenderer(base + path);
-        if (meshes.files) entry.tiles.registerPlugin(droppedFilesPlugin(meshes, base));
+        // A tileset in a .3tz is asked for as <archive>/tileset.json, so the tiles it names come as <archive>/<tile>.glb and the plugin
+        // answers each from the archive; a tileset written as a folder is read file by file.
+        var packed = /\.3tz$/i.test(path);
+        var archive = packed && tilesArchive(meshes, path);
+        if (packed && !archive) { console.warn('the dropped folder has no ' + path); return; }
+        entry.tiles = new library.TilesRenderer(base + path + (packed ? '/tileset.json' : ''));
+        if (packed) entry.tiles.registerPlugin(archivePlugin(archive, base + path + '/'));
+        else if (meshes.files) entry.tiles.registerPlugin(droppedFilesPlugin(meshes, base));
         entry.tiles.manager.addHandler(/\.glb$/i, loaded[1]);
         entry.tiles.errorTarget = TILES_ERROR_PX;
         entry.tiles.setCamera(stage.camera);
@@ -294,8 +316,16 @@ function tilesRedraw() {
  * in the (x, y, z) the 3D code draws.
  */
 async function tilesFinest(meshes, levels) {
-  var folder = levels.tileset.slice(0, levels.tileset.lastIndexOf('/') + 1);
-  var tileset = JSON.parse(new TextDecoder().decode(await tileBytes(meshes, levels.tileset)));
+  var archive = /\.3tz$/i.test(levels.tileset) ? tilesArchive(meshes, levels.tileset) : null;
+  if (/\.3tz$/i.test(levels.tileset) && !archive) throw new Error('the dropped folder has no ' + levels.tileset);
+  // A file of the tileset: by its name in the archive, or by its path beside the object's geometry for a tileset written as a folder.
+  var folder = archive ? '' : levels.tileset.slice(0, levels.tileset.lastIndexOf('/') + 1);
+  var fileOf = async function(name) {
+    var bytes = await (archive ? archive(name) : tileBytes(meshes, name));
+    if (!bytes) throw new Error(name + ' is not in ' + levels.tileset);
+    return bytes;
+  };
+  var tileset = JSON.parse(new TextDecoder().decode(await fileOf(archive ? 'tileset.json' : levels.tileset)));
   var wantedId = levels.id || 0, centre = levels.centre, radius = levels.radius;
   // A tile's box is [centre, three half-axes] in the volume's µm; the instance's sphere reaches into it or it is not this instance's tile.
   var near = function(tile) {
@@ -312,7 +342,7 @@ async function tilesFinest(meshes, levels) {
   }
   var loader = await tilesGltfLoader();
   var parts = await Promise.all(uris.map(async function(uri) {
-    var gltf = await loader.parseAsync(await tileBytes(meshes, folder + uri), '');
+    var gltf = await loader.parseAsync(await fileOf(folder + uri), '');
     var geometry = null;
     gltf.scene.traverse(function(child) { if (child.isMesh) geometry = child.geometry; });
     return geometry;

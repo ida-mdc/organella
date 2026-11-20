@@ -56,14 +56,14 @@ await Promise.all(['Runtime', 'Log', 'Page', 'Network'].map((d) => send(`${d}.en
 await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
 
-// A structure is refined once all the tiles it asked for have come; the finest tiles are the ones named 0_*.glb.
+// A structure is refined once all the tiles it asked for have come; the finest tiles are the ones named 0_*.glb in the archive.
 const state = `JSON.stringify(typeof _tiles === 'undefined' ? { records: 0 } : {
   records: _tiles.entries.size,
   members: [..._tiles.entries.values()].reduce((n, e) => n + e.members.length, 0),
   shared: [..._tiles.entries.values()].filter((e) => e.members.length > 1).length,
   stray: [..._tiles.entries.values()].filter((e) => e.idsSeen && [...e.idsSeen].some((id) => id >= e.count)).length,
   refined: [..._tiles.entries.values()].filter((e) => e.ready).length,
-  finest: [...performance.getEntriesByType('resource')].filter((r) => /\\/0_[\\d_]+\\.glb$/.test(r.name)).length })`;
+  finest: [..._archives.values()].reduce((n, read) => n + [...read.served].filter((name) => /^0_[\\d_]+\\.glb$/.test(name)).length, 0) })`;
 const deadline = Date.now() + Number(timeoutSeconds) * 1000;
 let now = { records: 0 };
 while (Date.now() < deadline && !now.records) { await sleep(1000); const raw = await evaluate(state); if (raw) now = JSON.parse(raw); }
@@ -84,14 +84,15 @@ const whole = await evaluate(`(async () => {
 })()`);
 // Pinning a chart repaints the scene in its explaining form: the big meshes must still be refined there.
 const pinned = await evaluate(`(async () => {
-  const entry = [..._tiles.entries.values()].find((e) => !e.key.endsWith('_mask/tileset.json')); if (!entry) return null;
+  const entry = [..._tiles.entries.values()].find((e) => !e.key.endsWith('_mask.3tz')); if (!entry) return null;
   const entity = entry.key.split('|')[1].split('/')[1], col = Object.keys(INSTANCES[0]).find((k) => /volume/.test(k) && typeof INSTANCES[0][k] === 'number');
   pinToViewer(metricSpec(entity, col));
   await new Promise((r) => setTimeout(r, 6000));
   return JSON.stringify({ explain: !!sceneState.explain, records: _tiles.entries.size,
     refined: [..._tiles.entries.values()].filter((e) => e.ready).length });
 })()`);
-const meshBin = [...requests.values()].filter((r) => /\.glb$/.test(r.url));
+// A tile is a range of a .3tz: the directory at its end, then each tile where it lies.
+const meshBin = [...requests.values()].filter((r) => /\.3tz$/.test(r.url));
 console.log(JSON.stringify({ first, ...now, whole: whole ? JSON.parse(whole) : null, pinned: pinned ? JSON.parse(pinned) : null, statuses: [...new Set(meshBin.map((r) => r.status).filter((v) => v !== undefined))],
   tileRequests: meshBin.length,
   geometry: [...requests.values()].filter((r) => /geometry\.parquet/.test(r.url)).map((r) => [r.status, r.range]), problems }));

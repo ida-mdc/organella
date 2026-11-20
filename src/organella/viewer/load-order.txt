@@ -12,6 +12,7 @@ model/stats/trend
 io/duckdb
 io/geometry-files
 io/sql
+io/tiles3tz
 ui/text
 ui/colour
 ui/theme

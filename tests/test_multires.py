@@ -10,6 +10,7 @@ import pytest
 from skimage.measure import marching_cubes
 
 from organella.geometry import multires
+from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
 from organella.geometry.convert import convert_file, convert_folder
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import read_glb, read_glb_ids, write_tileset
@@ -128,7 +129,7 @@ def test_converting_geometry_changes_only_the_big_meshes_and_leaves_the_source_a
     assert source.read_bytes() == before
     converted = pl.read_parquet(destination).sort("label_id")
     big, small, ellipsoid = converted.to_dicts()
-    tiles = json.loads((destination.parent / json.loads(big["multires"])["tileset"]).read_text())
+    tiles = json.loads(read_3tz(destination.parent / json.loads(big["multires"])["tileset"])["tileset.json"])
     assert payload_counts(big["surface"])[0] < payload_counts(rows[0]["surface"])[0] / 4     # the coarsest level, not the mesh
     assert big["surface_vertices"] == payload_counts(big["surface"])[0]
     assert len(tiles["root"]["children"]) >= 1
@@ -163,12 +164,15 @@ def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_w
     assert np.allclose(np.array(second["centre"]) - np.array(first["centre"]), 3.0, atol=1e-2)      # each row has its own sphere
     assert first["tileset_radius"] > first["radius"]                                                   # the tileset's holds both
     seen = set()
-    for tile in (tmp_path / first["tileset"]).parent.glob("*.glb"):
-        ids = read_glb_ids(tile.read_bytes())
-        assert len(ids) == len(read_glb(tile.read_bytes())[0])
+    assert first["tileset"].endswith(".3tz")
+    for name, tile in read_3tz(tmp_path / first["tileset"]).items():
+        if not name.endswith(".glb"):
+            continue
+        ids = read_glb_ids(tile)
+        assert len(ids) == len(read_glb(tile)[0])
         seen |= set(ids.tolist())
     assert seen == {0, 1}
-    assert {p.name for p in (tmp_path / multires.DIRNAME).iterdir()} == {"er", "er_mask"}
+    assert {p.name for p in (tmp_path / multires.DIRNAME).iterdir()} == {"er.3tz", "er_mask.3tz"}
 
 
 def test_levels_stored_before_3d_tiles_are_cut_again_into_a_tileset_per_structure(mesh, tmp_path):
@@ -342,3 +346,57 @@ def test_the_stored_surface_is_the_finest_level_within_the_vertex_limit(mesh):
     _, kept = multires.build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=len(mesh[0]) // 3)
     assert len(coarsest[0]) < len(kept[0]) <= len(mesh[0]) // 3      # not the coarsest, and the finest that fits
     assert multires.build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=1)[1][0].shape == coarsest[0].shape
+
+
+def test_a_tileset_archive_is_a_zip_with_the_index_cesium_reads_and_comes_out_the_same_every_time(tmp_path):
+    import hashlib
+    import struct
+    import zipfile
+    files = {"0_0_0_0.glb": b"a" * 5000, "tileset.json": b"{}", "1_0_0_0.glb": b"b" * 300, "1_0_1_0.glb": b""}
+    write_3tz(tmp_path / "one.3tz", files)
+    write_3tz(tmp_path / "two.3tz", dict(reversed(list(files.items()))))
+    assert (tmp_path / "one.3tz").read_bytes() == (tmp_path / "two.3tz").read_bytes()
+    assert read_3tz(tmp_path / "one.3tz") == files
+    with zipfile.ZipFile(tmp_path / "one.3tz") as archive:
+        assert [i.compress_type for i in archive.infolist()] == [zipfile.ZIP_STORED] * 5
+        assert archive.namelist()[0] == "tileset.json" and archive.namelist()[-1] == INDEX_NAME
+        index = archive.read(INDEX_NAME)
+    records = [(index[i:i + 16], struct.unpack("<Q", index[i + 16:i + 24])[0]) for i in range(0, len(index), 24)]
+    keys = [(int.from_bytes(h[:8], "little"), int.from_bytes(h[8:], "little")) for h, _ in records]
+    assert keys == sorted(keys) and len(records) == 4
+    raw = (tmp_path / "one.3tz").read_bytes()
+    for digest, offset in records:
+        assert raw[offset:offset + 4] == b"PK\x03\x04"                       # each offset is a local file header
+        name_length = struct.unpack("<H", raw[offset + 26:offset + 28])[0]
+        assert hashlib.md5(raw[offset + 30:offset + 30 + name_length]).digest() == digest
+    with pytest.raises(ValueError):
+        write_3tz(tmp_path / "bad.3tz", {"0_0_0_0.glb": b"x"})
+
+
+def test_packing_existing_tilesets_gives_the_same_tiles_in_an_archive_and_leaves_the_source_alone(mesh, tmp_path):
+    rows = geometry_rows(mesh)
+    source = write_parquet(tmp_path / "in" / "a" / "geometry.parquet", rows)
+    folders = tmp_path / "folders"
+    convert_file(source, folders / "a" / "geometry.parquet", min_vertices=5000, fragment_vertices=400, coarsest_vertices=300)
+    # The tilesets as folders, as geometry written before archives has them.
+    old = tmp_path / "old" / "a"
+    shutil.copytree(folders / "a", old)
+    only = json.loads(next(r for r in pl.read_parquet(old / "geometry.parquet").to_dicts() if r["multires"])["multires"])["tileset"]
+    unpacked = old / only[: -len(".3tz")]
+    unpacked.mkdir(parents=True)
+    for name, data in read_3tz(old / only).items():
+        (unpacked / name).write_bytes(data)
+    (old / only).unlink()
+    manifest_rows = pl.read_parquet(old / "geometry.parquet").to_dicts()
+    for row in manifest_rows:
+        if row["multires"]:
+            row["multires"] = json.dumps({**json.loads(row["multires"]), "tileset": only[: -len(".3tz")] + "/tileset.json"}).encode()
+    write_parquet(old / "geometry.parquet", manifest_rows)
+    before = sorted((p.relative_to(tmp_path / "old"), p.read_bytes()) for p in (tmp_path / "old").rglob("*") if p.is_file())
+    from organella.geometry.convert import pack_folder
+    assert pack_folder(tmp_path / "old", tmp_path / "packed") == {"a": 1}
+    assert before == sorted((p.relative_to(tmp_path / "old"), p.read_bytes()) for p in (tmp_path / "old").rglob("*") if p.is_file())
+    after = [json.loads(r["multires"])["tileset"] for r in pl.read_parquet(tmp_path / "packed" / "a" / "geometry.parquet").to_dicts() if r["multires"]]
+    assert after == [only]
+    assert read_3tz(tmp_path / "packed" / "a" / only) == {p.name: p.read_bytes() for p in unpacked.iterdir()}
+    assert not (tmp_path / "packed" / "a" / "tiles" / only.split("/")[1][: -len(".3tz")]).exists()
