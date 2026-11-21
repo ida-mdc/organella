@@ -19,6 +19,14 @@ function bracketLayout(layout, comparisons, span) {
   if (!comparisons.length || !(span.max > -Infinity)) return layout;
   var range = (span.max - span.min) || Math.abs(span.max) || 1;
   var step = range * 0.13;
+  // A rung has to be as tall as its label in pixels, whatever the panel's height: the overview's small panels
+  // would otherwise stack two labels on top of one another. The axis grows with the rungs, so this solves for it.
+  var m = layout.margin || {}, plotPx = (layout.height || 300) - (m.t || 28) - (m.b || 22);
+  var drawn = comparisons.filter(function(c){ return c.test; }).length;
+  if (drawn && plotPx > 0) {
+    var room = Math.max(0.3, 1 - 14 * (drawn + 0.55) / plotPx);
+    step = Math.max(step, 14 * 1.08 * range / plotPx / room);
+  }
   var base = span.max + step * 0.55;
   layout.shapes = layout.shapes || [];
   layout.annotations = layout.annotations || [];

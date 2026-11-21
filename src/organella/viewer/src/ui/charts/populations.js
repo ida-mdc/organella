@@ -246,9 +246,12 @@ function distributionPanel(host, opts) {
     // given an explicit range keeps it and says the comparison in text instead.
     // Not the comparisons that cannot reach 0.05 with this many cells: a bracket says "tested, and this
     // is what came out", and there is nothing to say.
-    var forBrackets = comparisons.filter(function(c){ return !(c.test && c.test.floor); });
-    if (!layout.yaxis.range && forBrackets.length && bracketRungs(forBrackets) <= MAX_BRACKETS) {
-      bracketLayout(layout, forBrackets, span);
+    // Only the pairs that differ are drawn (p <= 0.05, the stars): with four groups there are six pairs, and the
+    // "ns" ones crowded the panel until none could be read. All of them stay in the tooltips of the drawn ones
+    // and in "Where this comes from".
+    var forBrackets = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
+    if (!layout.yaxis.range && comparisons.length && bracketRungs(forBrackets) <= MAX_BRACKETS) {
+      if (forBrackets.length) bracketLayout(layout, forBrackets, span);
       bracketed = true;
     }
   }
@@ -345,6 +348,12 @@ function sourceFold(opts, series, comparisons) {
     var t = tested.test;
     lines.push('<b>Compared:</b> Mann\u2013Whitney U, two-sided (' + t.method + '), on one median per '
       + escHtml(noun()) + '.');
+    var hidden = comparisons.filter(function(c){ return c.test && !c.test.floor && c.test.p > 0.05; });
+    var shownBrackets = comparisons.filter(function(c){ return c.test && c.test.p <= 0.05; });
+    if (hidden.length && shownBrackets.length !== comparisons.length) {
+      lines.push('<b>Not drawn:</b> the ' + hidden.length + ' pair' + (hidden.length > 1 ? 's' : '') + ' with p above 0.05: '
+        + hidden.map(function(c){ return escHtml((c.aLabel || c.aName) + ' vs ' + (c.bLabel || c.bName)) + ' (' + formatP(c.test.p, true) + ')'; }).join('; ') + '.');
+    }
   }
   var fold = document.createElement('details');
   fold.className = 'cc-source';
