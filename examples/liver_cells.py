@@ -51,6 +51,7 @@ def present(store: str, names: list[str], scale: str) -> list[str]:
 
 
 def main() -> None:
+    global SEG
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("dataset")
     ap.add_argument("out", type=Path)
@@ -58,11 +59,15 @@ def main() -> None:
     ap.add_argument("--mask-scale", default="s4")
     ap.add_argument("--min-um3", type=float, default=100.0)
     ap.add_argument("--entities", default="mito,er,ld,nuc_mem,er-sheets,er-tubules")
+    ap.add_argument("--seg-root", default=SEG, help="where the label arrays are, inside the store")
+    ap.add_argument("--cell-array", default="cell", help="the array in which every cell has its own id")
+    ap.add_argument("--prefix", help="the cells' names, <prefix>_01 (default: the dataset's name without jrc_ and the mus-)")
     args = ap.parse_args()
+    SEG = args.seg_root
 
     store = f"s3://{BUCKET}/{args.dataset}/{args.dataset}.zarr"
     names = present(store, args.entities.split(","), args.scale)
-    cell_array = f"{SEG}/cell"
+    cell_array = f"{SEG}/{args.cell_array}"
     coarse_um = voxel_um(store, cell_array, args.mask_scale)
     work_um = voxel_um(store, cell_array, args.scale)
     labels = open_store_array(store, f"{cell_array}/{args.mask_scale}").compute()
@@ -71,7 +76,7 @@ def main() -> None:
     found = cells_at_scale(labels, coarse_um, work_um, work_shape)
     # The published arrays are binary, so every structure is a mask; there is no label array to take instances from.
     entities = {n: {"array": f"{SEG}/{n}", "kind": "mask"} for n in names}
-    prefix = args.dataset.replace("jrc_mus-", "").replace("-", "")
+    prefix = args.prefix or args.dataset.replace("jrc_mus-", "").replace("jrc_", "").replace("-", "")
     kept = 0
     for c in found:
         if c.volume_um3 < args.min_um3:

@@ -1,0 +1,81 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "nibabel", "scipy", "tifffile"]
+# ///
+"""Whole diatom cells in 3D FIB-SEM, with their chloroplasts, vacuoles and mitochondria: photosynthetic algae, the plant-like example.
+
+    uv run examples/diatoms_example.py DATA        # downloads ~200 MB, writes DATA/diatoms_input/<cell>/
+    uv run organella process DATA/diatoms_input -o diatoms.parquet --object-mask cell --object-noun cell \\
+        --voxel-size-um 0.008,0.008,0.008 --with-mesh
+
+The data are BioImage Archive S-BIAD2407 (CC0; MorphoLearn, Phaeodactylum tricornutum and Thalassiosira pseudonana, FIB-SEM,
+isotropic voxels of 5 to 10 nm per the paper; 8 nm is assumed here, as neither the files (whose headers say 1) nor the record give each volume's own). One cell per volume, the image already cut to the
+cell (everything outside it is 0), so the cell's mask is the filled shape of the nonzero image. Phaeodactylum comes with
+chloroplast and vacuole masks; Thalassiosira with one label file in which 1 is the chloroplast and 2 the mitochondria (by volume:
+the files do not name the classes). Every label array is split into its connected pieces, one instance each.
+"""
+import argparse
+import urllib.request
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+import tifffile
+from scipy import ndimage
+
+BASE = "https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/407/S-BIAD2407/Files/"
+# name: (image, [(structure, file, label value, or None for a binary file)])
+CELLS = {
+    "pt18_01": ("P-tricornutum18/inputs/Pt18_stack01.nii", [("chloroplast", "P-tricornutum18/labels_chloroplast/Pt18_Segmentation_chl01.nii", None), ("vacuole", "P-tricornutum18/labels_vacuole/Pt18_Segmentation01.nii", None)]),
+    "pt18_02": ("P-tricornutum18/inputs/Pt18_stack02.nii", [("chloroplast", "P-tricornutum18/labels_chloroplast/Pt18_Segmentation_chl02.nii", None), ("vacuole", "P-tricornutum18/labels_vacuole/Pt18_Segmentation02.nii", None)]),
+    "tp_06": ("Tharassiossira_pseudonana/input/cell06.nii", [("chloroplast", "Tharassiossira_pseudonana/label_chloroplast-mitochondria/Segmentation_cell06.nii", 1), ("mitochondrion", "Tharassiossira_pseudonana/label_chloroplast-mitochondria/Segmentation_cell06.nii", 2)]),
+    "tp_13": ("Tharassiossira_pseudonana/input/cell13.nii", [("chloroplast", "Tharassiossira_pseudonana/label_chloroplast-mitochondria/Segmentation_cell13.nii", 1), ("mitochondrion", "Tharassiossira_pseudonana/label_chloroplast-mitochondria/Segmentation_cell13.nii", 2)]),
+}
+
+
+def fetch(name: str, data: Path) -> np.ndarray:
+    to = data / "diatoms_raw" / name
+    if not to.exists():
+        to.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading", name)
+        urllib.request.urlretrieve(BASE + name, to)
+    return np.asarray(nib.load(to).dataobj)
+
+
+def cell_mask(image: np.ndarray) -> np.ndarray:
+    """The cell is the one big piece of the image's nonzero voxels, closed and filled."""
+    shape = ndimage.binary_closing(image > 0, structure=np.ones((3, 3, 3)), iterations=2)
+    pieces, count = ndimage.label(shape)
+    if count > 1:
+        sizes = ndimage.sum(shape, pieces, range(1, count + 1))
+        shape = pieces == (1 + int(np.argmax(sizes)))
+    return ndimage.binary_fill_holes(shape)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("data", type=Path)
+    data = ap.parse_args().data
+    out = data / "diatoms_input"
+    for name, (image_file, structures) in CELLS.items():
+        image = fetch(image_file, data)
+        folder = out / name
+        folder.mkdir(parents=True, exist_ok=True)
+        # nibabel's axes are x, y, z; the volumes are written z, y, x for the tool.
+        tifffile.imwrite(folder / f"{name}.tif", image.transpose(2, 1, 0))
+        mask = cell_mask(image)
+        tifffile.imwrite(folder / f"{name}_cell_mask.tif", mask.transpose(2, 1, 0).astype(np.uint8) * 255)
+        report = [f"cell {int(mask.sum())} vox"]
+        for structure, file, value in structures:
+            labels = fetch(file, data)
+            region = (labels > 0) if value is None else (labels == value)
+            pieces, count = ndimage.label(region)
+            tifffile.imwrite(folder / f"{name}_{structure}_labels.tif", pieces.transpose(2, 1, 0).astype(np.uint16))
+            report.append(f"{structure} {count} piece(s), {int(region.sum())} vox")
+        print(name, "; ".join(report))
+    print("wrote", out)
+
+
+if __name__ == "__main__":
+    main()

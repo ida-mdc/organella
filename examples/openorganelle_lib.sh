@@ -14,8 +14,18 @@ openorganelle_settings() {   # DATASET
         mask_scale=${MASK_SCALE:-s4}
         extra=()
         ;;
+    jrc_ctl-id8-2)
+        scale=${SCALE:-s2}
+        mask_scale=${MASK_SCALE:-s3}
+        extra=()
+        ;;
+    jrc_choroid-plexus-2)
+        scale=${SCALE:-s3}
+        mask_scale=${MASK_SCALE:-s4}
+        extra=()
+        ;;
     *)
-        echo "unknown dataset $1 (jrc_hela-2, jrc_hela-3, jrc_mus-liver-6, jrc_mus-liver-7)" >&2
+        echo "unknown dataset $1 (jrc_hela-2, jrc_hela-3, jrc_mus-liver-6, jrc_mus-liver-7, jrc_ctl-id8-2, jrc_choroid-plexus-2)" >&2
         return 2
         ;;
     esac
@@ -43,6 +53,24 @@ openorganelle_cut() {   # DATASET OUT: <OUT>/<dataset>/cells, a manifest and a s
         # binary, so liver_cells.py declares every structure a mask.
         uv run python examples/liver_cells.py "$dataset" "$out/$dataset/cells" \
             --scale "$scale" --mask-scale "$mask_scale" --min-um3 "${MIN_UM3:-100}"
+        ;;
+    jrc_ctl-id8-2)
+        # A killer T cell on an ovarian cancer cell. The volume ships a cell array (ids 1-5); the structures are binary masks.
+        uv run python examples/liver_cells.py "$dataset" "$out/$dataset/cells" --seg-root recon-1/labels/inference \
+            --cell-array cell_seg --prefix ctl-id8-2 --entities mito_seg,er_seg,golgi_seg,lyso_seg,cent_seg,nucleus_seg \
+            --scale "$scale" --mask-scale "$mask_scale" --min-um3 "${MIN_UM3:-50}"
+        ;;
+    jrc_choroid-plexus-2)
+        # The cells are derived from the plasma membrane, seeded by the nuclei, as for HeLa (there is no extracellular-space array).
+        # The labels are written at twice the EM's resolution here (their s0 is 4 nm, the EM's 8), so a level name does not mean the same
+        # size in both and the label array stands in as the image.
+        uv run organella cells "$bucket/$dataset/$dataset.zarr" "$out/$dataset/cells" --prefix choroid-plexus-2 \
+            --source recon-1/labels/inference/pm_seg --membrane recon-1/labels/inference/pm_seg --seed recon-1/labels/inference/nucleus_seg \
+            --scale "$scale" --mask-scale "$mask_scale" --min-seed-um3 2 \
+            --entity mito=recon-1/labels/inference/mito_seg --entity er=recon-1/labels/inference/er_seg \
+            --entity endo=recon-1/labels/inference/endo_seg --entity vesicle=recon-1/labels/inference/vesicle_seg \
+            --entity nucleus=recon-1/labels/inference/nucleus_seg \
+            --instances mito,er,endo,vesicle --masks nucleus
         ;;
     esac
 }
