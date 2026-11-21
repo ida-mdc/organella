@@ -112,4 +112,7 @@ def pack_folder(source: Path, destination: Path) -> dict[str, int]:
         for extra in (SETTINGS_FILENAME, "meshes.bin"):
             if (file.parent / extra).exists():
                 (target.parent / extra).write_bytes((file.parent / extra).read_bytes())
+        for packed in sorted((file.parent / "tiles").glob(f"*{archive.EXTENSION}")):    # archives already there are kept as they are
+            (target.parent / "tiles").mkdir(exist_ok=True)
+            (target.parent / "tiles" / packed.name).write_bytes(packed.read_bytes())
     return made
