@@ -84,7 +84,8 @@ function significanceNote(container, comparisons, unit) {
   if (!comparisons.length) return;
   var note = document.createElement('div');
   note.className = 'sig-note';
-  comparisons = comparisons.filter(function(c){ return !(c.test && c.test.floor); });
+  // Only the pairs that differ, as on the brackets; the others are listed in the chart's "Where this comes from".
+  comparisons = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
   if (!comparisons.length) return;
   note.innerHTML = comparisons.map(function(c) {
     // The short labels, not the full names: object ids are long shared paths, and set

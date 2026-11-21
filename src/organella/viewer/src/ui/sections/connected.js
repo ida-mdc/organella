@@ -97,7 +97,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
     distributionPanel(charts, {
       series: facets.valuesOf(perObject, 'share', fallback),
       title: '% of ' + ent + ' connected to ' + label, unit: '%', noun: noun(),
-      width: 300, height: 268, showFacetTicks: !facets.many, range: [0, 104]
+      width: 300, height: 268, showFacetTicks: !facets.many, range: [0, 104], explain: distanceSpec(ent, choice.target)
     });
 
     // Counts, connected and not, per facet.
@@ -117,6 +117,8 @@ function renderConnected(host, rows, ent, dCols, facets) {
     ], { barmode: 'stack', height: 268, margin: { l: 54, r: 6, t: 36, b: 50 },
          title: { text: ent + ' connected vs not' }, yaxis: { title: 'instances' },
          legend: { orientation: 'h', y: -0.2 } }, { responsive: true, displayModeBar: false });
+    // Shown in 3D as the distance to the target, which is what "connected" is read from: the viewer's slider is the gap.
+    explainButton(el, distanceSpec(ent, choice.target));
 
     // A measurement of the two kinds side by side: is what is connected different?
     if (choice.metric) {
@@ -137,7 +139,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
       });
       distributionPanel(charts, {
         series: parts, title: panelTitle(ent, axisColLabel(choice.metric)) + ': connected vs not',
-        unit: axisColUnit(choice.metric) || null, noun: ent, width: 300, height: 268
+        unit: axisColUnit(choice.metric) || null, noun: ent, width: 300, height: 268, explain: distanceSpec(ent, choice.target)
       });
     }
   };

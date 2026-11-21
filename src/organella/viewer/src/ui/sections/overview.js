@@ -380,6 +380,10 @@ function structureTotals(host, o) {
     container.insertAdjacentHTML('beforeend', '<div class="totals-legend">' + groups.map(function(g) {
       return '<span><i style="background:' + groupColor(g) + '"></i>' + escHtml(g) + '</span>';
     }).join('') + '</div>');
+  } else if (facets.many) {          // one colour per object: the key says which is which
+    container.insertAdjacentHTML('beforeend', '<div class="totals-legend">' + facets.values.map(function(v) {
+      return '<span><i style="background:' + gColor(v) + '"></i>' + escHtml(facets.labelOf(v)) + '</span>';
+    }).join('') + '</div>');
   }
   var grid = document.createElement('div');
   grid.className = 'totals-grid';
