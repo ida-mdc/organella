@@ -1,7 +1,10 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.10"
-# dependencies = ["numpy", "pandas", "pyarrow", "scipy", "fast-simplification"]
+# requires-python = ">=3.11"
+# dependencies = ["organella", "numpy", "pandas", "pyarrow", "scipy", "fast-simplification"]
+#
+# [tool.uv.sources]
+# organella = { path = "../..", editable = true }
 # ///
 """A landing page for a set of cells in 3D: every cell of a report, in one HTML file, standing where it stands in its volume.
 
@@ -11,6 +14,9 @@ PROFILE is `liver` or `hela`, which says what to draw and how finely; REPORT is 
 measured into (it supplies the counts and volumes in the side panel); MESHES is the `<report>_meshes` folder that
 `organella process --with-mesh` wrote (one `<cell>/geometry.parquet` each); CELLS is the folder, or the folders,
 that hold the cell folders with their `source.json`, which says where each cell's crop starts in its volume.
+
+Cell folders are named with one underscore, `<tag>_<number>` (`liver6_03`, `hela2_01`): the page splits a name there
+into the short label of the cell and its number. The example scripts name their objects the same way.
 
 The page is one HTML file: the geometry is inside it, three.js comes from a CDN. Each volume is a group; the cells of
 a group stand where they stand in it, and the groups stand side by side. A mesh's points are in µm from the corner of
@@ -26,6 +32,8 @@ import zlib
 from pathlib import Path
 
 import numpy as np
+
+from organella.geometry.payloads import decode_quantised
 
 HERE = Path(__file__).resolve().parent
 
@@ -75,19 +83,9 @@ PROFILES = {
 
 # ── the report's payloads ──────────────────────────────────────────────────
 
-def decode_mesh(payload: bytes):
-    """Vertices (xyz, µm) and triangles of a surface payload; see organella.geometry.payloads.quantised_payload."""
-    nv, nf = (int(v) for v in np.frombuffer(payload, "<u4", 2))
-    lo = np.frombuffer(payload, "<f4", 3, 8)
-    span = np.frombuffer(payload, "<f4", 3, 20)
-    q = np.frombuffer(payload, "<u2", nv * 3, 32).reshape(nv, 3).astype(np.float32)
-    index = np.dtype("<u2") if nv < 65536 else np.dtype("<u4")
-    faces = np.frombuffer(payload, index, nf * 3, 32 + nv * 6).reshape(nf, 3).astype(np.int64)
-    return lo + q / 65535.0 * span, faces
-
-
 def decode_ellipsoid(payload: bytes):
-    """Centre (xyz, µm) and the radius of the sphere with the same volume, of a 60-byte ellipsoid."""
+    """Centre (xyz, µm) and the radius of the sphere with the same volume, of a 60-byte ellipsoid payload: 15 float32,
+    centre, three radii, then the axes (see organella.geometry.payloads.ellipsoid_payload)."""
     v = np.frombuffer(payload, "<f4", 15)
     return v[:3].astype(np.float64), float(np.cbrt(np.prod(v[3:6])))
 
@@ -202,7 +200,7 @@ def spheres_of(rows, cap: int, min_um3: float, shift: np.ndarray):
         if kind == "ellipsoid" and len(payload) == 60:
             centre, radius = decode_ellipsoid(payload)
         elif kind == "mesh":
-            vertices, _ = decode_mesh(payload)
+            vertices, _ = decode_quantised(payload)
             centre = vertices.mean(0)
             radius = float(np.cbrt(3 * volume / (4 * np.pi))) if volume == volume else 0.0
         else:
@@ -217,6 +215,43 @@ def spheres_of(rows, cap: int, min_um3: float, shift: np.ndarray):
     return shift + np.array([c for _, c, _ in found]), np.array([r for _, _, r in found])
 
 
+def mesh_structure(rows, spec: dict, shift: np.ndarray, name: str):
+    """A structure drawn as a surface: its meshes thinned to the budget and placed in the volume, or None if it has none."""
+    meshes = rows[rows.surface_kind == "mesh"]
+    pieces, base = [], 0
+    for payload in meshes.surface:
+        if payload:
+            vertices, faces = decode_quantised(payload)
+            pieces.append((vertices, faces.astype(np.int64) + base))
+            base += len(vertices)
+    if not pieces:
+        return None
+    vertices, faces, found, drawn = thin_pieces(np.vstack([p[0] for p in pieces]), np.vstack([p[1] for p in pieces]),
+                                                spec["budget"], spec.get("floor", 300), spec.get("tolerance", 0.1))
+    if drawn < found:
+        print(f"  {name}: {drawn} of {found} pieces drawn", flush=True)
+    return {"kind": "mesh", "_v": shift + vertices, "_f": faces, "_count": len(meshes)}
+
+
+def sphere_structure(rows, spec: dict, shift: np.ndarray):
+    """A structure drawn as spheres of its instances' own volume, or None if none is big enough."""
+    centres, radii = spheres_of(rows, spec["cap"], spec["min_um3"], shift)
+    return None if centres is None else {"kind": "spheres", "_c": centres, "_r": radii, "_count": len(radii)}
+
+
+def pack_structure(drawn: dict, spec: dict, centre: np.ndarray, blob: Blob) -> dict:
+    """What the page needs of one structure: its colour and label, and where its geometry went in the blob (centred on the cell)."""
+    entry = {"kind": drawn["kind"], "instances": drawn["instances"], "colour": spec["colour"], "label": spec["label"]}
+    if drawn["kind"] == "mesh":
+        q, low, span = quantise(drawn["_v"] - centre)
+        entry.update(pos=blob.add(q, "<u2"), min=low.tolist(), span=span.tolist(),
+                     index=blob.add(drawn["_f"], "<u2" if len(q) < 65536 else "<u4"), vertices=int(len(q)))
+    else:
+        entry.update(centres=blob.add((drawn["_c"] - centre).astype(np.float32), "<f4"),
+                     radii=blob.add(drawn["_r"].astype(np.float32), "<f4"))
+    return entry
+
+
 def build_cell(cell: str, group: str, profile: dict, mesh_dir: Path, source: dict, entities, blob: Blob):
     import pyarrow.parquet as pq
 
@@ -225,66 +260,35 @@ def build_cell(cell: str, group: str, profile: dict, mesh_dir: Path, source: dic
     table = table[table.row_type.isin(["file", "instance"])]
     shift = crop_corner_um(source)
 
-    structures, cloud = {}, []
+    drawn_structures = {}
     for name, spec in profile["structures"].items():
         rows = table[(table.entity_name == name) & table.surface.notna()]
         if not len(rows):
             continue
-        counted = entities.get(name, {}).get("count")
-        if spec["kind"] == "mesh":
-            rows = rows[rows.surface_kind == "mesh"]
-            pieces, base = [], 0
-            for payload in rows.surface:
-                if payload:
-                    v, f = decode_mesh(payload)
-                    pieces.append((v, f + base))
-                    base += len(v)
-            if not pieces:
-                continue
-            v, f, found, drawn = thin_pieces(np.vstack([p[0] for p in pieces]), np.vstack([p[1] for p in pieces]),
-                                             spec["budget"], spec.get("floor", 300), spec.get("tolerance", 0.1))
-            v = shift + v
-            cloud.append(v)
-            if drawn < found:
-                print(f"  {name}: {drawn} of {found} pieces drawn", flush=True)
-            structures[name] = {"kind": "mesh", "instances": counted or int(len(rows)), "_v": v, "_f": f}
-        else:
-            centres, radii = spheres_of(rows, spec["cap"], spec["min_um3"], shift)
-            if centres is None:
-                continue
-            structures[name] = {"kind": "spheres", "instances": counted or len(radii), "_c": centres, "_r": radii}
-            cloud.append(centres)
+        drawn = (mesh_structure(rows, spec, shift, name) if spec["kind"] == "mesh" else sphere_structure(rows, spec, shift))
+        if drawn is not None:
+            drawn["instances"] = entities.get(name, {}).get("count") or drawn.pop("_count")
+            drawn_structures[name] = drawn
 
-    allp = np.vstack(cloud)
+    allp = np.vstack([s["_v"] if s["kind"] == "mesh" else s["_c"] for s in drawn_structures.values()])
     # The extent is the cell's own surface where there is one: a stray sphere must not stretch the footprint.
-    outline = structures["cell"]["_v"] if "cell" in structures else allp
-    lo, hi = outline.min(0), outline.max(0)
-    centre = (lo + hi) / 2
-    out = {}
-    for name, s in structures.items():
-        spec = profile["structures"][name]
-        entry = {"kind": s["kind"], "instances": s["instances"], "colour": spec["colour"], "label": spec["label"]}
-        if s["kind"] == "mesh":
-            q, mn, sp = quantise(s["_v"] - centre)
-            entry.update(pos=blob.add(q, "<u2"), min=mn.tolist(), span=sp.tolist(),
-                         index=blob.add(s["_f"], "<u2" if len(q) < 65536 else "<u4"), vertices=int(len(q)))
-        else:
-            entry.update(centres=blob.add((s["_c"] - centre).astype(np.float32), "<f4"),
-                         radii=blob.add(s["_r"].astype(np.float32), "<f4"))
-        out[name] = entry
+    outline = drawn_structures["cell"]["_v"] if "cell" in drawn_structures else allp
+    low, high = outline.min(0), outline.max(0)
+    centre = (low + high) / 2
+    packed = {name: pack_structure(s, profile["structures"][name], centre, blob) for name, s in drawn_structures.items()}
 
     stats = [[spec["label"], describe(entities.get(name))] for name, spec in profile["structures"].items()
              if name in entities]
-    derived = source.get("derived", {})
-    edge = derived.get("touches_volume_edge")
+    edge = source.get("derived", {}).get("touches_volume_edge")
     short = cell.replace("liver", "").replace("hela", "").replace("_", " · ")
     return {"id": cell, "group": group, "short": short, "title": f"{group} · cell {cell.split('_')[-1]}",
-            "centre": centre.tolist(), "extent": (hi - lo).tolist(),
+            "centre": centre.tolist(), "extent": (high - low).tolist(),
             "stats": [row for row in stats if row[1]],
-            "note": "Cut by the edge of its volume." if edge else "", "structures": out}
+            "note": "Cut by the edge of its volume." if edge else "", "structures": packed}
 
 
 def describe(entity):
+    """A structure's count and volume as the side panel prints them, or nothing."""
     if not entity:
         return ""
     volume = f"{entity['volume']:,.0f} µm³" if entity["volume"] is not None else ""

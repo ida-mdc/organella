@@ -3,7 +3,7 @@
 #
 # Submit from the root of the repository, so that the script is found:
 #
-#   sbatch examples/betacells_slurm.sh DATA OUT [CELLS]
+#   sbatch examples/betacells_mito_slurm.sh DATA OUT [CELLS]
 #
 # DATA is the betacells folder holding low/ and high/; OUT is where the results go and, while it runs,
 # about 17 GB per cell of intermediates (OUT/_work), so put it on fast scratch. CELLS is a comma list
@@ -21,8 +21,8 @@
 #SBATCH --output=mito-%j.log
 set -eu
 
-data=${1:?usage: sbatch examples/betacells_slurm.sh DATA OUT [CELLS]}
-out=${2:?usage: sbatch examples/betacells_slurm.sh DATA OUT [CELLS]}
+data=${1:?usage: sbatch examples/betacells_mito_slurm.sh DATA OUT [CELLS]}
+out=${2:?usage: sbatch examples/betacells_mito_slurm.sh DATA OUT [CELLS]}
 cells=${3:-}
 
 cd "$SLURM_SUBMIT_DIR"

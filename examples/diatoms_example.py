@@ -34,13 +34,18 @@ CELLS = {
 }
 
 
-def fetch(name: str, data: Path) -> np.ndarray:
-    to = data / "diatoms_raw" / name
-    if not to.exists():
-        to.parent.mkdir(parents=True, exist_ok=True)
-        print("downloading", name)
-        urllib.request.urlretrieve(BASE + name, to)
-    return np.asarray(nib.load(to).dataobj)
+def fetch(url: str, dest: Path) -> Path:
+    """Download ``url`` to ``dest`` unless it is already there."""
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading", url)
+        urllib.request.urlretrieve(url, dest)
+    return dest
+
+
+def load(name: str, data: Path) -> np.ndarray:
+    """One archive file as an (x, y, z) array."""
+    return np.asarray(nib.load(fetch(BASE + name, data / "diatoms_raw" / name)).dataobj)
 
 
 def cell_mask(image: np.ndarray) -> np.ndarray:
@@ -59,7 +64,7 @@ def main() -> None:
     data = ap.parse_args().data
     out = data / "diatoms_input"
     for name, (image_file, structures) in CELLS.items():
-        image = fetch(image_file, data)
+        image = load(image_file, data)
         folder = out / name
         folder.mkdir(parents=True, exist_ok=True)
         # nibabel's axes are x, y, z; the volumes are written z, y, x for the tool.
@@ -68,7 +73,7 @@ def main() -> None:
         tifffile.imwrite(folder / f"{name}_cell_mask.tif", mask.transpose(2, 1, 0).astype(np.uint8) * 255)
         report = [f"cell {int(mask.sum())} vox"]
         for structure, file, value in structures:
-            labels = fetch(file, data)
+            labels = load(file, data)
             region = (labels > 0) if value is None else (labels == value)
             pieces, count = ndimage.label(region)
             tifffile.imwrite(folder / f"{name}_{structure}_labels.tif", pieces.transpose(2, 1, 0).astype(np.uint16))

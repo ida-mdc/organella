@@ -65,7 +65,7 @@ Most important processing arguments:
 | `--entities mito,ER` | Limit measures to these structures. |
 | `--with-mesh` | Calculate the geometry of each structure to visualize it in 3D, exported to `<output>_meshes/`. |
 
-Every argument is listed in [docs/parameters.md](docs/parameters.md).
+Every argument is listed in [docs/parameters.md](docs/parameters.md) and in `organella process --help`.
 
 **Check the input first.** `dry-run` reads image headers only and prints, per object:
 
@@ -97,29 +97,28 @@ control/cell_b
 | **reach** | How far a distance to another structure is exact (`--reach-um`, default 1 µm). A farther instance reads as exactly the reach and is flagged `distance_beyond_reach`. |
 | **baseline** | The same distance taken over every voxel of the object: what "close" would mean if a structure sat anywhere. |
 
-What each measured column means, and how it is computed, is in [docs/metrics.md](docs/metrics.md).
-
-## Reading the report
-
-Two ways to open a report:
+## Open a report
 
 - `organella view report.parquet` serves the report, its geometry and the page, and opens it.
-- Drop `report.parquet` on <https://ida-mdc.github.io/organella/>. Nothing is uploaded. For the 3D sections press
+- Or drop `report.parquet` on <https://ida-mdc.github.io/organella/>. Nothing is uploaded. For the 3D sections press
   **Add geometry** and pick the `report_meshes` folder (or the `geometry.parquet` files).
+- To share: send `report.parquet` with its `report_meshes/` folder, or upload both unchanged and open the page with
+  `?data=<url of the parquet>`. The geometry is found next to it as `<name>_meshes/`.
 
-The report page has six sections: Overview, Looking at a single cell (3D), Structure by structure, Groups of one
-structure (contacts), Polarity, and The files behind it.
+The page has six sections: Overview, Looking at a single cell (3D), Structure by structure, Groups of one structure
+(contacts), Polarity, and The files behind it.
 
 - **Show as** switches the charts between boxes and histograms. **Significance** adds Mann-Whitney brackets.
 - Boxes are every instance of a group. Diamonds are one cell's median, and only those enter a p-value.
 - Each chart has a **3D** button that shows what it measures on one cell, and a *Where this comes from* fold.
 - The **Instances** tab is a gallery of individual shapes, sortable by any metric.
+- **Colours:** values use matplotlib's `cool_r` (magenta = low or near, cyan = high or far). The structure a distance is
+  measured to is always amber. Contact groups are each coloured by the metric; a menu highlights one.
 
-**Colours.** All values use matplotlib's `cool_r` (magenta = low or near, cyan = high or far). The structure a distance
-is measured to is always amber. Contact groups are each coloured by the metric; a menu highlights one.
+**Distances against chance**
 
-**Distances against chance.** The per-voxel distance panels show how close every point of the object is to a structure,
-as the reference for the instances. `--baseline-exclude` leaves a structure (i.e. nucleus) out of that region.
+- The per-voxel distance panels show how close every point of the object is to a structure: the reference for the instances.
+- `--baseline-exclude` leaves a structure (e.g. nucleus) out of that region.
 
 **Polarity** is measured from the object mask's centroid, towards a structure you pick: that direction is 0°.
 
@@ -130,9 +129,13 @@ as the reference for the instances. `--baseline-exclude` leaves a structure (i.e
 
 ## Your input
 
-Entity files must match `<prefix>_<name>_label.tif` (or `_labels.tif`) and
-`<prefix>_<name>_mask.tif`, where `<prefix>` is the source image basename. The prefix is taken
-off the front, i.e. for `s0011_rib_left_11_mask.tif`, `s0011` is the prefix and `rib_left_11` is the entity. Labels are read as an instance labelled image (background 0, each instance with its own label value), whereas masks are read as binary images (0 or 1).
+An object is a folder of images. Entity files are named `<prefix>_<name>_<kind>.tif`, where `<prefix>` is the source image
+basename and is taken off the front: in `s0011_rib_left_11_mask.tif`, `s0011` is the prefix and `rib_left_11` the entity.
+
+| File | Read as |
+| --- | --- |
+| `<prefix>_<name>_label.tif` or `_labels.tif` | A label image: background 0, each instance its own value. |
+| `<prefix>_<name>_mask.tif` | A binary image: 0 or 1. |
 
 ```text
 my_cell/
@@ -142,9 +145,11 @@ my_cell/
   sample_membrane_mask.tif
 ```
 
-An object folder can sit on its own, in a flat batch (`cells/cell_a/`, `cells/cell_b/`), or in
-a grouped batch (`experiment/control/cell_a/`, `experiment/treated/cell_b/`), where the group
-folder is what `-p` imports.
+| Layout | Example | `-p` imports |
+| --- | --- | --- |
+| One object | `my_cell/` | - |
+| Flat batch | `cells/cell_a/`, `cells/cell_b/` | - |
+| Grouped batch | `experiment/control/cell_a/`, `experiment/treated/cell_b/` | the group folders |
 
 **More ways in**
 
@@ -195,7 +200,10 @@ report.parquet                            # rows per object, structure, instance
 report_meshes/<object>/geometry.parquet   # only with --with-mesh
 ```
 
-Everything measured lands in `report.parquet`, as six row types at three levels:
+- `report.parquet` holds everything measured, as six row types at three levels (table below). Every column is
+  explained in [docs/metrics.md](docs/metrics.md).
+- Each `geometry.parquet` holds, for one object, a surface per instance (an outline for a 2D object), the skeletons, and
+  the touching pairs. Big meshes also get levels of detail as 3D Tiles under `tiles/`.
 
 | `row_type` | `obs_level` | one row per |
 | --- | --- | --- |
@@ -206,33 +214,26 @@ Everything measured lands in `report.parquet`, as six row types at three levels:
 | `contact` | 2 | touching pair of instances of one structure, with their gap |
 | `baseline` | 2 | object × target structure: how far every point of the object is from it, the chance reference of the distances |
 
-Every column is explained in [docs/metrics.md](docs/metrics.md). Geometry goes beside the report. One `geometry.parquet` per object holds a surface per instance (an
-outline, for a 2D object), the skeletons, and the touching pairs.
-
 ## Commands
 
-|  |  |
+| | |
 | --- | --- |
 | `organella cells STORE OUTDIR` | Cut the cells of a chunked volume apart, one object folder each. |
 | `organella dry-run DIR` | What would be analysed, reading image headers only. |
 | `organella process DIR -o REPORT` | Analyse a batch, write the report. |
-| `organella mesh DIR -o OUTDIR` | Process geometry only, for a report you already have. |
 | `organella view REPORT` | Serve the report, its geometry and the page, and open it. `--port N` (default 8052), `--no-browser`. |
 | `organella page` | Print the path of the standalone page. |
+
+**Advanced**
+
+| | |
+| --- | --- |
+| `organella mesh DIR -o OUTDIR` | Process geometry only, for a report you already have. |
 | `organella merge REPORTS... -o OUT` | Join the reports of objects measured in separate runs, e.g. one Slurm job per cell. An object in two reports is refused. |
+| `organella multires GEOMETRY -o OUTDIR` | Give the big meshes of existing geometry levels of detail as 3D Tiles, without meshing again. |
+| `organella pack GEOMETRY -o OUTDIR` | Pack each structure's tiles into one `.3tz` archive, so thousands of small files become a few large ones. |
 | `organella colours REPORT PALETTE` | Recolour a report. |
-| `organella describe REPORT TEXT` | Add a description to an existing report. This will be shown at the top of the report. |
-
-
-## Parameters
-
-Every option of `process` is in [docs/parameters.md](docs/parameters.md) and in `organella process --help`.
-
-## Sharing a report
-
-- Share `report.parquet` with its `report_meshes/` folder; the reader runs `organella view report.parquet`.
-- Or upload both unchanged and open the page with `?data=<url of the parquet>`. The geometry is found next to it as
-  `<name>_meshes/`.
+| `organella describe REPORT TEXT` | Add a description to an existing report, shown at the top of the report. |
 
 ## Development
 
@@ -248,7 +249,6 @@ uv pip install -e '.[test]'
 
 The report page is built from the files of [`src/organella/viewer/`](src/organella/viewer/):
 `organella page` assembles it, `organella view` serves it. [DEVELOPING.md](DEVELOPING.md) says how the code is laid out.
-
 
 ## Blender
 
@@ -266,8 +266,9 @@ Or open the script in Blender's Script Editor, set `GEOMETRY_PATH` (optionally `
 `OUT_RENDER`) and run it with `Alt+P`.
 
 
-## History
+## Background
 
-Organella is the successor of [CellSketch](https://github.com/betaseg/cellsketch), which was published in these articles:
+Organella is the successor of [CellSketch](https://github.com/betaseg/cellsketch), published in:
+
 - [Mueller et al. 2021](https://rupress.org/jcb/article/220/2/e202010039/211599/3D-FIB-SEM-reconstruction-of-microtubule-organelle): 3D FIB-SEM reconstruction of microtubule–organelle interaction in whole primary mouse β cells, Journal of Cell Biology 220 (2), e202010039
 - [Mueller, Schmidt et al. 2024](https://www.nature.com/articles/s41596-024-00957-5): Modular segmentation, spatial analysis and visualization of volume electron microscopy datasets, Nature Protocols 19 (5), 1436-1466

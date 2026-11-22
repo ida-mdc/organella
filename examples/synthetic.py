@@ -14,15 +14,15 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import tifffile
 from click.testing import CliRunner
 from scipy import ndimage
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-import numpy as np                                # noqa: E402
-import synthetic                                      # noqa: E402  (tests/synthetic.py)
+from organella.cli import main as organella_cli
 
-from organella.cli import main                        # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+import synthetic                                      # noqa: E402  (tests/synthetic.py)
 
 
 def make_scaled(root: Path, factor: int) -> None:
@@ -46,27 +46,31 @@ def make_scaled(root: Path, factor: int) -> None:
 
 
 def run(arguments: list[str]) -> None:
-    result = CliRunner().invoke(main, arguments, catch_exceptions=False)
+    result = CliRunner().invoke(organella_cli, arguments, catch_exceptions=False)
     print(result.output, end="")
     if result.exit_code:
         raise SystemExit(result.exit_code)
 
 
-parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("--out", type=Path, default=Path("synthetic_demo"))
-parser.add_argument("--2d", dest="flat", action="store_true", help="the 2D batch instead of the 3D one")
-parser.add_argument("--scale", type=int, default=4, help="3D only: sample each axis this many times finer (3 gives meshes with levels of detail)")
-parser.add_argument("--no-browser", action="store_true", help="serve without opening a browser tab")
-parser.add_argument("--port", type=int, default=8000)
-args = parser.parse_args()
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, default=Path("synthetic_demo"))
+    parser.add_argument("--2d", dest="flat", action="store_true", help="the 2D batch instead of the 3D one")
+    parser.add_argument("--scale", type=int, default=4, help="3D only: sample each axis this many times finer (3 gives meshes with levels of detail)")
+    parser.add_argument("--no-browser", action="store_true", help="serve without opening a browser tab")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
 
-ndim = 2 if args.flat else 3
-batch, report = args.out / f"batch{ndim}d", args.out / f"report{ndim}d.parquet"
-if args.scale > 1 and ndim == 3:
-    make_scaled(batch, args.scale)
-else:
-    synthetic.make_batch(batch, ndim)
-run(["process", str(batch), "-p", "control", "-p", "treated", "-o", str(report),
-     "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh"])
-view = ["view", str(report), "--port", str(args.port)] + (["--no-browser"] if args.no_browser else [])
-run(view)
+    ndim = 2 if args.flat else 3
+    batch, report = args.out / f"batch{ndim}d", args.out / f"report{ndim}d.parquet"
+    if args.scale > 1 and ndim == 3:
+        make_scaled(batch, args.scale)
+    else:
+        synthetic.make_batch(batch, ndim)
+    run(["process", str(batch), "-p", "control", "-p", "treated", "-o", str(report),
+         "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh"])
+    run(["view", str(report), "--port", str(args.port)] + (["--no-browser"] if args.no_browser else []))
+
+
+if __name__ == "__main__":
+    main()

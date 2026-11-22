@@ -56,6 +56,15 @@ import numpy as np
 warnings.simplefilter("ignore")
 
 WEIGHTS = "https://zenodo.org/record/6861565/files/MitoNet_v1.pth?download=1"
+
+
+def fetch(url: str, dest: Path) -> Path:
+    """Download ``url`` to ``dest`` unless it is already there."""
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading", url)
+        urllib.request.urlretrieve(url, dest)
+    return dest
 CONFIDENCE = 0.1            # 0.1 against the published mask scored best on a held-out crop; 0.3 loses small ones
 
 
@@ -255,9 +264,7 @@ def main():
     ap.add_argument("--weights", type=Path, default=Path("MitoNet_v1.pth"))
     args = ap.parse_args()
 
-    if not args.weights.exists():
-        print("downloading MitoNet_v1 ->", args.weights)
-        urllib.request.urlretrieve(WEIGHTS, args.weights)
+    fetch(WEIGHTS, args.weights)
     engine = load_engine(args.weights.resolve(), not args.cpu)
     if args.check:
         import torch

@@ -38,11 +38,13 @@ RULES = [
 ]
 
 
-def fetch(url: str, to: Path) -> Path:
-    if not to.exists():
+def fetch(url: str, dest: Path) -> Path:
+    """Download ``url`` to ``dest`` unless it is already there."""
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
         print("downloading", url)
-        urllib.request.urlretrieve(url, to)
-    return to
+        urllib.request.urlretrieve(url, dest)
+    return dest
 
 
 def main() -> None:

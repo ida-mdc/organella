@@ -13,6 +13,8 @@
 # ///
 """Endoplasmic reticulum of the seven beta cells, at the full 4 nm resolution, with ASEM's pretrained model.
 
+Status: not validated; the preprocessing has not been checked against ASEM's own.
+
 The beta-cell masks are 16 nm; the raw volumes behind them are on OpenOrganelle at 4 nm, and the
 ER is a thin tubular network that the 16 nm data cannot resolve. ASEM (Kirchhausen lab, `incasem`)
 publishes a 3D U-Net for the ER of high-pressure-frozen FIB-SEM at 4 x 4 x 4 nm. This script runs
@@ -33,6 +35,7 @@ Written per cell, in OUT_DIR:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import time
 import urllib.request
@@ -44,6 +47,15 @@ import numpy as np
 warnings.simplefilter("ignore")
 
 WEIGHTS = "https://asem-project.s3.amazonaws.com/models/pretrained_checkpoints/model_checkpoint_1669_er_HPF.pt"
+
+
+def fetch(url: str, dest: Path) -> Path:
+    """Download ``url`` to ``dest`` unless it is already there."""
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading", url)
+        urllib.request.urlretrieve(url, dest)
+    return dest
 
 
 # ── the network: ASEM's U-Net (valid convolutions, 3 x 2 downsampling, 32 base feature maps) ──
@@ -203,30 +215,24 @@ def run_cell(cell, loc, data_dir: Path, out_dir: Path, model, device, k, half, m
     done = skipped = 0
     t0 = time.time()
     total = int(np.prod([-(-s // o) for s in shape4]))
-    for z in range(0, shape4[0], o):
-        for y in range(0, shape4[1], o):
-            for x in range(0, shape4[2], o):
-                sl = tuple(slice(a, min(a + o, s)) for a, s in zip((z, y, x), shape4))
-                m = inside[sl[0].start // 4:-(-sl[0].stop // 4), sl[1].start // 4:-(-sl[1].stop // 4),
-                           sl[2].start // 4:-(-sl[2].stop // 4)]
-                if not m.any():
-                    skipped += 1
-                    continue
-                lo = (z - ctx, y - ctx, x - ctx)
-                block = read_box(arr, loc, lo, [a + n for a in lo])
-                eq = equalise(block, lo_v, hi_v, invert)
-                t = torch.from_numpy(eq.astype(np.float32) / 255 * 2 - 1)[None, None].to(device)
-                with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.float16, enabled=half):
-                    p = torch.softmax(model(t).float(), 1)[0, 1].cpu().numpy()
-                store[sl] = (p[:sl[0].stop - sl[0].start, :sl[1].stop - sl[1].start, :sl[2].stop - sl[2].start] > 0.5
-                             ).astype(np.uint8)
-                done += 1
-                if done % 20 == 0:
-                    print(f"{cell}: {done} blocks, {skipped} skipped of {total}, {time.time() - t0:.0f} s", flush=True)
-                if max_blocks and done >= max_blocks:
-                    break
-            if max_blocks and done >= max_blocks:
-                break
+    for z, y, x in itertools.product(*(range(0, size, o) for size in shape4)):     # blocks of the output, z slowest
+        sl = tuple(slice(a, min(a + o, s)) for a, s in zip((z, y, x), shape4))
+        m = inside[sl[0].start // 4:-(-sl[0].stop // 4), sl[1].start // 4:-(-sl[1].stop // 4),
+                   sl[2].start // 4:-(-sl[2].stop // 4)]
+        if not m.any():
+            skipped += 1
+            continue
+        lo = (z - ctx, y - ctx, x - ctx)
+        block = read_box(arr, loc, lo, [a + n for a in lo])
+        eq = equalise(block, lo_v, hi_v, invert)
+        t = torch.from_numpy(eq.astype(np.float32) / 255 * 2 - 1)[None, None].to(device)
+        with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.float16, enabled=half):
+            p = torch.softmax(model(t).float(), 1)[0, 1].cpu().numpy()
+        store[sl] = (p[:sl[0].stop - sl[0].start, :sl[1].stop - sl[1].start, :sl[2].stop - sl[2].start] > 0.5
+                     ).astype(np.uint8)
+        done += 1
+        if done % 20 == 0:
+            print(f"{cell}: {done} blocks, {skipped} skipped of {total}, {time.time() - t0:.0f} s", flush=True)
         if max_blocks and done >= max_blocks:
             break
     print(f"{cell}: {done} blocks done, {skipped} outside the cell, {time.time() - t0:.0f} s", flush=True)
@@ -254,9 +260,7 @@ def main():
     ap.add_argument("--max-blocks", type=int, default=0, help="stop after this many blocks (smoke test)")
     args = ap.parse_args()
 
-    if not args.weights.exists():
-        print("downloading ASEM ER weights ->", args.weights)
-        urllib.request.urlretrieve(WEIGHTS, args.weights)
+    fetch(WEIGHTS, args.weights)
     locations = json.loads(args.locations.read_text())
     cells = [c for c in args.cells.split(",") if c] or list(locations)
     args.out_dir.mkdir(parents=True, exist_ok=True)

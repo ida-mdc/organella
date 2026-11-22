@@ -26,7 +26,7 @@ URL = "https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/026/S-BIAD1026/Files/Nuclei_
 OVULES = ("1135", "1136", "1137", "1139", "1170")
 
 
-def fetch(ovule: str, kind: str, data: Path) -> np.ndarray:
+def labels_of(ovule: str, kind: str, data: Path) -> np.ndarray:
     """One label file of one ovule out of the archive (retried: the server drops long connections)."""
     cache = data / "ovule_raw"
     for attempt in range(15):
@@ -50,7 +50,7 @@ def main() -> None:
     args = ap.parse_args()
     data = args.data
     for ovule in args.ovules.split(","):
-        cells, nuclei = fetch(ovule, "cellseg", data), fetch(ovule, "n_stain_StarDist_goldGT", data)
+        cells, nuclei = labels_of(ovule, "cellseg", data), labels_of(ovule, "n_stain_StarDist_goldGT", data)
         common = tuple(slice(0, min(a, b)) for a, b in zip(cells.shape, nuclei.shape))      # a stack can be a slice or a row longer than the other
         cells, nuclei = cells[common], nuclei[common]
         folder = data / "ovule_input" / f"ovule{ovule}"

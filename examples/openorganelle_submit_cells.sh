@@ -7,7 +7,7 @@
 # Run from the repository root, on the login node. The environment is synced once here and the jobs are told not to sync it
 # again, so jobs starting together cannot rebuild it under each other.
 #
-# DATASETS    which volumes (default: jrc_hela-2 jrc_hela-3 jrc_mus-liver-6 jrc_mus-liver-7)
+# DATASETS    which volumes (default: the six of openorganelle_submit_all.sh)
 # SCALE, MASK_SCALE, MIN_UM3, REACH_UM, CHUNK_EDGE, THREADS, CACHE_GB   as in openorganelle_slurm.sh, passed on as they are
 # MEM, TIME   what each cell's job asks for (default 160G and 2-00:00:00); CPUS, default 16
 # CUT_MEM, CUT_TIME   what the cutting job asks for (default 64G and 12:00:00)
@@ -15,7 +15,7 @@
 # AT_ONCE     the most cell jobs running at once (default: no limit)
 # NODES       with CELLS naming ONE cell: run that cell on this many nodes at once (a dask cluster inside one allocation, for a cell
 #             too big for one node) instead of as one array task; MEM and CPUS are per node. WORKERS_PER_NODE and MESH_WORKERS
-#             are those of openorganelle_cells_slurm.sh.
+#             are those of openorganelle_multinode_slurm.sh.
 # CELLS       run only these cells ("hela-2_01"); the volume must already have been cut, so use DATASETS with one volume,
 #             and this submits the cell jobs and the merge, not the cutting
 set -eu
@@ -24,7 +24,7 @@ out=${1:?usage: sh examples/openorganelle_submit_cells.sh OUT}
 uv sync --quiet
 export UV_NO_SYNC=1
 script=examples/openorganelle_cells_slurm.sh
-for dataset in ${DATASETS:-jrc_hela-2 jrc_hela-3 jrc_mus-liver-6 jrc_mus-liver-7}; do
+for dataset in ${DATASETS:-jrc_hela-2 jrc_hela-3 jrc_mus-liver-6 jrc_mus-liver-7 jrc_ctl-id8-2 jrc_choroid-plexus-2}; do
     short=${dataset#jrc_}
     after=""
     if [ -z "${CELLS:-}" ]; then
@@ -37,7 +37,7 @@ for dataset in ${DATASETS:-jrc_hela-2 jrc_hela-3 jrc_mus-liver-6 jrc_mus-liver-7
     if [ -n "${NODES:-}" ]; then
         [ "$(echo $CELLS | wc -w)" = 1 ] || { echo "NODES needs CELLS to name exactly one cell" >&2; exit 2; }
         array=$(sbatch --parsable --job-name="cell-$short" --nodes="$NODES" --ntasks-per-node=1 --cpus-per-task="${CPUS:-16}" \
-            --mem="${MEM:-160G}" --time="${TIME:-2-00:00:00}" --output="cell-$short-%j.log" --export=ALL "$script" cell-multinode "$dataset" "$out")
+            --mem="${MEM:-160G}" --time="${TIME:-2-00:00:00}" --output="cell-$short-%j.log" --export=ALL examples/openorganelle_multinode_slurm.sh "$dataset" "$out")
         tasks="$NODES nodes"
     else
         array=$(sbatch --parsable $after --job-name="cell-$short" --array="$tasks" --cpus-per-task="${CPUS:-16}" --mem="${MEM:-160G}" \

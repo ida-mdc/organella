@@ -24,7 +24,7 @@ from organella.cells.folders import write_cell_folder
 from organella.sources.arrays import open_store_array
 
 BUCKET = "janelia-cosem-datasets"
-SEG = "recon-1/labels/inference/segmentations"
+SEG_ROOT = "recon-1/labels/inference/segmentations"
 EM = "recon-1/em/fibsem-uint8"
 
 
@@ -39,11 +39,12 @@ def voxel_um(store: str, array: str, scale: str) -> tuple[float, ...]:
     raise SystemExit(f"no scale {scale} in {array}")
 
 
-def present(store: str, names: list[str], scale: str) -> list[str]:
+def present(store: str, seg_root: str, names: list[str], scale: str) -> list[str]:
+    """The structures among ``names`` that have an array at ``scale`` under ``seg_root``."""
     found = []
     for name in names:
         try:
-            open_store_array(store, f"{SEG}/{name}/{scale}")
+            open_store_array(store, f"{seg_root}/{name}/{scale}")
             found.append(name)
         except FileNotFoundError:
             continue
@@ -51,7 +52,6 @@ def present(store: str, names: list[str], scale: str) -> list[str]:
 
 
 def main() -> None:
-    global SEG
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("dataset")
     ap.add_argument("out", type=Path)
@@ -59,15 +59,14 @@ def main() -> None:
     ap.add_argument("--mask-scale", default="s4")
     ap.add_argument("--min-um3", type=float, default=100.0)
     ap.add_argument("--entities", default="mito,er,ld,nuc_mem,er-sheets,er-tubules")
-    ap.add_argument("--seg-root", default=SEG, help="where the label arrays are, inside the store")
+    ap.add_argument("--seg-root", default=SEG_ROOT, help="where the label arrays are, inside the store")
     ap.add_argument("--cell-array", default="cell", help="the array in which every cell has its own id")
     ap.add_argument("--prefix", help="the cells' names, <prefix>_01 (default: the dataset's name without jrc_ and the mus-)")
     args = ap.parse_args()
-    SEG = args.seg_root
 
     store = f"s3://{BUCKET}/{args.dataset}/{args.dataset}.zarr"
-    names = present(store, args.entities.split(","), args.scale)
-    cell_array = f"{SEG}/{args.cell_array}"
+    names = present(store, args.seg_root, args.entities.split(","), args.scale)
+    cell_array = f"{args.seg_root}/{args.cell_array}"
     coarse_um = voxel_um(store, cell_array, args.mask_scale)
     work_um = voxel_um(store, cell_array, args.scale)
     labels = open_store_array(store, f"{cell_array}/{args.mask_scale}").compute()
@@ -75,7 +74,7 @@ def main() -> None:
     print(f"{args.dataset}: {labels.shape} at {args.mask_scale}, {len(set(labels.ravel().tolist())) - 1} cells, entities {names}")
     found = cells_at_scale(labels, coarse_um, work_um, work_shape)
     # The published arrays are binary, so every structure is a mask; there is no label array to take instances from.
-    entities = {n: {"array": f"{SEG}/{n}", "kind": "mask"} for n in names}
+    entities = {n: {"array": f"{args.seg_root}/{n}", "kind": "mask"} for n in names}
     prefix = args.prefix or args.dataset.replace("jrc_mus-", "").replace("jrc_", "").replace("-", "")
     kept = 0
     for c in found:
@@ -84,12 +83,8 @@ def main() -> None:
         kept += 1
         folder = write_cell_folder(
             args.out / f"{prefix}_{c.number:02d}", c, store=store, scale=args.scale, source=EM, entities=entities,
-            object_name="cell", derived_from={"method": "published cell labels", "array": cell_array, "mask_scale": args.mask_scale})
-        # The store records no voxel size on these arrays themselves, so the manifest gives it.
-        manifest = folder / "source.json"
-        data = json.loads(manifest.read_text())
-        data["voxel_size_um"] = list(work_um)
-        manifest.write_text(json.dumps(data, indent=2) + "\n")
+            object_name="cell", derived_from={"method": "published cell labels", "array": cell_array, "mask_scale": args.mask_scale},
+            voxel_size_um=work_um)          # the store records no voxel size on these arrays themselves
         print(f"{folder.name}: {c.volume_um3:8.0f} um3  {'cut off at ' + c.touches_edge if c.touches_edge else ''}")
     print(f"{kept} of {len(found)} cells kept (>= {args.min_um3:g} um3) -> {args.out}")
 

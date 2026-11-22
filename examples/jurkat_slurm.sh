@@ -28,24 +28,17 @@ set -eu
 
 out=${1:?usage: sbatch examples/jurkat_slurm.sh OUT}
 step=${STEP:-all}
-scale=${SCALE:-s3}
 threads=${THREADS:-${SLURM_CPUS_PER_TASK:-4}}
 cache_gb=${CACHE_GB:-4}
 chunk_edge=${CHUNK_EDGE:-128}
 reach=${REACH_UM:-1}
-store=s3://janelia-cosem-datasets/jrc_jurkat-1/jrc_jurkat-1.n5
 
 cd "${SLURM_SUBMIT_DIR:-.}"
 mkdir -p "$out"
+. examples/openorganelle_lib.sh      # how jrc_jurkat-1 is cut apart; it reads SCALE and MASK_SCALE
 
 cut_cells() {
-    uv run organella cells "$store" "$out/cells" --prefix jurkat --source em/fibsem-uint16 \
-        --membrane labels/pm_seg --outside labels/ecs_seg --seed labels/nucleus_seg \
-        --scale "$scale" --mask-scale s4 \
-        --entity mito=labels/mito_seg --entity mito-mem=labels/mito-mem_seg \
-        --entity er=labels/er_seg --entity golgi=labels/golgi_seg --entity lyso=labels/lyso_seg \
-        --entity ld=labels/ld_seg --entity endo=labels/endo_seg --entity nucleus=labels/nucleus_seg \
-        --instances mito,mito-mem,er,golgi,lyso,ld,endo,nucleus
+    openorganelle_cut jrc_jurkat-1 "$out" "$out/cells"
 }
 
 # Measures the cells linked into folder $1 into report $2. Every job writes its geometry into the one folder, a

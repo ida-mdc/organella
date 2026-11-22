@@ -29,13 +29,13 @@ FILES = ["images/train.tif", "labels-semantic/train.tif", "labels-instance/train
 CLASSES = {2: "mitochondrion", 3: "alpha_granule", 4: "canalicular_vessel", 5: "dense_granule", 6: "dense_granule_core"}
 
 
-def fetch(name: str, data: Path) -> Path:
-    to = data / "platelet_em" / name
-    if not to.exists():
-        to.parent.mkdir(parents=True, exist_ok=True)
-        print("downloading", name)
-        urllib.request.urlretrieve(BASE + name, to)
-    return to
+def fetch(url: str, dest: Path) -> Path:
+    """Download ``url`` to ``dest`` unless it is already there."""
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading", url)
+        urllib.request.urlretrieve(url, dest)
+    return dest
 
 
 def main() -> None:
@@ -45,7 +45,7 @@ def main() -> None:
     ap.add_argument("--margin", type=int, default=25, help="pixels kept around each platelet")
     ap.add_argument("--min-pixels", type=int, default=20000, help="smallest platelet kept (pixels of 10 x 10 nm); the rest are slivers")
     args = ap.parse_args()
-    image, semantic, cell_rgba = (tifffile.imread(fetch(f, args.data)) for f in FILES)
+    image, semantic, cell_rgba = (tifffile.imread(fetch(BASE + f, args.data / "platelet_em" / f)) for f in FILES)
     # The instance map stores one colour per cell; the four channels together are its id.
     cell_id = cell_rgba.astype(np.uint32)
     cell_id = cell_id[..., 0] | (cell_id[..., 1] << 8) | (cell_id[..., 2] << 16)
@@ -58,7 +58,7 @@ def main() -> None:
             mask = cell_id[z] == cid
             if mask.sum() < args.min_pixels:
                 continue
-            name = f"slice{z:02d}_{n + 1:02d}"   # one underscore, as the landing page splits names
+            name = f"slice{z:02d}_{n + 1:02d}"
             folder = out / f"z{z:02d}" / name
             folder.mkdir(parents=True, exist_ok=True)
             # The folder holds the platelet and a margin around it, not the 800 x 800 slice.

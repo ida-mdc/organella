@@ -1,19 +1,20 @@
 #!/bin/bash
 # One OpenOrganelle volume, every cell in it, measured with contacts, skeletons (HeLa) and 3D geometry: the HeLa cells of
-# Heinrich et al. (Nature 2021) and the mouse-liver volumes of Parlakgül, Arruda et al. (Nature 2022).
+# Heinrich et al. (Nature 2021), the mouse-liver volumes of Parlakgül, Arruda et al. (Nature 2022), a killer T cell on an
+# ovarian cancer cell (ctl-id8-2) and the choroid plexus (choroid-plexus-2).
 #
 #   sbatch examples/openorganelle_slurm.sh DATASET OUT
-#   sh examples/openorganelle_submit_all.sh OUT           all four, side by side
+#   sh examples/openorganelle_submit_all.sh OUT           all six, side by side
 #
-# DATASET is jrc_hela-2, jrc_hela-3, jrc_mus-liver-6 or jrc_mus-liver-7. Run from the repository root. OUT gets
+# DATASET is jrc_hela-2, jrc_hela-3, jrc_mus-liver-6, jrc_mus-liver-7, jrc_ctl-id8-2 or jrc_choroid-plexus-2. Run from the repository root. OUT gets
 # <OUT>/<dataset>/cells (a manifest and a small mask per cell), the report <OUT>/<dataset>.parquet and its geometry
 # <OUT>/<dataset>_meshes. Nothing is downloaded: the cells are read from S3 by the job. A job that is killed and submitted
 # again carries on where it stopped (--resume), so a time limit costs only the cell it was in.
 #
-# SCALE       the scale every cell is measured at (default s2 for all four: HeLa 16 nm laterally and 21 nm in z, liver
-#             32 nm). The papers measured at 4 and 8 nm (s0 and s1); a finer one takes more of everything, see below.
-# MASK_SCALE  a coarser scale the cells are cut apart at, read whole (default s3 for HeLa, s4 for liver).
-# MIN_UM3     liver only: cells smaller than this are the slivers of cells the volume cuts off (default 100).
+# SCALE       the scale every cell is measured at (default s2, except s3 for choroid-plexus-2: HeLa 16 nm laterally and 21 nm
+#             in z, liver 32 nm). The papers measured at 4 and 8 nm (s0 and s1); a finer one takes more of everything, see below.
+# MASK_SCALE  a coarser scale the cells are cut apart at, read whole (default s3 for HeLa and ctl-id8-2, s4 for liver and choroid plexus).
+# MIN_UM3     liver and ctl-id8-2: cells smaller than this are the slivers of cells the volume cuts off (default 100, and 50 for ctl-id8-2).
 # REACH_UM    how far distances are exact (default 1). The reach must fit in CHUNK_EDGE voxels: 1 um is 63 voxels at HeLa
 #             s2 and 31 at liver s2; at HeLa s1 it is 125 and needs CHUNK_EDGE=192, and at s0 use REACH_UM=0.5.
 # THREADS, CACHE_GB, CHUNK_EDGE   --threads, --cache-gb and --chunk-edge (defaults 16, 4 and 128).
