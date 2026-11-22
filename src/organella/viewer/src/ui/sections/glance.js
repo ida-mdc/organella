@@ -2,8 +2,6 @@
 function goToChart(ent, col) {
   if (st.statsEntity !== ent) {
     st.statsEntity = ent;
-    var sel = document.getElementById('stats-entity-select');
-    if (sel) sel.value = ent;
     renderEntityStats();
   }
   var needle = '|' + ent + '|' + col + '|';

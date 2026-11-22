@@ -124,10 +124,9 @@ async function openInstance(item, title) {
 
 // ── the instances, in the viewer ────────────────────────────────────────────
 //
-// The gallery used to sit under each structure's charts, which put the shapes behind a
-// scroll from the numbers they explain and left the viewer's column empty of them. With a
-// viewer beside the charts, it is a tab of it: the same cards, one structure at a time, and
-// the structure follows the one the charts are on until the reader picks another.
+// The gallery is a tab of the viewer beside the charts, so the shapes sit next to the numbers
+// they explain: cards of one structure at a time, and the structure follows the one the charts
+// are on until the reader picks another.
 var dockState = { tab: 'scene', entity: null, followed: null, drawn: null };
 
 /** Structures with geometry to browse: labelled ones card by card, masks one per object. */

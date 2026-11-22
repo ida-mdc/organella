@@ -13,9 +13,6 @@
 function polarityOverlay(THREE, frame, o) {
   var group = new THREE.Group();
   var c = frame.centre, a = frame.axis, L = frame.reach * 1.1;
-  // Overlays are neutral: a hue on this stage means a structure, and blue and orange are the two
-  // groups everywhere else in the report.
-  var BLUE = new THREE.Color('#1b222b');
   var vec = function(p){ return new THREE.Vector3(p[0], p[1], p[2]); };
   // A word on the picture: colour is for structures, so what an arrow or a ring *is* is written.
   var textAt = function(text, p, colour, width, opacity) {
@@ -260,16 +257,16 @@ function polarityOverlay(THREE, frame, o) {
     }
     if (flat && layout === 'cart') {
       var ink = '#1b222b', soft = '#3c4a5d';
-      [[-R, '180\u00b0'], [0, '90\u00b0'], [R, '0\u00b0']].forEach(function(e) { label(e[1], e[0], -R * 0.1, ink, R * 0.6); });
-      label('angle to ' + (o.refName || 'the reference') + '  (0\u00b0 = towards it)', 0, -R * 0.24, ink, R * 0.65);
-      [1 / 3, 2 / 3, 1].forEach(function(f) { label(fmtValue(R * f) + ' \u00b5m', -R * 0.84, R * f + R * 0.06, soft, R * 0.6); });
+      [[-R, '180°'], [0, '90°'], [R, '0°']].forEach(function(e) { label(e[1], e[0], -R * 0.1, ink, R * 0.6); });
+      label('angle to ' + (o.refName || 'the reference') + '  (0° = towards it)', 0, -R * 0.24, ink, R * 0.65);
+      [1 / 3, 2 / 3, 1].forEach(function(f) { label(fmtValue(R * f) + ' µm', -R * 0.84, R * f + R * 0.06, soft, R * 0.6); });
       label('distance from the ' + noun() + ' centre', -R * 0.45, R * 1.12, ink, R * 0.65);
     }
     if (flat && whole) {
       var inkText = '#1b222b', wide = R * 1.0;
-      label('towards ' + (o.refName || 'the reference') + '  0\u00b0', R * 0.62, -R * 0.13, inkText, wide * 0.9);
-      label('away  180\u00b0', -R * 0.78, -R * 0.13, inkText, wide * 0.7);
-      label('90\u00b0', 0, R * 1.12, inkText, wide * 0.35);
+      label('towards ' + (o.refName || 'the reference') + '  0°', R * 0.62, -R * 0.13, inkText, wide * 0.9);
+      label('away  180°', -R * 0.78, -R * 0.13, inkText, wide * 0.7);
+      label('90°', 0, R * 1.12, inkText, wide * 0.35);
       [1 / 3, 2 / 3, 1].forEach(function(f) {
         var value = o.radiusMode === 'membrane' && frame.depthReach
           ? frame.depthReach * (1 - f) : R * f;
@@ -306,7 +303,7 @@ function polarityOverlay(THREE, frame, o) {
   };
   group.add(arrow(a, L, 0x5a6e88, 6, 0.1));
   if (!POLAR_FLATTENS[o.aspect] || sT0(o) < 0.05) {
-    textAt('towards ' + (o.refName || 'the reference') + '  0\u00b0',
+    textAt('towards ' + (o.refName || 'the reference') + '  0°',
            [c[0] + a[0] * L * 0.78, c[1] + a[1] * L * 0.78 + L * 0.09, c[2] + a[2] * L * 0.78], '#2b3644', L * 0.62);
   }
   if ((o.aspect === 'angle' || o.aspect === 'index') && frame.mean && frame.R > 0.01) {
@@ -339,4 +336,113 @@ function polarityOverlay(THREE, frame, o) {
   dot.renderOrder = 8;
   group.add(dot);
   return group;
+}
+
+// ── how the cell turns into a chart ─────────────────────────────────────────
+//
+// What the slider of a polarity chart moves: the positions of the overlay's points and the
+// pose of the meshes, from the cell (t = 0) to the chart (t = 1).
+
+/** Which way a chart lays the instances out, by what the chart is. */
+var POLAR_LAYOUTS = { map: 'half', cellmap: 'circle', where: 'cart', index: 'unit' };
+
+/** The ones that lay the cell flat into a chart, and so turn it to face the camera. */
+var POLAR_FLATTENS = { map: true, cellmap: true, where: true };
+
+/** The radius the chart plots for one reading: its distance, or its depth read to the boundary. */
+function polarPlotRadius(frame, unit, radiusMode) {
+  if (radiusMode === 'membrane' && unit.depth != null && frame.depthReach != null) {
+    // The boundary at the rim and the deepest in the middle, the way the chart draws it.
+    return frame.depthReach - unit.depth;
+  }
+  return unit.dist;
+}
+
+/**
+ * Where one direction and distance is, a fraction `t` of the way from where it sits in the
+ * cell (t = 0) to where a chart plots it (t = 1).
+ *
+ * The three layouts are the three charts. `half` is the plot of angle to the axis against
+ * distance: the instance is turned about the axis into the half-plane of `axis` and `u`,
+ * which keeps its distance and its angle to the axis and loses only the rotation about it -
+ * which is the part the plot leaves out. `circle` is the full circle: the instance's angle
+ * once projected onto that plane, at its distance. `cart` is the scatter of angle against
+ * distance, angle across and distance up. The last two go there in a straight line.
+ * `centreTheta`, where given, is the angle a diamond takes in `circle` in place of its
+ * direction's own: the middle of its dots.
+ * Writes x, y, z into `out` at `at`.
+ */
+function polarMorphPoint(frame, layout, n, dist, radius, t, out, at, centreTheta) {
+  var c = frame.centre, a = frame.axis, u = frame.u, w = frame.w;
+  var na = polDot(n, a), nu = polDot(n, u), nw = polDot(n, w);
+  var k;
+  if (layout === 'half') {
+    var r = dist + (radius - dist) * t;
+    var cone = Math.acos(Math.max(-1, Math.min(1, na)));
+    var phi = Math.atan2(nw, nu) * (1 - t);
+    var side = Math.sin(cone);
+    for (k = 0; k < 3; k++) {
+      out[at + k] = c[k] + r * (na * a[k] + side * (Math.cos(phi) * u[k] + Math.sin(phi) * w[k]));
+    }
+    return;
+  }
+  if (layout === 'unit') {
+    // Out along its own direction to one common distance: what is left once distance is
+    // set aside, which is all R and V look at.
+    var common = frame.reach * 1.1, reachNow = dist + (common - dist) * t;
+    for (k = 0; k < 3; k++) out[at + k] = c[k] + n[k] * reachNow;
+    return;
+  }
+  var along, up;
+  if (layout === 'cart') {
+    var coneAngle = Math.acos(Math.max(-1, Math.min(1, na)));
+    var span = frame.plotReach;
+    along = span - (coneAngle / Math.PI) * 2 * span;
+    up = radius;
+  } else {
+    var theta = centreTheta != null ? centreTheta : Math.atan2(nu, na);
+    along = radius * Math.cos(theta);
+    up = radius * Math.sin(theta);
+  }
+  for (k = 0; k < 3; k++) {
+    var here = c[k] + dist * n[k];
+    var there = c[k] + along * a[k] + up * u[k];
+    out[at + k] = here + (there - here) * t;
+  }
+}
+
+/** Every instance of the frame at `t`, as a flat x, y, z array. */
+function polarMorphPositions(frame, layout, radiusMode, t) {
+  var out = new Float32Array(frame.units.length * 3);
+  frame.units.forEach(function(unit, i) {
+    polarMorphPoint(frame, layout, unit.n, unit.dist,
+                    polarPlotRadius(frame, unit, radiusMode), t, out, 3 * i);
+  });
+  return out;
+}
+
+/**
+ * The turn that lays the plot's plane flat to the camera: axis to the right, `u` up, `w`
+ * towards the viewer - which is how every circular chart is drawn - a fraction `t` of the
+ * way, about the object's centre.
+ */
+function polarMorphPose(THREE, frame, t) {
+  var a = frame.axis, u = frame.u, w = frame.w, c = frame.centre;
+  var turn = new THREE.Matrix4().set(a[0], a[1], a[2], 0, u[0], u[1], u[2], 0,
+                                     w[0], w[1], w[2], 0, 0, 0, 0, 1);
+  var full = new THREE.Quaternion().setFromRotationMatrix(turn);
+  var part = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), full, t);
+  return new THREE.Matrix4().makeTranslation(c[0], c[1], c[2])
+    .multiply(new THREE.Matrix4().makeRotationFromQuaternion(part))
+    .multiply(new THREE.Matrix4().makeTranslation(-c[0], -c[1], -c[2]));
+}
+
+/** Two unit vectors across an axis, so a cone about it can be walked round. */
+function acrossAxis(axis) {
+  var seed = Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  var u = polAdded(seed, polScaled(axis, -polDot(seed, axis)));
+  u = polScaled(u, 1 / polNorm(u));
+  var v = [axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2],
+           axis[0] * u[1] - axis[1] * u[0]];
+  return [u, v];
 }

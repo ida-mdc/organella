@@ -88,10 +88,7 @@ function compositionPanel(container, opt) {
   container.insertAdjacentHTML('beforeend', '<div class="chart-legend">'
     + keys.map(function(name) {
         var rest = name === ' rest';
-        return '<span class="d-inline-flex align-items-center gap-1">'
-          + '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;'
-          + 'background:' + (rest ? '#e4e8ed' : entColor(name)) + '"></span>'
-          + (rest ? 'not in any structure' : dataName(name)) + '</span>';
+        return legendItem(rest ? '#e4e8ed' : entColor(name), rest ? 'not in any structure' : dataName(name), 'square');
       }).join('') + '</div>');
 
   // A bar is shares of one whole, one per structure, whatever it stands for: one object, or
@@ -177,7 +174,7 @@ function compositionPanel(container, opt) {
       yaxis: { type: 'category', automargin: !single, showticklabels: !single,
                ticks: '', showgrid: false, linecolor: 'rgba(0,0,0,0)' },
       showlegend: false, hovermode: 'closest',
-    }, { responsive: true, displayModeBar: false });
+    });
   };
 
   drawBars(container, averaged || objectBars);
@@ -247,7 +244,7 @@ function resolutionText() {
     var nm = sizes.map(function(v){ return Number((v * 1000).toPrecision(3)); });
     var text = nm.every(function(v){ return v === nm[0]; })
       ? nm[0] + ' nm isotropic'
-      : nm.join(' \u00d7 ') + ' nm (' + axes.join(', ').toLowerCase() + ')';
+      : nm.join(' × ') + ' nm (' + axes.join(', ').toLowerCase() + ')';
     if (seen.indexOf(text) < 0) seen.push(text);
   });
   return seen.join('; ');
@@ -279,7 +276,7 @@ function renderOverview() {
   document.getElementById('fact-resolution-row').style.display = resolution ? '' : 'none';
   setText('fact-resolution', resolution);
   document.getElementById('fact-reach-row').style.display = REPORT_REACH_UM === null ? 'none' : '';
-  setText('fact-reach', REPORT_REACH_UM === null ? '' : fmtValue(REPORT_REACH_UM) + ' \u00b5m: a distance further than this reads as the cap');
+  setText('fact-reach', REPORT_REACH_UM === null ? '' : fmtValue(REPORT_REACH_UM) + ' µm: a distance further than this reads as the cap');
   setText('fact-structures-label', 'Structure' + (cols.length === 1 ? '' : 's'));
   setHtml('fact-structures', cols.map(function(c) {
     return '<span class="item"><i style="background:' + entColor(c.name) + '"></i>' + escHtml(c.name) + '</span>';
@@ -312,8 +309,7 @@ function renderOverview() {
     + '</tr>';
   var tbody = rowObjects.map(function(oid) {
     var gid = groupOf[oid] || '';
-    var dot = gid ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'
-      + groupColor(gid) + ';margin-right:4px;flex-shrink:0"></span>' : '';
+    var dot = gid ? dotHtml(groupColor(gid), 'lead') : '';
     var object = OBJECTS.find(function(r){ return r.object_id === oid; }) || {};
     var own = object.object_volume_um3 != null ? object.object_volume_um3 : object.object_area_um2;
     return '<tr>'
@@ -323,7 +319,7 @@ function renderOverview() {
           var r = presence[oid + '|' + c.name];
           if (!r) return '<td class="text-center cs-missing" title="' + escHtml(c.name)
             + ' not found for ' + escHtml(oid) + '">missing</td>';
-          if (c.kind === 'mask') return '<td class="text-center">&#10003;</td>';
+          if (c.kind === 'mask') return '<td class="text-center">✓</td>';
           var n = r.instance_count;
           return '<td class="text-center">' + (n != null ? (+n).toLocaleString() : '–') + '</td>';
         }).join('')

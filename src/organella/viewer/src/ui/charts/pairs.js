@@ -40,9 +40,8 @@ function dimPairs(dims) {
  * both. Every panel has the same two axes, so they are comparable across the row, and there
  * is no sample size at which the encoding stops working.
  *
- * This used to be a lower-triangle subplot matrix, which is compact and unreadable: the
- * pair a panel was about had to be worked out from its position, and at five structures the
- * panels were 148px wide with no axis of their own.
+ * A row of panels, not a lower-triangle subplot matrix: in a matrix the pair a panel is about
+ * has to be worked out from its position, and the panels get narrow with no axis of their own.
  */
 function pairPanels(host, opts) {
   var dims = opts.dims;
@@ -65,17 +64,13 @@ function pairPanels(host, opts) {
          rows:opts.series.reduce(function(all, f){ return all.concat(f.rows); }, []) }]
     : opts.series;
 
-  // One legend for the whole row, not one per panel. Plotly's own sat inside each panel and
-  // landed on its title, and repeating the same two names across every pair was noise even
-  // where it fitted.
+  // One legend for the whole row, not one per panel: Plotly's own sits inside each panel on
+  // its title, and the same two names repeated across every pair are noise.
   if (series.length > 1) {
     var legend = document.createElement('div');
     legend.className = 'chart-legend';
     legend.innerHTML = series.map(function(f) {
-      return '<span class="d-inline-flex align-items-center gap-1">'
-        + '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;'
-        + 'background:' + f.color + '"></span>' + escHtml(f.name)
-        + ' <span class="text-muted">(n=' + f.rows.length + ')</span></span>';
+      return legendItem(f.color, escHtml(f.name) + ' <span class="text-muted">(n=' + f.rows.length + ')</span>');
     }).join('');
     host.appendChild(legend);
   }
@@ -97,10 +92,8 @@ function pairPanels(host, opts) {
   var drawPair = function(pair) {
     row.innerHTML = '';
     var xRange = undefined;
-    var panel = document.createElement('div');
-    panel.className = 'chart-cell';
-    panel.style.cssText = 'width:100%;max-width:520px';
-    row.appendChild(panel);
+    var panel = chartCell(row);
+    panel.style.maxWidth = '520px';
     // A pair of distances is for instances of one structure; a group's pair is for groups,
     // which the viewer draws as the groups themselves.
     if (opts.noun === 'group' && opts.entity) explainButton(panel, groupSpec(opts.entity, 'both', [pair[0], pair[1]]));
@@ -133,7 +126,7 @@ function pairPanels(host, opts) {
       xaxis:{ title:'within (µm) of both', rangemode:'tozero', range:xRange },
       yaxis:{ title:'% of ' + pluralise(member), range:[0, 103], dtick:25, ticksuffix:'%' },
       showlegend:false
-    }, {responsive:true, displayModeBar:false});
+    });
   };
 
   var choiceKey = (opts.noun || '') + '|' + (opts.entity || '');
@@ -156,7 +149,7 @@ function pairPanels(host, opts) {
       + 'into one curve - one step each.');
   }
   if (opts.allMean) {
-    notes.push('Distances are each ' + member + '\u2019s mean to that structure.');
+    notes.push('Distances are each ' + member + '’s mean to that structure.');
   }
   if (notes.length) {
     var note = document.createElement('div');
@@ -170,19 +163,16 @@ function pairPanels(host, opts) {
 function facetLegendHtml(facets) {
   if (!facets.many) return '';
   return '<div class="chart-legend">' + facets.values.map(function(v) {
-    return '<span class="d-inline-flex align-items-center gap-1">'
-      + '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'
-      + gColor(v) + '"></span>' + escHtml(v) + '</span>';
+    return legendItem(gColor(v), escHtml(v));
   }).join('') + '</div>';
 }
 
 /**
  * The facets a population is split into, ready for the panels above.
  *
- * One entry per object or per group, in one place because three sections split the same way
- * and each used to do it themselves.
+ * One entry per object or per group, in one place because three sections split the same way.
  */
-function facetsOf(rows, opts) {
+function facetsOf(rows) {
   var key = plotGroupBy === 'group' ? 'group_id' : 'object_id';
   var values = uniq(rows.map(function(r){ return r[key]; }).filter(Boolean));
   var short = {};

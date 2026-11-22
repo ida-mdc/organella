@@ -647,114 +647,91 @@ function polarCellPoint(objectId, ref, name, radiusMode) {
            r: weightedQuantile(rows.map(function(r){ return toMask ? polarDepth(r, mask) : r.polar_dist_um; }), sizes, 0.5) };
 }
 
-/** Which way a chart lays the instances out, by what the chart is. */
-var POLAR_LAYOUTS = { map: 'half', cellmap: 'circle', where: 'cart', index: 'unit' };
-
-/** The ones that lay the cell flat into a chart, and so turn it to face the camera. */
-var POLAR_FLATTENS = { map: true, cellmap: true, where: true };
-
-/** The radius the chart plots for one reading: its distance, or its depth read to the boundary. */
-function polarPlotRadius(frame, unit, radiusMode) {
-  if (radiusMode === 'membrane' && unit.depth != null && frame.depthReach != null) {
-    // The boundary at the rim and the deepest in the middle, the way the chart draws it.
-    return frame.depthReach - unit.depth;
-  }
-  return unit.dist;
-}
-
-/**
- * Where one direction and distance is, a fraction `t` of the way from where it sits in the
- * cell (t = 0) to where a chart plots it (t = 1).
- *
- * The three layouts are the three charts. `half` is the plot of angle to the axis against
- * distance: the instance is turned about the axis into the half-plane of `axis` and `u`,
- * which keeps its distance and its angle to the axis and loses only the rotation about it -
- * which is the part the plot leaves out. `circle` is the full circle: the instance's angle
- * once projected onto that plane, at its distance. `cart` is the scatter of angle against
- * distance, angle across and distance up. The last two go there in a straight line.
- * `centreTheta`, where given, is the angle a diamond takes in `circle` in place of its
- * direction's own: the middle of its dots.
- * Writes x, y, z into `out` at `at`.
- */
-function polarMorphPoint(frame, layout, n, dist, radius, t, out, at, centreTheta) {
-  var c = frame.centre, a = frame.axis, u = frame.u, w = frame.w;
-  var na = polDot(n, a), nu = polDot(n, u), nw = polDot(n, w);
-  var k;
-  if (layout === 'half') {
-    var r = dist + (radius - dist) * t;
-    var cone = Math.acos(Math.max(-1, Math.min(1, na)));
-    var phi = Math.atan2(nw, nu) * (1 - t);
-    var side = Math.sin(cone);
-    for (k = 0; k < 3; k++) {
-      out[at + k] = c[k] + r * (na * a[k] + side * (Math.cos(phi) * u[k] + Math.sin(phi) * w[k]));
-    }
-    return;
-  }
-  if (layout === 'unit') {
-    // Out along its own direction to one common distance: what is left once distance is
-    // set aside, which is all R and V look at.
-    var common = frame.reach * 1.1, reachNow = dist + (common - dist) * t;
-    for (k = 0; k < 3; k++) out[at + k] = c[k] + n[k] * reachNow;
-    return;
-  }
-  var along, up;
-  if (layout === 'cart') {
-    var coneAngle = Math.acos(Math.max(-1, Math.min(1, na)));
-    var span = frame.plotReach;
-    along = span - (coneAngle / Math.PI) * 2 * span;
-    up = radius;
-  } else {
-    var theta = centreTheta != null ? centreTheta : Math.atan2(nu, na);
-    along = radius * Math.cos(theta);
-    up = radius * Math.sin(theta);
-  }
-  for (k = 0; k < 3; k++) {
-    var here = c[k] + dist * n[k];
-    var there = c[k] + along * a[k] + up * u[k];
-    out[at + k] = here + (there - here) * t;
-  }
-}
-
-/** Every instance of the frame at `t`, as a flat x, y, z array. */
-function polarMorphPositions(frame, layout, radiusMode, t) {
-  var out = new Float32Array(frame.units.length * 3);
-  frame.units.forEach(function(unit, i) {
-    polarMorphPoint(frame, layout, unit.n, unit.dist,
-                    polarPlotRadius(frame, unit, radiusMode), t, out, 3 * i);
-  });
-  return out;
-}
-
-/**
- * The turn that lays the plot's plane flat to the camera: axis to the right, `u` up, `w`
- * towards the viewer - which is how every circular chart is drawn - a fraction `t` of the
- * way, about the object's centre.
- */
-function polarMorphPose(THREE, frame, t) {
-  var a = frame.axis, u = frame.u, w = frame.w, c = frame.centre;
-  var turn = new THREE.Matrix4().set(a[0], a[1], a[2], 0, u[0], u[1], u[2], 0,
-                                     w[0], w[1], w[2], 0, 0, 0, 0, 1);
-  var full = new THREE.Quaternion().setFromRotationMatrix(turn);
-  var part = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), full, t);
-  return new THREE.Matrix4().makeTranslation(c[0], c[1], c[2])
-    .multiply(new THREE.Matrix4().makeRotationFromQuaternion(part))
-    .multiply(new THREE.Matrix4().makeTranslation(-c[0], -c[1], -c[2]));
-}
-
-/** Two unit vectors across an axis, so a cone about it can be walked round. */
-function acrossAxis(axis) {
-  var seed = Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-  var u = polAdded(seed, polScaled(axis, -polDot(seed, axis)));
-  u = polScaled(u, 1 / polNorm(u));
-  var v = [axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2],
-           axis[0] * u[1] - axis[1] * u[0]];
-  return [u, v];
-}
-
 /** The angular bins of the rose: the wedges a reader counts. */
 var POLAR_ANGLE_BINS = 12;
 
 /** Which wedge of the rose an angle to the axis falls in: the last one takes 180° too. */
 function polarBinOf(angle) {
   return Math.min(POLAR_ANGLE_BINS - 1, Math.floor(angle / (180 / POLAR_ANGLE_BINS)));
+}
+
+/**
+ * Every direction the report has, as an angle to the axis towards `ref`, by structure.
+ *
+ * An instance brings its centroid; a mask brings the one centre it has, which is why it
+ * appears as a single reading per object, with no shape. Returns, for the structures that
+ * have a direction in an object that has `ref`:
+ *   relative         per structure, its readings: object, group, unit vector, size weight, angle to the axis,
+ *                    distance from the centre and depth inside the bounding mask (null where not measured)
+ *   kinds            per structure, 'label' (instances) or 'mask' (measured whole)
+ *   structures       the names: the ones with instances first, then the masks, each by name
+ *   refDepth         per object, the depth of the reference's own centre
+ *   mask             the name of the mask that bounds the objects
+ *   hasDepth         whether any reading has a depth, which is what offers the second radius
+ *   masksHaveDepth   whether a mask can be placed at its depth
+ */
+function polarAngles(ref) {
+  var relative = {}, kinds = {};
+  var mask = boundingMaskName();
+  var take = function(name, kind, row) {
+    var axis = polarOffset(row.object_id, ref);
+    var unit = polarUnit(row);
+    if (!axis || !unit || row.polar_dist_um == null || !isFinite(row.polar_dist_um)) return;
+    kinds[name] = kind;
+    // An instance has a distance row to the bounding mask. A mask has none - it was measured as one whole
+    // structure, with no instance to carry a distance - so its own row carries the depth of its centre instead,
+    // which is the same question asked of the one point it has.
+    (relative[name] = relative[name] || []).push({
+      object_id: row.object_id, group_id: row.group_id, unit: unit, weight: polarWeight(row),
+      angle_deg: polarConeDeg(unit, axis.unit), dist_um: row.polar_dist_um,
+      depth_um: polarDepth(row, mask)
+    });
+  };
+  // The reference's own centre, for the marker on 0°: the depth of the same centre the
+  // axis points at, which its structure row carries whether it has instances or not.
+  var refDepth = {};
+  filteredEnts().forEach(function(r) {
+    if (r.entity_name !== ref) return;
+    var depth = r.polar_depth_um;
+    if (depth != null && isFinite(depth)) refDepth[r.object_id] = depth;
+  });
+  filteredInstances().forEach(function(r) {
+    if (r.entity_name !== ref) take(r.entity_name, 'label', r);
+  });
+  filteredEnts().forEach(function(r) {
+    if (r.entity_kind !== 'mask' || r.entity_name === ref) return;
+    if (OBJECTS.some(function(o){ return o.object_mask_name === r.entity_name; })) return;
+    if (relative[r.entity_name] && kinds[r.entity_name] === 'label') return;
+    take(r.entity_name, 'mask', r);
+  });
+  var structures = Object.keys(relative).sort(function(a, b) {
+    return (kinds[a] === kinds[b]) ? a.localeCompare(b) : (kinds[a] === 'label' ? -1 : 1);
+  });
+  var hasDepthIn = function(names) {
+    return names.some(function(name){ return relative[name].some(function(r){ return r.depth_um != null; }); });
+  };
+  return { relative: relative, kinds: kinds, structures: structures, refDepth: refDepth, mask: mask,
+           hasDepth: hasDepthIn(structures),
+           masksHaveDepth: hasDepthIn(structures.filter(function(name){ return kinds[name] === 'mask'; })) };
+}
+
+/**
+ * The objects in scope in group order, then by name: panels that are one per object sit next to the others of their
+ * group, which is what a reader compares them for. `groupOf` maps an object to its group ('' for none), and `groups`
+ * is the same objects as `[{ group, ids }]`, in that order.
+ */
+function polarObjectGroups() {
+  var groupOf = {};
+  OBJECTS.forEach(function(o){ groupOf[String(o.object_id)] = o.group_id || ''; });
+  var objects = scopedObjectNames().slice().sort(function(a, b) {
+    return String(groupOf[a]).localeCompare(String(groupOf[b])) || String(a).localeCompare(String(b));
+  });
+  var groups = [];
+  objects.forEach(function(id) {
+    var g = groupOf[String(id)] || '';
+    var entry = groups.find(function(e){ return e.group === g; });
+    if (!entry) groups.push(entry = { group: g, ids: [] });
+    entry.ids.push(id);
+  });
+  return { groupOf: groupOf, objects: objects, groups: groups };
 }

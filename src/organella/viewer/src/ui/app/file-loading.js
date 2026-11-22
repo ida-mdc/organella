@@ -95,7 +95,7 @@ function isParquetName(name) {
 }
 
 function showLoadError(err) {
-  // Nothing is loading any more, so how to make one is worth saying again.
+  // Loading has ended, so say again how to make a report.
   showMakeAReport(true);
   document.getElementById('landing-loading').classList.add('d-none');
   document.getElementById('landing-error').classList.remove('d-none');

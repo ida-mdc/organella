@@ -12,6 +12,19 @@
 // the structure: a box is unbeatable for "are these bigger than those", and a curve is the
 // only one that still works when a facet holds two instances or ten thousand.
 
+/** What every chart is drawn with: it follows its container, and has no toolbar. */
+var PLOT_CONFIG = { responsive: true, displayModeBar: false };
+
+/** A card for one chart in `host` (a fixed `width` in px, or `wide` to span two columns); the chart and its notes go inside it. */
+function chartCell(host, opts) {
+  opts = opts || {};
+  var cell = document.createElement('div');
+  cell.className = 'chart-cell' + (opts.wide ? ' wide' : '');
+  if (opts.width) cell.style.width = opts.width + 'px';
+  host.appendChild(cell);
+  return cell;
+}
+
 /**
  * Every chart through one door, so they read as one report: titles on the left over the plot
  * and not floating in the middle, one type size, one ink. What each chart *says* stays
@@ -19,6 +32,7 @@
  */
 function drawPlot(el, traces, layout, config) {
   layout = layout || {};
+  config = config || PLOT_CONFIG;
   if (layout.title && layout.title.text) {
     layout.title = Object.assign({ x: 0, xref: 'container', xanchor: 'left', y: 0.98,
       yref: 'container', yanchor: 'top', font: { size: 14, color: CS.ink } }, layout.title);
@@ -112,10 +126,7 @@ function flatRange(span, opts) {
 function distributionPanel(host, opts) {
   var series = opts.series.filter(function(f){ return f.values.length; });
   if (!series.length) return null;
-  var el = document.createElement('div');
-  el.className = 'chart-cell';
-  el.style.width = (opts.width || PANEL_WIDTH) + 'px';
-  host.appendChild(el);
+  var el = chartCell(host, { width: opts.width || PANEL_WIDTH });
   if (opts.explain) explainButton(el, opts.explain);
   if (opts.heading) {
     var heading = document.createElement('div');
@@ -221,7 +232,7 @@ function distributionPanel(host, opts) {
         x: f.units.map(function(_, k) {
           return at + (f.units.length > 1 ? (k / (f.units.length - 1) - 0.5) * 0.4 : 0);
         }),
-        y: f.units, text: f.unitIds || f.units.map(function(_, k){ return 'cell ' + (k + 1); }),
+        y: f.units, text: f.unitIds || f.units.map(function(_, k){ return noun() + ' ' + (k + 1); }),
         marker:{ symbol:'diamond', size:9, color:f.color, line:{ color:CS.ink, width:1.2 } },
         hovertemplate:'%{text}: %{y:.3g}<extra>median of one ' + noun() + '</extra>' });
     });
@@ -281,7 +292,7 @@ function distributionPanel(host, opts) {
                          y0:opts.reference, y1:opts.reference,
                          line:{ color:CS.ink3, width:1, dash:'dot' } });
   }
-  drawPlot(plotEl, traces, layout, {responsive:true, displayModeBar:false});
+  drawPlot(plotEl, traces, layout);
   // A diamond is a cell: press it and the viewer shows that cell.
   if (dotsDrawn && plotEl.on) {
     plotEl.on('plotly_click', function(event) {
@@ -331,7 +342,7 @@ function sourceFold(opts, series, comparisons) {
   var total = series.reduce(function(n, f){ return n + f.values.length; }, 0);
   var lines = [];
   if (cols.length) {
-    lines.push('<b>What:</b> the report\u2019s <code>' + cols.map(escHtml).join('</code>, <code>')
+    lines.push('<b>What:</b> the report’s <code>' + cols.map(escHtml).join('</code>, <code>')
       + '</code>' + (perCell ? ', one value per ' + escHtml(noun()) + '.'
         : ' of every ' + escHtml(opts.noun ? singularOf(opts.noun) : 'instance') + ' - '
           + total.toLocaleString() + ' rows, one value each.'));
@@ -346,7 +357,7 @@ function sourceFold(opts, series, comparisons) {
   var tested = comparisons.filter(function(c){ return c.test; })[0];
   if (tested) {
     var t = tested.test;
-    lines.push('<b>Compared:</b> Mann\u2013Whitney U, two-sided (' + t.method + '), on one median per '
+    lines.push('<b>Compared:</b> Mann–Whitney U, two-sided (' + t.method + '), on one median per '
       + escHtml(noun()) + '.');
     var hidden = comparisons.filter(function(c){ return c.test && !c.test.floor && c.test.p > 0.05; });
     var shownBrackets = comparisons.filter(function(c){ return c.test && c.test.p <= 0.05; });
@@ -377,11 +388,11 @@ function sizeLine(series, word, dotsDrawn) {
   var of = word ? pluralise(word) : 'values';
   var parts = series.map(function(f) {
     var cells = f.units && f.units.length < f.values.length && !isUngrouped(series)
-      ? ' \u00b7 ' + f.units.length + ' ' + noun(f.units.length !== 1) : '';
+      ? ' · ' + f.units.length + ' ' + noun(f.units.length !== 1) : '';
     return '<span class="cc-n"><i style="background:' + f.color + '"></i>' + escHtml(f.label)
       + ' <b>' + f.values.length.toLocaleString() + '</b> ' + escHtml(of) + cells + '</span>';
   });
   line.innerHTML = parts.join('')
-    + (dotsDrawn ? '<span class="cc-key">\u25c6 median per ' + escHtml(noun()) + '</span>' : '');
+    + (dotsDrawn ? '<span class="cc-key">◆ median per ' + escHtml(noun()) + '</span>' : '');
   return line;
 }

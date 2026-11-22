@@ -52,7 +52,7 @@ function bracketLayout(layout, comparisons, span) {
         + (c.perObject ? ' ' + noun(true) + ', each one median' : '') + ')'
         + (t.floor ? '. The lowest p possible with this many is '
             + formatP(t.pMin).replace(/^p (= )?/, '') + '.' : '')
-        + (t.delta != null ? ' Cliff\u2019s delta ' + t.delta.toFixed(2) + '.' : ''),
+        + (t.delta != null ? ' Cliff’s delta ' + t.delta.toFixed(2) + '.' : ''),
       font: { family: CS.sans, size: 10.5, color: CS.ink2 }
     });
   });
@@ -77,8 +77,8 @@ function bracketLayout(layout, comparisons, span) {
 /**
  * The pairwise results as a line of text, for a chart a bracket does not suit.
  *
- * No "Mann-Whitney U, two-sided" heading on each one: with a dozen panels in a block it was
- * repeated a dozen times, and the section says it once already.
+ * No "Mann-Whitney U, two-sided" heading on each one: a block of a dozen panels would
+ * repeat it a dozen times, and the section says it once already.
  */
 function significanceNote(container, comparisons, unit) {
   if (!comparisons.length) return;
@@ -89,12 +89,12 @@ function significanceNote(container, comparisons, unit) {
   if (!comparisons.length) return;
   note.innerHTML = comparisons.map(function(c) {
     // The short labels, not the full names: object ids are long shared paths, and set
-    // inline they broke across the stars and the p-value until the three parts read as
+    // inline they break across the stars and the p-value until the three parts read as
     // unrelated fragments. The full names are on the row's title.
     var a = escHtml(c.aLabel || c.aName), b = escHtml(c.bLabel || c.bName);
     var t = c.test;
     if (!t) return '';
-    var signed = function(v){ return (v > 0 ? '+' : v < 0 ? '\u2212' : '') + fmtValue(Math.abs(v)); };
+    var signed = function(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + fmtValue(Math.abs(v)); };
     return '<div class="sig-note-row" title="' + escHtml(c.aName + ' vs ' + c.bName) + '">'
       + '<span class="sig-note-stars">' + significanceStars(t.p) + '</span> '
       + a + ' vs ' + b + ' <span class="sig-note-p">(' + formatP(t.p) + '; ' + t.n1 + ' vs ' + t.n2
@@ -102,7 +102,7 @@ function significanceNote(container, comparisons, unit) {
       + (t.delta != null
           ? '<div class="sig-note-eff">' + a + ' is above ' + b + ' in '
             + Math.round(100 * (1 + t.delta) / 2) + '% of ' + (c.perObject ? noun() + ' ' : '')
-            + 'pairs \u00b7 shift ' + signed(t.shift) + (unit ? ' ' + escHtml(unit) : '') + '</div>'
+            + 'pairs · shift ' + signed(t.shift) + (unit ? ' ' + escHtml(unit) : '') + '</div>'
           : '')
       + '</div>';
   }).join('');

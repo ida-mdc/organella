@@ -136,9 +136,7 @@ function renderGroupSizes(scope, entity, thr, named) {
     + ' and the median group size - since group sizes within one ' + noun() + ' are not'
     + ' independent of each other.');
   setHtml('ct-legend', !facets.many ? '' : facets.values.map(function(v) {
-    return '<span class="d-inline-flex align-items-center gap-1">'
-      + '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'
-      + gColor(v) + '"></span>' + escHtml(v) + '</span>';
+    return legendItem(gColor(v), escHtml(v));
   }).join(''));
 
   chartsEl.innerHTML = '';
@@ -319,8 +317,8 @@ function renderGroupBaseline(scope, entity, thr, named) {
                           .filter(function(v){ return v != null && isFinite(v); })
                           .sort(function(a, b){ return a - b; });
       if (!reaches.length) return '';
-      return '<span class="fit-note-item"><span class="fit-dot" style="background:' + f.color
-        + '"></span>' + escHtml(f.label) + ' median '
+      return '<span class="fit-note-item">' + dotHtml(f.color)
+        + escHtml(f.label) + ' median '
         + quantileSorted(reaches, 0.5).toPrecision(3) + ' µm</span>';
     }).filter(Boolean).join(' ');
     distributionPanel(host, {

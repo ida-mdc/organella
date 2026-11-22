@@ -213,7 +213,7 @@ function significanceLabel(test) {
   // Nothing where this many cells cannot reach 0.05 at all: "ns" would read as "no difference", and a
   // p that no data could have lowered says nothing either.
   if (test.floor) return '';
-  return significanceStars(test.p) + ' \u00b7 ' + formatP(test.p, true);
+  return significanceStars(test.p) + ' · ' + formatP(test.p, true);
 }
 
 /**

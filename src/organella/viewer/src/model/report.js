@@ -64,13 +64,13 @@ function distColumnsFor(target) {
  * Three kinds, and each sends the reader somewhere different: a file that is not a report
  * at all, a report from before the rows were typed - instances and contacts were list
  * columns on the object row - and a report with nothing in it, which a run where every
- * object failed used to write: a valid parquet with no columns, whose own error message
+ * object failed writes: a valid parquet with no columns, whose own error message
  * ("Need at least one non-root column") says nothing about the run.
  */
 function checkReadable(rows, label) {
   var cols = rows.length ? Object.keys(rows[0]) : [];
   if (!rows.length) {
-    throw new Error(label + ' holds no rows. A run where every object failed used to write '
+    throw new Error(label + ' holds no rows. A run where every object failed writes '
       + 'a report like this; re-run it and see what it says about each object.');
   }
   if (!cols.includes('row_type')) {

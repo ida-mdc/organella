@@ -1,8 +1,8 @@
 // Vertices a scene may tessellate its parametric surfaces into, shared out among them.
-// Nothing is left out of a scene any more - a cap left structures missing, and a reader
-// cannot tell "this object has no more" from "the viewer stopped drawing" - so the
-// tessellation gives way instead. A beta cell is 59,284 granules and 4,972 microtubules:
-// at a fixed 12x16 the granules alone are 13 million vertices before a tube is drawn.
+// Every object of a scene is drawn (a reader cannot tell "this object has no more" from "the
+// viewer stopped drawing"), so it is the tessellation that gives way to fit the budget. A beta
+// cell is 59,284 granules and 4,972 microtubules: at a fixed 12x16 the granules alone are 13
+// million vertices before a tube is drawn.
 var SURFACE_VERTEX_BUDGET = 4000000;
 
 /**
@@ -144,11 +144,10 @@ var JOINT_SEGMENTS = 8;
 /**
  * A rotation-minimising frame along a polyline, by double reflection.
  *
- * Computing a frame per segment from a fixed up-vector - which is what this did first -
- * gives each ring its own rotation, so consecutive rings are turned against each other and
- * the tube visibly twists and shears. Propagating one frame instead is the standard fix
- * (Wang et al. 2008): reflect the previous frame onto the next tangent twice, which is the
- * least rotation that keeps it perpendicular.
+ * Each frame is the previous one reflected onto the next tangent twice (Wang et al. 2008),
+ * which is the least rotation that keeps it perpendicular. A frame per segment from a fixed
+ * up-vector would give each ring its own rotation, so consecutive rings would be turned
+ * against each other and the tube would twist and shear.
  */
 function minimisingFrames(points, tangents) {
   var n = points.length / 3;
@@ -266,9 +265,9 @@ function skeletonPaths(nIndices, indices, nVerts) {
  *
  * One ring per node, shared by the segments either side of it, carried along a
  * rotation-minimising frame; and a sphere at every node that is not a simple join, which is
- * how a branch or an end is closed without inventing a ring that fits both arms. Emitting
- * an unstitched sleeve per segment instead - which is what this did first - left a visible
- * seam at every node and drew twice the vertices to do it.
+ * how a branch or an end is closed without inventing a ring that fits both arms. An
+ * unstitched sleeve per segment would leave a visible seam at every node and draw twice the
+ * vertices.
  */
 function tubeDrawable(payload) {
   var line = decodePayload(payload, 2);
@@ -373,44 +372,12 @@ function decodeDrawable(row) {
 }
 
 /**
- * Union-find over one object's contact edges: which instances chain together at this gap.
- * Every drawn instance is seeded as its own group, so something touching nothing is a
- * singleton and never absent — the same rule the contacts section counts by.
- */
-function contactGroups(instances, edges) {
-  var parent = new Map();
-  var find = function(key) {
-    while (parent.get(key) !== key) {
-      parent.set(key, parent.get(parent.get(key)));
-      key = parent.get(key);
-    }
-    return key;
-  };
-  var union = function(a, b) {
-    var ra = find(a), rb = find(b);
-    if (ra !== rb) parent.set(ra, rb);
-  };
-  for (const key of instances) parent.set(key, key);
-  for (const edge of edges) {
-    if (parent.has(edge.a) && parent.has(edge.b)) union(edge.a, edge.b);
-  }
-  var members = new Map();
-  for (const key of instances) {
-    var root = find(key);
-    members.set(root, (members.get(root) || 0) + 1);
-  }
-  return { rootOf: function(key){ return find(key); },
-           sizeOfRoot: function(root){ return members.get(root) || 1; } };
-}
-
-/**
  * Where an instance goes when the explode slider is up: out along its own direction from the
  * object centre, by its own distance from it, so a crowded interior opens up without anything
  * crossing anything else.
  *
- * `polar.n` is read as [x, y, z] from polar_nx/ny/nz, which is the order the meshes are in,
- * so nothing is reordered here. Reordering it to ZYX mirrored the offset across x and z and
- * sent every instance somewhere it had never been.
+ * `polar.n` is [x, y, z] from polar_nx/ny/nz, which is the order the meshes are in, so it is
+ * used as it is (in ZYX order the offset would be mirrored across x and z).
  */
 function explodeOffset(polar, factor) {
   var dist = polar && polar.dist;
@@ -422,8 +389,8 @@ function explodeOffset(polar, factor) {
 /**
  * Smooth vertex normals of one indexed triangle mesh: each face's normal, area-weighted,
  * summed onto its three vertices. What three's computeVertexNormals does, done once per
- * instance and kept on it - merging is repeated on every recolour, and recomputing the
- * normals of millions of vertices each time was most of what a recolour cost.
+ * instance and kept on it: merging is repeated on every recolour, and recomputing the
+ * normals of millions of vertices each time would be most of what a recolour costs.
  */
 function vertexNormals(positions, indices) {
   var normals = new Float32Array(positions.length);

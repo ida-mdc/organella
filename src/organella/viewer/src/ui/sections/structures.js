@@ -9,7 +9,7 @@ function renderEntityStats() {
   var facets = facetsOf(instRows);
 
   // Every chart says what its colours are and how much is behind each (see sizeLine), so the
-  // block carries no legend of its own: a second one said the same thing without the counts.
+  // block carries no legend of its own: it would repeat that without the counts.
   var presentLabels = uniq(instRows.map(function(r){ return r.entity_name; }));
   var presentMasks = uniq(entRows.filter(function(r){ return r.entity_kind === 'mask'; })
                                   .map(function(r){ return r.entity_name; }));
@@ -21,17 +21,6 @@ function renderEntityStats() {
       || (st.statsEntity !== '__all__' && allEnts.indexOf(st.statsEntity) === -1)) {
     st.statsEntity = allEnts.length ? allEnts[0] : '__all__';
   }
-  var sel = document.getElementById('stats-entity-select');
-  sel.innerHTML = '<option value="__all__"' + (st.statsEntity === '__all__' ? ' selected' : '')
-      + '>All structures</option>'
-    + allEnts.map(function(e) {
-        return '<option value="' + escHtml(e) + '"' + (st.statsEntity === e ? ' selected' : '')
-          + '>' + escHtml(e) + '</option>';
-      }).join('');
-  sel.onchange = function() {
-    st.statsEntity = sel.value;
-    renderEntityStats();
-  };
   // Structures as pills in the colours the rest of the page gives them, not a dropdown that
   // reads as a filter on the whole page: this is a choice of which structure the charts below
   // are about, and its answer should be visible without opening anything.
@@ -53,7 +42,6 @@ function renderEntityStats() {
         + escHtml(entry[1]) + (entry[3] ? ' <small>' + entry[3] + '</small>' : '');
       pill.addEventListener('click', function() {
         st.statsEntity = entry[0];
-        sel.value = entry[0];
         renderEntityStats();
       });
       pills.appendChild(pill);
@@ -93,7 +81,7 @@ function renderEntityStats() {
         + ' 0 means they overlap. ' + reachSentence() + '</p>'
       + '<div class="charts-row" data-slot="dist"></div>'
       + '<div class="subsection-label mt-3" data-slot="end-label" style="display:none">How far'
-        + ' is each ' + named + '\u2019s <b>end</b> from other structures?</div>'
+        + ' is each ' + named + '’s <b>end</b> from other structures?</div>'
       + '<p class="subsection-desc" data-slot="end-desc" style="display:none">The distance of'
         + ' the nearest <b>tip</b> of each ' + named + ' - where its skeleton stops. ' + reachSentence() + '</p>'
       + '<div class="charts-row" data-slot="end"></div>'
@@ -126,10 +114,9 @@ function renderEntityStats() {
       + '<p class="subsection-desc" data-slot="corr-desc" style="display:none">One point per ' + named + ' instance, with any two of'
         + ' its own measurements on the two axes. With enough instances the line is the median'
         + ' y per equal-count bin of x and the band the middle 50%; with only a few, the'
-        + ' instances are drawn with a dotted least-squares line through them. R² below'
-        + ' is the share of the variation in y that a straight line through x accounts for,'
-        + ' across all instances. 0 means the line explains none of it, and 1 means every'
-        + ' point lies on the line. With few instances, treat any trend with caution.</p>'
+        + ' instances are drawn with a dotted least-squares line through them. R² is the share'
+        + ' of the variation in y that a straight line through x accounts for, across all'
+        + ' instances.</p>'
       + '<div class="charts-row" data-slot="corr"></div>';
     container.appendChild(block);
     var slot = function(name){ return block.querySelector('[data-slot="' + name + '"]'); };
@@ -232,11 +219,9 @@ function renderEntityStats() {
       var unbinnable = [];
       var drewChance = false;
       hTargets.forEach(function(target) {
-        var el = document.createElement('div');
-        el.className = 'chart-cell';
+        var el = chartCell(dhEl);
         var histEl = document.createElement('div');
         el.appendChild(histEl);
-        dhEl.appendChild(el);
         // Shared grid across all facets so the density curves line up (no bar-width gaps),
         // and wide enough to hold the chance distribution too: the two are only comparable
         // drawn on one axis, and the object reaches further from a structure than the
@@ -289,7 +274,7 @@ function renderEntityStats() {
           xaxis:{title:'distance to ' + target + ' (µm)', rangemode:'tozero'},
           yaxis:{title:'voxel density', rangemode:'tozero'},
           showlegend:false   // facets are named by the block's shared legend
-        }, {responsive:true, displayModeBar:false});
+        });
       });
       if (drewChance) {
         // Ground the run was told no instance could occupy (--baseline-exclude) is not in the
@@ -314,8 +299,7 @@ function renderEntityStats() {
         };
         slot('hist-legend').innerHTML = '<div class="chart-legend">'
           + (facets.many ? facets.values.map(function(v) {
-              return key('<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'
-                + gColor(v) + '"></span>', escHtml(v));
+              return key(dotHtml(gColor(v)), escHtml(v));
             }).join('') : '')
           + key('<span style="display:inline-block;width:20px;border-top:2px dotted ' + CS.ink3 + '"></span>',
                 'every voxel of the ' + escHtml(noun()) + withoutWords) + '</div>';
@@ -399,7 +383,7 @@ function panelStyleSentence(ent) {
   var by = plotGroupBy === 'group' ? 'group' : noun();
   if (plotStyle === 'histogram') {
     return 'One histogram per ' + by + ', binned on a shared grid and drawn as a share of'
-      + ' that ' + by + '\u2019s own ' + dataName(ent) + ' instances - so the shapes are'
+      + ' that ' + by + '’s own ' + dataName(ent) + ' instances - so the shapes are'
       + ' comparable however many each holds. Switch <b>Charts</b> in the bar above back to'
       + ' <b>Distributions</b> for boxes.';
   }
@@ -432,11 +416,9 @@ function renderCorrelation(host, rows, ent, color, opts) {
     || axisCols.find(function(c){ return c !== defX; })
     || axisCols[0];
 
-  // Wide, because this one carries two selectors, a chart and a fit note per facet: at the
-  // panel width the rest of the page uses, the selectors stacked and the note ran into them.
-  var wrap = document.createElement('div');
-  wrap.className = 'chart-cell wide';
-  host.appendChild(wrap);
+  // Wide, because this one carries two selectors, a chart and a fit note per facet, which
+  // stack and crowd each other at the panel width the rest of the page uses.
+  var wrap = chartCell(host, { wide: true });
 
   var ctrl = document.createElement('div');
   ctrl.className = 'ctrl-bar';
@@ -466,7 +448,7 @@ function renderCorrelation(host, rows, ent, color, opts) {
   function draw() {
     var colX = xSel.value, colY = ySel.value;
     var lblX = axisColTitle(colX), lblY = axisColTitle(colY);
-    var traces = [], fits = [], subtitle = '';
+    var traces = [], fits = [];
     var facets = opts.facets;
     var band = (facets.many ? facets.values.length : 1) <= TREND_MAX_BANDS;
     var series = facets.split(rows, { name: ent, color: color }).map(function(f) {
@@ -503,16 +485,11 @@ function renderCorrelation(host, rows, ent, color, opts) {
                     r2: prr != null ? prr * prr : null, n: pooled.length, pooled:true });
       }
     }
-    if (!facets.many && fits.length) {
-      subtitle = fits[0].r2 != null
-        ? '  —  R² = ' + fits[0].r2.toFixed(3) + ' (n=' + fits[0].n + ')'
-        : '  —  n=' + fits[0].n;
-    }
     fitEl.innerHTML = fits.length
       ? '<span class="fit-note-lbl">correlation per ' + facets.word + '</span>'
         + fits.map(function(f) {
-            return '<span class="fit-note-item"><span class="fit-dot" style="background:'
-              + (f.pooled ? CS.grey : gColor(f.facet)) + '"></span>'
+            return '<span class="fit-note-item">'
+              + dotHtml(f.pooled ? CS.grey : gColor(f.facet))
               + escHtml(f.pooled ? f.facet : facets.labelOf(f.facet)) + ' <b>R²&nbsp;'
               + (f.r2 != null ? f.r2.toFixed(2) : '–') + '</b> <span class="text-muted">n='
               + f.n + '</span></span>';
@@ -521,10 +498,10 @@ function renderCorrelation(host, rows, ent, color, opts) {
     if (!traces.length) { Plotly.purge(plotEl); return; }
     drawPlot(plotEl, traces, {
       margin:{l:62, r:12, t:32, b:52}, height:360,
-      title:{text:lblY + ' vs ' + lblX + subtitle},
+      title:{text:lblY + ' vs ' + lblX},
       xaxis:{title:lblX}, yaxis:{title:lblY},
       showlegend:false   // facets are named by the block's shared legend
-    }, {responsive:true, displayModeBar:false});
+    });
   }
 
   xSel.onchange = draw;

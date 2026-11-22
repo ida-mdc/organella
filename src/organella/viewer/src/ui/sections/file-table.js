@@ -22,11 +22,9 @@ function renderFileTable() {
       var badge = '<span class="cs-chip cs-chip-' + escHtml(r.entity_kind || '') + '">'
         + escHtml(r.entity_kind) + '</span>';
       // The dot goes in a span, not by making the cell a flex container: `display:flex`
-      // on a <td> takes it out of the table's own layout, so its row stopped sharing a
-      // height with its neighbours and the borders wandered.
-      var dot = r.group_id ? '<span style="display:inline-block;width:8px;height:8px;'
-        + 'border-radius:50%;background:' + groupColor(r.group_id) + ';margin-right:.4em;'
-        + 'vertical-align:baseline"></span>' : '';
+      // on a <td> takes it out of the table's own layout, so its row would stop sharing a
+      // height with its neighbours and the borders would wander.
+      var dot = r.group_id ? dotHtml(groupColor(r.group_id), 'lead') : '';
       return '<tr><td class="text-nowrap">' + dot + escHtml(r.object_id || '')
         + '</td><td>' + escHtml(r.entity_name) + '</td><td>' + badge + '</td>'
         + '<td class="text-end">' + (r.instance_count != null ? (+r.instance_count).toLocaleString() : '') + '</td>'

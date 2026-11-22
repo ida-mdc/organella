@@ -1,7 +1,7 @@
 """Assemble the standalone report page from this folder: ``python -m organella.viewer.build [OUTPUT]``.
 
 ``index.html`` holds the markup. ``/*@styles/x.css*/`` and ``/*@src*/`` are replaced by the files
-of ``styles/`` and by the files of ``src/`` in the order ``load-order.txt`` lists them (they share globals, so order matters). ``@name.ext`` inside a ``data:`` URI is replaced by
+of ``styles/`` and by the files of ``src/`` in the order ``load-order.txt`` lists them (they share globals, so order matters; ``#`` lines there are comments). ``@name.ext`` inside a ``data:`` URI is replaced by
 the base64 of ``assets/name.ext``, so the page stays one file with nothing beside it.
 """
 import base64
@@ -23,7 +23,8 @@ def inline_assets(text: str) -> str:
 
 
 def sections() -> list[str]:
-    listed = (HERE / "load-order.txt").read_text().split()
+    lines = (HERE / "load-order.txt").read_text().splitlines()
+    listed = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
     on_disk = {p.relative_to(HERE / "src").with_suffix("").as_posix() for p in (HERE / "src").rglob("*.js")}
     unlisted = on_disk - set(listed)
     if unlisted:

@@ -127,7 +127,7 @@ function geometryProblem(error) {
     return 'These geometry files were not all written by the same run: one of them has no '
       + '"surface" column, which is what a run before the surface kinds wrote. If the '
       + 'report is being served, reload past the cache first (Ctrl-Shift-R) - the same URL '
-      + 'serves every run\u2019s geometry for an object. If it survives that, mesh the '
+      + 'serves every run’s geometry for an object. If it survives that, mesh the '
       + 'batch again so every object comes from one run. (' + first + ')';
   }
   if (/Referenced column "surface" not found/.test(message)) {
@@ -185,8 +185,8 @@ function sceneGeometrySql(source, names, metricCols, withLevels) {
     + ' FROM ' + source
     + ' WHERE ' + HAS_GEOMETRY_SQL
     + ' AND "entity_name" IN (' + names.map(esc).join(', ') + ')'
-    // Biggest first: nothing is left out any more, but the order still decides what a
-    // reader sees first while the rest is still being built.
+    // Every structure with geometry is read; biggest first decides what a reader sees
+    // first while the rest is still being built.
     + ' ORDER BY ' + GEOMETRY_SIZE_SQL + ' DESC NULLS LAST';
 }
 

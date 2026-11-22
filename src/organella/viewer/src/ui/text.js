@@ -11,6 +11,16 @@ function dataName(value) {
   return '<span class="data-name">' + escHtml(value) + '</span>';
 }
 
+/** A small coloured dot, the swatch of a legend entry, a heading or a table cell; `extra` adds classes (`square`, `lead`). */
+function dotHtml(colour, extra) {
+  return '<span class="dot' + (extra ? ' ' + extra : '') + '" style="background:' + colour + '"></span>';
+}
+
+/** One entry of a legend: a dot in `colour` and the (HTML) words beside it. */
+function legendItem(colour, html, extra) {
+  return '<span class="d-inline-flex align-items-center gap-1">' + dotHtml(colour, extra) + html + '</span>';
+}
+
 function setHtml(id, html) { var el = document.getElementById(id); if (el) el.innerHTML = html; }
 
 // Percentage with graceful precision: never collapse a real fraction to "0%".
@@ -172,8 +182,8 @@ function coverageNote(label) {
  */
 function reachSentence() {
   if (REPORT_REACH_UM === null) return '';
-  return 'Distances are measured exactly up to ' + fmtValue(REPORT_REACH_UM) + ' \u00b5m; anything further away reads as '
-    + fmtValue(REPORT_REACH_UM) + ' \u00b5m.';
+  return 'Distances are measured exactly up to ' + fmtValue(REPORT_REACH_UM) + ' µm; anything further away reads as '
+    + fmtValue(REPORT_REACH_UM) + ' µm.';
 }
 
 /** A number for a readout: three figures, never an exponent for the sizes this page sees. */

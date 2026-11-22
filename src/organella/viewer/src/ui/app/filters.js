@@ -1,8 +1,8 @@
 /**
  * Fill the "Showing" filter with whatever the charts are currently grouped by.
  *
- * A choice that is no longer on offer - one object, after switching to grouping by group -
- * falls back to all of them, so the filter never empties the report.
+ * A choice that is not on offer under the current grouping - one object, after switching to
+ * grouping by group - falls back to all of them, so the filter never empties the report.
  */
 function fillFacetFilter() {
   var choices = facetChoices();
@@ -115,9 +115,9 @@ function initFilters() {
 /**
  * Draw every section, and say so on the page if one of them cannot be drawn.
  *
- * A section that throws used to be reported as a failure to *load*, which threw the whole
- * report away and named the wrong thing: the parquet was read fine. Each section is drawn
- * on its own so the others survive, and what went wrong is said where it happened.
+ * Each section is drawn on its own, so one that throws does not take the others with it, and
+ * what went wrong is said where it happened and not as a failure to load (the parquet was
+ * read fine).
  */
 function renderAll() {
   // Kept in step with the grouping, and set here and not when the control changes: every path

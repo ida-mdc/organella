@@ -1,3 +1,12 @@
+# The viewer is plain scripts, not modules: build.py concatenates these files, in the order listed, into one
+# <script>, so everything a file declares at top level is a global for the files after it. The order is the
+# dependency mechanism. A file may read a name from a file listed before it as soon as it runs; from a file listed
+# after it only inside a function, which runs later. Lines starting with # are comments.
+#
+# Layers, lowest first (layer-order.txt): a file reads from its own layer or one below, never above, and files never
+# read each other in a circle. tools/viewer/dependencies.mjs --check enforces all of that.
+
+# model: the report's rows and what is computed from them (no page, no DOM)
 model/state
 model/report
 model/columns
@@ -9,25 +18,40 @@ model/stats/histograms
 model/stats/polarity
 model/stats/significance
 model/stats/trend
+
+# io: reading the report and its geometry (DuckDB, SQL, mesh archives)
 io/duckdb
 io/geometry-files
 io/sql
 io/tiles3tz
+
+# ui, the part every later ui file reads: text, colour, theme, navigation
 ui/text
 ui/colour
 ui/theme
 ui/navigation
+
+# ui/viewer3d: the stage, the meshes, and the viewer docked beside the charts
 ui/viewer3d/instances
 ui/viewer3d/scene-controls
 ui/viewer3d/stage
 ui/viewer3d/surfaces
 ui/viewer3d/tiles
 ui/viewer3d/polarity-overlay
-ui/viewer3d/dock
 ui/viewer3d/specs
+ui/viewer3d/scene-data
+ui/viewer3d/scene-paint
+ui/viewer3d/chart-marks
+ui/viewer3d/explain-panel
+ui/viewer3d/dock
+ui/viewer3d/pin
+
+# ui/charts: panels every section draws with
 ui/charts/pairs
 ui/charts/populations
 ui/charts/significance-marks
+
+# ui/sections: one file per section of the page
 ui/sections/overview
 ui/sections/connected
 ui/sections/contacts
@@ -35,6 +59,8 @@ ui/sections/file-table
 ui/sections/glance
 ui/sections/polarity
 ui/sections/structures
+
+# ui/app: loading a file, filters, laying the page out, starting up
 ui/app/boot
 ui/app/file-loading
 ui/app/filters

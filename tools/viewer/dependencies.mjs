@@ -18,7 +18,7 @@ import * as eslintScope from 'eslint-scope';
 import globals from 'globals';
 
 const viewer = join(dirname(fileURLToPath(import.meta.url)), '../../src/organella/viewer');
-const sections = readFileSync(join(viewer, 'load-order.txt'), 'utf8').split('\n').filter(Boolean);
+const sections = readFileSync(join(viewer, 'load-order.txt'), 'utf8').split('\n').filter((l) => l && l[0] !== '#');
 
 // Provided by the browser or by a library loaded before the script.
 const layers = readFileSync(join(viewer, 'layer-order.txt'), 'utf8').split('\n').filter(Boolean);

@@ -102,10 +102,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
 
     // Counts, connected and not, per facet.
     var split = facets.split(measured, fallback);
-    var el = document.createElement('div');
-    el.className = 'chart-cell';
-    el.style.width = '320px';
-    charts.appendChild(el);
+    var el = chartCell(charts, { width: 320 });
     var count = function(f, on) {
       return f.rows.filter(function(r){ return r.__connected === on; }).length;
     };
@@ -116,7 +113,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
         y: split.map(function(f){ return count(f, 0); }), marker: { color: CS.ink3 } }
     ], { barmode: 'stack', height: 268, margin: { l: 54, r: 6, t: 36, b: 50 },
          title: { text: ent + ' connected vs not' }, yaxis: { title: 'instances' },
-         legend: { orientation: 'h', y: -0.2 } }, { responsive: true, displayModeBar: false });
+         legend: { orientation: 'h', y: -0.2 } });
     // Shown in 3D as the distance to the target, which is what "connected" is read from: the viewer's slider is the gap.
     explainButton(el, distanceSpec(ent, choice.target));
 

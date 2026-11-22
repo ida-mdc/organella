@@ -25,7 +25,7 @@ function contactStructures() {
 }
 
 // Largest gap actually recorded - drives the slider range so it always fits the data
-// (--contact-max-um may be well below the 0.5 µm the slider used to assume).
+// (--contact-max-um can be well below 0.5 µm, which is the range used when nothing is recorded).
 function contactMaxGap() {
   var m = 0;
   CONTACTS.forEach(function(e){ if (e.gap_um != null && e.gap_um > m) m = e.gap_um; });
@@ -141,4 +141,40 @@ function groupBaselineRows(scope, entity, thr) {
     return out;
   });
   return { rows: rows, targets: built.targets };
+}
+
+/** The key an instance goes by in contact groups and in the edges between them: its structure and its label. */
+function instanceKey(item) {
+  return item.entity + '|' + item.label;
+}
+
+/**
+ * Union-find over one object's contact edges: which instances chain together at this gap.
+ * Every drawn instance is seeded as its own group, so something touching nothing is a
+ * singleton and never absent — the same rule the contacts section counts by.
+ */
+function contactGroups(instances, edges) {
+  var parent = new Map();
+  var find = function(key) {
+    while (parent.get(key) !== key) {
+      parent.set(key, parent.get(parent.get(key)));
+      key = parent.get(key);
+    }
+    return key;
+  };
+  var union = function(a, b) {
+    var ra = find(a), rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+  for (const key of instances) parent.set(key, key);
+  for (const edge of edges) {
+    if (parent.has(edge.a) && parent.has(edge.b)) union(edge.a, edge.b);
+  }
+  var members = new Map();
+  for (const key of instances) {
+    var root = find(key);
+    members.set(root, (members.get(root) || 0) + 1);
+  }
+  return { rootOf: function(key){ return find(key); },
+           sizeOfRoot: function(root){ return members.get(root) || 1; } };
 }

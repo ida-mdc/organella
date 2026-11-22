@@ -129,6 +129,14 @@ function bothSpec(entity, colA, colB) {
  * group gets to a structure (`reach`, and `both` for two of them at once), and that same
  * closeness set against groups of the same size (`baseline`).
  */
+/**
+ * Whether a group aspect is about how close a group gets to a structure: `reach`, `both` and `baseline` all are, and
+ * they colour by it and put a group out of play past the slider. `size` and `share` are not.
+ */
+function groupHasReach(aspect) {
+  return aspect === 'reach' || aspect === 'both' || aspect === 'baseline';
+}
+
 function groupSpec(entity, aspect, cols) {
   aspect = aspect || 'size';
   var named = dataName(entity);
@@ -146,7 +154,7 @@ function groupSpec(entity, aspect, cols) {
     spec.valueLabel = 'Same-size groups beaten (%)';
     spec.title = entity + ' group to ' + (tb || (cols && cols[0]) || 'a structure');
     spec.text = 'A bigger group reaches closer to anything just by being bigger, so each group of ' + named + ' is scored against random groups of'
-      + ' its own size drawn from this ' + noun() + '\u2019s ' + named + ': the share of them it reaches ' + dataName(tb || 'the structure')
+      + ' its own size drawn from this ' + noun() + '’s ' + named + ': the share of them it reaches ' + dataName(tb || 'the structure')
       + ' closer than. That share is the number the chart plots, and 50% is what chance gives. Cyan groups are closer than their size explains,'
       + ' magenta ones further. Pick a group to see its nearest member against what a random group of its size gets.'
       + ' ' + dataName(tb || 'It') + ' is drawn see-through in amber; instances touching nothing are not groups and stay faint.' + gap;
@@ -167,7 +175,7 @@ function groupSpec(entity, aspect, cols) {
       + ' two structures are drawn see-through in amber.' + gap;
   } else {
     spec.title = entity + ' groups';
-    spec.text = 'Each group of ' + named + ' is shown on its own, coloured by how large it is on the scale below the cell,'
+    spec.text = 'Each group of ' + named + ' is shown on its own, coloured by how large it is on the scale below the ' + noun() + ','
       + ' with everything else grey; the groups play through largest first. Widen the gap'
       + ' and groups merge: the colours shift towards one large network.' + gap;
   }
@@ -200,12 +208,12 @@ function polaritySpec(structure, ref, aspect, objectId, radius) {
     where: 'Each dot is one ' + named + '. Slide to lay them flat into the chart: how far round'
       + ' from the grey arrow an instance is becomes its place across, and how far from the'
       + ' centre it sits becomes its height.',
-    map: 'Every dot is one instance of one structure, in that structure\u2019s colour. Slide to turn the '
+    map: 'Every dot is one instance of one structure, in that structure’s colour. Slide to turn the '
       + noun() + ' into the plot: first each instance is swung round the grey arrow into one half-plane,'
       + ' which keeps its angle to the arrow and its distance and drops only which side it was on - the one'
       + ' thing the plot leaves out; then the instances of each structure gather into one diamond, their'
       + ' average, which is what the plot draws for this ' + noun() + '. The ring on the chart marks this'
-      + ' ' + noun() + '\u2019s diamonds, and the faint ones that arrive are the rest of its group.',
+      + ' ' + noun() + '’s diamonds, and the faint ones that arrive are the rest of its group.',
     cellmap: 'Each dot is one ' + named + '. Slide to lay the ' + noun() + ' flat into the full'
       + ' circle: each instance is projected onto a plane through the grey arrow, its angle'
       + ' round the circle is its angle in that plane, and its distance from the centre is the'

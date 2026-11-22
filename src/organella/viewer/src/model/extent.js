@@ -34,7 +34,7 @@ function analysedExtent(object) {
   if (own != null) return { value: +own, bounded: true };
   var shape = object.object_shape;
   if (shape && shape.length == null && shape.toArray) shape = shape.toArray();  // Arrow list
-  // A report written now says the region's size on each axis in size_Z, size_Y, size_X, and no longer as one list.
+  // Without an object_shape list the region's size is on each axis, in size_Z, size_Y, size_X.
   if (!shape || !shape.length) {
     var axes = axisValue(object, 'size', 'Z') != null ? ['Z', 'Y', 'X'] : ['Y', 'X'];
     shape = axes.map(function(a){ return axisValue(object, 'size', a); });
