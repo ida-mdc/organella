@@ -2,8 +2,13 @@ import numpy as np
 import pytest
 
 from organella.geometry.rows import ellipsoid_of
-from organella.geometry.surfaces import ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh, generate_outline, instance_sigma, sigma_for_shape
+from organella.geometry.surfaces import ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
 from test_payloads import decode
+
+
+def generate_mesh(binary, origin, voxel, **options):
+    """The finest mesh payload alone."""
+    return generate_mesh_levels(binary, origin, voxel, **options)[0]
 
 
 def enclosed_volume(vertices, faces):

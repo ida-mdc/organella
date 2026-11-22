@@ -6,21 +6,22 @@ from pathlib import Path
 import click
 import dask
 
-from organella.app.process import process
+from organella.run.process import process
 from organella.cli import main
 from organella.geometry import workers
 from organella.cli.options import (
-    distance_options, geometry_into, geometry_options, measure_options, report_options, settings_from, sink_to, source_from,
+    distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
+from organella.geometry.writer import GeometryWriter
 from organella.measure import DEFAULT, Statistics
-from organella.sinks.null import NullSink
+from organella.sinks import ParquetSink
 from organella.sinks.parts import ParquetParts
 
 
 def parts_for(output: Path, resume: bool) -> ParquetParts:
-    """Each object's rows are always kept as it finishes, since a run that dies cannot know it will be resumed; --resume is
-    what makes a later run read them back."""
+    """Where each object's rows are saved as it finishes. They are saved on every run, since a run that dies cannot know
+    it will be resumed; ``--resume`` makes the next run read them back."""
     return ParquetParts(output.with_name(output.stem + "_parts"), reuse=resume)
 
 
@@ -83,10 +84,11 @@ def _finish(failures: dict[str, str]) -> None:
 def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path | None, resume: bool, threads: int | None, mesh_workers: int | None, scheduler: str | None,
                     **options) -> None:
     """Measure a folder of objects, or a Zarr or N5 store described by a manifest, and write one report."""
-    geometry = geometry_into(mesh_dir or output.with_name(output.stem + "_meshes"), options) if with_mesh else None
+    geometry = GeometryWriter(mesh_dir or output.with_name(output.stem + "_meshes"), options["reuse_geometry"]) if with_mesh else None
+    sink = ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
     measurements = (Statistics(),) if options["no_instances"] else DEFAULT
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
-        failures = process(source_from(input, options), measurements, sink_to(output, input, options),
+        failures = process(source_from(input, options), measurements, sink,
                            settings_from(options, geometry=with_mesh), geometry, parts_for(output, resume))
     _finish(failures)
 
@@ -104,8 +106,8 @@ def multires_command(geometry: Path, out_dir: Path, min_vertices: int, fragment_
     """Give the big meshes of existing geometry levels of detail as 3D Tiles, without meshing again.
 
     GEOMETRY is a <report>_meshes folder. Its geometry is left as it is; the converted copy is smaller to open and
-    holds the levels as tiles/<mesh>/tileset.json beside each geometry.parquet. Levels written as a meshes.bin
-    (the format before 3D Tiles) are re-encoded as they are.
+    holds the levels as tiles/<mesh>/tileset.json beside each geometry.parquet. Levels stored as a meshes.bin
+    are re-encoded as tiles as they are.
     """
     from organella.geometry.convert import convert_folder
 
@@ -144,8 +146,8 @@ def pack_command(geometry: Path, out_dir: Path) -> None:
 @measure_options
 @geometry_options
 def mesh_command(input: Path, out_dir: Path, threads: int | None, mesh_workers: int | None, scheduler: str | None, **options) -> None:
-    """Write the 3D geometry alone, for a report you already have: it measures only what the geometry carries."""
+    """Write the 3D geometry alone, for a report you already have: it measures only what the geometry carries and writes no report."""
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
-        failures = process(source_from(input, options), (Statistics(),), NullSink(), settings_from(options, geometry=True),
-                           geometry_into(out_dir, options))
+        failures = process(source_from(input, options), (Statistics(),), None, settings_from(options, geometry=True),
+                           GeometryWriter(out_dir, options["reuse_geometry"]))
     _finish(failures)

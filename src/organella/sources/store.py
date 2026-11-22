@@ -16,7 +16,7 @@ from functools import partial
 from pathlib import Path
 from typing import Iterator
 
-from organella.app.ports import SampleRef
+from organella.run.process import SampleRef
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.sources.selection import selected
 from organella.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff

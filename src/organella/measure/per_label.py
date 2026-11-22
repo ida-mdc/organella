@@ -1,11 +1,9 @@
 """Per-instance statistics of chunked label arrays.
 
 Each chunk reports only the instances it holds, and the reports are merged a few at a
-time in a tree. An instance that spans chunks gets the in-memory answer, and no task holds every chunk's report.
+time in a tree (``chunks.tree_merged``). An instance that spans chunks gets the in-memory answer.
 """
 from __future__ import annotations
-
-from itertools import product
 
 import dask
 import dask.array as da
@@ -13,23 +11,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-REPORTS_PER_MERGE = 8
-
-
-def chunks_with_origin(labels: da.Array, *fields: da.Array):
-    """Each chunk of ``labels`` with its origin in voxels and the matching chunks of ``fields``."""
-    starts = [np.cumsum((0, *sizes[:-1])) for sizes in labels.chunks]
-    delayed = [labels.to_delayed()] + [f.to_delayed() for f in fields]
-    for index in product(*(range(n) for n in labels.numblocks)):
-        origin = np.array([starts[axis][i] for axis, i in enumerate(index)])
-        yield origin, [d[index] for d in delayed]
-
-
-def tree_merged(reports: list[Delayed], merge) -> Delayed:
-    while len(reports) > 1:
-        reports = [dask.delayed(merge)(reports[i:i + REPORTS_PER_MERGE])
-                   for i in range(0, len(reports), REPORTS_PER_MERGE)]
-    return reports[0]
+from organella.measure.chunks import chunks_with_origin, tree_merged
 
 
 def _ids_as_int64(ids: np.ndarray) -> np.ndarray:

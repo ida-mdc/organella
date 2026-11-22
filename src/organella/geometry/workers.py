@@ -1,11 +1,11 @@
 """Worker processes for the heavy, single-threaded steps of meshing.
 
 Meshing one instance is mostly numpy and C code that holds the interpreter or fights over memory bandwidth, and mesh
-decimation is not safe in two threads at once (see ``surfaces._DECIMATION_LOCK``), so threads do not make it faster.
+decimation is not safe in two threads at once (see ``multires._DECIMATION_LOCK``), so threads do not make it faster.
 Separate processes have neither limit: a step handed to ``run`` is executed in one of a few worker processes while the
 calling thread waits, and the lock only ever has one holder per process.
 
-Off (``workers`` of 0) everything runs in the calling thread, as before. A worker never starts workers of its own.
+Off (``workers`` of 0) everything runs in the calling thread. A worker never starts workers of its own.
 """
 from __future__ import annotations
 

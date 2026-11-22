@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field as dataclass_field
+from dataclasses import dataclass, replace
 
 import dask
 import numpy as np
 import polars as pl
 
-from organella.app.settings import Settings
-from organella.app.shared import Shared
+from organella.run.settings import Settings
+from organella.run.shared import Shared
 from organella.core import RowType, Sample, Structure, normalised
+from organella.measure.chunks import chunks_with_origin
 from organella.measure.distance_field import distance_to, reach_cap
-from organella.measure.per_label import (chunks_with_origin, ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
+from organella.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
 
 # The baseline is binned this much finer than it is stored, so its median is exact to a small fraction of the reach.
@@ -30,37 +31,55 @@ class Distances:
         _require_halo_fits(sample, settings)
         tips = _tip_voxels(sample, shared.tips)
         plans = [_Plan.of(sample, target, settings, tips) for target in sample.structures.values()]
-        # A slab of chunks at a time, every target in it: what is read and decoded is shared by the targets, and only one
-        # slab's chunks are ever in flight, however large the volume.
-        partials: list[list[dict]] = [[] for _ in plans]
-        for slab in range(len(plans[0].slabs)):
-            reports = iter(dask.compute(*(report for plan in plans for report in plan.slabs[slab])))
-            for plan, parts in zip(plans, partials):
-                parts.append(_merged([next(reports) for _ in plan.slabs[slab]]))
-        distance_rows: list[pl.DataFrame] = []
-        baseline_rows: list[pl.DataFrame] = []
-        for plan, parts in zip(plans, partials):
-            found = plan.unpack(_finished(_merged(parts)))
-            for source in plan.sources:
-                if found.minima[source.name].height:
-                    distance_rows.append(_distance_frame(source, plan.target, found.minima[source.name], found, settings))
-            if found.target_exists:
-                baseline_rows.append(_baseline_frame(plan.target, found.fine_counts, plan.excluded, settings))
+        reports = _computed_by_slab(plans)
         return {
-            RowType.DISTANCE: pl.concat(distance_rows, how="diagonal_relaxed") if distance_rows else pl.DataFrame(),
-            RowType.BASELINE: pl.concat(baseline_rows) if baseline_rows else pl.DataFrame(),
+            RowType.DISTANCE: _distance_rows(plans, reports, settings),
+            RowType.BASELINE: _baseline_rows(plans, reports, settings),
         }
 
 
-@dataclass
-class _Found:
-    """What the computation of one target came to."""
+@dataclass(frozen=True)
+class ChunkReport:
+    """What the field of one target says about the instances and the object's voxels in a chunk. Reports of several
+    chunks merge into one report of the same shape, which ``finished`` turns into the frames the rows are made from."""
 
-    minima: dict = dataclass_field(default_factory=dict)       # source name -> nearest distance per instance
-    histograms: dict = dataclass_field(default_factory=dict)   # source name -> per-instance histograms
-    ends: dict = dataclass_field(default_factory=dict)          # source name -> tip distances
-    fine_counts: np.ndarray | None = None
-    target_exists: bool = False
+    exists: bool                        # a voxel of the target is here
+    fine: np.ndarray                    # histogram of the field over the object's voxels, in fine bins
+    minima: dict[str, pl.DataFrame]     # source name -> nearest distance per instance
+    histograms: dict[str, pl.DataFrame]  # source name -> per-instance histograms, when asked for
+    ends: dict[str, pl.DataFrame]       # source name -> distances at the skeleton tips
+
+    @staticmethod
+    def of_chunk(origin: np.ndarray, field: np.ndarray, region: np.ndarray, labels: dict, tips: dict,
+                 instance_bins: int | None, upper: float, fine_bins: int) -> ChunkReport:
+        return ChunkReport(
+            exists=bool((field == 0).any()),   # the field is zero exactly on the target's own voxels
+            fine=np.histogram(field[region], bins=fine_bins, range=(0.0, upper))[0].astype(np.int64),
+            minima={name: minimum_in_chunk(chunk, field) for name, chunk in labels.items()},
+            histograms={name: histogram_in_chunk(chunk, field, instance_bins, upper) for name, chunk in labels.items()}
+            if instance_bins else {},
+            ends={name: ends_in_chunk(field, origin, *tips[name]) for name in labels if name in tips},
+        )
+
+    @staticmethod
+    def merged(reports: list[ChunkReport]) -> ChunkReport:
+        first = reports[0]
+        return ChunkReport(
+            exists=any(r.exists for r in reports),
+            fine=np.sum([r.fine for r in reports], axis=0),
+            minima={name: smallest([r.minima[name] for r in reports]) for name in first.minima},
+            histograms={name: summed([r.histograms[name] for r in reports]) for name in first.histograms},
+            ends={name: extremes([r.ends[name] for r in reports]) for name in first.ends},
+        )
+
+    def finished(self) -> ChunkReport:
+        """The merged frames as tables sorted by instance id, ready for rows."""
+        return replace(
+            self,
+            minima={name: minimised(frame) for name, frame in self.minima.items()},
+            histograms={name: histograms_of(frame) for name, frame in self.histograms.items()},
+            ends=self.ends if self.exists else {},   # nothing to be near: no tip distance, where the whole-instance one reads as the cap
+        )
 
 
 @dataclass(frozen=True)
@@ -69,7 +88,7 @@ class _Plan:
 
     target: Structure
     sources: list[Structure]
-    slabs: list[list]     # per slab of chunks along the first axis, one lazy report each
+    slabs: list[list]     # per slab of chunks along the first axis, one lazy ChunkReport each
     excluded: tuple[str, ...]
 
     @staticmethod
@@ -90,47 +109,32 @@ class _Plan:
         slabs: dict[int, list] = {}
         for origin, (f, r, *labels) in chunks_with_origin(field, region, *(s.data for s in sources)):
             slabs.setdefault(int(origin[0]), []).append(
-                dask.delayed(_chunk_report)(origin, f, r, {s.name: c for s, c in zip(sources, labels)}, known_tips,
-                                            instance_bins, upper, FINE_PER_STORED_BIN * settings.histogram_bins))
+                dask.delayed(ChunkReport.of_chunk)(origin, f, r, {s.name: c for s, c in zip(sources, labels)}, known_tips,
+                                                   instance_bins, upper, FINE_PER_STORED_BIN * settings.histogram_bins))
         return _Plan(target, sources, [slabs[start] for start in sorted(slabs)], tuple(s.name for s in named))
 
-    def unpack(self, bundle: dict) -> _Found:
-        found = _Found(minima=bundle["minima"], histograms=bundle["histograms"], ends=bundle["ends"],
-                       fine_counts=bundle["fine"], target_exists=bundle["exists"])
-        if not found.target_exists:
-            found.ends = {}   # nothing to be near: no tip distance, where the whole-instance one reads as the cap
-        return found
+
+def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
+    """One finished report per plan. A slab of chunks is computed at a time, every target in it: what is read and decoded
+    is shared by the targets, and only one slab's chunks are ever in flight, however large the volume."""
+    merged_slabs: list[list[ChunkReport]] = [[] for _ in plans]
+    for slab in range(len(plans[0].slabs)):
+        computed = iter(dask.compute(*(report for plan in plans for report in plan.slabs[slab])))
+        for plan, so_far in zip(plans, merged_slabs):
+            so_far.append(ChunkReport.merged([next(computed) for _ in plan.slabs[slab]]))
+    return [ChunkReport.merged(slabs).finished() for slabs in merged_slabs]
 
 
-def _chunk_report(origin: np.ndarray, field: np.ndarray, region: np.ndarray, labels: dict, tips: dict,
-                  instance_bins: int | None, upper: float, fine_bins: int) -> dict:
-    """Everything one chunk of a target's field says about the instances and the object's voxels in it."""
-    return {
-        "exists": bool((field == 0).any()),   # the field is zero exactly on the target's own voxels
-        "fine": np.histogram(field[region], bins=fine_bins, range=(0.0, upper))[0].astype(np.int64),
-        "minima": {name: minimum_in_chunk(chunk, field) for name, chunk in labels.items()},
-        "histograms": {name: histogram_in_chunk(chunk, field, instance_bins, upper) for name, chunk in labels.items()}
-        if instance_bins else {},
-        "ends": {name: ends_in_chunk(field, origin, *tips[name]) for name in labels if name in tips},
-    }
+def _distance_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Settings) -> pl.DataFrame:
+    frames = [_distance_frame(source, plan.target, report, settings)
+              for plan, report in zip(plans, reports) for source in plan.sources if report.minima[source.name].height]
+    return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
 
 
-def _merged(reports: list[dict]) -> dict:
-    first = reports[0]
-    return {
-        "exists": any(r["exists"] for r in reports),
-        "fine": np.sum([r["fine"] for r in reports], axis=0),
-        "minima": {name: smallest([r["minima"][name] for r in reports]) for name in first["minima"]},
-        "histograms": {name: summed([r["histograms"][name] for r in reports]) for name in first["histograms"]},
-        "ends": {name: extremes([r["ends"][name] for r in reports]) for name in first["ends"]},
-    }
-
-
-def _finished(report: dict) -> dict:
-    merged = _merged([report])
-    return {"exists": merged["exists"], "fine": merged["fine"], "ends": merged["ends"],
-            "minima": {name: minimised(frame) for name, frame in merged["minima"].items()},
-            "histograms": {name: histograms_of(frame) for name, frame in merged["histograms"].items()}}
+def _baseline_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Settings) -> pl.DataFrame:
+    frames = [_baseline_frame(plan.target, report.fine, plan.excluded, settings)
+              for plan, report in zip(plans, reports) if report.exists]
+    return pl.concat(frames) if frames else pl.DataFrame()
 
 
 def _tip_voxels(sample: Sample, tips_um: dict) -> dict[str, tuple[np.ndarray, np.ndarray]]:
@@ -149,7 +153,7 @@ def _require_halo_fits(sample: Sample, settings: Settings) -> None:
     if halo >= settings.chunk_edge:
         raise ValueError(
             f"reach {settings.reach_um} µm is {halo} voxels, which does not fit chunks of "
-            f"{settings.chunk_edge}: lower the reach or raise the chunk edge"
+            f"{settings.chunk_edge}: lower --reach-um or raise --chunk-edge"
         )
 
 
@@ -158,8 +162,9 @@ def _capped(values: np.ndarray, settings: Settings) -> np.ndarray:
     return np.where(values >= reach_cap(settings.reach_um), settings.reach_um, values.astype(np.float64))
 
 
-def _distance_frame(source: Structure, target: Structure, smallest: pl.DataFrame, found: _Found, settings: Settings) -> pl.DataFrame:
-    ids, minima = smallest["id"].to_numpy(), smallest["min"].to_numpy()
+def _distance_frame(source: Structure, target: Structure, report: ChunkReport, settings: Settings) -> pl.DataFrame:
+    nearest = report.minima[source.name]
+    ids, minima = nearest["id"].to_numpy(), nearest["min"].to_numpy()
     frame = pl.DataFrame({
         "distance_entity": source.name,
         "distance_label": ids,
@@ -167,7 +172,7 @@ def _distance_frame(source: Structure, target: Structure, smallest: pl.DataFrame
         "distance_um": _capped(minima, settings),
         "distance_beyond_reach": minima >= reach_cap(settings.reach_um),
     })
-    ends, histograms = found.ends.get(source.name), found.histograms.get(source.name)
+    ends, histograms = report.ends.get(source.name), report.histograms.get(source.name)
     if ends is not None:
         tips = frame.select(pl.col("distance_label").alias("id")).join(ends, on="id", how="left")
         frame = frame.with_columns(

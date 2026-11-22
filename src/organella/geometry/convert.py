@@ -15,7 +15,7 @@ import polars as pl
 
 from organella.geometry import archive, multires
 from organella.geometry.payloads import decode_quantised
-from organella.geometry.writer import COLUMNS, FILENAME, SETTINGS_FILENAME, _BLOBS, _INTS, _TEXT, write_parquet
+from organella.geometry.writer import FILENAME, SETTINGS_FILENAME, write_parquet
 
 
 def convert_file(source: Path, destination: Path, min_vertices: int = multires.MIN_VERTICES,
@@ -28,8 +28,8 @@ def convert_file(source: Path, destination: Path, min_vertices: int = multires.M
 
 
 def upgrade_file(source: Path, destination: Path, fragment_vertices: int = multires.FRAGMENT_VERTICES) -> int:
-    """One object's geometry.parquet whose levels are in a ``meshes.bin`` (the format before 3D Tiles), rewritten with them as
-    tilesets, one per structure. The levels are the same meshes, cut again and re-encoded: nothing is meshed again."""
+    """One object's geometry.parquet whose levels are fragments in a ``meshes.bin`` beside it (the layout that predates tilesets),
+    rewritten with them as tilesets, one per structure. The levels are the same meshes, cut again and re-encoded: nothing is meshed again."""
     rows = pl.read_parquet(source).to_dicts()
     groups: dict[tuple[str, bool], list[tuple[dict, list]]] = {}
     with (source.parent / "meshes.bin").open("rb") as old:
@@ -46,11 +46,11 @@ def upgrade_file(source: Path, destination: Path, fragment_vertices: int = multi
                 starts = np.cumsum([0] + [len(p[0]) for p in pieces[:-1]])
                 ladder.append((np.concatenate([p[0] for p in pieces]),
                                np.concatenate([p[1].astype(np.int64) + start for p, start in zip(pieces, starts)])))
-            groups.setdefault((row["entity_name"], multires._is_mask(row)), []).append((row, ladder))
+            groups.setdefault((row["entity_name"], multires.is_mask(row)), []).append((row, ladder))
     done = 0
     for members in groups.values():
         levels = multires.cut_levels([ladder for _, ladder in members], fragment_vertices)
-        multires.store_levels([row for row, _ in members], [multires._sphere(ladder[0][0]) for _, ladder in members], destination.parent, levels)
+        multires.store_levels([row for row, _ in members], [multires.sphere(ladder[0][0]) for _, ladder in members], destination.parent, levels)
         done += len(members)
     write_parquet(destination, rows)
     return done
@@ -66,7 +66,7 @@ def convert_folder(source: Path, destination: Path, **options) -> dict[str, int]
     made = {}
     for file in sorted(source.glob(f"*/{FILENAME}")):
         target = destination / file.parent.name / FILENAME
-        # Geometry from before 3D Tiles already has its levels, in a meshes.bin: those are re-encoded, nothing is built again.
+        # A meshes.bin beside the file means its levels exist already: they are re-encoded as tilesets and nothing is built again.
         made[file.parent.name] = upgrade_file(file, target) if (file.parent / "meshes.bin").exists() else convert_file(file, target, **options)
         settings = file.parent / SETTINGS_FILENAME
         if settings.exists():

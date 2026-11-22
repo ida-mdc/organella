@@ -15,7 +15,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.app.settings import Settings
+from organella.run.settings import Settings
 from organella.core import Sample, VoxelSize
 from organella.measure.transform import distance_to_voxels
 from organella.measure.windows import box, over_instances
@@ -47,10 +47,6 @@ def _gaps_in_tile(window: np.ndarray, label: int, spacing_um: tuple[float, ...],
     return _gaps_around(window, label, spacing_um, max_gap_um)
 
 
-def _joined(frames: list[pl.DataFrame]) -> pl.DataFrame:
-    return pl.concat(frames)
-
-
 def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_size: VoxelSize,
               max_gap_um: float) -> Delayed:
     """The pairs instance ``label`` is in contact with, as a frame of ``a``, ``b`` and ``gap``.
@@ -66,7 +62,7 @@ def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, vox
     tiles = [dask.delayed(_gaps_in_tile)(box(data, np.array(start), np.minimum(np.array(start) + TILE_EDGE - 1, high), pad=pad),
                                          label, spacing, max_gap_um)
              for start in product(*(range(int(lo), int(hi) + 1, TILE_EDGE) for lo, hi in zip(low, high)))]
-    return dask.delayed(_joined)(tiles)
+    return dask.delayed(pl.concat)(tiles)
 
 
 def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:

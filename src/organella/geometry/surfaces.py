@@ -12,16 +12,15 @@ from __future__ import annotations
 import logging
 import math
 import struct
-import threading
 from typing import Sequence
 
 import edt
-import fast_simplification
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.measure import find_contours, marching_cubes
 
-from organella.geometry import workers
+from organella.geometry import multires
+from organella.geometry.multires import DECIMATION_AGGRESSION, decimated, pieces
 from organella.geometry.payloads import quantised_payload
 
 log = logging.getLogger(__name__)
@@ -39,13 +38,11 @@ ELLIPSOID_MIN_FIT = 0.85
 TUBE_MIN_ASPECT = 3.0
 # Below this an aspect ratio is a collapsed measurement, not a flat shape.
 ASPECT_FLOOR = 1.0
-# How hard fast_simplification may collapse an edge (0 to 10; its own default is 7). On thin convoluted networks, ER
-# sheets one to three voxels thick, 7 cracked the sheets into shards at the 80% reduction every mesh gets.
-DECIMATION_AGGRESSION = 3
-# Mesh decimation is not safe to run in two threads at once: some meshes came back as the wrong surface. It is the last and
-# cheapest stage of a mesh, so the rest still runs in parallel.
-_DECIMATION_LOCK = threading.Lock()
-SURFACE_KINDS = ("mesh", "ellipsoid", "tube")
+# A raw marching-cubes mesh with more vertices than this is sampled on a wider grid and not decimated from the full one.
+RAW_VERTICES = 4_000_000
+# A coarse level sampled on the true surface may be in this many times the finest level's pieces, plus a few, before it is taken outside.
+COARSE_PIECES_GROWTH = 1.1
+COARSE_PIECES_SLACK = 5
 
 
 def choose_surface(sphericity: float | None, aspect: float | None, branches: float | None, has_skeleton: bool,
@@ -107,61 +104,23 @@ def _distance_to_background(mask: np.ndarray, spacing: Sequence[float]) -> np.nd
     return edt.edt(np.ascontiguousarray(mask), anisotropy=tuple(float(v) for v in spacing), black_border=False)
 
 
-def _decimated(xyz: np.ndarray, faces: np.ndarray, reduction: float, **options) -> tuple[np.ndarray, np.ndarray]:
-    """The mesh with ``reduction`` of its faces removed, in a worker process when the run has them."""
-    return workers.run(_decimated_here, xyz, faces, reduction, **options)
-
-
-def _decimated_here(xyz: np.ndarray, faces: np.ndarray, reduction: float, **options) -> tuple[np.ndarray, np.ndarray]:
-    with _DECIMATION_LOCK:
-        xyz, faces = fast_simplification.simplify(xyz, faces.astype(int), target_reduction=reduction, verbose=False, **options)
-    return xyz.astype(np.float32), faces
-
-
-# A raw marching-cubes mesh with more vertices than this is sampled on a wider grid and not decimated from the full one.
-RAW_VERTICES = 4_000_000
-
-
-# A coarse level sampled on the true surface may be in this many times the finest level's pieces, plus a few, before it is taken outside.
-COARSE_PIECES_GROWTH = 1.1
-COARSE_PIECES_SLACK = 5
-
-
-def _pieces(xyz: np.ndarray, faces: np.ndarray) -> int:
-    """How many connected pieces a triangle mesh is in."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    f = np.asarray(faces, dtype=np.int64)
-    edges = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
-    graph = coo_matrix((np.ones(len(edges), dtype=np.int8), (edges[:, 0], edges[:, 1])), shape=(len(xyz), len(xyz)))
-    return int(connected_components(graph, directed=False)[0])
-
-
 def _grown(stride: int, first: int, finest: float) -> float:
     """How far outside the true surface (µm) a field sampled every ``stride`` voxels is taken, instead of every ``first``: half
     the difference in step, so a sheet thinner than the step still has a surface."""
     return 0.5 * (stride - first) * finest
 
 
-def generate_mesh(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um: Sequence[float], step_size: int = 1,
-                  smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
-                  level: float | None = None, max_vertices: int = 0) -> bytes:
-    """Mesh a (Z, Y, X) mask by marching cubes on a signed distance field, as a quantised payload; empty if it fails.
-
-    The surface is the zero level of inside minus outside distance, optionally smoothed, which sits at the true voxel
-    boundary: thin structures survive, and blurring the binary would inflate the volume.
-    """
-    return generate_mesh_levels(binary, origin_zyx, voxel_um, step_size, smooth_sigma, target_reduction, level, max_vertices)[0]
-
-
 def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um: Sequence[float], step_size: int = 1,
                          smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
-                         coarsest_vertices: int = 2_000, min_vertices: int = 6_000) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
-    """``generate_mesh``, and up to ``coarser`` further meshes of the same distance field, each sampled on a grid twice as
-    wide as the one before, as (vertices, faces), on the same zero level of the field.
+                         coarsest_vertices: int = multires.COARSEST_VERTICES, min_vertices: int = multires.MIN_VERTICES) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
+    """Mesh a (Z, Y, X) mask by marching cubes on a signed distance field, as a quantised payload (empty if it fails), and up to
+    ``coarser`` further meshes of the same field, each sampled on a grid twice as wide as the one before, as (vertices, faces).
 
-    Those are the coarse levels of detail. Decimating the finest mesh cannot make a network of thin sheets and tubes much
+    The surface is the zero level of inside minus outside distance, optionally smoothed, which sits at the true voxel
+    boundary: thin structures survive, and blurring the binary would inflate the volume.
+
+    The further meshes are the coarse levels of detail. Decimating the finest mesh cannot make a network of thin sheets and tubes much
     smaller (collapsing an edge of a sheet two voxels thick breaks it), but a distance field sampled every 2nd, 4th, 8th
     voxel can. A level that falls apart on the true surface (a sheet thinner than the step) is taken a little outside it instead.
     Stops once a level is down to ``coarsest_vertices``.
@@ -220,14 +179,14 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
             xyz, faces = mesh_at(step, _grown(step, first, finest))
         decimating = target_reduction > 0 and step == first
         if decimating and len(faces) > 100:
-            xyz, faces = _decimated(xyz, faces, target_reduction, agg=DECIMATION_AGGRESSION)
+            xyz, faces = decimated(xyz, faces, target_reduction, agg=DECIMATION_AGGRESSION)
         if max_vertices and len(xyz) > max_vertices and len(faces) > 100:  # a fixed fraction bounds nothing, so cap the count
-            xyz, faces = _decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
+            xyz, faces = decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
         payload = quantised_payload(xyz, faces.astype(np.uint32))
     except Exception as error:  # a speck too small to enclose a surface is ordinary
         log.debug("meshing failed (%s); emitting no geometry", error)
         return b"", []
-    finest_pieces = _pieces(xyz, faces)
+    finest_pieces = pieces(xyz, faces)
     levels, previous, stride = [], len(xyz), step
     if previous < min_vertices:
         coarser = 0
@@ -239,7 +198,7 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
             # the field's zero level, not moved outward, so a tube keeps its thickness and the gaps between tubes stay open. Only
             # when that falls apart (a sheet thinner than the step) is the level taken a little outside, which keeps it in one piece.
             cx, cf = mesh_at(stride, 0.0)
-            if _pieces(cx, cf) > COARSE_PIECES_GROWTH * finest_pieces + COARSE_PIECES_SLACK:
+            if pieces(cx, cf) > COARSE_PIECES_GROWTH * finest_pieces + COARSE_PIECES_SLACK:
                 cx, cf = mesh_at(stride, _grown(stride, first, finest))
         except Exception as error:   # a level the field cannot give (nothing left at this step) ends the ladder
             log.debug("no coarser mesh at step %d (%s)", stride, error)

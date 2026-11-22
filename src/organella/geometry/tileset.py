@@ -72,29 +72,6 @@ def glb(xyz: np.ndarray, faces: np.ndarray, ids: np.ndarray | None = None) -> by
             + struct.pack("<II", len(body), _BIN_CHUNK) + body)
 
 
-def read_glb(data: bytes) -> tuple[np.ndarray, np.ndarray]:
-    """A tile of ``glb`` back as µm x, y, z vertices and triangles, for tests and checks."""
-    json_length = struct.unpack_from("<I", data, 12)[0]
-    doc = json.loads(data[20:20 + json_length])
-    start = 20 + json_length + 8
-    view = doc["bufferViews"][0]
-    mesh = DracoPy.decode(data[start + view["byteOffset"]:start + view["byteOffset"] + view["byteLength"]])
-    points = np.asarray(mesh.points, dtype=np.float32)
-    return np.column_stack([points[:, 0], -points[:, 2], points[:, 1]]), np.asarray(mesh.faces, dtype=np.uint32)
-
-
-def read_glb_ids(data: bytes) -> np.ndarray | None:
-    """The instance id of each vertex of a tile of ``glb`` (the vertices read_glb gives), or None for a tile written without ids."""
-    json_length = struct.unpack_from("<I", data, 12)[0]
-    doc = json.loads(data[20:20 + json_length])
-    if "EXT_mesh_features" not in doc["extensionsUsed"]:
-        return None
-    start = 20 + json_length + 8
-    view = doc["bufferViews"][0]
-    mesh = DracoPy.decode(data[start + view["byteOffset"]:start + view["byteOffset"] + view["byteLength"]])
-    return np.asarray(mesh.get_attribute_by_unique_id(FEATURE_ID_ATTRIBUTE)["data"]).ravel().astype(np.int64)
-
-
 def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) -> dict:
     """The tileset of a mesh's levels (finest first): the fragments of the coarsest level are the top, and each fragment's
     children are the fragments of the finer level that lie inside its cell. ``names`` maps (level, cell) to a tile's file."""

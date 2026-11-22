@@ -9,8 +9,8 @@ import numpy as np
 import polars as pl
 from scipy.spatial import cKDTree
 
-from organella.app.settings import Settings
-from organella.app.shared import Findings, Shared
+from organella.run.settings import Settings
+from organella.run.shared import Findings, Shared
 from organella.core import Kind, RowType, Sample, Structure
 from organella.measure import columns
 from organella.measure.contacts import contacts_of

@@ -35,8 +35,19 @@ def parse_geometry_as(raw: str | None) -> dict[str, str]:
 
 
 @dataclass(frozen=True)
+class SkeletonParams:
+    """TEASAR traces a path, rules out everything within ``scale`` radii plus ``const_voxels`` of it as covered,
+    and traces again from what is left. Too small a reach and one tube is traced again and again from its own
+    wall. ``prune`` cuts terminal branches shorter than that many radii at the junction they leave."""
+
+    scale: float = 3.0           # reach around a traced path, in local radii
+    const_voxels: float = 6.0    # reach added to it, in voxels of the coarsest axis
+    prune: float = 2.0           # terminal branches shorter than this many radii are cut; 0 keeps all
+
+
+@dataclass(frozen=True)
 class Settings:
-    """What a run was asked to do. A command-line option whose name is a field here sets it (see ``cli.options.settings_from``)."""
+    """What a run was asked to do. ``cli.options.settings_from`` builds it from the command-line options, field by field."""
 
     # What is measured.
     reach_um: float = 1.0
@@ -50,9 +61,9 @@ class Settings:
     # Skeletons.
     skeletons: frozenset[str] = frozenset()  # normalised names of the structures to trace a skeleton of
     max_skeleton_voxels: int | None = 500_000  # instances larger than this are not traced
-    skeleton_scale: float = 3.0  # reach around a traced path, in local radii
-    skeleton_const_voxels: float = 6.0  # reach added to it, in voxels of the coarsest axis
-    skeleton_prune: float = 2.0  # terminal branches shorter than this many radii are cut
+    skeleton_scale: float = SkeletonParams.scale  # reach around a traced path, in local radii
+    skeleton_const_voxels: float = SkeletonParams.const_voxels  # reach added to it, in voxels of the coarsest axis
+    skeleton_prune: float = SkeletonParams.prune  # terminal branches shorter than this many radii are cut
 
     # Geometry, written with --with-mesh.
     geometry_as: Mapping[str, str] = field(default_factory=dict)  # per structure: mesh, ellipsoid or tube, plus skeleton
@@ -77,6 +88,10 @@ class Settings:
         """A short digest of what a result was produced under: anything not identical means measuring again."""
         plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in asdict(self).items()}
         return hashlib.sha256(json.dumps([plain, *extra], sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    @property
+    def skeleton_params(self) -> SkeletonParams:
+        return SkeletonParams(self.skeleton_scale, self.skeleton_const_voxels, self.skeleton_prune)
 
     def _choice(self, name: str) -> frozenset[str]:
         """What the structure was told by its own name, else by ``*``; a name beats ``*`` whole."""

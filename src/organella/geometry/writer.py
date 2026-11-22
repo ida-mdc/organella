@@ -13,8 +13,8 @@ from pathlib import Path
 
 import polars as pl
 
-from organella.app.settings import Settings
-from organella.app.shared import Findings, Shared
+from organella.run.settings import Settings
+from organella.run.shared import Findings, Shared
 from organella.core import Kind, Sample
 from organella.geometry import multires
 from organella.geometry.payloads import payload_counts
@@ -26,13 +26,14 @@ log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
 SETTINGS_FILENAME = "settings.json"
-# What the meshing code produces, as a number to raise whenever a change to it alters the surfaces written under the same
-# settings (how a level is sampled, closed or cut): the settings cannot tell, so without it a rerun with --reuse-geometry
-# keeps geometry the current code would no longer write.
+# Part of the geometry fingerprint, since the settings alone cannot tell that the meshing code changed: without it a rerun
+# with --reuse-geometry keeps geometry the current code would no longer write.
+# Bump when a change to surfaces.py or multires.py alters the surfaces written under the same settings (how a level is
+# sampled, closed or cut).
 MESH_CODE_VERSION = 3
 
 # Payload headers as columns of their own, so how big a surface is can be read without decoding it.
-COLUMNS = [
+GEOMETRY_COLUMNS = [
     "object_id", "group_id", "entity_name", "entity_kind", "row_type", "label_id", "spatial_dims",
     "volume_um3", "surface_area_um2", "sphericity", "area_um2", "perimeter_um", "circularity", *CARRIED,
     "entity_a", "label_a", "entity_b", "label_b", "gap_um", "surface_kind",
@@ -55,7 +56,7 @@ def _counts(row: dict, field: str, kind_aware: bool = False) -> tuple[int | None
 def write_parquet(path: Path, rows: list[dict]) -> Path:
     """An explicit schema, so every object writes the same columns whether or not it has anything in them: an object
     whose instances all failed to mesh would otherwise leave polars a column of nothing to guess a type from."""
-    types = {c: pl.Utf8 if c in _TEXT else pl.Int64 if c in _INTS else pl.Binary if c in _BLOBS else pl.Float64 for c in COLUMNS}
+    types = {c: pl.Utf8 if c in _TEXT else pl.Int64 if c in _INTS else pl.Binary if c in _BLOBS else pl.Float64 for c in GEOMETRY_COLUMNS}
     surface = [_counts(r, "surface", kind_aware=True) for r in rows]
     skeleton = [_counts(r, "skeleton") for r in rows]
     outline = [_counts(r, "outline") for r in rows]
@@ -63,7 +64,7 @@ def write_parquet(path: Path, rows: list[dict]) -> Path:
                "skeleton_vertices": [c[0] for c in skeleton], "skeleton_edges": [c[1] for c in skeleton],
                "outline_vertices": [c[0] for c in outline], "outline_edges": [c[1] for c in outline]}
     columns = {}
-    for name in COLUMNS:
+    for name in GEOMETRY_COLUMNS:
         if name in counted:
             columns[name] = counted[name]
         elif name in _BLOBS:
@@ -92,12 +93,13 @@ class GeometryWriter:
             return destination.resolve()
         rows, jobs = self._rows(sample, shared.findings, settings)
         # The biggest boxes first: a few of them are most of the time, and one that starts last is the whole run's tail.
-        order = sorted(range(len(jobs)), key=lambda i: -jobs[i][2])
+        order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done = [None] * len(jobs)
-        for i, result in zip(order, compute_in_batches([jobs[i][1] for i in order], settings.surface_batch)):
+        for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch)):
             done[i] = result
         field = "outline" if len(sample.voxel_size.um) == 2 else "surface"
-        for (row, _, _), (kind, payload, coarser) in zip(jobs, done):
+        for job, (kind, payload, coarser) in zip(jobs, done):
+            row = job.row
             row[field], row["surface_kind"] = payload, kind
             if coarser:
                 row[multires.COARSER] = coarser
@@ -135,7 +137,7 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
     keys = ("mesh_smooth_sigma", "mesh_step_size", "mesh_target_reduction", "mesh_level", "mesh_max_vertices", "geometry_as",
             "skeletons", "max_skeleton_voxels", "skeleton_scale", "skeleton_const_voxels", "skeleton_prune",
             "contacts", "contact_max_um", "clip_to_object_mask", "coarse_voxels")
-    # The levels of detail count only once changed from the defaults, so geometry written before they existed stays usable.
+    # The level settings are left out while at their defaults, so the fingerprint of a default run does not depend on them.
     levels = ("multires_min_vertices", "multires_fragment_vertices")
     keys += tuple(k for k in levels if getattr(settings, k) != getattr(type(settings), k))
     plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in ((k, getattr(settings, k)) for k in keys)}

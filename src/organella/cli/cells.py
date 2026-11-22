@@ -4,6 +4,7 @@ from pathlib import Path
 
 import click
 
+from organella.cells.cut import cut_cells
 from organella.cli import main
 
 
@@ -34,18 +35,16 @@ def cells_command(store, out_dir, source, entities, instances, mask_names, membr
     STORE is an N5 or Zarr store, local or on S3. The mask is derived, not published: the membrane and the extracellular
     space bound it, a nucleus seeds it, and touching cells are cut apart by a watershed.
     """
-    from organella.cells.cut import cut_cells
-
     named = {}
     for item in entities:
         key, separator, array = item.partition("=")
         if not separator or not key.strip() or not array.strip():
             raise click.ClickException(f"--entity needs NAME=ARRAY, got {item!r}")
-        named[key.strip()] = array.strip().strip("/")
+        named[key.strip()] = array.strip()
     try:
         cut_cells(store, out_dir, source=source, entities=named, instances=instances, mask_names=mask_names, membrane=membrane,
                   seed=seed, outside=outside, scale=scale, mask_scale=mask_scale, object_name=object_name,
-                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None, prefix=prefix, wall_voxels=wall_voxels,
+                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,   # 0 on the command line is off prefix=prefix, wall_voxels=wall_voxels,
                   drop_edge=drop_edge, say=click.echo)
     except (ValueError, FileNotFoundError) as error:
         raise click.ClickException(str(error)) from error

@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from organella.cli import main
-from organella.sinks.colours import colours_from_file
+from organella.cli.options import read_colours
 
 
 @main.command("view")
@@ -36,7 +36,7 @@ def colours_command(report: Path, palette: Path) -> None:
     """Recolour the structures of an existing report from a JSON palette, without measuring anything again."""
     from organella.report.file import recolour
 
-    click.echo(f"{recolour(report, colours_from_file(palette))} structure(s) coloured in {report}")
+    click.echo(f"{recolour(report, read_colours(palette))} structure(s) coloured in {report}")
 
 
 @main.command("merge")
@@ -54,10 +54,8 @@ def merge_command(reports: tuple[Path, ...], output: Path) -> None:
 @click.argument("text")
 def describe_command(report: Path, text: str) -> None:
     """Add a description to an existing report: what the data is and who it credits, shown above its first section."""
-    from organella.report.file import describe
+    from organella.report.file import set_description
 
-    describe(report, text)
+    set_description(report, text)
     click.echo(f"description written to {report}")
 
-
-from organella.cells.command import cells_command  # noqa: E402,F401

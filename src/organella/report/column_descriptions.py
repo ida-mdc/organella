@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-COLUMNS: dict[str, str] = {
+DESCRIPTIONS: dict[str, str] = {
     'area_um2': (
         'Area of the whole structure in µm², where it was segmented as one thing.'
     ),
@@ -144,13 +144,6 @@ COLUMNS: dict[str, str] = {
         'The experimental group this object was imported as, from the -p path it was found under. This is the axis a '
         'difference between conditions is read along.'
     ),
-    'instance_area_um2': (
-        'Area of this instance in µm².'
-    ),
-    'instance_aspect_ratio_major_minor': (
-        'Longest principal axis ÷ shortest. 1 is a sphere, or a disc in a plane; higher is more elongated, flatter, '
-        'or both.'
-    ),
     'instance_branches': (
         "Branches in this instance's curve skeleton. Only measured for the structures a run named with --skeletons."
     ),
@@ -162,11 +155,6 @@ COLUMNS: dict[str, str] = {
     ),
     'instance_centroid_z_um': (
         "Position of this instance's centroid along Z in µm, from the origin of the volume that was measured."
-    ),
-    'instance_circularity': (
-        'Perimeter of the equal-area disc divided by the measured perimeter. 1 is a perfect disc; a few percent above '
-        'it is the boundary estimator coming in short on a very small instance, and an elongated or ragged outline '
-        'reads below.'
     ),
     'instance_count': (
         'How many separate instances of this structure the object holds. Null for a whole-structure mask, which is '
@@ -185,50 +173,13 @@ COLUMNS: dict[str, str] = {
     'instance_length_um': (
         "Total length of this instance's curve skeleton in µm - the length along it, not end to end."
     ),
-    'instance_perimeter_um': (
-        "Perimeter of this instance in µm, by ITK's Crofton estimator: right on a smooth outline, and short on a "
-        'straight axis-aligned edge.'
-    ),
-    'instance_polar_angle_deg': (
-        'Which way this instance lies from the object centre, in degrees.'
-    ),
-    'instance_polar_az_deg': (
-        'Which way this instance lies from the object centre, around the Z axis, in degrees.'
-    ),
-    'instance_polar_dist_um': (
-        'Distance in µm from the object centre to the instance centroid.'
-    ),
-    'instance_polar_el_deg': (
-        'How far above or below the object centre this instance lies, in degrees.'
-    ),
-    'instance_polar_nx': (
-        'X component of the unit vector from the object centre to the instance centroid.'
-    ),
-    'instance_polar_ny': (
-        'Y component of the unit vector from the object centre to the instance centroid.'
-    ),
-    'instance_polar_nz': (
-        "Z component of the unit vector from the object centre to this instance's centroid."
-    ),
     'instance_polar_spread_deg': (
         "Angular spread in degrees of the instance's voxels as seen from the object centre: how much of a direction "
         'range it covers. Null unless polarity spread is enabled.'
     ),
-    'instance_sphericity': (
-        'Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and '
-        'nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it does '
-        'on instances a handful of voxels across.'
-    ),
-    'instance_surface_area_um2': (
-        "Surface area of this instance in µm², by ITK's Crofton estimator: right on a smooth surface, and about 10% "
-        'short on a flat axis-aligned face.'
-    ),
     'instance_tortuosity': (
         'How far from straight the skeleton runs: length along it ÷ the straight line between its ends, weighted by '
         'branch length. 1 is straight.'
-    ),
-    'instance_volume_um3': (
-        'Volume of this instance in µm³.'
     ),
     'mesh_geometry_file': (
         "Where this object's meshes and skeletons were written. The 3D widgets query this file for the instances they "
@@ -362,6 +313,55 @@ COLUMNS: dict[str, str] = {
     ),
 }
 
+# Columns that exist twice, for the whole structure and for one instance (``instance_<name>``). A column's text is written once, above,
+# and the instance column reads the same unless it is worded again here.
+PER_INSTANCE_WORDING: dict[str, str] = {
+    'area_um2': (
+        'Area of this instance in µm².'
+    ),
+    'aspect_ratio_major_minor': (
+        'Longest principal axis ÷ shortest. 1 is a sphere, or a disc in a plane; higher is more elongated, flatter, '
+        'or both.'
+    ),
+    'perimeter_um': (
+        "Perimeter of this instance in µm, by ITK's Crofton estimator: right on a smooth outline, and short on a "
+        'straight axis-aligned edge.'
+    ),
+    'polar_angle_deg': (
+        'Which way this instance lies from the object centre, in degrees.'
+    ),
+    'polar_az_deg': (
+        'Which way this instance lies from the object centre, around the Z axis, in degrees.'
+    ),
+    'polar_dist_um': (
+        'Distance in µm from the object centre to the instance centroid.'
+    ),
+    'polar_el_deg': (
+        'How far above or below the object centre this instance lies, in degrees.'
+    ),
+    'polar_nx': (
+        'X component of the unit vector from the object centre to the instance centroid.'
+    ),
+    'polar_ny': (
+        'Y component of the unit vector from the object centre to the instance centroid.'
+    ),
+    'polar_nz': (
+        "Z component of the unit vector from the object centre to this instance's centroid."
+    ),
+    'surface_area_um2': (
+        "Surface area of this instance in µm², by ITK's Crofton estimator: right on a smooth surface, and about 10% "
+        'short on a flat axis-aligned face.'
+    ),
+    'volume_um3': (
+        'Volume of this instance in µm³.'
+    ),
+}
+PER_INSTANCE = (
+    'area_um2', 'aspect_ratio_major_minor', 'circularity', 'perimeter_um', 'polar_angle_deg', 'polar_az_deg',
+    'polar_dist_um', 'polar_el_deg', 'polar_nx', 'polar_ny', 'polar_nz', 'sphericity', 'surface_area_um2', 'volume_um3',
+)
+DESCRIPTIONS.update({f"instance_{name}": PER_INSTANCE_WORDING.get(name, DESCRIPTIONS[name]) for name in PER_INSTANCE})
+
 # Columns named by a pattern: one entry covers every axis.
 PATTERNS: list[tuple[str, str]] = [
     ('^pixel_size_[zyx]$',
@@ -371,10 +371,10 @@ PATTERNS: list[tuple[str, str]] = [
 ]
 
 
-def describe(column: str) -> str:
+def description_of(column: str) -> str:
     """What a column means: the exact entry, else a pattern, else nothing."""
-    if column in COLUMNS:
-        return COLUMNS[column]
+    if column in DESCRIPTIONS:
+        return DESCRIPTIONS[column]
     return next((text for pattern, text in PATTERNS if re.match(pattern, column)), "")
 
 
@@ -401,13 +401,12 @@ def for_a_plane(description: str) -> str:
 
 def descriptions_for(columns, noun: str | None = None, planar: bool = False) -> dict[str, str]:
     """The description of each of these columns that has one."""
-    return {c: (for_a_plane if planar else str)(with_noun(describe(c), noun)) for c in columns if describe(c)}
-
-
+    found = {c: description_of(c) for c in columns}
+    return {c: (for_a_plane if planar else str)(with_noun(text, noun)) for c, text in found.items() if text}
 
 def metrics_markdown() -> str:
     """Every column and what it means, as the page ``docs/metrics.md``."""
-    rows = [f"| `{column}` | {text.replace('|', '/')} |" for column, text in COLUMNS.items()]
+    rows = [f"| `{column}` | {text.replace('|', '/')} |" for column, text in sorted(DESCRIPTIONS.items())]
     patterned = [f"| `{pattern.strip('^$')}` | {text} |" for pattern, text in PATTERNS]
     return ("# What every column of a report means\n\nGenerated from `src/organella/report/column_descriptions.py`; "
             "the report page shows the same text under each chart.\n\n| Column | Meaning |\n| --- | --- |\n"

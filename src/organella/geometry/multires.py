@@ -14,10 +14,12 @@ tileset of its own. The geometry file's ``multires`` column holds, per instance,
 from __future__ import annotations
 
 import json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import fast_simplification
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -25,7 +27,6 @@ from scipy.sparse.csgraph import connected_components
 from organella.geometry import archive, workers
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import glb, write_tileset
-from organella.geometry.surfaces import DECIMATION_AGGRESSION, _decimated
 
 DIRNAME = "tiles"
 # Where a row carries the coarser meshes the writer made from the distance field, until its levels are built.
@@ -64,6 +65,12 @@ MIN_COARSE_AREA = 0.3
 MAX_FOLDED = 0.01
 # Under this many faces the share of folded edges is a handful of edges and says nothing, so the gate leaves such a level alone.
 MIN_FACES_FOR_FOLD_GATE = 1000
+# How hard fast_simplification may collapse an edge (0 to 10; its own default is 7). On thin convoluted networks, ER
+# sheets one to three voxels thick, 7 cracked the sheets into shards at the 80% reduction every mesh gets.
+DECIMATION_AGGRESSION = 3
+# Mesh decimation is not safe to run in two threads at once: some meshes came back as the wrong surface. It is the last and
+# cheapest stage of a mesh, so the rest still runs in parallel.
+_DECIMATION_LOCK = threading.Lock()
 
 
 @dataclass
@@ -82,18 +89,29 @@ class Level:
     fragments: list[Fragment] = field(default_factory=list)
 
 
+def decimated(xyz: np.ndarray, faces: np.ndarray, reduction: float, **options) -> tuple[np.ndarray, np.ndarray]:
+    """The mesh with ``reduction`` of its faces removed, in a worker process when the run has them."""
+    return workers.run(_decimated_here, xyz, faces, reduction, **options)
+
+
+def _decimated_here(xyz: np.ndarray, faces: np.ndarray, reduction: float, **options) -> tuple[np.ndarray, np.ndarray]:
+    with _DECIMATION_LOCK:
+        xyz, faces = fast_simplification.simplify(xyz, faces.astype(int), target_reduction=reduction, verbose=False, **options)
+    return xyz.astype(np.float32), faces
+
+
 def _edge_error(xyz: np.ndarray, faces: np.ndarray) -> float:
     corners = xyz[faces]
     edges = np.concatenate([np.linalg.norm(corners[:, a] - corners[:, b], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))])
     return float(np.percentile(edges, ERROR_PERCENTILE)) if len(edges) else 0.0
 
 
-def _area(xyz: np.ndarray, faces: np.ndarray) -> float:
+def area(xyz: np.ndarray, faces: np.ndarray) -> float:
     corners = xyz[faces].astype(np.float64)
     return float(0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum())
 
 
-def _pieces(xyz: np.ndarray, faces: np.ndarray) -> int:
+def pieces(xyz: np.ndarray, faces: np.ndarray) -> int:
     """How many separate connected surfaces the triangles make up."""
     n = len(xyz)
     graph = coo_matrix((np.ones(len(faces) * 3), (np.r_[faces[:, 0], faces[:, 1], faces[:, 2]], np.r_[faces[:, 1], faces[:, 2], faces[:, 0]])),
@@ -128,11 +146,11 @@ def _still_the_same_surface(xyz: np.ndarray, faces: np.ndarray, smaller_xyz: np.
     """Whether the coarser mesh keeps the surface: most of its area, and no more pieces than before."""
     if len(smaller_faces) == 0:
         return False
-    if _area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * _area(xyz, faces):
+    if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(xyz, faces):
         return False
     if len(smaller_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(smaller_xyz, smaller_faces) > MAX_FOLDED:
         return False
-    return _pieces(smaller_xyz, smaller_faces) <= MAX_PIECES_GROWTH * _pieces(xyz, faces) + 5
+    return pieces(smaller_xyz, smaller_faces) <= MAX_PIECES_GROWTH * pieces(xyz, faces) + 5
 
 
 def _level_size_limit(vertices: int) -> float:
@@ -143,10 +161,8 @@ def _level_size_limit(vertices: int) -> float:
 def _grid(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int) -> tuple[np.ndarray, float]:
     """Where the grid starts, and the side of a cell on the finest level: one that holds about ``fragment_vertices`` of the
     mesh's vertices where the surface passes through it, taking a cell the surface crosses to hold 1.5 side² of it."""
-    corners = xyz[faces].astype(np.float64)
-    area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
     low, high = xyz.min(axis=0).astype(np.float64), xyz.max(axis=0).astype(np.float64)
-    side = float(np.sqrt(fragment_vertices * max(area, 1e-12) / (1.5 * len(xyz))))
+    side = float(np.sqrt(fragment_vertices * max(area(xyz, faces), 1e-12) / (1.5 * len(xyz))))
     return low, max(side, float((high - low).max()) / 256.0)     # never a grid of millions of cells for a thin, long mesh
 
 
@@ -180,7 +196,7 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
     """
     xyz, faces = np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64)
     levels = [(xyz, faces)]
-    finest_area = _area(xyz, faces)
+    finest_area = area(xyz, faces)
     stored = (xyz, faces) if len(xyz) <= stored_vertices else None
     for next_xyz, next_faces in coarser or []:
         if len(levels) >= MAX_LEVELS:
@@ -191,7 +207,7 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
         # a blob with a fraction of the surface: that and every grid wider than it are not levels of this surface.
         # (Not while the last level is still too big to start from: a whole cell's ER has to get small somehow, and a coarse
         # blob of it is better than a root of millions of vertices.)
-        if _area(next_xyz, np.asarray(next_faces, dtype=np.int64)) < MIN_COARSE_AREA * finest_area and len(xyz) <= MASK_STORED_VERTICES:
+        if area(next_xyz, np.asarray(next_faces, dtype=np.int64)) < MIN_COARSE_AREA * finest_area and len(xyz) <= MASK_STORED_VERTICES:
             break
         if len(next_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(np.asarray(next_xyz, dtype=np.float32), next_faces) > MAX_FOLDED:
             continue
@@ -201,7 +217,7 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
     # With meshes from the volume the ladder is theirs: they run to the widest grid that still holds the surface, and
     # simplifying the last of them would only add the folds that sampling does not have.
     while not coarser and len(xyz) > coarsest_vertices and len(levels) < MAX_LEVELS and len(faces) > 100:
-        smaller_xyz, smaller_faces = _decimated(xyz, faces, 1.0 - LEVEL_KEEP, agg=DECIMATION_AGGRESSION)
+        smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - LEVEL_KEEP, agg=DECIMATION_AGGRESSION)
         if len(smaller_xyz) >= len(xyz) * _level_size_limit(len(xyz)) or not _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
             break      # simplifying stalls, or wrecks the surface (folds, lost area, pieces): this is the coarsest level it can have
         xyz, faces = smaller_xyz, smaller_faces.astype(np.int64)
@@ -241,14 +257,6 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
     return levels
 
 
-def build_levels(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int = FRAGMENT_VERTICES, error_share: float | None = None,
-                 **options) -> tuple[list[Level], tuple[np.ndarray, np.ndarray]]:
-    """One mesh's levels as fragments, every one of them unless ``error_share`` says where to stop (see ``cut_levels``), and the surface
-    the geometry file keeps for it (``level_meshes`` has the options)."""
-    ladder, stored = level_meshes(xyz, faces, **options)
-    return cut_levels([ladder], fragment_vertices, error_share), stored
-
-
 def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
     """The surface the geometry file keeps for a multires instance: the coarsest level, whole and not deflated."""
     return quantised_payload(np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.uint32))
@@ -262,16 +270,16 @@ def _is_big(row: dict, min_vertices: int) -> bool:
     return vertices is not None and vertices >= min_vertices
 
 
-def _is_mask(row: dict) -> bool:
+def is_mask(row: dict) -> bool:
     return row.get("entity_kind") == "mask"
 
 
 def _tile_name(row: dict) -> str:
     """The folder of a structure's tiles: its name, and ``_mask`` for the whole-structure mask, which is a mesh of its own beside the instances."""
-    return f"{row['entity_name']}{'_mask' if _is_mask(row) else ''}".replace("/", "_")
+    return f"{row['entity_name']}{'_mask' if is_mask(row) else ''}".replace("/", "_")
 
 
-def _sphere(xyz: np.ndarray) -> dict:
+def sphere(xyz: np.ndarray) -> dict:
     """Centre and radius (µm) of the sphere around a mesh's bounding box."""
     low, high = xyz.min(axis=0).astype(np.float64), xyz.max(axis=0).astype(np.float64)
     return {"centre": ((low + high) / 2).tolist(), "radius": float(np.linalg.norm(high - low) / 2)}
@@ -301,7 +309,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
         groups: dict[tuple[str, bool], list[dict]] = {}
         for row in rows:
             if _is_big(row, min_vertices):
-                groups.setdefault((row["entity_name"], _is_mask(row)), []).append(row)
+                groups.setdefault((row["entity_name"], is_mask(row)), []).append(row)
         # Several meshes at a time: each one's decimation runs in a worker process, so the threads only wait on them.
         # A window of them, not all, so decoded meshes are not all alive together (only their levels are, until the structure is cut).
         width = max(1, workers.pool_size())
@@ -310,7 +318,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                 made = []
                 for start in range(0, len(members), 2 * width):
                     window = members[start:start + 2 * width]
-                    stored_limit = mask_vertices if _is_mask(window[0]) else 0
+                    stored_limit = mask_vertices if is_mask(window[0]) else 0
                     made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
                                                                              row.pop(COARSER, None), stored_limit), window))
                 # A mesh that decimation gave nothing coarser has nothing to choose between: it stays one payload in the geometry file.
@@ -318,7 +326,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                 if not kept:
                     continue
                 levels = cut_levels([ladder for _, ladder, _ in kept], fragment_vertices)
-                store_levels([row for row, _, _ in kept], [_sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
+                store_levels([row for row, _, _ in kept], [sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
                 for row, _, (coarse_xyz, coarse_faces) in kept:
                     row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
                     done += 1

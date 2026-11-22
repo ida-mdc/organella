@@ -5,7 +5,7 @@ space as another class, and the nucleus. None of those is the cell, and a surfac
 cannot be hole-filled, since it is open there. What a person does instead is read which side each thing is on:
 
 1. The membrane (thickened by ``wall_voxels``, to close the gaps a predicted surface has) and the extracellular space are
-   walls. Two voxels left one cell of 11 open to empty background; three closed it. The edge of the volume is not an exit.
+   walls; the default of three voxels closes the gaps of a predicted surface. The edge of the volume is not an exit.
 2. Free space is flooded from each nucleus. What a nucleus can reach without crossing a wall is the inside of its cell.
 3. Cells that touch with no membrane between them are cut apart at their necks, by a watershed on the distance transform
    that grows from each nucleus.

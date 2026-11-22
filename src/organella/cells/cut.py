@@ -9,6 +9,10 @@ from organella.sources.arrays import open_store_array
 from organella.sources.store_metadata import voxel_size_from_store
 
 
+def _array_path(path: str) -> str:
+    return path.strip("/")
+
+
 def declared_entities(named: Mapping[str, str], instances: str | None, mask_names: str | None) -> dict:
     """Entities as a manifest declares them: a bare array, or ``{array, kind}`` where the structure is said to be a set of
     instances or one region. Said once here, so it is the same in every cell: left to be read off each cell's pixels, a
@@ -32,26 +36,30 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
 
     Nothing is downloaded beyond the three label arrays at ``mask_scale``, which is the scale that has to fit in memory;
     each cell's folder holds a manifest and its mask, and ``process`` reads the pixels it needs from the store itself.
+    ``max_membrane_um`` is None for no limit; ``say`` is told what is being done, one line at a time.
     """
-    declared = declared_entities(entities, instances, mask_names)
+    # Array paths are given with or without slashes; from here on they are written the way a store lists them.
+    source, membrane, seed = (_array_path(a) for a in (source, membrane, seed))
+    outside = _array_path(outside) if outside else None
+    declared = declared_entities({name: _array_path(array) for name, array in entities.items()}, instances, mask_names)
     coarse = mask_scale or scale
-    read = lambda array, level: open_store_array(store, f"{array.strip('/')}/{level}").compute()
-    coarse_um = voxel_size_from_store(store, f"{seed.strip('/')}/{coarse}")
-    work_um = voxel_size_from_store(store, f"{source.strip('/')}/{scale}")
+    read = lambda array, level: open_store_array(store, f"{array}/{level}").compute()
+    coarse_um = voxel_size_from_store(store, f"{seed}/{coarse}")
+    work_um = voxel_size_from_store(store, f"{source}/{scale}")
     if coarse_um is None or work_um is None:
         raise ValueError("the arrays carry no voxel size (a 'transform' attribute) to cut cells at")
-    work_shape = open_store_array(store, f"{source.strip('/')}/{scale}").shape
+    work_shape = open_store_array(store, f"{source}/{scale}").shape
     say(f"reading {membrane}, {seed}" + (f", {outside}" if outside else "") + f" at {coarse} ({coarse_um.um[1] * 1000:.0f} nm)")
     labels = derive_cell_labels(read(membrane, coarse), read(outside, coarse) if outside else None, read(seed, coarse),
-                                coarse_um.um, min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um or None)
+                                coarse_um.um, min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um)
     found = cells_at_scale(labels, coarse_um.um, work_um.um, work_shape, drop_edge=drop_edge)
     if not found:
         raise ValueError(f"No cell found: no {seed} blob of at least {min_seed_um3:g} µm³ with a wall around it. "
                          "Lower --min-seed-um3, or check the three arrays are the same crop.")
     derived = {"membrane": membrane, "outside": outside, "seed": seed, "mask_scale": coarse, "min_seed_um3": min_seed_um3,
-               "wall_voxels": wall_voxels, "max_membrane_um": max_membrane_um or None, "method": "organella.cells.derive_cell_labels"}
+               "wall_voxels": wall_voxels, "max_membrane_um": max_membrane_um, "method": "organella.cells.derive_cell_labels"}
     for cell in found:
-        folder = write_cell_folder(out_dir / f"{prefix}_{cell.number:02d}", cell, store=store, scale=scale, source=source.strip("/"),
+        folder = write_cell_folder(out_dir / f"{prefix}_{cell.number:02d}", cell, store=store, scale=scale, source=source,
                                    entities=declared, object_name=object_name, derived_from=derived)
         say(f"{folder.name}: {cell.volume_um3:8.0f} µm³  window {box_string(cell.window)}"
             + (f"  cut off at {cell.touches_edge}" if cell.touches_edge else "  whole"))

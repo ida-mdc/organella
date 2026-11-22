@@ -2,8 +2,10 @@ import json
 import os
 import shutil
 import subprocess
+import struct
 from pathlib import Path
 
+import DracoPy
 import numpy as np
 import polars as pl
 import pytest
@@ -13,8 +15,37 @@ from organella.geometry import multires
 from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
 from organella.geometry.convert import convert_file, convert_folder
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.geometry.tileset import read_glb, read_glb_ids, write_tileset
+from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
 from organella.geometry.writer import write_parquet
+
+
+def read_glb(data: bytes):
+    """A tile as µm x, y, z vertices and triangles."""
+    return _draco_of(data)[0:2]
+
+
+def read_glb_ids(data: bytes):
+    """The instance id of each vertex of a tile, or None for a tile written without ids."""
+    return _draco_of(data)[2]
+
+
+def _draco_of(data: bytes):
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + json_length])
+    start = 20 + json_length + 8
+    view = doc["bufferViews"][0]
+    mesh = DracoPy.decode(data[start + view["byteOffset"]:start + view["byteOffset"] + view["byteLength"]])
+    points = np.asarray(mesh.points, dtype=np.float32)
+    ids = (np.asarray(mesh.get_attribute_by_unique_id(FEATURE_ID_ATTRIBUTE)["data"]).ravel().astype(np.int64)
+           if "EXT_mesh_features" in doc["extensionsUsed"] else None)
+    return np.column_stack([points[:, 0], -points[:, 2], points[:, 1]]), np.asarray(mesh.faces, dtype=np.uint32), ids
+
+
+def build_levels(xyz, faces, fragment_vertices=multires.FRAGMENT_VERTICES, error_share=None, **options):
+    """One mesh's levels as fragments, every one of them unless ``error_share`` says where to stop, and the surface the geometry
+    file keeps for it."""
+    ladder, stored = multires.level_meshes(xyz, faces, **options)
+    return multires.cut_levels([ladder], fragment_vertices, error_share), stored
 
 
 def blob_mesh(size=56):
@@ -30,9 +61,16 @@ def mesh():
     return blob_mesh()
 
 
+def test_area_and_pieces_of_a_triangle_mesh():
+    xyz = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0], [5, 5, 5], [6, 5, 5], [5, 6, 5], [9, 9, 9]], np.float32)   # the last vertex is in no face
+    faces = np.array([[0, 1, 2], [3, 4, 5]])
+    assert multires.area(xyz, faces) == pytest.approx(2.0 + 0.5)
+    assert multires.pieces(xyz, faces) == 2          # a vertex no face uses is not a piece
+
+
 def test_a_big_mesh_gets_levels_each_coarser_than_the_one_before(mesh):
     xyz, faces = mesh
-    levels, (coarse_xyz, _) = multires.build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
+    levels, (coarse_xyz, _) = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     counts = [sum(f.vertices for f in level.fragments) for level in levels]
     assert len(levels) >= 3 and counts == sorted(counts, reverse=True)
     errors = [level.error_um for level in levels]
@@ -43,7 +81,7 @@ def test_a_big_mesh_gets_levels_each_coarser_than_the_one_before(mesh):
 
 def test_the_grids_are_nested_so_every_coarse_cell_is_the_union_of_finer_ones(mesh):
     xyz, faces = mesh
-    levels, _ = multires.build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
+    levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     assert len({level.origin for level in levels}) == 1
     for finer, coarser in zip(levels, levels[1:]):
         assert coarser.cell_um[0] == pytest.approx(2 * finer.cell_um[0])
@@ -59,7 +97,7 @@ def test_the_grids_are_nested_so_every_coarse_cell_is_the_union_of_finer_ones(me
 
 def test_the_fragments_of_a_level_together_are_the_whole_surface(mesh):
     xyz, faces = mesh
-    levels, _ = multires.build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
+    levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     finest = levels[0]
     assert len(finest.fragments) > 4
     assert sum(f.triangles for f in finest.fragments) == len(faces)          # every triangle in exactly one fragment
@@ -75,7 +113,7 @@ def test_the_fragments_of_a_level_together_are_the_whole_surface(mesh):
 
 def test_a_tileset_holds_every_fragment_once_with_finer_fragments_as_children(mesh, tmp_path):
     xyz, faces = mesh
-    levels, _ = multires.build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
+    levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     write_tileset(tmp_path, levels)
     top = json.loads((tmp_path / "tileset.json").read_text())["root"]
     seen, stack = [], [top]
@@ -212,8 +250,8 @@ def test_a_folder_is_converted_object_by_object_and_never_onto_itself(mesh, tmp_
 def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_path):
     import dask.array as da
     from test_geometry import OneSample
-    from organella.app.process import process
-    from organella.app.settings import Settings, parse_geometry_as
+    from organella.run.process import process
+    from organella.run.settings import Settings, parse_geometry_as
     from organella.core import Kind, Sample, Structure, VoxelSize
     from organella.geometry.writer import FILENAME, GeometryWriter
     from organella.measure import DEFAULT
@@ -243,15 +281,15 @@ def multires_finest(manifest):
 
 def test_a_simplifier_that_stalls_ends_the_ladder_and_does_not_pad_it_with_wrecked_levels(monkeypatch, mesh):
     xyz, faces = mesh
-    monkeypatch.setattr(multires, "_decimated", lambda x, f, r, **o: (x, f))     # what it does on a network of thin pieces
-    levels, (coarse_xyz, coarse_faces) = multires.build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
+    monkeypatch.setattr(multires, "decimated", lambda x, f, r, **o: (x, f))     # what it does on a network of thin pieces
+    levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     assert len(levels) == 1 and len(coarse_xyz) == len(xyz)       # nothing coarser it could honestly offer
 
 
 def test_no_level_has_folded_over_triangles():
     xyz, faces = blob_mesh()
     assert multires._folded(xyz, faces) < 0.001
-    levels, (coarse_xyz, coarse_faces) = multires.build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=300)
+    levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=300)
     assert len(levels) >= 2 and multires._folded(coarse_xyz, coarse_faces) <= multires.MAX_FOLDED
     scrambled = np.random.default_rng(0).permutation(len(xyz))      # a mesh whose triangles point every way is folded all over
     assert multires._folded(xyz, scrambled[faces]) > 0.3
@@ -285,7 +323,7 @@ def pieces(xyz, faces):
 def test_no_level_of_a_thin_sheet_surface_is_a_wreck_of_the_one_before_it():
     xyz, faces = sheet_mesh()
     assert len(xyz) > 20_000
-    levels, (coarse_xyz, coarse_faces) = multires.build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=300)
+    levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=300)
     assert len(levels) >= 2                                              # it still gets coarser, where it can
     assert surface_area(coarse_xyz, coarse_faces) > 0.7 * surface_area(xyz, faces)   # a sheet merged with its other side loses its area
     assert pieces(coarse_xyz, coarse_faces) <= 1.1 * pieces(xyz, faces) + 5          # and a level never has more pieces than the finest
@@ -311,7 +349,7 @@ def test_a_thin_sheet_mask_gets_coarse_levels_sampled_from_its_field_that_still_
     for cx, cf in coarser:                      # none of them lost the sheet or fell apart into more pieces
         assert surface_area(cx, cf.astype(np.int64)) > 0.5 * first
         assert pieces(cx, cf.astype(np.int64)) <= 1.1 * pieces(xyz, faces.astype(np.int64)) + 5
-    levels, _ = multires.build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=500, coarser=coarser)
+    levels, _ = build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=500, coarser=coarser)
     assert len(levels) >= 1 + len(coarser)      # the volume's meshes are the levels after the first
 
 
@@ -340,12 +378,12 @@ def test_a_small_mask_gets_no_coarser_meshes():
 
 
 def test_the_stored_surface_is_the_finest_level_within_the_vertex_limit(mesh):
-    levels, coarsest = multires.build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300)
+    levels, coarsest = build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300)
     sizes = [sum(f.vertices for f in level.fragments) for level in levels]
     assert len(levels) >= 3
-    _, kept = multires.build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=len(mesh[0]) // 3)
+    _, kept = build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=len(mesh[0]) // 3)
     assert len(coarsest[0]) < len(kept[0]) <= len(mesh[0]) // 3      # not the coarsest, and the finest that fits
-    assert multires.build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=1)[1][0].shape == coarsest[0].shape
+    assert build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=1)[1][0].shape == coarsest[0].shape
 
 
 def test_a_tileset_archive_is_a_zip_with_the_index_cesium_reads_and_comes_out_the_same_every_time(tmp_path):
@@ -378,7 +416,7 @@ def test_packing_existing_tilesets_gives_the_same_tiles_in_an_archive_and_leaves
     source = write_parquet(tmp_path / "in" / "a" / "geometry.parquet", rows)
     folders = tmp_path / "folders"
     convert_file(source, folders / "a" / "geometry.parquet", min_vertices=5000, fragment_vertices=400, coarsest_vertices=300)
-    # The tilesets as folders, as geometry written before archives has them.
+    # The tilesets as folders of tiles, not archives.
     old = tmp_path / "old" / "a"
     shutil.copytree(folders / "a", old)
     only = json.loads(next(r for r in pl.read_parquet(old / "geometry.parquet").to_dicts() if r["multires"])["multires"])["tileset"]

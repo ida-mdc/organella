@@ -3,20 +3,20 @@
 ```text
 src/organella/
   core/       the nouns: VoxelSize, Structure, Sample, row types. No files, no formats.
-  app/        what a run does: Settings, the ports (SampleSource, Measurement, ReportSink), process().
-  measure/    one module per thing measured; per_label.py and distance_field.py are the chunked primitives.
+  run/        what a run does: Settings, process(), and the SampleSource and Measurement protocols.
+  measure/    one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives.
   sources/    folders of TIFFs, Zarr/N5 stores, and the cell masks `organella cells` writes -> Sample
   cells/      cutting the cells of a volume apart, and the object folders that describe them
   geometry/   surfaces, skeleton and tube payloads, the geometry rows and files
   report/     the report file: footer, column descriptions, merging reports
   sinks/      parquet
   viewer/     the report page, see below
-  cli/        the commands: options.py (shared option groups), process.py, tools.py, survey.py
+  cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, tools.py
 tools/viewer/ node checks the viewer tests run
 examples/     the Jurkat, HeLa, liver and beta-cell batches, and the landing and overview pages
 ```
 
-Dependencies point inward: `core` <- `app` <- `measure`, `sources`, `sinks`, `viewer` <- `cli`.
+Dependencies point inward: `core` <- `run` <- `measure`, `sources`, `sinks`, `viewer` <- `cli`.
 
 A new input format is a `SampleSource`. A run is `process(source, measurements, sink, settings)`: each sample is read,
 clipped to its object mask, handed to every `Measurement` in turn, and the rows they return are stamped and written.

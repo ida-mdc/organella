@@ -9,7 +9,7 @@ from typing import Mapping, Sequence
 import polars as pl
 
 import organella
-from organella.app.ports import RunInfo
+from organella.run.process import RunInfo
 from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, write_report
 
 PRIVACY_SUMMARY = [
@@ -34,7 +34,7 @@ class ParquetSink:
     paths: Sequence[str] = ()
     root: Path | None = None
 
-    def write(self, rows: pl.DataFrame, run: RunInfo | None = None) -> None:
+    def write(self, rows: pl.DataFrame, run: RunInfo) -> None:
         rows = rows.sort("object_id", "obs_level", maintain_order=True).pipe(_without_null_columns).pipe(self._coloured)
         write_report(rows, self.path, self._footer(run))
 
@@ -43,20 +43,19 @@ class ParquetSink:
             return rows
         return rows.with_columns(entity_colour=pl.col("entity_name").replace_strict(dict(self.colours), default=None))
 
-    def _footer(self, run: RunInfo | None) -> dict[str, str]:
+    def _footer(self, run: RunInfo) -> dict[str, str]:
         footer = {
             FOOTER + "project_name": self.path.stem, DESCRIPTION_KEY: self.description, FOOTER + "version": organella.__version__,
             FOOTER + "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), FOOTER + "loader": "organella",
             FOOTER + "paths": json.dumps(list(self.paths)),
             FOOTER + "processing_stats": json.dumps({
-                "wall_s": round(run.seconds, 3) if run else 0.0, "n_objects": run.n_objects if run else 0,
-                "n_failed": len(run.failures) if run else 0,
-                "seconds_per_object": {k: round(v, 1) for k, v in (run.per_object_seconds if run else {}).items()}}),
+                "wall_s": round(run.seconds, 3), "n_objects": run.n_objects, "n_failed": len(run.failures),
+                "seconds_per_object": {k: round(v, 1) for k, v in run.per_object_seconds.items()}}),
             FOOTER + "privacy_summary": json.dumps(PRIVACY_SUMMARY),
         }
         if self.root is not None:
             footer[FOOTER + "base_dir"] = str(self.root.resolve())
-        if run is not None and run.reach_um is not None:
+        if run.reach_um is not None:
             footer[REACH_KEY] = repr(float(run.reach_um))
         if self.noun:
             footer[NOUN_KEY] = self.noun

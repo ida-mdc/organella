@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from organella.cli import main
-from organella.cli.options import _voxel_size
+from organella.cli.options import parse_voxel_size
 from organella.core import Kind
 from organella.sources.survey import survey
 
@@ -18,7 +18,7 @@ def _list(names: list[str], mask: str | None) -> str:
 @click.argument("input", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option("-p", "--paths", "groups", multiple=True, help="Subfolder to import as a group, repeatable.")
 @click.option("--object-mask", help="With it, every object is checked to have it; without, the masks are listed to pick from.")
-@click.option("--voxel-size-um", callback=_voxel_size, help="Z,Y,X in µm, as you would give to process.")
+@click.option("--voxel-size-um", callback=parse_voxel_size, help="Z,Y,X in µm, as you would give to process.")
 def dry_run_command(input: Path, groups, object_mask: str | None, voxel_size_um) -> None:
     """Show what would be analysed, reading file headers only, so it is fast for a large batch.
 

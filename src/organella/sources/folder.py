@@ -10,7 +10,7 @@ from typing import Iterator, Mapping, Sequence
 
 import dask.array as da
 
-from organella.app.ports import SampleRef
+from organella.run.process import SampleRef
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.sources.arrays import image_stem, image_suffix, open_image
 from organella.sources.image_metadata import voxel_size_from_file

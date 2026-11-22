@@ -6,8 +6,6 @@ width.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import dask
 import dask.array as da
 import kimimaro
@@ -16,7 +14,7 @@ import polars as pl
 from dask.delayed import Delayed
 from skimage.morphology import skeletonize
 
-from organella.app.settings import Settings
+from organella.run.settings import Settings, SkeletonParams
 from organella.core import Sample
 from organella.measure.windows import box, over_instances
 
@@ -24,17 +22,6 @@ from organella.measure.windows import box, over_instances
 DUST_VOXELS = 2
 # 8-connected neighbour offsets, each pair counted once: the edges of a 2D skeleton.
 _PLANAR_NEIGHBOURS = ((0, 1), (1, 0), (1, 1), (1, -1))
-
-
-@dataclass(frozen=True)
-class SkeletonParams:
-    """TEASAR traces a path, rules out everything within ``scale`` radii plus ``const_voxels`` of it as covered,
-    and traces again from what is left. Too small a reach and one tube is traced again and again from its own
-    wall. ``prune`` cuts terminal branches shorter than that many radii at the junction they leave."""
-
-    scale: float = 3.0
-    const_voxels: float = 6.0
-    prune: float = 2.0
 
 
 class Traced:
@@ -207,13 +194,11 @@ def _teasar(params: SkeletonParams, voxel_um: tuple[float, ...]) -> dict:
 
 
 def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...],
-                  params: SkeletonParams, max_voxels: int | None):
+                  params: SkeletonParams):
     """One instance's centre line, in the volume's frame. The window is grown by a voxel wherever the volume has one
     to spare, so only an instance that really reaches the volume's face is anchored there."""
     crop = np.asfortranarray(window)
     crop[crop != label] = 0  # the box holds whatever else passes through it, and kimimaro traces every id
-    if max_voxels is not None and int(np.count_nonzero(crop)) > max_voxels:
-        return "oversize"
     skeleton = kimimaro.skeletonize(
         crop, teasar_params=_teasar(params, voxel_um), anisotropy=voxel_um, dust_threshold=DUST_VOXELS,
         fix_branching=True, fix_borders=True, progress=False, parallel=1, in_place=True,
@@ -228,15 +213,11 @@ def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: 
     return prune_spurs(skeleton, params.prune)
 
 
-def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...],
-                 max_voxels: int | None):
+def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...]):
     """One instance's medial axis in a plane: TEASAR is 3D only, so it is a thinning, with an edge between every
     8-connected pair so a diagonal step costs the square root of two pixels."""
     region = window == label
-    count = int(region.sum())
-    if (max_voxels is not None and count > max_voxels):
-        return "oversize"
-    if count < DUST_VOXELS:
+    if int(region.sum()) < DUST_VOXELS:
         return None
     coords = np.argwhere(skeletonize(region))
     if not len(coords):
@@ -251,10 +232,9 @@ def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: t
 def _summarise(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...],
                params: SkeletonParams, max_voxels: int | None, keep: bool) -> Traced:
     ndim = len(voxel_um)
-    traced = (_trace_volume(window, label, origin, voxel_um, params, max_voxels) if ndim == 3
-              else _trace_plane(window, label, origin, voxel_um, max_voxels))
-    if isinstance(traced, str):  # over the size cap: not measured, which is not the same as no branches
-        return _unmeasured(ndim)
+    if max_voxels is not None and np.count_nonzero(window == label) > max_voxels:
+        return _unmeasured(ndim)   # over the size cap: not measured, which is not the same as no branches
+    traced = _trace_volume(window, label, origin, voxel_um, params) if ndim == 3 else _trace_plane(window, label, origin, voxel_um)
     branches, length, tortuosity = graph_metrics(traced)
     if traced is None:
         return Traced(branches, length, tortuosity, np.zeros((0, ndim)))
@@ -271,10 +251,9 @@ def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int,
 
 def trace_all(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, list[Traced]]:
     """A skeleton traced for each instance of the structures asked for, in the order of their rows in ``per_structure``."""
-    params = SkeletonParams(settings.skeleton_scale, settings.skeleton_const_voxels, settings.skeleton_prune)
     voxel_um = tuple(sample.voxel_size.um)
     return {s.name: over_instances(s.data, per_structure[s.name],
-                                   lambda data, low, high, label: lazy_skeleton(data, low, high, label, voxel_um, params,
+                                   lambda data, low, high, label: lazy_skeleton(data, low, high, label, voxel_um, settings.skeleton_params,
                                                                                 settings.max_skeleton_voxels, settings.keep_skeletons),
                                    settings.surface_batch)
             for s in sample.labelled()

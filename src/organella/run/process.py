@@ -1,30 +1,72 @@
+"""Measuring every sample of a source and writing one report."""
 from __future__ import annotations
 
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Protocol, Sequence
 
 import polars as pl
 
-from organella.app.prepare import prepared
-from organella.app.ports import GeometrySink, Measurement, PartStore, ReportSink, RunInfo, SampleSource
-from organella.app.settings import Settings
-from organella.app.shared import Shared
-from organella.core import OBS_LEVEL, RowType, Sample
+from organella.core import RowType, Sample
+from organella.run.prepare import prepared
+from organella.run.settings import Settings
+from organella.run.shared import Shared
+
+if TYPE_CHECKING:  # each names the one implementation of what ``process`` writes to; importing them here would be circular
+    from organella.geometry.writer import GeometryWriter
+    from organella.sinks import ParquetSink
+    from organella.sinks.parts import ParquetParts
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SampleRef:
+    """A sample named before it is opened, so one that cannot be opened is a failure of its own."""
+
+    id: str
+    open: Callable[[], Sample]
+
+
+class SampleSource(Protocol):
+    """Where samples come from (a folder of images, a store); opening one is cheap, its arrays stay lazy."""
+
+    def samples(self) -> Iterable[SampleRef]: ...
+
+
+class Measurement(Protocol):
+    """One thing measured on a sample, as rows by type. One pass may feed several row types."""
+
+    def measure(self, sample: Sample, settings: Settings, shared: Shared) -> Mapping[RowType, pl.DataFrame]: ...
+
+
+@dataclass(frozen=True)
+class RunInfo:
+    """How the run went: what the report's footer records."""
+
+    seconds: float
+    per_object_seconds: dict[str, float]
+    failures: dict[str, str]
+    reach_um: float | None = None   # how far a distance to another structure is exact; past it, it reads as this
+
+    @property
+    def n_objects(self) -> int:
+        return len(self.per_object_seconds)
 
 
 def process(
     source: SampleSource,
     measurements: Sequence[Measurement],
-    sink: ReportSink,
+    sink: ParquetSink | None,
     settings: Settings,
-    geometry: GeometrySink | None = None,
-    parts: PartStore | None = None,
+    geometry: GeometryWriter | None = None,
+    parts: ParquetParts | None = None,
 ) -> dict[str, str]:
-    """Measure every sample and write one report, and the geometry beside it if asked. Returns the failures by sample id."""
+    """Measure every sample and write one report to ``sink``, and the geometry beside it if asked. Without a sink only
+    the geometry is written. ``parts`` keeps each sample's rows as it finishes, so a run that dies can be resumed.
+    Returns the failures by sample id."""
     frames: list[pl.DataFrame] = []
     failures: dict[str, str] = {}
     seconds: dict[str, float] = {}
@@ -47,7 +89,7 @@ def process(
             failures[ref.id] = f"{type(error).__name__}: {error}"
     if not frames and not failures:
         failures["input"] = "no samples found"
-    if frames:
+    if frames and sink is not None:
         sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach_um))
         if parts and not failures:
             parts.discard()   # the report they were insurance for exists; with a failure they are kept for the next attempt
@@ -55,7 +97,7 @@ def process(
 
 
 def _measure(sample: Sample, measurements: Sequence[Measurement], settings: Settings,
-             geometry: GeometrySink | None = None) -> list[pl.DataFrame]:
+             geometry: GeometryWriter | None = None) -> list[pl.DataFrame]:
     sample, shared = prepared(sample, settings), Shared()
     frames, written = [], None
     # The geometry draws from what the statistics found and nothing else reads it, so it is written while the later
@@ -78,5 +120,5 @@ def _stamped(rows: pl.DataFrame, row_type: RowType, sample: Sample) -> pl.DataFr
     return rows.with_columns(
         object_id=pl.lit(sample.id),
         row_type=pl.lit(row_type.value),
-        obs_level=pl.lit(OBS_LEVEL[row_type], dtype=pl.Int64),
+        obs_level=pl.lit(row_type.level, dtype=pl.Int64),
     )

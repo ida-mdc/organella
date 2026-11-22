@@ -7,7 +7,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.app.settings import Settings
+from organella.run.settings import Settings
 from organella.core import Sample
 from organella.measure.windows import box, over_instances
 

@@ -1,16 +1,13 @@
 """The options commands share, as groups, and the builders that turn parsed options into the things a run is made of."""
 from __future__ import annotations
 
-from dataclasses import fields
 from pathlib import Path
 from typing import Callable
 
 import click
 
-from organella.app.settings import Settings, parse_geometry_as
+from organella.run.settings import Settings, SkeletonParams, parse_geometry_as
 from organella.core import normalised
-from organella.geometry.writer import GeometryWriter
-from organella.sinks import ParquetSink
 from organella.sinks.colours import colours_from_file
 from organella.sources import open_source
 from organella.sources.arrays import DEFAULT_CACHE_BYTES
@@ -28,7 +25,8 @@ def _sigma(_ctx, _param, value: str) -> float | tuple[float, ...]:
     return numbers[0] if len(numbers) == 1 else numbers
 
 
-def _voxel_size(_ctx, _param, value: str | None) -> tuple[float, ...] | None:
+def parse_voxel_size(_ctx, _param, value: str | None) -> tuple[float, ...] | None:
+    """``Z,Y,X`` (or ``Y,X``) in µm."""
     return tuple(float(v) for v in value.split(",")) if value else None
 
 
@@ -50,7 +48,7 @@ def _group(*options: Callable) -> Callable:
 source_options = _group(
     click.option("-p", "--paths", "groups", multiple=True, help="Subfolder to import as a group, repeatable."),
     click.option("--object-mask", help="Mask that bounds each object; everything else is clipped to it."),
-    click.option("--voxel-size-um", callback=_voxel_size, help="Z,Y,X in µm (Y,X for a plane); read from the files when omitted."),
+    click.option("--voxel-size-um", callback=parse_voxel_size, help="Z,Y,X in µm (Y,X for a plane); read from the files when omitted."),
     click.option("--entities", callback=_names, help="Measure only these structures, plus the object mask: NAME,NAME."),
     click.option("--label-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                  help='JSON of {"1": "liver"}: split one volume whose ids each mean a different structure; only named ids become structures.'),
@@ -72,9 +70,9 @@ measure_options = _group(
                  help="The largest gap between two instances of one structure that still counts as a contact."),
     click.option("--skeletons", callback=_names, help="Structures to trace a skeleton of, for branches, length and tortuosity: NAME,NAME. The costliest option."),
     click.option("--max-skeleton-voxels", default=Settings.max_skeleton_voxels, show_default=True, help="Instances above this many voxels are not traced."),
-    click.option("--skeleton-scale", default=Settings.skeleton_scale, show_default=True, help="Reach around a traced path, in local radii."),
-    click.option("--skeleton-const-voxels", default=Settings.skeleton_const_voxels, show_default=True, help="Reach added to it, in voxels of the coarsest axis."),
-    click.option("--skeleton-prune", default=Settings.skeleton_prune, show_default=True, help="Cut terminal branches shorter than this many radii; 0 keeps all."),
+    click.option("--skeleton-scale", default=SkeletonParams.scale, show_default=True, help="Reach around a traced path, in local radii."),
+    click.option("--skeleton-const-voxels", default=SkeletonParams.const_voxels, show_default=True, help="Reach added to it, in voxels of the coarsest axis."),
+    click.option("--skeleton-prune", default=SkeletonParams.prune, show_default=True, help="Cut terminal branches shorter than this many radii; 0 keeps all."),
 )
 
 statistics_options = _group(
@@ -109,26 +107,51 @@ report_options = _group(
 )
 
 
+def read_colours(path: Path | None) -> dict[str, str]:
+    """The colours of a ``--colours`` file; none without one. A bad file is a usage error."""
+    try:
+        return colours_from_file(path) if path else {}
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+
+
 def source_from(path: Path, o: dict):
-    return open_source(path, o["groups"], o["object_mask"], o["voxel_size_um"], int(o["cache_gb"] * 2**30), o["entities"],
-                       read_label_map(o["label_map"]) if o["label_map"] else None, o["label_map_entity"], o["chunk_edge"])
-
-
-# Options named for turning something off; the setting they switch is named for what it does.
-_SWITCHED_OFF = {"no_clip": "clip_to_object_mask", "no_contacts": "contacts", "no_instances": "instances"}
-_SETTINGS = {f.name for f in fields(Settings)}
+    """The samples a command reads, from its source options."""
+    return open_source(
+        path, groups=o["groups"], object_mask=o["object_mask"], voxel_size_um=o["voxel_size_um"],
+        cache_bytes=int(o["cache_gb"] * 2**30), entities=o["entities"],
+        label_map=read_label_map(o["label_map"]) if o["label_map"] else None, label_map_entity=o["label_map_entity"],
+        chunk_edge=o["chunk_edge"],
+    )
 
 
 def settings_from(o: dict, *, geometry: bool) -> Settings:
-    """An option whose name is a ``Settings`` field is that setting; a command without the option leaves the default."""
-    given = {k: v for k, v in o.items() if k in _SETTINGS}
-    given.update({setting: not o[flag] for flag, setting in _SWITCHED_OFF.items() if flag in o})
-    return Settings(**given, keep_skeletons=geometry)
-
-
-def geometry_into(folder: Path, o: dict) -> GeometryWriter:
-    return GeometryWriter(folder, o["reuse_geometry"])
-
-
-def sink_to(output: Path, input: Path, o: dict) -> ParquetSink:
-    return ParquetSink(output, o["object_noun"], o["description"], colours_from_file(o["colours"]) if o["colours"] else {}, o["groups"], input)
+    """The run's ``Settings`` from the parsed options, each named here: renaming a setting or an option is an error at
+    this line, not a default quietly taking over. The distance and statistics options are missing from ``mesh``, which
+    measures only what the geometry needs, so those keep their defaults there."""
+    defaults = Settings()
+    return Settings(
+        reach_um=o.get("reach_um", defaults.reach_um),
+        instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
+        contacts=not o["no_contacts"],
+        polarity_spread=o.get("polarity_spread", defaults.polarity_spread),
+        distance_histograms=o.get("distance_histograms", defaults.distance_histograms),
+        baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),
+        contact_max_um=o["contact_max_um"],
+        skeletons=o["skeletons"],
+        max_skeleton_voxels=o["max_skeleton_voxels"],
+        skeleton_scale=o["skeleton_scale"],
+        skeleton_const_voxels=o["skeleton_const_voxels"],
+        skeleton_prune=o["skeleton_prune"],
+        geometry_as=o["geometry_as"],
+        keep_skeletons=geometry,
+        mesh_smooth_sigma=o["mesh_smooth_sigma"],
+        mesh_step_size=o["mesh_step_size"],
+        mesh_target_reduction=o["mesh_target_reduction"],
+        mesh_level=o["mesh_level"],
+        mesh_max_vertices=o["mesh_max_vertices"],
+        multires_min_vertices=o["multires_min_vertices"],
+        multires_fragment_vertices=o["multires_fragment_vertices"],
+        clip_to_object_mask=not o["no_clip"],
+        chunk_edge=o["chunk_edge"],
+    )

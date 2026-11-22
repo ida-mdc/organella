@@ -4,8 +4,8 @@ import polars as pl
 import pyarrow.parquet as pq
 import pytest
 
-from organella.app.process import process
-from organella.app.settings import Settings
+from organella.run.process import process
+from organella.run.settings import Settings
 from organella.measure import DEFAULT
 from organella.sinks import ParquetSink
 from organella.sources import FolderSource
@@ -43,8 +43,8 @@ def test_every_column_that_has_a_meaning_carries_it_in_the_footer_and_on_the_fie
 
 def test_no_column_goes_undescribed_and_the_metrics_page_is_the_text_the_report_carries(written):
     from pathlib import Path
-    from organella.report.column_descriptions import describe, metrics_markdown
-    assert [c for c in pl.read_parquet(written).columns if not describe(c)] == []
+    from organella.report.column_descriptions import description_of, metrics_markdown
+    assert [c for c in pl.read_parquet(written).columns if not description_of(c)] == []
     assert (Path(__file__).parent.parent / "docs" / "metrics.md").read_text() == metrics_markdown(), \
         "regenerate it: python -m organella.report.column_descriptions docs/metrics.md"
 
@@ -55,23 +55,22 @@ def test_structures_named_in_the_colour_file_are_coloured_and_the_others_are_lef
 
 
 def test_a_colour_file_that_is_not_colours_is_refused_with_the_name_that_is_wrong(tmp_path):
-    import click
     from organella.sinks.colours import colours_from_file
 
     bad = tmp_path / "c.json"
     bad.write_text('{"mito": "red"}')
-    with pytest.raises(click.ClickException, match="'mito'.*not a colour"):
+    with pytest.raises(ValueError, match="'mito'.*not a colour"):
         colours_from_file(bad)
     bad.write_text('{"mito": "#d62728", "er": "#2ca"}')
     assert colours_from_file(bad) == {"mito": "#d62728", "er": "#2ca"}
 
 
 def test_a_description_can_be_added_afterwards_and_the_rest_of_the_report_is_untouched(written, tmp_path):
-    from organella.report.file import describe, read_report
+    from organella.report.file import read_report, set_description
     copy = tmp_path / "copy.parquet"
     copy.write_bytes(written.read_bytes())
     rows_before, footer_before = read_report(copy)
-    describe(copy, "Credits added later.")
+    set_description(copy, "Credits added later.")
     rows_after, footer_after = read_report(copy)
     assert footer_after["organella_description"] == "Credits added later."
     assert {k: v for k, v in footer_after.items() if k != "organella_description"} == {k: v for k, v in footer_before.items() if k != "organella_description"}
@@ -90,7 +89,7 @@ def test_a_palette_can_be_tried_on_a_report_that_exists_and_names_it_does_not_ha
 
 
 def _report_of(parent, out):
-    from organella.app.process import process
+    from organella.run.process import process
     assert process(FolderSource(parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4)) == {}
     return out
 

@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from organella.measure.per_label import chunks_with_origin, counts_and_centroids, minimised, minimum_in_chunk, smallest, tree_merged
+from organella.measure.chunks import chunks_with_origin, tree_merged
+from organella.measure.per_label import counts_and_centroids, minimised, minimum_in_chunk, smallest
 
 
 def labels_across_chunks():

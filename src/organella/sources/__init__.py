@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from organella.app.ports import SampleSource
+from organella.run.process import SampleSource
 from organella.sources.arrays import DEFAULT_CACHE_BYTES
 from organella.sources.folder import FolderSource
 from organella.sources.store import MANIFEST, StoreSource
@@ -11,7 +11,7 @@ from organella.sources.store import MANIFEST, StoreSource
 __all__ = ["FolderSource", "StoreSource", "open_source"]
 
 
-def open_source(path: Path, groups: Sequence[str] = (), object_mask: str | None = None,
+def open_source(path: Path, *, groups: Sequence[str] = (), object_mask: str | None = None,
                 voxel_size_um: tuple[float, ...] | None = None, cache_bytes: int = DEFAULT_CACHE_BYTES,
                 entities: frozenset[str] = frozenset(), label_map: Mapping[int, str] | None = None,
                 label_map_entity: str | None = None, chunk_edge: int | None = None) -> SampleSource:

@@ -42,7 +42,7 @@ def write_report(rows: pl.DataFrame, path: Path, footer: dict[str, str]) -> None
     pq.write_table(table.cast(pa.schema(fields, metadata={k: v.encode() for k, v in footer.items()})), path, compression="zstd")
 
 
-def describe(path: Path, text: str) -> None:
+def set_description(path: Path, text: str) -> None:
     """Put ``text`` in an existing report's footer without measuring anything again: credits are what nobody has ready when
     a run starts and everybody wants once the report is being sent to someone."""
     rows, footer = read_report(path)

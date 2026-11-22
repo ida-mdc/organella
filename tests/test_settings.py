@@ -1,6 +1,6 @@
 import pytest
 
-from organella.app.settings import Settings, parse_geometry_as
+from organella.run.settings import Settings, parse_geometry_as
 
 
 def test_geometry_choices_parse_and_match_names_however_they_are_spelled():
@@ -26,8 +26,18 @@ def test_a_malformed_choice_is_an_error_that_says_what_was_wrong(raw, message):
         parse_geometry_as(raw)
 
 
-def test_a_command_line_option_named_like_a_setting_sets_it_and_a_no_flag_switches_one_off():
+def test_settings_are_built_from_the_options_by_name_and_a_no_flag_switches_one_off():
     from organella.cli.options import settings_from
-    given = settings_from({"reach_um": 2.5, "skeletons": frozenset({"er"}), "no_clip": True, "groups": ()}, geometry=True)
+    options = {
+        "chunk_edge": 128, "no_clip": True, "no_contacts": False, "contact_max_um": 0.5, "skeletons": frozenset({"er"}),
+        "max_skeleton_voxels": 500_000, "skeleton_scale": 3.0, "skeleton_const_voxels": 6.0, "skeleton_prune": 2.0,
+        "geometry_as": {}, "mesh_smooth_sigma": 0.7, "mesh_step_size": 1, "mesh_target_reduction": 0.8, "mesh_level": None,
+        "mesh_max_vertices": 0, "multires_min_vertices": 6_000, "multires_fragment_vertices": 12_000, "reach_um": 2.5,
+    }
+    given = settings_from(options, geometry=True)
     assert (given.reach_um, given.skeletons, given.clip_to_object_mask, given.keep_skeletons) == (2.5, frozenset({"er"}), False, True)
-    assert settings_from({}, geometry=False) == Settings()
+    # What a command lacks (the distance and statistics options, for ``mesh``) keeps its default; the rest must be there.
+    plain = settings_from({**options, "no_clip": False, "skeletons": frozenset()} | {"reach_um": Settings.reach_um}, geometry=False)
+    assert plain == Settings()
+    with pytest.raises(KeyError):
+        settings_from({}, geometry=False)

@@ -112,7 +112,7 @@ def open_store_array(url: str, array_path: str, context: ts.Context | None = Non
     if window is not None:   # tensorstore does not count a negative start from the end, as a slice does
         resolved = tuple(slice(*w.indices(n)) for w, n in zip(window, store.shape))
         if any(r.stop <= r.start for r in resolved):
-            raise ValueError(f"the crop is empty in a volume of shape {tuple(store.shape)}")
+            raise ValueError(f"the crop {window} is empty in '{array_path}' of {url}, whose shape is {tuple(store.shape)}")
         store = store[resolved].translate_to[0]
     return da.from_array(_Readable(store), chunks=chunks or tuple(store.chunk_layout.read_chunk.shape), asarray=False)
 

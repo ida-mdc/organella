@@ -9,7 +9,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from organella.core import Sample
-from organella.measure.per_label import chunks_with_origin, tree_merged
+from organella.measure.chunks import chunks_with_origin, tree_merged
 
 
 def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:
@@ -17,11 +17,8 @@ def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:
 
 
 def _coordinates(chunk: np.ndarray, origin: np.ndarray) -> np.ndarray:
+    """A function of its own, not a lambda, so the task has a name in dask's graph and dashboard."""
     return np.argwhere(chunk) + origin
-
-
-def _joined(parts: list[np.ndarray]) -> np.ndarray:
-    return np.concatenate(parts)
 
 
 def boundary_voxels(mask: da.Array) -> Delayed:
@@ -31,7 +28,7 @@ def boundary_voxels(mask: da.Array) -> Delayed:
     chunk: dask's own argwhere builds an index array of the whole volume.
     """
     touching = mask.map_overlap(_outside_and_touching, depth=1, boundary=0, dtype=bool)
-    return tree_merged([dask.delayed(_coordinates)(chunk, origin) for origin, (chunk,) in chunks_with_origin(touching)], _joined)
+    return tree_merged([dask.delayed(_coordinates)(chunk, origin) for origin, (chunk,) in chunks_with_origin(touching)], np.concatenate)
 
 
 def depth_um(boundary: np.ndarray, voxel_um: np.ndarray, at_voxel: np.ndarray) -> np.ndarray:

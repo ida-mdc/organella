@@ -1,4 +1,4 @@
-from enum import IntEnum, StrEnum
+from enum import StrEnum
 
 
 class RowType(StrEnum):
@@ -9,18 +9,10 @@ class RowType(StrEnum):
     BASELINE = "baseline"
     CONTACT = "contact"
 
-
-class _Depth(IntEnum):
-    OBJECT = 0
-    ENTITY = 1
-    DEEP = 2
-
-
-OBS_LEVEL: dict[RowType, int] = {
-    RowType.OBJECT: _Depth.OBJECT,
-    RowType.ENTITY: _Depth.ENTITY,
-    RowType.INSTANCE: _Depth.DEEP,
-    RowType.DISTANCE: _Depth.DEEP,
-    RowType.BASELINE: _Depth.DEEP,
-    RowType.CONTACT: _Depth.DEEP,
-}
+    @property
+    def level(self) -> int:
+        """How far down the row sits, written to the report as ``obs_level``: 0 is the whole object, 1 a structure, 2
+        anything finer (an instance, or a distance, baseline or contact of one)."""
+        if self is RowType.OBJECT:
+            return 0
+        return 1 if self is RowType.ENTITY else 2
