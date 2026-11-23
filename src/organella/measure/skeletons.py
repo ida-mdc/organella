@@ -6,6 +6,8 @@ width.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import dask
 import dask.array as da
 import kimimaro
@@ -24,15 +26,18 @@ DUST_VOXELS = 2
 _PLANAR_NEIGHBOURS = ((0, 1), (1, 0), (1, 1), (1, -1))
 
 
+@dataclass(frozen=True, slots=True, eq=False)
 class Traced:
     """What one instance's skeleton comes to: its metrics and its tips (µm, array order). Opaque to dask."""
 
-    __slots__ = ("branches", "length_um", "tortuosity", "tips", "vertices", "edges", "radii")
-
-    def __init__(self, branches: float, length_um: float, tortuosity: float, tips: np.ndarray,
-                 vertices=None, edges=None, radii=None) -> None:
-        self.branches, self.length_um, self.tortuosity, self.tips = branches, length_um, tortuosity, tips
-        self.vertices, self.edges, self.radii = vertices, edges, radii  # the whole skeleton, kept only when drawn
+    branches: float
+    length_um: float
+    tortuosity: float
+    tips: np.ndarray
+    # The whole skeleton, kept only when it is drawn.
+    vertices: np.ndarray | None = None
+    edges: np.ndarray | None = None
+    radii: np.ndarray | None = None
 
 
 def _unmeasured(ndim: int) -> Traced:
@@ -42,10 +47,10 @@ def _unmeasured(ndim: int) -> Traced:
 class _Polyline:
     """A 2D skeleton read the way kimimaro's is: vertices, edges, length."""
 
-    __slots__ = ("vertices", "edges")
+    __slots__ = ("vertices", "edges", "radii")
 
     def __init__(self, vertices: np.ndarray, edges: np.ndarray) -> None:
-        self.vertices, self.edges = vertices, edges
+        self.vertices, self.edges, self.radii = vertices, edges, None   # a thinning has no radius
 
     def cable_length(self) -> float:
         if len(self.edges) == 0:
@@ -62,7 +67,7 @@ def prune_spurs(skeleton, factor: float):
     A skeleton that is one unbranched path has no junction and is left alone.
     """
     vertices, edges = np.asarray(skeleton.vertices), np.asarray(skeleton.edges)
-    radii = getattr(skeleton, "radii", None)
+    radii = skeleton.radii
     if factor <= 0 or len(edges) == 0 or radii is None or len(radii) != len(vertices):
         return skeleton
     pos, radius = vertices.astype(np.float64), np.asarray(radii, dtype=np.float64)
@@ -181,8 +186,7 @@ def graph_metrics(skeleton) -> tuple[float, float, float]:
 
 def tips_um(skeleton) -> np.ndarray:
     """Where a skeleton stops: its degree-1 vertices. A closed loop, or a lone vertex, has none."""
-    vertices = np.asarray(getattr(skeleton, "vertices", np.zeros((0, 3))), dtype=np.float64)
-    edges = np.asarray(getattr(skeleton, "edges", np.zeros((0, 2), dtype=int)))
+    vertices, edges = np.asarray(skeleton.vertices, dtype=np.float64), np.asarray(skeleton.edges)
     if not len(vertices) or not edges.size:
         return vertices[:0]
     return vertices[np.bincount(edges.reshape(-1).astype(np.int64), minlength=len(vertices)) == 1]
@@ -239,7 +243,7 @@ def _summarise(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tup
     branches, length, tortuosity = graph_metrics(traced)
     if traced is None:
         return Traced(branches, length, tortuosity, np.zeros((0, ndim)))
-    whole = (np.asarray(traced.vertices), np.asarray(traced.edges), getattr(traced, "radii", None)) if keep else (None,) * 3
+    whole = (np.asarray(traced.vertices), np.asarray(traced.edges), traced.radii) if keep else (None,) * 3
     return Traced(branches, length, tortuosity, tips_um(traced), *whole)
 
 
