@@ -55,7 +55,7 @@ await send('Page.navigate', { url });
 
 const snapshot = `JSON.stringify({
   charts: document.querySelectorAll('.js-plotly-plot').length,
-  planar: typeof PLANAR === 'undefined' ? null : PLANAR,
+  planar: typeof report === 'undefined' ? null : report.planar,
   pin: (document.querySelector('.pin-3d span') || {}).textContent || null,
   loadError: document.getElementById('landing-error') && !document.getElementById('landing-error').classList.contains('d-none')
     ? document.getElementById('landing-error-msg').textContent : null,

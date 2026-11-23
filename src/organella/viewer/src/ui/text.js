@@ -98,26 +98,26 @@ function shortFacetLabels(labels) {
  * per target. Both are answered by the description of the column they came from.
  */
 function metricHelp(col, prefer) {
-  var text = prefer && COLUMN_HELP[prefer + col] ? COLUMN_HELP[prefer + col]
-    : COLUMN_HELP[col] ? COLUMN_HELP[col]
-    : COLUMN_HELP['instance_' + col] ? COLUMN_HELP['instance_' + col] : '';
+  var text = prefer && report.columnHelp[prefer + col] ? report.columnHelp[prefer + col]
+    : report.columnHelp[col] ? report.columnHelp[col]
+    : report.columnHelp['instance_' + col] ? report.columnHelp['instance_' + col] : '';
   // Reports written before the worked examples were dropped still carry them in their own footer.
   if (text) return escHtml(text.replace(/\s*Flat or faceted shapes read well below[^]*$/, ''));
   var mean = /^distance_to_(.+)_mean_um$/.exec(col);
-  if (mean && COLUMN_HELP.distance_mean_um) {
-    return escHtml(COLUMN_HELP.distance_mean_um) + ' Measured to ' + dataName(mean[1]) + '.';
+  if (mean && report.columnHelp.distance_mean_um) {
+    return escHtml(report.columnHelp.distance_mean_um) + ' Measured to ' + dataName(mean[1]) + '.';
   }
   var end = /^distance_to_(.+)_end_um$/.exec(col);
-  if (end && COLUMN_HELP.distance_end_min_um) {
-    return escHtml(COLUMN_HELP.distance_end_min_um) + ' Measured to ' + dataName(end[1]) + '.';
+  if (end && report.columnHelp.distance_end_min_um) {
+    return escHtml(report.columnHelp.distance_end_min_um) + ' Measured to ' + dataName(end[1]) + '.';
   }
   var endFar = /^distance_to_(.+)_end_far_um$/.exec(col);
-  if (endFar && COLUMN_HELP.distance_end_max_um) {
-    return escHtml(COLUMN_HELP.distance_end_max_um) + ' Measured to ' + dataName(endFar[1]) + '.';
+  if (endFar && report.columnHelp.distance_end_max_um) {
+    return escHtml(report.columnHelp.distance_end_max_um) + ' Measured to ' + dataName(endFar[1]) + '.';
   }
   var closest = /^distance_to_(.+)_um$/.exec(col);
-  if (closest && col !== 'distance_to_closest_same_type_um' && COLUMN_HELP.distance_um) {
-    return escHtml(COLUMN_HELP.distance_um) + ' Measured to ' + dataName(closest[1]) + '.';
+  if (closest && col !== 'distance_to_closest_same_type_um' && report.columnHelp.distance_um) {
+    return escHtml(report.columnHelp.distance_um) + ' Measured to ' + dataName(closest[1]) + '.';
   }
   return '';
 }
@@ -143,7 +143,7 @@ function overviewSummary() {
     if (gone.length) missing.push({ object: oid, structures: gone });
   });
   var instances = filteredInstances();
-  var contacts = CONTACTS.filter(inScope);
+  var contacts = report.contacts.filter(inScope);
   var withInstances = new Set(instances.map(function(r){ return r.object_id; }));
   var withContacts = new Set(contacts.map(function(r){ return r.object_id; }));
   var dims = {};
@@ -160,7 +160,7 @@ function overviewSummary() {
     contacts: contacts.length,
     objectMask: boundingMaskName(),
     missing: missing,
-    mixedDims: MIXED_DIMS,
+    mixedDims: report.mixedDims,
     dims: dims,
     // "1 of 2 objects", the same way a column only some rows filled is reported.
     coverage: [
@@ -187,9 +187,9 @@ function coverageNote(label) {
  * A structure further away than the cap is not measured: its distance reads as the cap itself.
  */
 function reachSentence() {
-  if (REPORT_REACH_UM === null) return '';
-  return 'Distances are measured exactly up to ' + fmtValue(REPORT_REACH_UM) + ' µm; anything further away reads as '
-    + fmtValue(REPORT_REACH_UM) + ' µm.';
+  if (report.reachUm === null) return '';
+  return 'Distances are measured exactly up to ' + fmtValue(report.reachUm) + ' µm; anything further away reads as '
+    + fmtValue(report.reachUm) + ' µm.';
 }
 
 /** A number for a readout: three figures, never an exponent for the sizes this page sees. */
@@ -231,20 +231,20 @@ function renderDescription(into, description) {
 }
 
 /** "2D" for a report of planes, "3D" otherwise. */
-function dimsWord() { return PLANAR ? '2D' : '3D'; }
+function dimsWord() { return report.planar ? '2D' : '3D'; }
 
 /** How to move the viewer: a plane can only be panned and zoomed. */
 function viewerHowTo() {
-  return PLANAR ? 'Drag to pan, scroll to zoom, double-click to fit.' : 'Drag to orbit, scroll to zoom, shift-drag to pan.';
+  return report.planar ? 'Drag to pan, scroll to zoom, double-click to fit.' : 'Drag to orbit, scroll to zoom, shift-drag to pan.';
 }
 
 /** Put the settled noun into the markup that was written before it was known. */
 function fillNouns() {
   document.querySelectorAll('[data-noun]').forEach(function(el) {
-    el.textContent = NOUN.one;
+    el.textContent = report.noun.one;
   });
   document.querySelectorAll('[data-noun-plural]').forEach(function(el) {
-    el.textContent = NOUN.many;
+    el.textContent = report.noun.many;
   });
   document.querySelectorAll('[data-noun-label]').forEach(function(el) {
     el.textContent = Noun();

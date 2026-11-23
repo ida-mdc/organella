@@ -9,7 +9,7 @@ function distColSet() {
   // The nearest instance of the same structure is a distance too, and belongs with the
   // other distances and not among the shape metrics — otherwise it is drawn twice.
   var s = new Set(['distance_to_closest_same_type_um']);
-  DIST_TARGETS.forEach(function(t) {
+  report.distTargets.forEach(function(t) {
     var c = distColumnsFor(t);
     s.add(c.min); s.add(c.mean); s.add(c.histMin); s.add(c.histMax); s.add(c.hist);
     s.add(c.end); s.add(c.endFar);
@@ -24,14 +24,14 @@ function hasValue(rows, col) {
 /** Per-instance morphology metrics: no distances, no direction components. */
 function nonDistMetricCols(rows) {
   var dists = distColSet();
-  return COLS.filter(function(c) {
+  return report.cols.filter(function(c) {
     return !NEVER_A_METRIC.has(c) && !dists.has(c) && hasValue(rows, c);
   });
 }
 
 /** Closest-point distance per instance, one column per target. */
 function distCols(rows) {
-  return DIST_TARGETS.map(function(t){ return distColumnsFor(t).min; })
+  return report.distTargets.map(function(t){ return distColumnsFor(t).min; })
     .filter(function(c){ return hasValue(rows, c); })
     .concat(hasValue(rows, 'distance_to_closest_same_type_um')
       ? ['distance_to_closest_same_type_um'] : []);
@@ -40,7 +40,7 @@ function distCols(rows) {
 /** For trends: the mean over an instance's body where it was measured, else the closest point. */
 function scatterDistCols(rows) {
   var out = [];
-  DIST_TARGETS.forEach(function(t) {
+  report.distTargets.forEach(function(t) {
     var c = distColumnsFor(t);
     if (hasValue(rows, c.mean)) out.push(c.mean);
     else if (hasValue(rows, c.min)) out.push(c.min);
@@ -58,7 +58,7 @@ function scatterDistCols(rows) {
  * That also lets a report be coloured by them without meshing anything again.
  */
 function reportOnlyMetrics(objectId) {
-  var rows = INSTANCES.filter(function(r) {
+  var rows = report.instances.filter(function(r) {
     return objectId == null || String(r.object_id) === String(objectId);
   });
   return distCols(rows).filter(function(col) {
@@ -77,7 +77,7 @@ function reportOnlyMetrics(objectId) {
  */
 function metricSpan(entity, objects, metric, shownRows) {
   var ids = new Set((objects || []).map(function(o){ return String(o.id); }));
-  var values = INSTANCES.filter(function(r) {
+  var values = report.instances.filter(function(r) {
     return r.entity_name === entity && (!ids.size || ids.has(String(r.object_id)));
   }).map(function(r){ return r[metric]; })
     .filter(function(v){ return v != null && isFinite(v); });
@@ -93,7 +93,7 @@ function metricSpan(entity, objects, metric, shownRows) {
 /** ``{structure|label: value}`` of one report metric, for one object. */
 function reportMetricValues(objectId, metric) {
   var out = {};
-  INSTANCES.forEach(function(r) {
+  report.instances.forEach(function(r) {
     if (String(r.object_id) !== String(objectId)) return;
     var value = r[metric];
     if (value != null && isFinite(value)) out[r.entity_name + '|' + r.label_id] = Number(value);
@@ -103,13 +103,13 @@ function reportMetricValues(objectId, metric) {
 
 /** Nearest-tip distance per instance, one column per target, for the structures that have tips. */
 function endDistCols(rows) {
-  return DIST_TARGETS.map(function(t){ return distColumnsFor(t).end; })
+  return report.distTargets.map(function(t){ return distColumnsFor(t).end; })
     .filter(function(c){ return hasValue(rows, c); });
 }
 
 /** Targets whose per-voxel histograms were recorded. */
 function histTargets(rows) {
-  return DIST_TARGETS.filter(function(t) {
+  return report.distTargets.filter(function(t) {
     var c = distColumnsFor(t);
     return rows.some(function(r){ return r[c.hist] != null; });
   });
@@ -201,7 +201,7 @@ var METRICS_2D_ONLY = new Set(['area_um2', 'perimeter_um', 'circularity', 'polar
 
 /** The metrics worth offering for this report, in curated order. */
 function geometryMetrics() {
-  var drop = PLANAR ? METRICS_3D_ONLY : METRICS_2D_ONLY;
+  var drop = report.planar ? METRICS_3D_ONLY : METRICS_2D_ONLY;
   return METRIC_ORDER.filter(function(m){ return !drop.has(m); });
 }
 

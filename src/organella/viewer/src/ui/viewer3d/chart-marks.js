@@ -61,7 +61,7 @@ function pinSpec(spec, index) {
       ? 'metric' : 'entity';
   var subject = spec.kind === 'polarity' ? spec.structure : spec.entity;
   var wanted = spec.objectId || sceneState.objectId;
-  var here = GEOMETRY.filter(function(o){ return objectHasStructure(o.id, subject); });
+  var here = report.geometry.filter(function(o){ return objectHasStructure(o.id, subject); });
   var keep = here.find(function(o){ return String(o.id) === String(wanted); }) || here[0];
   if (keep) sceneState.objectId = keep.id;
   sceneState.maxGap = null;

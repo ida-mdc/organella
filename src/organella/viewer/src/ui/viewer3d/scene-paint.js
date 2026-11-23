@@ -84,7 +84,7 @@ function scenePaintOverlay(ctx, andDraw) {
     polarSubjects(ctx.explain.ref).concat([ctx.explain.ref]).forEach(function(n){ colours[n] = litEntColour(n); });
     stage.overlay = polarityOverlay(stage.THREE, ctx.loaded.frame, {
       aspect: ctx.explain.aspect, wedge: sceneState.wedge || 0, t: sceneState.t,
-      planar: PLANAR, radiusMode: ctx.explain.radius, colour: litEntColour(ctx.explain.structure),
+      planar: report.planar, radiusMode: ctx.explain.radius, colour: litEntColour(ctx.explain.structure),
       colours: colours, refName: ctx.explain.ref });
     stage.scene.add(stage.overlay);
   }

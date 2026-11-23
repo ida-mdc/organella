@@ -32,10 +32,10 @@ function boot() {
     if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
   });
   document.body.addEventListener('dragover', function(e) {
-    if (OBJECTS.length) e.preventDefault();
+    if (report.objects.length) e.preventDefault();
   });
   document.body.addEventListener('drop', function(e) {
-    if (!OBJECTS.length) return;
+    if (!report.objects.length) return;
     var files = [...e.dataTransfer.files];
     if (!files.length) return;
     e.preventDefault();

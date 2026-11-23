@@ -422,7 +422,7 @@ var PLANAR_LINE_PX = 2;
  */
 function drawnLines(THREE, geometry, opacity) {
   var alpha = opacity === undefined ? 1 : opacity;
-  if (!PLANAR) {
+  if (!report.planar) {
     return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
       vertexColors: true, transparent: alpha < 1, opacity: alpha }));
   }

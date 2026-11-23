@@ -74,7 +74,7 @@ function renderContacts() {
 
   var scope = uniq(filteredInstances().filter(function(r){ return r.entity_name === entity; })
                                       .map(function(r){ return r.object_id; }));
-  if (!scope.length) scope = uniq(OBJECTS.filter(inScope).map(function(r){ return r.object_id; }));
+  if (!scope.length) scope = uniq(report.objects.filter(inScope).map(function(r){ return r.object_id; }));
 
   setHtml('ct-summary', '');
   setText('ct-count', 'within ' + fmtGap(thr) + ' µm · ' + scope.length + ' '

@@ -17,10 +17,10 @@
  */
 function contactStructures() {
   var instances = {};
-  INSTANCES.forEach(function(r) {
+  report.instances.forEach(function(r) {
     instances[r.entity_name] = (instances[r.entity_name] || 0) + 1;
   });
-  return uniq(CONTACTS.map(function(e){ return e.entity_name; }).filter(Boolean))
+  return uniq(report.contacts.map(function(e){ return e.entity_name; }).filter(Boolean))
     .filter(function(name){ return (instances[name] || 0) > 1; });
 }
 
@@ -28,7 +28,7 @@ function contactStructures() {
 // (--contact-max-um can be well below 0.5 µm, which is the range used when nothing is recorded).
 function contactMaxGap() {
   var m = 0;
-  CONTACTS.forEach(function(e){ if (e.gap_um != null && e.gap_um > m) m = e.gap_um; });
+  report.contacts.forEach(function(e){ if (e.gap_um != null && e.gap_um > m) m = e.gap_um; });
   return m > 0 ? m : 0.5;
 }
 
@@ -42,12 +42,12 @@ function contactClusters(objectId, entity, thr) {
   var parent = {};
   var find = function(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
   var ensure = function(k) { if (!(k in parent)) parent[k] = k; };
-  INSTANCES.forEach(function(r) {
+  report.instances.forEach(function(r) {
     if (r.entity_name !== entity) return;
     if (objectId !== undefined && r.object_id !== objectId) return;
     ensure(String(r.label_id));
   });
-  CONTACTS.forEach(function(e) {
+  report.contacts.forEach(function(e) {
     if (e.entity_name !== entity) return;
     if (objectId !== undefined && e.object_id !== objectId) return;
     if (e.gap_um == null || e.gap_um > thr) return;
@@ -80,13 +80,13 @@ function groupRows(scope, entity, thr) {
   // Not the distance to the nearest instance of the same structure: for a group that is
   // one of its own members, a voxel step away by construction, and the same tiny number
   // for every group. It says something about an instance and nothing about a network.
-  var targets = distCols(INSTANCES.filter(function(r){ return r.entity_name === entity; }))
+  var targets = distCols(report.instances.filter(function(r){ return r.entity_name === entity; }))
     .filter(function(col){ return col !== 'distance_to_closest_same_type_um'; });
   var groupOf = groupOfObject();
   var rows = [];
   scope.forEach(function(oid) {
     var byLabel = {};
-    INSTANCES.forEach(function(r) {
+    report.instances.forEach(function(r) {
       if (r.entity_name === entity && r.object_id === oid) byLabel[String(r.label_id)] = r;
     });
     contactClusters(oid, entity, thr).groups.forEach(function(members) {
@@ -118,7 +118,7 @@ function groupRows(scope, entity, thr) {
 function groupBaselineRows(scope, entity, thr) {
   var built = groupRows(scope, entity, thr);
   var pool = {};
-  INSTANCES.forEach(function(r) {
+  report.instances.forEach(function(r) {
     if (r.entity_name !== entity || scope.indexOf(r.object_id) < 0) return;
     var byTarget = pool[r.object_id] = pool[r.object_id] || {};
     built.targets.forEach(function(col) {

@@ -54,13 +54,13 @@ function explainValueCols(spec) {
 
 function objectHasStructure(objectId, name) {
   var matches = function(r){ return String(r.object_id) === String(objectId) && r.entity_name === name; };
-  return INSTANCES.some(matches) || ENTS.some(matches);
+  return report.instances.some(matches) || report.ents.some(matches);
 }
 
 /** Which structure a distance column measures to, whichever end or mean of it. */
 function targetOfColumn(col) {
   var found = null;
-  DIST_TARGETS.forEach(function(t) {
+  report.distTargets.forEach(function(t) {
     var c = distColumnsFor(t);
     if (c.min === col || c.mean === col || c.end === col) found = t;
   });

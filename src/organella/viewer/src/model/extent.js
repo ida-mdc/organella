@@ -1,6 +1,6 @@
 /** What a batch of this dimensionality calls its size and shape metrics. */
 function extentTerms() {
-  return PLANAR
+  return report.planar
     ? { total:'total_area_um2', one:'area_um2', unit:'µm²', word:'area',
         boundary:'perimeter_um', boundaryLabel:'Perimeter (µm)', boundaryUnit:'µm',
         round:'circularity', roundLabel:'Circularity' }

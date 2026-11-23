@@ -25,7 +25,7 @@ function fillFacetFilter() {
 function sayWhatIsTested() {
   var hint = document.getElementById('sig-hint');
   if (!hint) return;
-  var objects = uniq(OBJECTS.map(function(r){ return r.object_id; })).length;
+  var objects = uniq(report.objects.map(function(r){ return r.object_id; })).length;
   hint.textContent = !showSignificance ? ''
     : (plotGroupBy === 'object' && objects > 1 ? 'one ' + noun() + ' per box: nothing to test' : '');
 }

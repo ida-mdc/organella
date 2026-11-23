@@ -42,7 +42,7 @@ function compositionPanel(container, opt) {
   var maskName = boundingMaskName();
   var names = opt.entNames.filter(function(n){ return n !== maskName; });
   opt.objects.forEach(function(oid) {
-    var object = OBJECTS.find(function(r){ return r.object_id === oid; });
+    var object = report.objects.find(function(r){ return r.object_id === oid; });
     var parts = [], sum = 0;
     names.forEach(function(name) {
       var row = opt.entRows.find(function(r) {
@@ -261,7 +261,7 @@ function renderOverview() {
       + ' comparable, so the extent charts below hold both and only one of them is about any'
       + ' given ' + noun() + '.');
   }
-  if (DROPPED) {
+  if (report.dropped) {
     warnings.push('Some rows of this report name no structure and could not be placed. They are'
       + ' left out of everything below.');
   }
@@ -274,8 +274,8 @@ function renderOverview() {
   var resolution = resolutionText();
   document.getElementById('fact-resolution-row').style.display = resolution ? '' : 'none';
   setText('fact-resolution', resolution);
-  document.getElementById('fact-reach-row').style.display = REPORT_REACH_UM === null ? 'none' : '';
-  setText('fact-reach', REPORT_REACH_UM === null ? '' : fmtValue(REPORT_REACH_UM) + ' µm: a distance further than this reads as the cap');
+  document.getElementById('fact-reach-row').style.display = report.reachUm === null ? 'none' : '';
+  setText('fact-reach', report.reachUm === null ? '' : fmtValue(report.reachUm) + ' µm: a distance further than this reads as the cap');
   setText('fact-structures-label', 'Structure' + (cols.length === 1 ? '' : 's'));
   setHtml('fact-structures', cols.map(function(c) {
     return '<span class="item"><i style="background:' + entColor(c.name) + '"></i>' + escHtml(c.name) + '</span>';
@@ -300,7 +300,7 @@ function renderOverview() {
       }).join('')
     // Its own extent is a thing only a bounded one has. Without a mask the column is not
     // in the report at all, so the table does not offer a row of dashes where it would be.
-    + (NOUN.bounded
+    + (report.noun.bounded
         ? '<th class="text-end">' + escHtml(noun()) + ' ' + escHtml(terms.word)
           + ' <span class="unit">(' + terms.unit + ')</span></th>'
         : '')
@@ -308,7 +308,7 @@ function renderOverview() {
   var tbody = rowObjects.map(function(oid) {
     var gid = groupOf[oid] || '';
     var dot = gid ? dotHtml(groupColor(gid), 'lead') : '';
-    var object = OBJECTS.find(function(r){ return r.object_id === oid; }) || {};
+    var object = report.objects.find(function(r){ return r.object_id === oid; }) || {};
     var own = object.object_volume_um3 != null ? object.object_volume_um3 : object.object_area_um2;
     return '<tr>'
       + (hasGroups ? '<td>' + dot + escHtml(gid) + '</td>' : '')
@@ -321,7 +321,7 @@ function renderOverview() {
           var n = r.instance_count;
           return '<td class="text-center">' + (n != null ? (+n).toLocaleString() : '–') + '</td>';
         }).join('')
-      + (NOUN.bounded
+      + (report.noun.bounded
           ? '<td class="text-end">' + (own != null ? (+own).toFixed(1) : '–') + '</td>'
           : '')
       + '</tr>';

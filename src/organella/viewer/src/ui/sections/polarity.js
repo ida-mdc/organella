@@ -261,7 +261,7 @@ function roseTraces(ctx, name) {
   var fallback = { name: name, color: entColor(name) };
   var traces = [], bins = POLAR_ANGLE_BINS, width = 180 / bins, centres = [];
   for (var b = 0; b < bins; b++) centres.push(b * width + width / 2);
-  var expected = isotropicShares(bins, PLANAR);
+  var expected = isotropicShares(bins, report.planar);
   var shares = facets.split(ctx.relative[name], fallback).map(function(f) {
     return { facet: f, share: weightedBinShares(f.rows.map(function(r){ return r.angle_deg; }),
                                                 polarWeights(f.rows), bins, width) };
@@ -306,8 +306,8 @@ function polarRoses(ctx) {
   setHtml('pol-angle-desc', 'Each <b>wedge</b> shows how much of the structure lies at that angle to the axis,'
     + ' with instances weighted by size. The <b>dotted outline</b>, one step across each wedge, is the share expected if the'
     + ' structure ignored the axis and lay anywhere in the ' + noun() + '. It is made from the directions of the ' + noun() + '’s own '
-    + (PLANAR ? 'area' : 'volume') + ' seen from its centre, so it carries the shape of the ' + noun() + ', with one outline per group.'
-    + ' Where a report did not measure that shape, the outline is that of ' + (PLANAR ? 'a circle' : 'a sphere') + ' instead.'
+    + (report.planar ? 'area' : 'volume') + ' seen from its centre, so it carries the shape of the ' + noun() + ', with one outline per group.'
+    + ' Where a report did not measure that shape, the outline is that of ' + (report.planar ? 'a circle' : 'a sphere') + ' instead.'
     + ' Wedge heights are relative: the tallest reaches the rim.'
     + ' With <b>Show each ' + noun() + '’s average direction</b> on, each <b>line with a dot at its end</b> is one ' + noun() + '. It runs from the centre in the average direction of the structure in that '
     + noun() + '. Its length is <b>R</b>, measured against the rim as 1, from 0 (the directions cancel) to 1'
@@ -330,19 +330,19 @@ function polarRoses(ctx) {
  * volume the rotation about the axis is arbitrary and the half rose stays.
  */
 function ownRose(ctx, name, id) {
-  var BINS = PLANAR ? 2 * POLAR_ANGLE_BINS : POLAR_ANGLE_BINS, BIN_DEG = 180 / POLAR_ANGLE_BINS;
+  var BINS = report.planar ? 2 * POLAR_ANGLE_BINS : POLAR_ANGLE_BINS, BIN_DEG = 180 / POLAR_ANGLE_BINS;
   var mine = ctx.relative[name].filter(function(r){ return String(r.object_id) === String(id); });
   var axis = polarOffset(id, ctx.ref);
   if (!mine.length || !axis) return null;
   // Where an angle goes on the circle: a plane's is signed (above the axis on screen is positive); a volume's folds onto 0..180.
   var thetaOf = function(unit) {
-    return PLANAR ? polarSignedDeg(unit, axis.unit) : polarConeDeg(unit, axis.unit);
+    return report.planar ? polarSignedDeg(unit, axis.unit) : polarConeDeg(unit, axis.unit);
   };
   var weights = polarWeights(mine);
   var share = weightedBinShares(mine.map(function(r){ return thetaOf(r.unit); }), weights, BINS, BIN_DEG);
   var group = ctx.groupOfObject[String(id)], colour = group ? gColor(group) : entColor(name);
-  var chanceShare = (PLANAR ? polarShapeShareFull(id, axis.unit, BINS) : polarShapeShare(id, axis.unit))
-    || isotropicShares(BINS, PLANAR);
+  var chanceShare = (report.planar ? polarShapeShareFull(id, axis.unit, BINS) : polarShapeShare(id, axis.unit))
+    || isotropicShares(BINS, report.planar);
   var found = polarityIndices(mine.map(function(r){ return r.unit; }), axis.unit, weights);
   var top = Math.max(Math.max.apply(null, share), Math.max.apply(null, chanceShare));
   var traces = [{ type: 'barpolar', name: String(id), showlegend: false,
@@ -366,7 +366,7 @@ function ownRose(ctx, name, id) {
   layout.title = { text: escHtml(String(id)) + (found ? '<br><span style="font-size:11px">R ' + fmtIndex(found.R) + ' · V '
     + fmtIndex(found.V) + '</span>' : ''), y: 0.97, yanchor: 'top' };
   layout.height = 330; layout.margin.t = 84;
-  if (PLANAR) {
+  if (report.planar) {
     layout.margin.b = 24;
     layout.polar.sector = [0, 360];
     layout.polar.angularaxis = polarAngularAxis(ctx.ref, [0, 90, 180, 270]);
@@ -510,7 +510,7 @@ function polarPoolPanels(ctx) {
     + ' along the axis (' + dataName(ref) + ' on the right), up the page the distance from the axis. Both are in µm from the'
     + ' centre of the ' + noun() + ', marked by the black dot. Darker means more of the structure lies there; each '
     + noun() + ' counts once, and the ' + noun(true) + ' of a group are averaged. Groups lie on top of each other, each in its own colour, with a line round where it is densest. A thin line in the same colour is the outline of each ' + noun() + ' itself, the space the structure could have filled. The side of the axis is arbitrary, so both'
-    + ' sides are folded together' + (PLANAR ? '.' : ', and the shading is per volume, so an even spread is an even colour.')
+    + ' sides are folded together' + (report.planar ? '.' : ', and the shading is per volume, so an even spread is an even colour.')
     + ' A star marks the average position of ' + dataName(ref) + '.');
   var host = document.getElementById('pol-pool-charts');
   var poolReach = 0;
@@ -526,7 +526,7 @@ function polarPoolPanels(ctx) {
                                dists: rows.map(function(r){ return r.dist_um; }),
                                weights: polarWeights(rows) } : null;
       }).filter(Boolean);
-      return { entry: entry, field: polarPooledDensity(cells, poolReach * 1.05, 52, 26, poolReach * 0.07, PLANAR) };
+      return { entry: entry, field: polarPooledDensity(cells, poolReach * 1.05, 52, 26, poolReach * 0.07, report.planar) };
     }).filter(function(f){ return f.field; });
     if (!fields.length) return;
     // One scale for the structure, so that two groups are shaded alike where they hold alike.

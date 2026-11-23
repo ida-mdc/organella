@@ -11,7 +11,7 @@ var _connectChoice = {};
 function connectSpan(rows, col) {
   var top = 0;
   rows.forEach(function(r) { if (r[col] != null && isFinite(r[col]) && r[col] > top) top = r[col]; });
-  if (REPORT_REACH_UM !== null) top = Math.min(top, REPORT_REACH_UM);
+  if (report.reachUm !== null) top = Math.min(top, report.reachUm);
   return top;
 }
 

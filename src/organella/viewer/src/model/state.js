@@ -1,40 +1,53 @@
-var OBJECTS = [];   // one per object folder (row_type='object')
-var ENTS = [];   // one per object x structure (row_type='entity')
-var INSTANCES = [];   // one per instance, distances widened onto it
-var CONTACTS = [];   // one per touching pair (row_type='contact')
-// object -> target -> the same distance from everywhere in the object (row_type='baseline'):
-// the chance distribution every measured distance is read against. Empty for a report
-// written before it was measured, and then the panels simply carry no reference line.
-var CHANCE = {};
-
-var COLS = [];   // the columns INSTANCES actually carry
-var DIST_TARGETS = [];   // structures instances were measured to
-var PLANAR = false;   // 2D objects: area and perimeter, not volume and surface
-var MIXED_DIMS = false;
-
-var COLUMN_HELP = {};
-
-// What the run called it, if it said. Applied once the rows say whether anything bounds it.
-var REPORT_NOUN = null;
-var REPORT_REACH_UM = null;   // how far a distance is exact, from the footer; null for a report that does not say
-
-// Rows the report held that name no structure, and so could not be placed. Reported,
-// never quietly dropped: a report that loses rows should say so on its own face.
-var DROPPED = 0;
-
-// What one measured thing is called here. A run can say (--object-noun cell). Otherwise the name depends on
-// whether a mask bounds it, which is a fact about the data and not a preference. With a bounding mask there
-// is a body with a centroid and an extent. Without one there is only a source image with labels lying in it,
-// and calling that an "object" promises a thing that is not there.
-var NOUN = { one: 'object', many: 'objects', bounded: false };
+/**
+ * Everything the report holds, read once when it is opened and not changed after: written only by model/ and io/.
+ * Replaced field by field as a report loads (adapt, readFooter, and the geometry registered beside it).
+ */
+var report = {
+  objects: [],       // one per object folder (row_type='object')
+  ents: [],          // one per object x structure (row_type='entity')
+  instances: [],     // one per instance, distances widened onto it
+  contacts: [],      // one per touching pair (row_type='contact')
+  // object -> target -> the same distance from everywhere in the object (row_type='baseline'):
+  // the chance distribution every measured distance is read against. Empty for a report
+  // written before it was measured, and then the panels simply carry no reference line.
+  chance: {},
+  cols: [],          // the columns `instances` actually carry
+  distTargets: [],   // structures instances were measured to
+  planar: false,     // 2D objects: area and perimeter, not volume and surface
+  mixedDims: false,
+  columnHelp: {},
+  givenNoun: null,   // what the run called an object, if it said; applied once the rows say whether anything bounds it
+  reachUm: null,     // how far a distance is exact, from the footer; null for a report that does not say
+  // Rows the report held that name no structure, and so could not be placed. Reported,
+  // never quietly dropped: a report that loses rows should say so on its own face.
+  dropped: 0,
+  // What one measured thing is called here. A run can say (--object-noun cell). Otherwise the name depends on
+  // whether a mask bounds it, which is a fact about the data and not a preference. With a bounding mask there
+  // is a body with a centroid and an extent. Without one there is only a source image with labels lying in it,
+  // and calling that an "object" promises a thing that is not there.
+  noun: { one: 'object', many: 'objects', bounded: false },
+  // Geometry is one geometry.parquet per object; the object row has the path in `mesh_geometry_file`. In a browser it
+  // arrives as a dropped folder or from ?geometry=, and is registered into the DuckDB the report is read through.
+  geometry: [],      // [{ id, group, path }] - the objects that have geometry
+  // Where the report itself was read from, absolute, when it came from a URL. The geometry sits beside the report,
+  // not beside the page, so this is what its base resolves against.
+  url: null,
+  // What the run said the data is: credits, a citation, a licence. Empty for a report whose run was not told.
+  description: '',
+  // Grouped once per report: an offset is asked for per object x structure by four rows of panels, and each answer
+  // walks that structure's instances.
+  polarOffsets: {},
+  shapeCounts: {},   // each object's count of its voxels per direction, parsed once
+  shapeReach: {}     // and how far out they reach in each, parsed once
+};
 
 /** The noun, capitalised for the start of a sentence or a heading. */
 function Noun(plural) {
-  var word = plural ? NOUN.many : NOUN.one;
+  var word = plural ? report.noun.many : report.noun.one;
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-function noun(plural) { return plural ? NOUN.many : NOUN.one; }
+function noun(plural) { return plural ? report.noun.many : report.noun.one; }
 
 /**
  * More than one of something whose name came out of a folder.
@@ -60,7 +73,7 @@ function settleNoun(given, bounded) {
   var slash = raw.indexOf('/');
   var one = slash < 0 ? raw : raw.slice(0, slash);
   var many = slash < 0 ? pluralise(one) : raw.slice(slash + 1);
-  NOUN = { one: one, many: many, bounded: bounded };
+  report.noun = { one: one, many: many, bounded: bounded };
 }
 
 // `only` is one facet value to narrow to, read against whatever plotGroupBy is: a group
@@ -84,30 +97,3 @@ var plotStyle = 'distribution';
 // choice (see pairwiseSignificance). It gets the objects behind a facet, never the instances inside them.
 var showSignificance = true;
 
-//
-// Meshes would multiply the size of a table every chart loads (36 MB for one real
-// object against a 1 MB report), so they are written to one geometry.parquet per
-// object instead, and the object row carries the path in `mesh_geometry_file`.
-//
-// That path is absolute and local, which is what DuckDB needs when it runs natively.
-// In a browser it means nothing, so geometry arrives one of two ways: the folder is
-// handed over (drag it in, or "Add geometry"), or a base URL is given with
-// `?geometry=` and the files are read over HTTP. Either way they are registered into
-// the same DuckDB the report is read through, so a query joins across both.
-
-var GEOMETRY = [];   // [{ id, group, path }] — the objects that have geometry
-// Where the report itself was read from, absolute, when it came from a URL. The geometry
-// sits beside the report, not beside the page, so this is what its base resolves
-// against: upload a report and its <name>_meshes folder together and the links hold,
-// whichever copy of the page is open.
-var REPORT_URL = null;
-
-// What the run said the data is: credits, a citation, a licence. Shown above the first
-// section, and empty for a report whose run was not told.
-var REPORT_DESCRIPTION = '';
-
-// Grouped once per report: an offset is asked for per object x structure by four rows of
-// panels, and each answer walks that structure's instances.
-var _POLAR_OFFSETS = {};
-var _SHAPE_COUNTS = {};   // each object's count of its voxels per direction, parsed once
-var _SHAPE_REACH = {};    // and how far out they reach in each, parsed once

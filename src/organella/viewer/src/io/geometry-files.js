@@ -1,6 +1,6 @@
 /** Objects the report says have geometry, whether or not it has been handed over. */
 function objectsClaimingGeometry() {
-  return OBJECTS.filter(function(r){ return r.mesh_geometry_file != null; });
+  return report.objects.filter(function(r){ return r.mesh_geometry_file != null; });
 }
 
 /** Every file in a dropped/chosen directory tree that is an object's geometry. */
@@ -53,11 +53,11 @@ async function useGeometryFiles(fileList, named) {
     });
     beside[registeredNameOf(registered[i])] = siblings;
   });
-  GEOMETRY = owners.map(function(r) {
+  report.geometry = owners.map(function(r) {
     return { id: String(r.id), group: groupOf[String(r.id)], path: String(r.filename),
              meshes: { files: beside[registeredNameOf(String(r.filename))] || {} } };
   }).sort(function(a, b){ return a.id.localeCompare(b.id); });
-  return GEOMETRY;
+  return report.geometry;
 }
 
 /**
@@ -71,9 +71,9 @@ async function useGeometryFiles(fileList, named) {
  */
 async function useGeometryBase(base) {
   var db = await getDuckDB();
-  var against = REPORT_URL || window.location.href;
+  var against = report.url || window.location.href;
   var trimmed = new URL(String(base).replace(/\/+$/, '') + '/', against).href;
-  GEOMETRY = [];
+  report.geometry = [];
   for (const object of objectsClaimingGeometry()) {
     var name = 'geom_url_' + object.object_id.replace(/[^A-Za-z0-9_.-]/g, '_') + '.parquet';
     // directIO asks DuckDB to read only what a query touches, by byte range. DuckDB-wasm decides whether a host answers ranges
@@ -82,10 +82,10 @@ async function useGeometryBase(base) {
     await db.registerFileURL(name,
       trimmed + encodeURIComponent(object.object_id) + '/geometry.parquet',
       _duckdbModule.DuckDBDataProtocol.HTTP, true);
-    GEOMETRY.push({ id: object.object_id, group: object.group_id, path: name,
+    report.geometry.push({ id: object.object_id, group: object.group_id, path: name,
                     meshes: { url: trimmed + encodeURIComponent(object.object_id) + '/' } });
   }
-  return GEOMETRY;
+  return report.geometry;
 }
 
 /** `<name>_meshes/` beside a report URL: what `process --with-mesh` writes next to it. */
@@ -95,7 +95,7 @@ function defaultGeometryBase(reportUrl) {
   return stem ? stem + '_meshes' : null;
 }
 
-function hasGeometry() { return GEOMETRY.length > 0; }
+function hasGeometry() { return report.geometry.length > 0; }
 
 /** The geometry of these objects as one queryable source. */
 function sourceOf(objects, byName) {

@@ -79,13 +79,13 @@ for (let k = 0; k < 40 && Date.now() < deadline + 30000 && !now.refined; k++) { 
 // The full-size look at one instance reads its finest level whole: its vertices must be the finest level's.
 const whole = await evaluate(`(async () => {
   const entry = [..._tiles.entries.values()][0]; if (!entry) return null;
-  const geometry = await tilesFinest(GEOMETRY[0].meshes, entry.levels);
+  const geometry = await tilesFinest(report.geometry[0].meshes, entry.levels);
   return JSON.stringify({ read: geometry ? geometry.positions.length / 3 : 0 });
 })()`);
 // Pinning a chart repaints the scene in its explaining form: the big meshes must still be refined there.
 const pinned = await evaluate(`(async () => {
   const entry = [..._tiles.entries.values()].find((e) => !e.key.endsWith('_mask.3tz')); if (!entry) return null;
-  const entity = entry.key.split('|')[1].split('/')[1], col = Object.keys(INSTANCES[0]).find((k) => /volume/.test(k) && typeof INSTANCES[0][k] === 'number');
+  const entity = entry.key.split('|')[1].split('/')[1], col = Object.keys(report.instances[0]).find((k) => /volume/.test(k) && typeof report.instances[0][k] === 'number');
   pinToViewer(metricSpec(entity, col));
   await new Promise((r) => setTimeout(r, 6000));
   return JSON.stringify({ explain: !!sceneState.explain, records: _tiles.entries.size,

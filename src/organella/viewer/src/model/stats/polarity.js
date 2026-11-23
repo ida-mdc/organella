@@ -65,11 +65,11 @@ function polarWeights(rows) {
  * Null for an object without that count (a report from before it was measured).
  */
 function polarShapeShare(objectId, axis) {
-  var counts = _SHAPE_COUNTS[objectId];
+  var counts = report.shapeCounts[objectId];
   if (counts === undefined) {
-    var row = OBJECTS.find(function(o){ return o.object_id === String(objectId); });
+    var row = report.objects.find(function(o){ return o.object_id === String(objectId); });
     try { counts = row && row.polar_shape_counts ? JSON.parse(row.polar_shape_counts) : null; } catch (error) { counts = null; }
-    _SHAPE_COUNTS[objectId] = counts;
+    report.shapeCounts[objectId] = counts;
   }
   if (!counts || !axis) return null;
   var share = new Array(POLAR_ANGLE_BINS).fill(0), total = 0;
@@ -113,11 +113,11 @@ function polarShapeShare(objectId, axis) {
  * Null for an object with no reach (a report from before it was measured).
  */
 function polarOutline(objectId, axis, bins) {
-  var reach = _SHAPE_REACH[objectId];
+  var reach = report.shapeReach[objectId];
   if (reach === undefined) {
-    var row = OBJECTS.find(function(o){ return o.object_id === String(objectId); });
+    var row = report.objects.find(function(o){ return o.object_id === String(objectId); });
     try { reach = row && row.polar_shape_reach ? JSON.parse(row.polar_shape_reach) : null; } catch (error) { reach = null; }
-    _SHAPE_REACH[objectId] = reach;
+    report.shapeReach[objectId] = reach;
   }
   if (!reach || !axis) return null;
   var best = new Array(bins).fill(0);
@@ -168,7 +168,7 @@ function polarSignedDeg(unit, axis) {
 /** `polarShapeShare` for a plane, on the full circle in `bins` equal parts, in the angles `polarSignedDeg` gives. */
 function polarShapeShareFull(objectId, axis, bins) {
   polarShapeShare(objectId, axis);   // reads the object's counts into the cache
-  var counts = _SHAPE_COUNTS[objectId];
+  var counts = report.shapeCounts[objectId];
   if (!counts || Array.isArray(counts[0])) return null;
   var share = new Array(bins).fill(0), total = 0, here = Math.atan2(axis[0], axis[1]);
   counts.forEach(function(n, i) {
@@ -196,7 +196,7 @@ function weightedQuantile(values, weights, q) {
 
 /** A row's direction from the object centre, as a unit vector in array axis order. */
 function polarUnit(row) {
-  var keys = (row.spatial_dims === 2 || (row.spatial_dims == null && PLANAR))
+  var keys = (row.spatial_dims === 2 || (row.spatial_dims == null && report.planar))
     ? ['polar_ny', 'polar_nx'] : ['polar_nz', 'polar_ny', 'polar_nx'];
   var out = [];
   for (var i = 0; i < keys.length; i++) {
@@ -217,9 +217,9 @@ function polarUnit(row) {
  */
 function polarOffset(objectId, structure) {
   var key = objectId + '|' + structure;
-  if (key in _POLAR_OFFSETS) return _POLAR_OFFSETS[key];
+  if (key in report.polarOffsets) return report.polarOffsets[key];
   var rows = [], offsets = [];
-  INSTANCES.forEach(function(r) {
+  report.instances.forEach(function(r) {
     if (r.object_id !== objectId || r.entity_name !== structure) return;
     var unit = polarUnit(r);
     if (!unit || r.polar_dist_um == null || !isFinite(r.polar_dist_um)) return;
@@ -241,7 +241,7 @@ function polarOffset(objectId, structure) {
     if (length > 0) found = { unit: polScaled(mean, 1 / length), dist: length,
                               of: 'instances', n: n };
   } else {
-    ENTS.forEach(function(r) {
+    report.ents.forEach(function(r) {
       if (found || r.object_id !== objectId || r.entity_name !== structure) return;
       var unit = polarUnit(r);
       if (unit && r.polar_dist_um != null && isFinite(r.polar_dist_um) && r.polar_dist_um > 0) {
@@ -249,7 +249,7 @@ function polarOffset(objectId, structure) {
       }
     });
   }
-  _POLAR_OFFSETS[key] = found;
+  report.polarOffsets[key] = found;
   return found;
 }
 
@@ -271,7 +271,7 @@ function polarReferences() {
   var objects = scopedObjectNames();
   var out = [];
   entityNames().forEach(function(name) {
-    if (OBJECTS.some(function(o){ return o.object_mask_name === name; })) return;
+    if (report.objects.some(function(o){ return o.object_mask_name === name; })) return;
     var distances = [];
     objects.forEach(function(id) {
       var offset = polarOffset(id, name);
@@ -529,12 +529,12 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
 
   // A structure with instances reads as them; one measured whole has the one row.
   var readings = function(name) {
-    var rows = INSTANCES.filter(function(r) {
+    var rows = report.instances.filter(function(r) {
       return String(r.object_id) === String(objectId) && r.entity_name === name;
     });
     var whole = !rows.length;
     if (whole) {
-      rows = ENTS.filter(function(r) {
+      rows = report.ents.filter(function(r) {
         return String(r.object_id) === String(objectId) && r.entity_name === name;
       });
     }
@@ -629,10 +629,10 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
  */
 function polarSubjects(ref) {
   var bounding = boundingMaskName();
-  var labels = uniq(INSTANCES.filter(function(r){ return polarUnit(r); })
+  var labels = uniq(report.instances.filter(function(r){ return polarUnit(r); })
                              .map(function(r){ return r.entity_name; }))
     .filter(function(n){ return n !== ref && n !== bounding; });
-  var masks = uniq(ENTS.filter(function(r){ return r.entity_kind === 'mask' && polarUnit(r); })
+  var masks = uniq(report.ents.filter(function(r){ return r.entity_kind === 'mask' && polarUnit(r); })
                        .map(function(r){ return r.entity_name; }))
     .filter(function(n){ return n !== ref && n !== bounding && labels.indexOf(n) < 0; });
   return labels.concat(masks);
@@ -691,7 +691,7 @@ function polarAngles(ref) {
   });
   filteredEnts().forEach(function(r) {
     if (r.entity_kind !== 'mask' || r.entity_name === ref) return;
-    if (OBJECTS.some(function(o){ return o.object_mask_name === r.entity_name; })) return;
+    if (report.objects.some(function(o){ return o.object_mask_name === r.entity_name; })) return;
     if (relative[r.entity_name] && kinds[r.entity_name] === 'label') return;
     take(r.entity_name, 'mask', r);
   });

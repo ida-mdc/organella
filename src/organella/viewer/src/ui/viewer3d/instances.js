@@ -62,7 +62,7 @@ function addInstance(stage, item, hex) {
 async function paintThumb(target, item, hex) {
   var stage = await thumbStage();
   stage.clear();
-  stage.setPlanar(PLANAR);
+  stage.setPlanar(report.planar);
   addInstance(stage, item, hex);
   stage.fit();
   var context = target.getContext('2d');
@@ -107,7 +107,7 @@ async function openInstance(item, title) {
   }
   var stage = _modalStage;
   stage.clear();
-  stage.setPlanar(PLANAR);
+  stage.setPlanar(report.planar);
   // The card is drawn from the coarsest level; the full-size look wants the finest, and shows the coarse one until it is read.
   if (item.levels && item.meshes) {
     tilesFinest(item.meshes, item.levels).then(function(geometry) {
@@ -131,8 +131,8 @@ var dockState = { tab: 'scene', entity: null, followed: null, drawn: null };
 
 /** Structures with geometry to browse: labelled ones card by card, masks one per object. */
 function galleryChoices() {
-  var labels = uniq(INSTANCES.map(function(r){ return r.entity_name; }));
-  var masks = uniq(ENTS.filter(function(r){ return r.entity_kind === 'mask'; })
+  var labels = uniq(report.instances.map(function(r){ return r.entity_name; }));
+  var masks = uniq(report.ents.filter(function(r){ return r.entity_kind === 'mask'; })
                        .map(function(r){ return r.entity_name; }))
     .filter(function(name){ return labels.indexOf(name) < 0; });
   return { labels: labels, masks: masks };
@@ -179,7 +179,7 @@ function renderDockGallery() {
   var kind = choices.labels.indexOf(dockState.entity) >= 0 ? 'label' : 'file';
   // Redrawn when what it shows changes, not on every repaint of the page around it: reading
   // and drawing a strip of shapes is the one slow thing here.
-  var key = [dockState.entity, st.only, plotGroupBy, GEOMETRY.length, kind].join('|');
+  var key = [dockState.entity, st.only, plotGroupBy, report.geometry.length, kind].join('|');
   if (dockState.drawn === key && host.childNodes.length) return;
   dockState.drawn = key;
   host.replaceChildren();

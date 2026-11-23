@@ -80,7 +80,7 @@ function checkReadable(rows, label) {
 function adapt(rows) {
   var objectRows = [], entityRows = [], instanceRows = [], distanceRows = [], contactRows = [];
   var baselineRows = [];
-  DROPPED = 0;
+  report.dropped = 0;
   rows.forEach(function(r) {
     if (r.row_type === 'object') objectRows.push(r);
     else if (r.row_type === 'entity') entityRows.push(r);
@@ -101,15 +101,15 @@ function adapt(rows) {
   entityRows.forEach(function(r) { if (r.entity_kind) kindOf[r.entity_name] = r.entity_kind; });
 
   var dims = uniq(objectRows.map(dimsOfObject).filter(function(d){ return d != null; }));
-  PLANAR = dims.length > 0 && dims.every(function(d){ return d === 2; });
-  MIXED_DIMS = dims.length > 1;
+  report.planar = dims.length > 0 && dims.every(function(d){ return d === 2; });
+  report.mixedDims = dims.length > 1;
   // Whether a mask bounds the object decides what it is called and what can be said about it.
   // With no mask it has no extent of its own, and that column is already absent. It still has a
   // centre, the middle of everything segmented, so the polarity columns are there either way.
-  settleNoun(REPORT_NOUN,
+  settleNoun(report.givenNoun,
              objectRows.some(function(r){ return r.object_mask_name != null; }));
 
-  OBJECTS = objectRows.map(function(r) {
+  report.objects = objectRows.map(function(r) {
     return Object.assign({}, r, {
       object_id: String(r.object_id),
       group_id: groupOf[r.object_id],
@@ -122,9 +122,9 @@ function adapt(rows) {
   entityRows = named(entityRows, 'entity_name', 'entity');
   instanceRows = named(instanceRows, 'instance_entity', 'instance');
   contactRows = named(contactRows, 'contact_entity', 'contact');
-  DROPPED = beforeDrop - (entityRows.length + instanceRows.length + contactRows.length);
+  report.dropped = beforeDrop - (entityRows.length + instanceRows.length + contactRows.length);
 
-  ENTS = entityRows.map(function(r) {
+  report.ents = entityRows.map(function(r) {
     return Object.assign({}, r, {
       object_id: String(r.object_id),
       group_id: r.imported_path_short != null ? String(r.imported_path_short) : groupOf[r.object_id],
@@ -135,7 +135,7 @@ function adapt(rows) {
 
   // ── instances, with instance_* read as the metric it is ──────────────────
   var instanceCols = {};
-  INSTANCES = instanceRows.map(function(r) {
+  report.instances = instanceRows.map(function(r) {
     var out = {
       object_id: String(r.object_id),
       group_id: groupOf[r.object_id],
@@ -157,7 +157,7 @@ function adapt(rows) {
 
   // ── distances, widened onto the instance they were measured from ─────────
   var byInstance = {};
-  INSTANCES.forEach(function(r) { byInstance[r.object_id + '|' + r.entity_name + '|' + r.label_id] = r; });
+  report.instances.forEach(function(r) { byInstance[r.object_id + '|' + r.entity_name + '|' + r.label_id] = r; });
   var targets = {};
   distanceRows.forEach(function(d) {
     var host = byInstance[d.object_id + '|' + d.distance_entity + '|' + d.distance_label];
@@ -182,23 +182,23 @@ function adapt(rows) {
       instanceCols[col.histMax] = 1;
     }
   });
-  DIST_TARGETS = Object.keys(targets).sort();
-  COLS = Object.keys(instanceCols);
+  report.distTargets = Object.keys(targets).sort();
+  report.cols = Object.keys(instanceCols);
 
   // ── the chance distributions, by the object and structure they are of ────
   //
   // Held as a map of its own, not widened onto anything: there is one per object x target,
   // not one per instance, and every panel that reads it reads it for a whole facet at
   // once.
-  CHANCE = {};
+  report.chance = {};
   // Per object x structure, and both change with the report.
-  _POLAR_OFFSETS = {};
-  _SHAPE_COUNTS = {};
-  _SHAPE_REACH = {};
+  report.polarOffsets = {};
+  report.shapeCounts = {};
+  report.shapeReach = {};
   baselineRows.forEach(function(r) {
     if (r.baseline_target == null) return;
     var id = String(r.object_id);
-    (CHANCE[id] = CHANCE[id] || {})[String(r.baseline_target)] = {
+    (report.chance[id] = report.chance[id] || {})[String(r.baseline_target)] = {
       counts: r.baseline_hist_counts,
       min: r.baseline_hist_min_um,
       max: r.baseline_hist_max_um,
@@ -210,7 +210,7 @@ function adapt(rows) {
   });
 
   // ── contacts: both instances of a pair are of one structure ──────────────
-  CONTACTS = contactRows.map(function(r) {
+  report.contacts = contactRows.map(function(r) {
     return {
       object_id: String(r.object_id),
       group_id: groupOf[r.object_id],
@@ -225,11 +225,11 @@ function adapt(rows) {
 
 function uniq(arr) { return [...new Set(arr)].sort(); }
 
-function objectNames() { return uniq(OBJECTS.map(function(r){ return r.object_id; }).filter(Boolean)); }
+function objectNames() { return uniq(report.objects.map(function(r){ return r.object_id; }).filter(Boolean)); }
 
-function entityNames() { return uniq(ENTS.map(function(r){ return r.entity_name; })); }
+function entityNames() { return uniq(report.ents.map(function(r){ return r.entity_name; })); }
 
-function groupNames() { return uniq(OBJECTS.map(function(r){ return r.group_id; }).filter(Boolean)); }
+function groupNames() { return uniq(report.objects.map(function(r){ return r.group_id; }).filter(Boolean)); }
 
 function kindOrder(kind) { return kind === 'mask' ? 0 : 1; }
 
@@ -241,14 +241,14 @@ function kindOrder(kind) { return kind === 'mask' ? 0 : 1; }
  * same thing in all of them where "5 µm from the centre" does not.
  */
 function boundingMaskName() {
-  var names = uniq(OBJECTS.map(function(o){ return o.object_mask_name; }).filter(Boolean));
+  var names = uniq(report.objects.map(function(o){ return o.object_mask_name; }).filter(Boolean));
   return names.length === 1 ? names[0] : null;
 }
 
 /** The structures of the batch, masks first, the object's own mask leading them. */
 function structureColumns() {
   var maskName = boundingMaskName();
-  return uniq(ENTS.map(function(r){ return r.entity_name + '|' + r.entity_kind; }))
+  return uniq(report.ents.map(function(r){ return r.entity_name + '|' + r.entity_kind; }))
     .map(function(s){ var p = s.split('|'); return { name: p[0], kind: p[1] }; })
     .sort(function(a, b) {
       var ko = kindOrder(a.kind) - kindOrder(b.kind);
@@ -260,3 +260,18 @@ function structureColumns() {
       return a.name.localeCompare(b.name);
     });
 }
+
+/** What the run wrote beside the rows: column descriptions, the object noun, how far a distance is exact, the description. */
+function readFooterFields(footer) {
+  try {
+    report.columnHelp = JSON.parse(footer.organella_column_descriptions || '{}') || {};
+  } catch (error) {
+    report.columnHelp = {};
+  }
+  report.givenNoun = footer.organella_object_noun || null;
+  report.reachUm = isFinite(parseFloat(footer.organella_reach_um)) ? parseFloat(footer.organella_reach_um) : null;
+  report.description = footer.organella_description || '';
+}
+
+/** Where the report was read from, absolute. */
+function setReportUrl(url) { report.url = url; }

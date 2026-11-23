@@ -1,6 +1,6 @@
 /** The objects whose geometry the filter leaves, so what is drawn is what the rest of the page is about. */
 function filteredGeometry() {
-  return GEOMETRY.filter(function(o) {
+  return report.geometry.filter(function(o) {
     return !st.only || (plotGroupBy === 'group' ? o.group : o.id) === st.only;
   });
 }
@@ -21,15 +21,15 @@ function inScope(r) {
 /** Each object's group by object id; `none` stands for an object without a group ('' unless given). */
 function groupOfObject(none) {
   var groupOf = {};
-  OBJECTS.forEach(function(r){ groupOf[r.object_id] = r.group_id || (none === undefined ? '' : none); });
+  report.objects.forEach(function(r){ groupOf[r.object_id] = r.group_id || (none === undefined ? '' : none); });
   return groupOf;
 }
 
-function filteredInstances() { return INSTANCES.filter(inScope); }
+function filteredInstances() { return report.instances.filter(inScope); }
 
-function filteredEnts() { return ENTS.filter(inScope); }
+function filteredEnts() { return report.ents.filter(inScope); }
 
-function filteredObjects() { return OBJECTS.filter(inScope); }
+function filteredObjects() { return report.objects.filter(inScope); }
 
 /** The objects the filter leaves, by name. */
 function scopedObjectNames() {

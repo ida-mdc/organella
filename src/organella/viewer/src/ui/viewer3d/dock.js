@@ -214,7 +214,7 @@ async function sceneDraw(ctx, refit) {
         if (_objectStage) _objectStage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
       }).observe(ctx.holder);
     }
-    _objectStage.setPlanar(PLANAR);
+    _objectStage.setPlanar(report.planar);
     scenePaint(ctx);
     _objectStage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
     // Framed once per object: pinning a chart changes what is drawn and how, not where the
@@ -258,7 +258,7 @@ function sceneBuildControls(ctx, summary) {
       }, shortOf));
   }
   // Which group the cell on show belongs to, in the colour the charts give that group.
-  var currentRow = OBJECTS.find(function(o){ return String(o.object_id) === String(ctx.current.id); });
+  var currentRow = report.objects.find(function(o){ return String(o.object_id) === String(ctx.current.id); });
   if (currentRow && currentRow.group_id) {
     var badge = document.createElement('span');
     badge.className = 'cell-group';
@@ -297,7 +297,7 @@ function sceneBuildControls(ctx, summary) {
   // Exploding needs each instance's direction from the object centre, which rides in the
   // geometry file. Geometry written before that was carried has none, and a slider that
   // silently does nothing is worse than no slider.
-  if (!PLANAR && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
+  if (!report.planar && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
       || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
     ctx.controls.appendChild(slider('Explode', {
       min: 0, max: 2, step: 0.1, value: sceneState.explode,

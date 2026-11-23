@@ -17,7 +17,7 @@ function explainButton(cell, spec) {
   // The same small cube and the same word on every chart; pressed or not is the fill, never the
   // wording, so the button does not change size under the pointer. The cube is drawn here
   // because an icon font needs the network.
-  var shape = PLANAR ? '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/>'
+  var shape = report.planar ? '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/>'
     : '<path d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8z"/><path d="M2 4.8 8 8l6-3.2M8 8v6.5"/>';
   button.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"'
     + ' stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">' + shape + '</svg><span>' + dimsWord() + '</span>';
@@ -32,7 +32,7 @@ function explainButton(cell, spec) {
 
 /** Show one cell in the viewer, as a diamond in a chart was pressed. */
 function showCellInViewer(id) {
-  var object = hasGeometry() && GEOMETRY.find(function(o){ return String(o.id) === String(id); });
+  var object = hasGeometry() && report.geometry.find(function(o){ return String(o.id) === String(id); });
   if (!object) return;
   sceneState.objectId = object.id;
   if (sceneState.explain) sceneState.entities = new Set(explainEntities(sceneState.explain));

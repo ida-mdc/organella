@@ -15,7 +15,7 @@ function chanceRows(objectIds, target) {
   var col = distColumnsFor(target);
   var out = [];
   (objectIds || []).forEach(function(id) {
-    var found = (CHANCE[String(id)] || {})[target];
+    var found = (report.chance[String(id)] || {})[target];
     if (!found || found.counts == null) return;
     var row = { object_id: String(id), chance_voxels: found.voxels,
                 chance_median: found.median, chance_mean: found.mean,

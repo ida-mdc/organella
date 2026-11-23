@@ -37,6 +37,46 @@ const environment = new Set([
   'Plotly', 'bootstrap', 'THREE', 'duckdb',
 ]);
 
+// What the model layer must not touch: the page, the plotting library and the 3D library belong to the views.
+// Writes still to be replaced by a function in the declaring file (`name <- writer`); each step of the view / scene work
+// removes some, and the list is meant to reach empty.
+const WRITTEN_ELSEWHERE = new Set([
+  '_geomCache <- ui/viewer3d/scene-data',
+  '_sceneRun <- ui/viewer3d/dock',
+  '_sceneHolder <- ui/viewer3d/dock',
+  '_objectStage <- ui/viewer3d/dock',
+  '_framedFor <- ui/viewer3d/dock',
+  '_geomCache <- ui/app/file-loading',
+  '_framedFor <- ui/app/file-loading',
+  '_objPal <- ui/app/file-loading',
+  '_entPal <- ui/app/file-loading',
+  '_grpPal <- ui/app/file-loading',
+  '_ctInited <- ui/app/file-loading',
+  'plotGroupBy <- ui/app/filters',
+  'plotStyle <- ui/app/filters',
+  'showSignificance <- ui/app/filters',
+]);
+const BROWSER_ONLY = new Set(['document', 'window', 'Plotly', 'THREE', 'requestAnimationFrame']);
+
+// The shared objects and who may write into them (`report.x = ...`): a file whose name starts with one of the prefixes.
+const OBJECT_WRITERS = { report: ['model/', 'io/'] };
+
+function memberWrites(node, found = new Set()) {
+  if (!node || typeof node.type !== 'string') return found;
+  const target = node.type === 'AssignmentExpression' ? node.left : node.type === 'UpdateExpression' ? node.argument : null;
+  if (target && target.type === 'MemberExpression') {
+    let root = target;
+    while (root.type === 'MemberExpression') root = root.object;
+    if (root.type === 'Identifier' && root.name in OBJECT_WRITERS) found.add(root.name);
+  }
+  for (const key in node) {
+    const child = node[key];
+    if (Array.isArray(child)) child.forEach((c) => memberWrites(c, found));
+    else if (child && typeof child.type === 'string') memberWrites(child, found);
+  }
+  return found;
+}
+
 const insideFunction = (scope) => {
   for (let s = scope; s; s = s.upper) if (s.type === 'function') return true;
   return false;
@@ -52,15 +92,17 @@ function analyse(name) {
     const kinds = v.defs.map((d) => d.type);
     if (v.defs.length) defines.set(v.name, kinds.includes('FunctionName') ? 'function' : kinds[0] === 'ClassName' ? 'class' : 'variable');
   }
-  const reads = new Map();
+  const reads = new Map(), writes = new Map(), browserReads = new Set();
   for (const ref of global.through) {
     const id = ref.identifier.name;
+    if (BROWSER_ONLY.has(id)) browserReads.add(id);
+    if (ref.isWrite() && !defines.has(id)) writes.set(id, (writes.get(id) ?? 0) + 1);
     if (defines.has(id) || environment.has(id)) continue;
     const entry = reads.get(id) ?? { loadTime: false, line: ref.identifier.loc.start.line };
     entry.loadTime ||= !insideFunction(ref.from);
     reads.set(id, entry);
   }
-  return { name, defines, reads };
+  return { name, defines, reads, writes, browserReads, objectWrites: memberWrites(ast) };
 }
 
 const files = sections.map(analyse);
@@ -84,6 +126,17 @@ const result = files.map((f) => {
   }
   return { file: f.name, defines: Object.fromEntries(f.defines), uses };
 });
+// model/ is computation on the report's rows: it does not reach for the page or a drawing library.
+for (const f of files) if (f.name.startsWith('model/'))
+  for (const id of f.browserReads) problems.push(`${f.name} reads '${id}', which model/ must not use`);
+// A global is written only by the file that declares it, except where the exceptions below list it.
+for (const f of files) for (const [id, count] of f.writes) {
+  const owner = owners.get(id)?.[0];
+  if (owner && owner !== f.name && !WRITTEN_ELSEWHERE.has(`${id} <- ${f.name}`))
+    problems.push(`${f.name} writes '${id}' ${count}x, but ${owner} declares it`);
+}
+for (const f of files) for (const id of f.objectWrites)
+  if (!OBJECT_WRITERS[id].some((prefix) => f.name.startsWith(prefix))) problems.push(`${f.name} writes into '${id}', which only ${OBJECT_WRITERS[id].join(' and ')} may`);
 // In a cycle, no file of it is below the others, so the layers cannot order them.
 const edges = new Map(result.map((r) => [r.file, Object.keys(r.uses)]));
 const visiting = new Set(), done = new Set();

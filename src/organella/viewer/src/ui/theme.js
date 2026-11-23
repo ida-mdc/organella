@@ -71,7 +71,7 @@ function withAlpha(hex, a) {
 }
 
 function objectPalette() {
-  if (!_objPal) _objPal = assignSeries(uniq(OBJECTS.map(function(r){ return r.object_id; }).filter(Boolean)));
+  if (!_objPal) _objPal = assignSeries(uniq(report.objects.map(function(r){ return r.object_id; }).filter(Boolean)));
   return _objPal;
 }
 
@@ -114,10 +114,10 @@ function entPalette() {
     // The mask that bounds the object is the cell's own outline, not one structure among
     // others: a neutral grey, so the colours are left to what is inside it. A colour the
     // run was given for it still wins, below.
-    OBJECTS.forEach(function(o) {
+    report.objects.forEach(function(o) {
       if (o.object_mask_name) _entPal[o.object_mask_name] = OBJECT_MASK_GREY;
     });
-    ENTS.forEach(function(r){ if (r.entity_colour) _entPal[r.entity_name] = r.entity_colour; });
+    report.ents.forEach(function(r){ if (r.entity_colour) _entPal[r.entity_name] = r.entity_colour; });
   }
   return _entPal;
 }

@@ -63,21 +63,14 @@ async function readReportRows(file, label) {
 async function loadParquetBuffer(buffer, label) {
   var file = await registerReport(buffer);
   var footer = await readFooter(file);
-  try {
-    COLUMN_HELP = JSON.parse(footer.organella_column_descriptions || '{}') || {};
-  } catch (error) {
-    COLUMN_HELP = {};
-  }
-  REPORT_NOUN = footer.organella_object_noun || null;
-  REPORT_REACH_UM = isFinite(parseFloat(footer.organella_reach_um)) ? parseFloat(footer.organella_reach_um) : null;
-  REPORT_DESCRIPTION = footer.organella_description || '';
+  readFooterFields(footer);
   var rows = await readReportRows(file, label);
   adapt(rows);
   resetLoadState();
   setText('report-source', 'Read from ' + label);
   var described = document.getElementById('report-description');
-  renderDescription(described, REPORT_DESCRIPTION);
-  described.classList.toggle('d-none', !REPORT_DESCRIPTION);
+  renderDescription(described, report.description);
+  described.classList.toggle('d-none', !report.description);
   await loadingStep('drawing…');
   onLoaded();
 }
@@ -187,7 +180,7 @@ function loadFile(file) {
 
 function loadFromUrl(url) {
   startLoading(url);
-  REPORT_URL = new URL(url, window.location.href).href;
+  setReportUrl(new URL(url, window.location.href).href);
   fetch(url)
     .then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + r.statusText);
@@ -208,7 +201,7 @@ function loadFromUrl(url) {
 
 /** Say how many objects have geometry now, and redraw the two sections that use it. */
 function afterGeometry() {
-  setText('geom-info', GEOMETRY.length + ' ' + noun(GEOMETRY.length !== 1) + ' with geometry');
+  setText('geom-info', report.geometry.length + ' ' + noun(report.geometry.length !== 1) + ' with geometry');
   renderScene();
   renderEntityStats();
 }
@@ -244,7 +237,7 @@ function onLoaded() {
   // sets up. A report read from a URL looks beside itself for the folder that `--with-mesh` writes, so sharing
   // the two together needs no parameter at all.
   var base = new URLSearchParams(window.location.search).get('geometry')
-    || (REPORT_URL ? defaultGeometryBase(REPORT_URL) : null);
+    || (report.url ? defaultGeometryBase(report.url) : null);
   if (base && objectsClaimingGeometry().length) {
     useGeometryBase(base)
       .then(afterGeometry)
