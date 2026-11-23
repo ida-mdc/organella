@@ -133,7 +133,7 @@ function entColor(e)    { return (entPalette()[e]    || '#aaa'); }
 
 function groupColor(g)  { return (groupPalette()[g]  || '#aaa'); }
 
-function gColor(g) { return plotGroupBy === 'group' ? groupColor(g) : objectColor(g); }
+function gColor(g) { return view.groupBy === 'group' ? groupColor(g) : objectColor(g); }
 
 /** A structure's colour, as a lit surface needs it. */
 function litEntColour(name) { return litColour(entColor(name)); }

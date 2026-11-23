@@ -76,24 +76,27 @@ function settleNoun(given, bounded) {
   report.noun = { one: one, many: many, bounded: bounded };
 }
 
-// `only` is one facet value to narrow to, read against whatever plotGroupBy is: a group
-// when grouping by group, an object when grouping by object. Empty means all of them.
-var st = { only: '', statsEntity: null, polarRef: null, polarRadius: 'centre',
-           polarHidden: {}, polarArrows: false, polarFold: null };   // groups the roses' legend has switched off; whether each object's arrow is drawn
-
-// Settled against the batch in initFilters, not fixed here: by group wherever there is
-// more than one, by object where there is not.
-var plotGroupBy = 'object';
-
-// How a population is drawn, everywhere one is. There are two ways:
-//   distribution  a box per facet, or a bar where there is one value per facet
-//   histogram     a binned shape per facet, on one shared grid
-// A box says where the middle and the spread are. A histogram says what the shape is, and shows a second mode that
-// a box hides completely. Which reads better depends on the structure, so it is one choice for the whole report,
-// and no panel carries a control of its own.
-var plotStyle = 'distribution';
-
-// Mann-Whitney between facets: the reader only turns it on or off. What the test is given is not the reader's
-// choice (see pairwiseSignificance). It gets the objects behind a facet, never the instances inside them.
-var showSignificance = true;
-
+/**
+ * What the reader has chosen, written only by the controls in ui/ and read by everything that draws. model/scope.js reads
+ * `only` and `groupBy` to say which rows are in scope.
+ */
+var view = {
+  // One facet value to narrow to, read against whatever groupBy is: a group when grouping by group, an object when
+  // grouping by object. Empty means all of them.
+  only: '',
+  // Settled against the batch in initFilters, not fixed here: by group wherever there is more than one, by object
+  // where there is not.
+  groupBy: 'object',
+  // How a population is drawn, everywhere one is: 'distribution' (a box per facet, or a bar where there is one value
+  // per facet) or 'histogram' (a binned shape per facet, on one shared grid). One choice for the whole report.
+  plotStyle: 'distribution',
+  // Mann-Whitney between facets: the reader only turns it on or off. The test gets the objects behind a facet, never
+  // the instances inside them (see pairwiseSignificance).
+  significance: true,
+  statsEntity: null,
+  polarRef: null,
+  polarRadius: 'centre',
+  polarHidden: {},   // groups the roses' legend has switched off
+  polarArrows: false,   // whether each object's arrow is drawn
+  polarFold: null
+};

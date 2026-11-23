@@ -140,7 +140,7 @@ function distributionPanel(host, opts) {
       xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' },
       yaxis:{ title: opts.unit || null, rangemode:'tozero',
               range: opts.range ? opts.range.slice() : undefined } };
-  } else if (plotStyle === 'histogram') {
+  } else if (view.plotStyle === 'histogram') {
     // Every facet binned on one grid, as a share of its own population, so the shapes are
     // comparable however many instances each facet holds.
     var grid = histogramOf(series, 24);

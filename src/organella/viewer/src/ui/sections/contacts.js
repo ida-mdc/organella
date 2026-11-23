@@ -17,7 +17,7 @@ function initContactsControls() {
     return '<option value="' + escHtml(s) + '">' + escHtml(s) + '</option>';
   }).join('');
   var chosen = structures.indexOf(previous) >= 0 ? previous
-    : structures.indexOf(st.statsEntity) >= 0 ? st.statsEntity
+    : structures.indexOf(view.statsEntity) >= 0 ? view.statsEntity
     : structures[0];
   sel.value = chosen;
   // The structure as pills, pinned under the top bar like the ones in the structure section: the

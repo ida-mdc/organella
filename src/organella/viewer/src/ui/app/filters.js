@@ -6,13 +6,13 @@
  */
 function fillFacetFilter() {
   var choices = facetChoices();
-  if (choices.indexOf(st.only) < 0) st.only = '';
-  var all = plotGroupBy === 'group' ? 'All groups' : 'All ' + noun(true);
+  if (choices.indexOf(view.only) < 0) view.only = '';
+  var all = view.groupBy === 'group' ? 'All groups' : 'All ' + noun(true);
   setHtml('flt-only', '<option value="">' + all + '</option>'
     + choices.map(function(v) {
         return '<option value="' + escHtml(v) + '">' + escHtml(v) + '</option>';
       }).join(''));
-  document.getElementById('flt-only').value = st.only;
+  document.getElementById('flt-only').value = view.only;
 }
 
 /**
@@ -26,8 +26,8 @@ function sayWhatIsTested() {
   var hint = document.getElementById('sig-hint');
   if (!hint) return;
   var objects = uniq(report.objects.map(function(r){ return r.object_id; })).length;
-  hint.textContent = !showSignificance ? ''
-    : (plotGroupBy === 'object' && objects > 1 ? 'one ' + noun() + ' per box: nothing to test' : '');
+  hint.textContent = !view.significance ? ''
+    : (view.groupBy === 'object' && objects > 1 ? 'one ' + noun() + ' per box: nothing to test' : '');
 }
 
 /**
@@ -55,26 +55,26 @@ function initFilters() {
   // object is one sample of a condition and not a thing to compare against another condition's. So the report
   // opens on it. A reader who wants the objects can still ask for them.
   // With one group there is nothing to compare. The facets are the objects, and the control is not offered at all.
-  plotGroupBy = gs.length > 1 ? 'group' : 'object';
+  view.groupBy = gs.length > 1 ? 'group' : 'object';
   document.getElementById('plot-groupby-wrap').style.display = gs.length > 1 ? 'flex' : 'none';
   // The select is markup, so it opens on its first option unless told otherwise. A control reading "object"
   // over charts grouped by group would be worse than either option.
-  document.getElementById('plot-groupby').value = plotGroupBy;
+  document.getElementById('plot-groupby').value = view.groupBy;
   fillFacetFilter();
   document.getElementById('flt-only').onchange = function(){
-    st.only = this.value;
+    view.only = this.value;
     renderAllWithNotice(this.value ? 'Showing ' + this.value + '…' : 'Showing ' + this.options[0].textContent.toLowerCase() + '…');
   };
   document.getElementById('plot-groupby').onchange = function(){
-    plotGroupBy = this.value;
+    view.groupBy = this.value;
     fillFacetFilter();
     sayWhatIsTested();
     renderAllWithNotice('Regrouping the charts…');
   };
   var style = document.getElementById('plot-style');
-  style.value = plotStyle;
+  style.value = view.plotStyle;
   style.onchange = function(){
-    plotStyle = this.value;
+    view.plotStyle = this.value;
     renderAllWithNotice('Redrawing the charts…');
   };
   // Always offered, whatever the faceting: opting in or out is the reader's call.
@@ -82,9 +82,9 @@ function initFilters() {
   sigWrap.classList.remove('d-none');
   sigWrap.classList.add('d-flex');
   var sigBox = document.getElementById('show-significance');
-  sigBox.checked = showSignificance;
+  sigBox.checked = view.significance;
   sigBox.onchange = function(){
-    showSignificance = this.checked;
+    view.significance = this.checked;
     sayWhatIsTested();
     renderAllWithNotice('Redrawing the charts…');
   };

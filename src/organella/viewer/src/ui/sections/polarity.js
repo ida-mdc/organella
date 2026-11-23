@@ -46,10 +46,10 @@ function renderPolarity() {
  * one is stands beside the choice so a poor one is visible as one.
  */
 function polarChooseReference(references) {
-  if (st.polarRef == null || !references.some(function(r){ return r.name === st.polarRef; })) {
-    st.polarRef = references[0].name;
+  if (view.polarRef == null || !references.some(function(r){ return r.name === view.polarRef; })) {
+    view.polarRef = references[0].name;
   }
-  var ref = st.polarRef;
+  var ref = view.polarRef;
   var select = document.getElementById('pol-reference');
   select.innerHTML = references.map(function(r) {
     return '<option value="' + escHtml(r.name) + '"' + (r.name === ref ? ' selected' : '')
@@ -58,7 +58,7 @@ function polarChooseReference(references) {
       + noun(r.of !== 1) + ')</option>';
   }).join('');
   select.onchange = function() {
-    st.polarRef = select.value;
+    view.polarRef = select.value;
     renderPolarity();
   };
   var chosen = references.filter(function(r){ return r.name === ref; })[0];
@@ -87,21 +87,21 @@ function polarContext(ref, angles) {
   // The radius is offered only where there is a depth to read: without a bounding mask, or on a report written without
   // per-instance distances, there is no second radius to switch to. Only the maps are drawn against it, which is why
   // the control sits with them.
-  if (!angles.hasDepth) st.polarRadius = 'centre';
+  if (!angles.hasDepth) view.polarRadius = 'centre';
   var radiusChoices = [['centre', 'from the ' + noun() + ' centre (µm)']];
   if (angles.hasDepth) radiusChoices.push(['membrane', 'to the ' + angles.mask + ' (µm)']);
   document.getElementById('pol-radius-wrap').style.display = angles.hasDepth ? '' : 'none';
   var radiusSelect = document.getElementById('pol-radius');
   radiusSelect.innerHTML = radiusChoices.map(function(choice) {
     return '<option value="' + choice[0] + '"'
-      + (choice[0] === st.polarRadius ? ' selected' : '') + '>'
+      + (choice[0] === view.polarRadius ? ' selected' : '') + '>'
       + escHtml(choice[1]) + '</option>';
   }).join('');
   radiusSelect.onchange = function() {
-    st.polarRadius = radiusSelect.value;
+    view.polarRadius = radiusSelect.value;
     renderPolarity();
   };
-  var toMask = st.polarRadius === 'membrane';
+  var toMask = view.polarRadius === 'membrane';
   var byObject = polarObjectGroups();
   var ctx = {
     ref: ref, relative: angles.relative, kinds: angles.kinds, structures: angles.structures,
@@ -159,21 +159,21 @@ function polarLegends(ctx) {
   var roseFacets = ctx.facetsFor(ctx.structures[0]);
   var legendEl = document.getElementById('pol-legend');
   legendEl.innerHTML = (roseFacets.many ? roseFacets.values.map(function(v) {
-      var off = !!st.polarHidden[String(v)];
+      var off = !!view.polarHidden[String(v)];
       return '<button type="button" class="legend-toggle' + (off ? ' off' : '') + '" data-group="' + escHtml(String(v))
         + '" aria-pressed="' + !off + '" title="' + (off ? 'Show ' : 'Hide ') + escHtml(String(v)) + ' in these plots">'
         + dotHtml(gColor(v)) + escHtml(String(v)) + '</button>';
     }).join('') : '')
-    + '<label class="legend-switch"><input type="checkbox" id="pol-arrows"' + (st.polarArrows ? ' checked' : '')
+    + '<label class="legend-switch"><input type="checkbox" id="pol-arrows"' + (view.polarArrows ? ' checked' : '')
     + '> Show each ' + noun() + '’s average direction</label>';
   legendEl.onclick = function(event) {
     var chip = event.target.closest && event.target.closest('.legend-toggle');
     if (!chip) return;
-    st.polarHidden[chip.dataset.group] = !st.polarHidden[chip.dataset.group];
+    view.polarHidden[chip.dataset.group] = !view.polarHidden[chip.dataset.group];
     renderPolarity();
   };
   document.getElementById('pol-arrows').onchange = function() {
-    st.polarArrows = this.checked;
+    view.polarArrows = this.checked;
     renderPolarity();
   };
 }
@@ -218,7 +218,7 @@ function roseArrows(ctx, name) {
     if (!found || !found.mean) return;
     var at = polarConeDeg(found.mean, axis.unit);
     var group = ctx.groupOfObject[String(id)];
-    if (st.polarHidden[String(group)] || st.polarHidden[String(id)]) return;
+    if (view.polarHidden[String(group)] || view.polarHidden[String(id)]) return;
     var colour = group ? gColor(group) : entColor(name);
     traces.push(isMask
       ? { type: 'scatterpolar', mode: 'markers', name: String(id), r: [1], theta: [at],
@@ -280,14 +280,14 @@ function roseTraces(ctx, name) {
         marker: { color: withAlpha(x.facet.color, 0.35),
                   line: { color: x.facet.color, width: 1 } },
         // A group the legend above has switched off is left out, its outline with it.
-        showlegend: false, visible: !st.polarHidden[x.facet.name],
+        showlegend: false, visible: !view.polarHidden[x.facet.name],
         hovertemplate: '%{theta:.0f}°: %{customdata:.1f}% of ' + x.facet.name
           + '<extra></extra>',
         customdata: x.share.map(function(v){ return 100 * v; }) });
     });
     // One outline per facet where the shape of its objects is known; one for a uniform population where it is not.
     var outlines = chance.every(Boolean)
-      ? chance.map(function(c, i){ return { share: c, colour: shares[i].facet.color, hidden: !!st.polarHidden[shares[i].facet.name] }; })
+      ? chance.map(function(c, i){ return { share: c, colour: shares[i].facet.color, hidden: !!view.polarHidden[shares[i].facet.name] }; })
       : [{ share: expected, colour: CS.ink3, hidden: false }];
     outlines.forEach(function(o) {
       traces.push(steppedOutline(o.share, top, o.colour, o.hidden));
@@ -295,7 +295,7 @@ function roseTraces(ctx, name) {
   }
   // A structure with one centre per object has no wedges, so its readings are all there is to draw; for the others
   // the arrows are the reader's to switch on.
-  if (ctx.kinds[name] === 'mask' || st.polarArrows) traces = traces.concat(roseArrows(ctx, name));
+  if (ctx.kinds[name] === 'mask' || view.polarArrows) traces = traces.concat(roseArrows(ctx, name));
   return traces;
 }
 
@@ -404,10 +404,10 @@ function polarOwnRoses(ctx) {
           drawPlot(polarCard(grid, {}).plotEl, rose.traces, rose.layout);
         });
       };
-      if (foldStructures.indexOf(st.polarFold) < 0) st.polarFold = foldStructures[0];
-      pick.value = st.polarFold;
-      pick.onchange = function() { st.polarFold = pick.value; draw(pick.value); };
-      draw(st.polarFold);
+      if (foldStructures.indexOf(view.polarFold) < 0) view.polarFold = foldStructures[0];
+      pick.value = view.polarFold;
+      pick.onchange = function() { view.polarFold = pick.value; draw(pick.value); };
+      draw(view.polarFold);
     });
 }
 

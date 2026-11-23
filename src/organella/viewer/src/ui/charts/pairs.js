@@ -59,7 +59,7 @@ function pairPanels(host, opts) {
   var thinnest = opts.series.reduce(function(m, f){ return Math.min(m, f.rows.length); }, Infinity);
   var pooling = opts.series.length > 1 && thinnest < ECDF_MIN_PER_SERIES;
   var series = pooling
-    ? [{ name:'all ' + (plotGroupBy === 'group' ? 'groups' : noun(true)), label:'all',
+    ? [{ name:'all ' + (view.groupBy === 'group' ? 'groups' : noun(true)), label:'all',
          color:CS.ink2,
          rows:opts.series.reduce(function(all, f){ return all.concat(f.rows); }, []) }]
     : opts.series;
@@ -143,7 +143,7 @@ function pairPanels(host, opts) {
 
   var notes = [];
   if (pooling) {
-    notes.push('Each ' + (plotGroupBy === 'group' ? 'group' : noun()) + ' holds fewer than '
+    notes.push('Each ' + (view.groupBy === 'group' ? 'group' : noun()) + ' holds fewer than '
       + ECDF_MIN_PER_SERIES + ' of them, so all ' + series[0].rows.length + ' are pooled '
       + 'into one curve - one step each.');
   }
@@ -172,13 +172,13 @@ function facetLegendHtml(facets) {
  * One entry per object or per group, in one place because three sections split the same way.
  */
 function facetsOf(rows) {
-  var key = plotGroupBy === 'group' ? 'group_id' : 'object_id';
+  var key = view.groupBy === 'group' ? 'group_id' : 'object_id';
   var values = uniq(rows.map(function(r){ return r[key]; }).filter(Boolean));
   var short = {};
   shortFacetLabels(values).forEach(function(label, i){ short[values[i]] = label; });
   return {
     key: key,
-    word: plotGroupBy === 'group' ? 'group' : noun(),
+    word: view.groupBy === 'group' ? 'group' : noun(),
     values: values,
     many: values.length > 1,
     labelOf: function(v){ return short[v] != null ? short[v] : String(v); },

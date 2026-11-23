@@ -52,14 +52,11 @@ const WRITTEN_ELSEWHERE = new Set([
   '_entPal <- ui/app/file-loading',
   '_grpPal <- ui/app/file-loading',
   '_ctInited <- ui/app/file-loading',
-  'plotGroupBy <- ui/app/filters',
-  'plotStyle <- ui/app/filters',
-  'showSignificance <- ui/app/filters',
 ]);
 const BROWSER_ONLY = new Set(['document', 'window', 'Plotly', 'THREE', 'requestAnimationFrame']);
 
 // The shared objects and who may write into them (`report.x = ...`): a file whose name starts with one of the prefixes.
-const OBJECT_WRITERS = { report: ['model/', 'io/'] };
+const OBJECT_WRITERS = { report: ['model/', 'io/'], view: ['ui/'] };
 
 function memberWrites(node, found = new Set()) {
   if (!node || typeof node.type !== 'string') return found;
@@ -102,7 +99,10 @@ function analyse(name) {
     entry.loadTime ||= !insideFunction(ref.from);
     reads.set(id, entry);
   }
-  return { name, defines, reads, writes, browserReads, objectWrites: memberWrites(ast) };
+  // A local of the same name would hide the shared object from the code around it.
+  const shadows = manager.scopes.filter((s) => s.type !== 'global' && s.type !== 'module')
+    .flatMap((s) => s.variables.filter((v) => v.name in OBJECT_WRITERS && v.defs.length).map((v) => v.name));
+  return { name, defines, reads, writes, browserReads, objectWrites: memberWrites(ast), shadows };
 }
 
 const files = sections.map(analyse);
@@ -135,6 +135,7 @@ for (const f of files) for (const [id, count] of f.writes) {
   if (owner && owner !== f.name && !WRITTEN_ELSEWHERE.has(`${id} <- ${f.name}`))
     problems.push(`${f.name} writes '${id}' ${count}x, but ${owner} declares it`);
 }
+for (const f of files) for (const id of f.shadows) problems.push(`${f.name} declares a local '${id}', hiding the shared object of that name`);
 for (const f of files) for (const id of f.objectWrites)
   if (!OBJECT_WRITERS[id].some((prefix) => f.name.startsWith(prefix))) problems.push(`${f.name} writes into '${id}', which only ${OBJECT_WRITERS[id].join(' and ')} may`);
 // In a cycle, no file of it is below the others, so the layers cannot order them.

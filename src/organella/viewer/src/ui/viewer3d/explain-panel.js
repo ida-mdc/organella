@@ -370,14 +370,14 @@ function sceneGroupRail(ctx) {
 /** The menu's entries: all groups, then one per group, with the pick kept, and the note on what the chart's number is for the pick.
  *  The first paint comes before the menu exists, so what it lists waits on `ctx.groupView`. */
 function sceneFillGroupMenu(ctx) {
-  var menu = ctx.groupMenuEl, view = ctx.groupView;
+  var menu = ctx.groupMenuEl, groupView = ctx.groupView;
   if (!menu) return;
-  var names = !view ? [] : view.order.map(function(root, i) {
-    var beaten = view.scores && view.scores.get(root);
-    return 'Group ' + (i + 1) + ' · ' + view.groups.sizeOfRoot(root).toLocaleString() + ' instances'
+  var names = !groupView ? [] : groupView.order.map(function(root, i) {
+    var beaten = groupView.scores && groupView.scores.get(root);
+    return 'Group ' + (i + 1) + ' · ' + groupView.groups.sizeOfRoot(root).toLocaleString() + ' instances'
       + (beaten ? ' · beats ' + Math.round(beaten.score) + '%' : '');
   });
-  ctx.groupNoteEl.innerHTML = view && view.scores ? sceneBaselineNote(ctx, view.order, view.scores) : '';
+  ctx.groupNoteEl.innerHTML = groupView && groupView.scores ? sceneBaselineNote(ctx, groupView.order, groupView.scores) : '';
   menu.replaceChildren();
   [['', 'All groups (' + names.length + ')']].concat(names.map(function(n, i){ return [String(i), n]; }))
     .forEach(function(pair) {

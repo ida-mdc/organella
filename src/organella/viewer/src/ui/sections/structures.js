@@ -17,9 +17,9 @@ function renderEntityStats() {
   // One structure at a time: rendering every structure's charts is the main cost on a real
   // batch, and the question is always about one of them.
   var allEnts = presentLabels.concat(presentMasks);
-  if (st.statsEntity === null
-      || (st.statsEntity !== '__all__' && allEnts.indexOf(st.statsEntity) === -1)) {
-    st.statsEntity = allEnts.length ? allEnts[0] : '__all__';
+  if (view.statsEntity === null
+      || (view.statsEntity !== '__all__' && allEnts.indexOf(view.statsEntity) === -1)) {
+    view.statsEntity = allEnts.length ? allEnts[0] : '__all__';
   }
   // Structures as pills in the colours the rest of the page gives them, not a dropdown that
   // reads as a filter on the whole page: this is a choice of which structure the charts below
@@ -27,20 +27,20 @@ function renderEntityStats() {
   structurePills(document.getElementById('entity-pills'),
     [{ name: '__all__', label: 'All structures', colour: null, note: null }].concat(allEnts.map(function(e) {
       return { name: e, label: e, colour: entColor(e), note: presentMasks.indexOf(e) >= 0 ? 'mask' : null };
-    })), function(name){ return st.statsEntity === name; }, function(name) {
-      st.statsEntity = name;
+    })), function(name){ return view.statsEntity === name; }, function(name) {
+      view.statsEntity = name;
       renderEntityStats();
     });
   // The viewer's instance gallery goes where the charts go, once: after that it is the
   // reader's, and a filter changing under them does not take their choice away.
-  if (st.statsEntity !== '__all__' && st.statsEntity !== dockState.followed) {
-    dockState.followed = st.statsEntity;
-    dockState.entity = st.statsEntity;
+  if (view.statsEntity !== '__all__' && view.statsEntity !== dockState.followed) {
+    dockState.followed = view.statsEntity;
+    dockState.entity = view.statsEntity;
   }
-  var showLabels = st.statsEntity === '__all__' ? presentLabels
-    : presentLabels.filter(function(e){ return e === st.statsEntity; });
-  var showMasks = st.statsEntity === '__all__' ? presentMasks
-    : presentMasks.filter(function(e){ return e === st.statsEntity; });
+  var showLabels = view.statsEntity === '__all__' ? presentLabels
+    : presentLabels.filter(function(e){ return e === view.statsEntity; });
+  var showMasks = view.statsEntity === '__all__' ? presentMasks
+    : presentMasks.filter(function(e){ return e === view.statsEntity; });
 
   showLabels.forEach(function(ent) {
     var rows = instRows.filter(function(r){ return r.entity_name === ent; });
@@ -363,8 +363,8 @@ function renderEntityStats() {
 
 /** What the panels in this block are showing, given the style and the faceting. */
 function panelStyleSentence(ent) {
-  var by = plotGroupBy === 'group' ? 'group' : noun();
-  if (plotStyle === 'histogram') {
+  var by = view.groupBy === 'group' ? 'group' : noun();
+  if (view.plotStyle === 'histogram') {
     return 'One histogram per ' + by + ', binned on a shared grid and drawn as a share of'
       + ' that ' + by + '’s own ' + dataName(ent) + ' instances - so the shapes are'
       + ' comparable however many each holds. Switch <b>Charts</b> in the bar above back to'

@@ -174,12 +174,12 @@ function renderDockGallery() {
   var all = choices.labels.concat(choices.masks);
   if (!all.length) { host.replaceChildren(); return; }
   if (all.indexOf(dockState.entity) < 0) {
-    dockState.entity = all.indexOf(st.statsEntity) >= 0 ? st.statsEntity : all[0];
+    dockState.entity = all.indexOf(view.statsEntity) >= 0 ? view.statsEntity : all[0];
   }
   var kind = choices.labels.indexOf(dockState.entity) >= 0 ? 'label' : 'file';
   // Redrawn when what it shows changes, not on every repaint of the page around it: reading
   // and drawing a strip of shapes is the one slow thing here.
-  var key = [dockState.entity, st.only, plotGroupBy, report.geometry.length, kind].join('|');
+  var key = [dockState.entity, view.only, view.groupBy, report.geometry.length, kind].join('|');
   if (dockState.drawn === key && host.childNodes.length) return;
   dockState.drawn = key;
   host.replaceChildren();
@@ -312,7 +312,7 @@ function renderGallery(container, entity, rowType, opts) {
         var object = objects.find(function(o){ return o.id === owner; });
         var card = document.createElement('figure');
         card.className = 'gallery-card';
-        card.style.borderColor = gColor(plotGroupBy === 'group' && object
+        card.style.borderColor = gColor(view.groupBy === 'group' && object
           ? object.group : owner);
         var thumb = document.createElement('canvas');
         thumb.width = THUMB_PX * 2;
@@ -338,12 +338,12 @@ function renderGallery(container, entity, rowType, opts) {
           };
         })(item, owner + ' · ' + entity + (masks ? '' : ' #' + row.label), value));
         grid.appendChild(card);
-        var borderOwner = plotGroupBy === 'group' && object ? object.group : owner;
+        var borderOwner = view.groupBy === 'group' && object ? object.group : owner;
         if (!seenBorders[borderOwner]) {
           seenBorders[borderOwner] = true;
           borderKey.insertAdjacentHTML('beforeend', '<span class="d-inline-flex align-items-center gap-1">'
             + '<span style="display:inline-block;width:11px;height:11px;border-radius:3px;border:2px solid '
-            + gColor(borderOwner) + '"></span>' + escHtml(plotGroupBy === 'group' ? String(borderOwner) : shortOwner[owner]) + '</span>');
+            + gColor(borderOwner) + '"></span>' + escHtml(view.groupBy === 'group' ? String(borderOwner) : shortOwner[owner]) + '</span>');
         }
         // Sequential: one WebGL stage draws them all, and each needs the canvas to itself.
         await paintThumb(thumb, item, meshHex);

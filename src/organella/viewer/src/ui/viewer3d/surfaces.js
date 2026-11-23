@@ -85,9 +85,9 @@ var MAX_ELLIPSOID_STRETCH = 100;
 
 function ellipsoidOf(payload) {
   if (!payload || payload.byteLength < 60) return null;
-  var view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+  var dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
   var f = new Float32Array(15);
-  for (var i = 0; i < 15; i++) f[i] = view.getFloat32(i * 4, true);
+  for (var i = 0; i < 15; i++) f[i] = dv.getFloat32(i * 4, true);
   for (var j = 0; j < 15; j++) { if (!isFinite(f[j])) return null; }
   var rx = f[3], ry = f[4], rz = f[5];
   if (!(Math.min(rx, ry, rz) > 0)) return null;
@@ -274,9 +274,9 @@ function tubeDrawable(payload) {
   var nV = line.positions.length / 3;
   var radiiOffset = payload.byteLength - nV * 4;
   if (radiiOffset < 0) return null;
-  var view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+  var dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
   var radii = new Float32Array(nV);
-  for (var i = 0; i < nV; i++) radii[i] = view.getFloat32(radiiOffset + i * 4, true);
+  for (var i = 0; i < nV; i++) radii[i] = dv.getFloat32(radiiOffset + i * 4, true);
 
   var graph = skeletonPaths(line.indices.length / 2, line.indices, nV);
   var positions = [], indices = [], sides = surfaceDetail.sides;

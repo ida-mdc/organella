@@ -1,7 +1,7 @@
 /** Bring up the chart of one measurement of one structure, scroll to it, flash it, and show it in the viewer as its own button would. */
 function goToChart(ent, col) {
-  if (st.statsEntity !== ent) {
-    st.statsEntity = ent;
+  if (view.statsEntity !== ent) {
+    view.statsEntity = ent;
     renderEntityStats();
   }
   var needle = '|' + ent + '|' + col + '|';
@@ -30,7 +30,7 @@ function renderDifferences() {
   var host = document.getElementById('glance-diff');
   if (!host) return;
   host.innerHTML = '';
-  if (plotGroupBy !== 'group') return;
+  if (view.groupBy !== 'group') return;
   var rows = filteredInstances();
   var facets = facetsOf(rows);
   if (facets.values.length !== 2) return;

@@ -57,12 +57,12 @@ function archiveFromFile(file) {
 /** The central directory of the archive in ``source``: a Map of each file's path to { offset (of its local header), size }. */
 function archiveDirectory(source) {
   return source.tail(ZIP_TAIL_BYTES).then(function(tail) {
-    var view = new DataView(tail.buffer), at = -1;
-    for (var i = view.byteLength - 22; i >= 0; i--) {
-      if (view.getUint32(i, true) === ZIP_END_SIG) { at = i; break; }
+    var dv = new DataView(tail.buffer), at = -1;
+    for (var i = dv.byteLength - 22; i >= 0; i--) {
+      if (dv.getUint32(i, true) === ZIP_END_SIG) { at = i; break; }
     }
     if (at < 0) throw new Error('not a ZIP archive: no end-of-directory record');
-    var count = view.getUint16(at + 10, true), size = view.getUint32(at + 12, true), offset = view.getUint32(at + 16, true);
+    var count = dv.getUint16(at + 10, true), size = dv.getUint32(at + 12, true), offset = dv.getUint32(at + 16, true);
     if (count === 0xffff || size === 0xffffffff || offset === 0xffffffff) throw new Error('ZIP64 archives are not read here');
     var first = tail.size - tail.buffer.byteLength;
     var directory = offset >= first ? Promise.resolve(tail.buffer.slice(offset - first, offset - first + size)) : source.read(offset, offset + size);
@@ -85,9 +85,9 @@ function archiveDirectory(source) {
 function archiveFile(source, name, entry) {
   var head = 30 + new TextEncoder().encode(name).length;
   return source.read(entry.offset, entry.offset + head + entry.size).then(function(buffer) {
-    var view = new DataView(buffer);
-    if (buffer.byteLength < 30 || view.getUint32(0, true) !== ZIP_LOCAL_SIG) throw new Error(name + ': no file where the archive says');
-    var start = 30 + view.getUint16(26, true) + view.getUint16(28, true);
+    var dv = new DataView(buffer);
+    if (buffer.byteLength < 30 || dv.getUint32(0, true) !== ZIP_LOCAL_SIG) throw new Error(name + ': no file where the archive says');
+    var start = 30 + dv.getUint16(26, true) + dv.getUint16(28, true);
     if (start + entry.size <= buffer.byteLength) return buffer.slice(start, start + entry.size);
     return source.read(entry.offset + start, entry.offset + start + entry.size);
   });

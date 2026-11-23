@@ -79,7 +79,7 @@ function resetLoadState() {
   _geomCache = { key: null, summary: null, byEntity: new Map() };
   _framedFor = null;
   _objPal = null; _entPal = null; _grpPal = null;
-  st.only = ''; st.statsEntity = null;
+  view.only = ''; view.statsEntity = null;
   _ctInited = false;
 }
 

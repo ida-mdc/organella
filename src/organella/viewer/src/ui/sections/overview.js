@@ -358,7 +358,7 @@ function renderOverview() {
  */
 function structureTotals(host, o) {
   var groups = uniq(o.objects.map(function(oid){ return o.groupOf[oid]; }).filter(Boolean));
-  var grouped = plotGroupBy === 'group' && groups.length > 1;
+  var grouped = view.groupBy === 'group' && groups.length > 1;
   var inObjects = o.entRows.filter(function(r){ return o.objects.indexOf(r.object_id) >= 0; });
   var facets = facetsOf(inObjects);
   var count = { head: 'count', unit: '', value: function(r){ return r.instance_count != null ? +r.instance_count : null; } };

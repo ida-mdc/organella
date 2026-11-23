@@ -39,8 +39,8 @@ function boot() {
     var files = [...e.dataTransfer.files];
     if (!files.length) return;
     e.preventDefault();
-    var report = files.find(function(f){ return isParquetName(f.name) && !/geometry\.parquet$/i.test(f.name); });
-    if (report) loadFile(report);
+    var dropped = files.find(function(f){ return isParquetName(f.name) && !/geometry\.parquet$/i.test(f.name); });
+    if (dropped) loadFile(dropped);
     else acceptGeometry(files, true);
   });
 

@@ -238,7 +238,7 @@ function isUngrouped(series) {
 }
 
 function pairwiseSignificance(series) {
-  if (!showSignificance || series.length < 2) return [];
+  if (!view.significance || series.length < 2) return [];
   if (isUngrouped(series)) return [];
   var out = [];
   for (var i = 0; i < series.length; i++) {
