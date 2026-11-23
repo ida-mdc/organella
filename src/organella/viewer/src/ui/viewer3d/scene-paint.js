@@ -392,7 +392,7 @@ function boxCentre(geometry) {
  */
 function maskOffsets(ctx) {
   var factor = sceneState.explode, out = new Map();
-  var bounding = (OBJECTS[0] || {}).object_mask_name;
+  var bounding = boundingMaskName();
   var masks = ctx.loaded.masks.filter(function(m){ return !m.flat; });
   if (!factor || !masks.length) return out;
   var centres = new Map(masks.map(function(m){ return [m, boxCentre(m.geometry)]; }));
@@ -413,7 +413,7 @@ function sceneAddMasks(ctx, stage, style) {
   // whole-structure masks are shapes in their own right and are drawn like the instances
   // are - solid, shaded, and lit. Never merged, so each keeps its own material.
   // In a plane a boundary line does the enclosing job without any transparency.
-  var bounding = (OBJECTS[0] || {}).object_mask_name;
+  var bounding = boundingMaskName();
   // The structure with the fewest vertices is drawn nearest: a part (sheets, tubules) shows over the whole it sits in (the ER).
   var bySize = ctx.loaded.masks.slice().sort(function(a, b){ return b.geometry.positions.length - a.geometry.positions.length; });
   var shifts = maskOffsets(ctx);

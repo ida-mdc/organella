@@ -41,6 +41,12 @@ function fmtGap(v) {
   return (+v).toFixed(4);
 }
 
+/** A count with the reader's thousands separators. */
+function fmtCount(n) { return n.toLocaleString(); }
+
+/** R, V or R² to two decimals. */
+function fmtIndex(v) { return v.toFixed(2); }
+
 function escHtml(v) {
   return String(v).replace(/[&<>"]/g, function(c) {
     return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c];
@@ -152,7 +158,7 @@ function overviewSummary() {
     kinds: cols.map(function(c){ return c.kind; }),
     instances: instances.length,
     contacts: contacts.length,
-    objectMask: (OBJECTS[0] || {}).object_mask_name || null,
+    objectMask: boundingMaskName(),
     missing: missing,
     mixedDims: MIXED_DIMS,
     dims: dims,

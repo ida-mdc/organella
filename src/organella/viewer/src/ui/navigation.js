@@ -53,3 +53,27 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     requestAnimationFrame(function(){ _markQueued = false; markSection(); });
   }, { passive: true });
 }
+
+/**
+ * Structures as pills in `host`, in the colours the rest of the page gives them. `entries` are
+ * `{ name, label, colour, note }` (colour and note may be null); `isActive(name)` marks the
+ * chosen one and `onPick(name)` runs on a click.
+ */
+function structurePills(host, entries, isActive, onPick) {
+  if (!host || !host.replaceChildren) return;
+  host.replaceChildren();
+  var label = document.createElement('span');
+  label.className = 'pill-label';
+  label.textContent = 'Structure';
+  host.appendChild(label);
+  entries.forEach(function(entry) {
+    var pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'pill' + (isActive(entry.name) ? ' active' : '');
+    if (entry.colour) pill.style.setProperty('--c', entry.colour);
+    pill.innerHTML = (entry.colour ? '<i style="background:' + entry.colour + '"></i>' : '')
+      + escHtml(entry.label) + (entry.note ? ' <small>' + entry.note + '</small>' : '');
+    pill.addEventListener('click', function(){ onPick(entry.name); });
+    host.appendChild(pill);
+  });
+}

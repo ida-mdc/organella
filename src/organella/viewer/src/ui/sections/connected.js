@@ -79,8 +79,8 @@ function renderConnected(host, rows, ent, dCols, facets) {
     charts.innerHTML = '';
     if (!measured.length) { pick('summary').textContent = 'No distances to ' + label + ' recorded.'; return; }
     var connected = measured.filter(function(r){ return r.__connected; }).length;
-    pick('summary').innerHTML = '<b>' + connected.toLocaleString() + '</b> of '
-      + measured.length.toLocaleString() + ' ' + named + ' ('
+    pick('summary').innerHTML = '<b>' + fmtCount(connected) + '</b> of '
+      + fmtCount(measured.length) + ' ' + named + ' ('
       + fmtPct(connected, measured.length) + ') are within ' + fmtGap(choice.gap) + ' µm of '
       + dataName(label) + '. ' + reachSentence();
 

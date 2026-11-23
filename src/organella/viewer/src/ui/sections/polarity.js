@@ -233,7 +233,7 @@ function roseArrows(ctx, name) {
           // The tip's R, whichever end of the arrow is hovered: its start has r = 0.
           customdata: [found.R, found.R],
           hovertemplate: String(id) + ': R %{customdata:.2f} at %{theta:.0f}°<br>V '
-            + found.V.toFixed(2) + '<extra></extra>' });
+            + fmtIndex(found.V) + '<extra></extra>' });
   });
   return traces;
 }
@@ -390,11 +390,11 @@ function ownRose(ctx, name, id) {
     traces.push({ type: 'scatterpolar', mode: 'lines+markers', name: String(id), r: [0, found.R], theta: [at, at],
                   line: { color: colour, width: 2 }, marker: { size: [0, 8], color: colour }, showlegend: false,
                   customdata: [found.R, found.R],
-                  hovertemplate: 'R %{customdata:.2f} at %{theta:.0f}°<br>V ' + found.V.toFixed(2) + '<extra></extra>' });
+                  hovertemplate: 'R %{customdata:.2f} at %{theta:.0f}°<br>V ' + fmtIndex(found.V) + '<extra></extra>' });
   }
   var layout = roseLayout(ctx, name);
-  layout.title = { text: escHtml(String(id)) + (found ? '<br><span style="font-size:11px">R ' + found.R.toFixed(2) + ' · V '
-    + found.V.toFixed(2) + '</span>' : ''), y: 0.97, yanchor: 'top' };
+  layout.title = { text: escHtml(String(id)) + (found ? '<br><span style="font-size:11px">R ' + fmtIndex(found.R) + ' · V '
+    + fmtIndex(found.V) + '</span>' : ''), y: 0.97, yanchor: 'top' };
   layout.height = 330; layout.margin.t = 84;
   if (PLANAR) {
     layout.margin.b = 24;
@@ -719,7 +719,7 @@ function polarCellMaps(ctx, host) {
                   line: { color: '#fff', width: 1.5 } },
         hovertemplate: 'centre of ' + name + ': %{r:.2f} µm '
           + (toMask ? 'inside the ' + mask : 'out') + ' at %{theta:.0f}°'
-          + '<br>R ' + found.R.toFixed(2) + ', V ' + found.V.toFixed(2) + '<extra></extra>' });
+          + '<br>R ' + fmtIndex(found.R) + ', V ' + fmtIndex(found.V) + '<extra></extra>' });
     });
     // The reference on its own axis: 0° by construction, and its distance is the thing
     // that differs between objects - how far out the structure everything is measured

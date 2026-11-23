@@ -22,26 +22,12 @@ function initContactsControls() {
   sel.value = chosen;
   // The structure as pills, pinned under the top bar like the ones in the structure section: the
   // choice stays in view while the section's charts scroll past.
-  var pills = document.getElementById('ct-pills');
-  if (pills && pills.replaceChildren) {
-    pills.replaceChildren();
-    var label = document.createElement('span');
-    label.className = 'pill-label';
-    label.textContent = 'Structure';
-    pills.appendChild(label);
-    structures.forEach(function(name) {
-      var pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = 'pill' + (name === chosen ? ' active' : '');
-      pill.style.setProperty('--c', entColor(name));
-      pill.innerHTML = '<i style="background:' + entColor(name) + '"></i>' + escHtml(name);
-      pill.addEventListener('click', function() {
-        sel.value = name;
-        renderContacts();
-      });
-      pills.appendChild(pill);
-    });
-  }
+  structurePills(document.getElementById('ct-pills'), structures.map(function(name) {
+    return { name: name, label: name, colour: entColor(name), note: null };
+  }), function(name){ return name === chosen; }, function(name) {
+    sel.value = name;
+    renderContacts();
+  });
 
   // Size the slider to the recorded gaps: the full span is the data maximum, in about 100 steps.
   // It starts tight, at a quarter of the range, near "actually touching". Opening at the maximum would link the
@@ -111,8 +97,7 @@ function renderGroupSizes(scope, entity, thr, named) {
   var chartsEl = document.getElementById('ct-compare-charts');
   var tableEl = document.getElementById('ct-compare-table');
 
-  var groupOf = {};
-  OBJECTS.forEach(function(r){ groupOf[r.object_id] = r.group_id || '(no group)'; });
+  var groupOf = groupOfObject('(no group)');
   // One row per object: its group sizes, and its own share of instances in a group.
   var perObject = scope.map(function(oid) {
     var c = contactClusters(oid, entity, thr);
@@ -237,7 +222,7 @@ function renderGroupReach(scope, entity, thr, named) {
   setHtml('ct-far-desc',
     'One value per group: its <b>closest approach</b> to that structure, the nearest any of'
     + ' its members gets. Near 0 means the group is up against it somewhere along its'
-    + ' length. ' + rows.length.toLocaleString() + ' group'
+    + ' length. ' + fmtCount(rows.length) + ' group'
     + (rows.length === 1 ? '' : 's') + ' of 2+ at the current gap.');
   orderDistDims(targets).forEach(function(col) {
     distributionPanel(farEl, {

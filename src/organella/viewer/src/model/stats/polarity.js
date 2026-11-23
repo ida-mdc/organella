@@ -307,18 +307,6 @@ function polarFrame(axis) {
   return { a: axis, u: best.u };
 }
 
-/**
- * The mask that bounds every object, where they all agree on one.
- *
- * The radius of a circular map can be read to it instead of from the centre, which is the
- * comparable way round: cells differ in size, so "0.4 µm inside the membrane" means the
- * same thing in all of them where "5 µm from the centre" does not.
- */
-function boundingMaskName() {
-  var names = uniq(OBJECTS.map(function(o){ return o.object_mask_name; }).filter(Boolean));
-  return names.length === 1 ? names[0] : null;
-}
-
 /** Signed angle in degrees from the reference axis, in the plane of that frame. */
 function polarAngleDeg(unit, frame) {
   return Math.atan2(polDot(unit, frame.u), polDot(unit, frame.a)) * 180 / Math.PI;
@@ -705,8 +693,7 @@ function polarAngles(ref) {
  * is the same objects as `[{ group, ids }]`, in that order.
  */
 function polarObjectGroups() {
-  var groupOf = {};
-  OBJECTS.forEach(function(o){ groupOf[String(o.object_id)] = o.group_id || ''; });
+  var groupOf = groupOfObject();
   var objects = scopedObjectNames().slice().sort(function(a, b) {
     return String(groupOf[a]).localeCompare(String(groupOf[b])) || String(a).localeCompare(String(b));
   });

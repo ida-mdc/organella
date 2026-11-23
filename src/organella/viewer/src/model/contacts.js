@@ -82,8 +82,7 @@ function groupRows(scope, entity, thr) {
   // for every group. It says something about an instance and nothing about a network.
   var targets = distCols(INSTANCES.filter(function(r){ return r.entity_name === entity; }))
     .filter(function(col){ return col !== 'distance_to_closest_same_type_um'; });
-  var groupOf = {};
-  OBJECTS.forEach(function(r){ groupOf[r.object_id] = r.group_id; });
+  var groupOf = groupOfObject();
   var rows = [];
   scope.forEach(function(oid) {
     var byLabel = {};

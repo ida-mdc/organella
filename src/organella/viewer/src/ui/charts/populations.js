@@ -289,10 +289,10 @@ function sourceFold(opts, series, comparisons) {
     lines.push('<b>What:</b> the report’s <code>' + cols.map(escHtml).join('</code>, <code>')
       + '</code>' + (perCell ? ', one value per ' + escHtml(noun()) + '.'
         : ' of every ' + escHtml(opts.noun ? singularOf(opts.noun) : 'instance') + ' - '
-          + total.toLocaleString() + ' rows, one value each.'));
+          + fmtCount(total) + ' rows, one value each.'));
   } else {
     lines.push('<b>What:</b> one value per group of touching instances at the current gap, taken from the'
-      + ' contact rows (' + total.toLocaleString() + ' groups).');
+      + ' contact rows (' + fmtCount(total) + ' groups).');
   }
   var withUnits = !isUngrouped(series) && series.some(function(f){ return f.units && f.units.length < f.values.length; });
   lines.push('<b>Drawn:</b> ' + (withUnits
@@ -334,7 +334,7 @@ function sizeLine(series, word, dotsDrawn) {
     var cells = f.units && f.units.length < f.values.length && !isUngrouped(series)
       ? ' · ' + f.units.length + ' ' + noun(f.units.length !== 1) : '';
     return '<span class="cc-n"><i style="background:' + f.color + '"></i>' + escHtml(f.label)
-      + ' <b>' + f.values.length.toLocaleString() + '</b> ' + escHtml(of) + cells + '</span>';
+      + ' <b>' + fmtCount(f.values.length) + '</b> ' + escHtml(of) + cells + '</span>';
   });
   line.innerHTML = parts.join('')
     + (dotsDrawn ? '<span class="cc-key">◆ median per ' + escHtml(noun()) + '</span>' : '');

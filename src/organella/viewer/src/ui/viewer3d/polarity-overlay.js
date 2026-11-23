@@ -310,7 +310,7 @@ function polarityOverlay(THREE, frame, o) {
     // and the label stands there, where the centre's dot does not cover it.
     line([c, [c[0] + frame.mean[0] * L, c[1] + frame.mean[1] * L, c[2] + frame.mean[2] * L]], 0x1b222b, 0.8);
     group.add(arrow(frame.mean, frame.R * L, 0x1b222b, 7, 0.26));
-    textAt('average  R ' + frame.R.toFixed(2), [c[0] + frame.mean[0] * L * 1.04, c[1] + frame.mean[1] * L * 1.04 - L * 0.08,
+    textAt('average  R ' + fmtIndex(frame.R), [c[0] + frame.mean[0] * L * 1.04, c[1] + frame.mean[1] * L * 1.04 - L * 0.08,
            c[2] + frame.mean[2] * L * 1.04], '#1b222b', L * 0.5);
   }
   // V: how far that average reaches along the axis. Dropped to it from the arrow's tip.
@@ -324,7 +324,7 @@ function polarityOverlay(THREE, frame, o) {
     var mark = new THREE.Mesh(new THREE.SphereGeometry(head * 0.45, 12, 8),
       new THREE.MeshBasicMaterial({ color: 0x1b222b, depthTest: false }));
     mark.position.set(foot[0], foot[1], foot[2]);
-    textAt('V ' + frame.V.toFixed(2), [foot[0], foot[1] - L * 0.1, foot[2]], '#1b222b', L * 0.4);
+    textAt('V ' + fmtIndex(frame.V), [foot[0], foot[1] - L * 0.1, foot[2]], '#1b222b', L * 0.4);
     mark.renderOrder = 9;
     group.add(mark);
   }

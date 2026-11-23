@@ -44,7 +44,7 @@ async function readReportRows(file, label) {
 
   // Everything but the deep rows, whole: an object and an entity row are read across, and
   // an instance row carries whichever `instance_*` columns this report has.
-  await loadingStep('reading ' + shallow.toLocaleString() + ' object, structure and instance rows…');
+  await loadingStep('reading ' + fmtCount(shallow) + ' object, structure and instance rows…');
   var rows = await queryRows('SELECT *' + source + ' WHERE "row_type" IS NULL'
     + ' OR "row_type" NOT IN (' + deep.map(esc).join(', ') + ')');
   for (var i = 0; i < deep.length; i++) {
@@ -56,7 +56,7 @@ async function readReportRows(file, label) {
     rows = rows.concat(await queryRows('SELECT ' + wanted.map(escName).join(', ') + source
       + ' WHERE "row_type" = ' + esc(deep[i])));
   }
-  await loadingStep('sorting ' + rows.length.toLocaleString() + ' rows into the report…');
+  await loadingStep('sorting ' + fmtCount(rows.length) + ' rows into the report…');
   return rows;
 }
 
@@ -206,16 +206,18 @@ function loadFromUrl(url) {
     .catch(showLoadError);
 }
 
+/** Say how many objects have geometry now, and redraw the two sections that use it. */
+function afterGeometry() {
+  setText('geom-info', GEOMETRY.length + ' ' + noun(GEOMETRY.length !== 1) + ' with geometry');
+  renderScene();
+  renderEntityStats();
+}
+
 /** Take a handed-over geometry folder, then redraw the two sections that use it. */
 function acceptGeometry(fileList, named) {
   setText('geom-info', 'reading geometry…');
   useGeometryFiles(fileList, named)
-    .then(function() {
-      setText('geom-info', GEOMETRY.length + ' ' + noun(GEOMETRY.length !== 1)
-        + ' with geometry');
-      renderScene();
-      renderEntityStats();
-    })
+    .then(afterGeometry)
     .catch(function(err) {
       setText('geom-info', '');
       alert(err && err.message ? err.message : String(err));
@@ -245,12 +247,7 @@ function onLoaded() {
     || (REPORT_URL ? defaultGeometryBase(REPORT_URL) : null);
   if (base && objectsClaimingGeometry().length) {
     useGeometryBase(base)
-      .then(function() {
-        setText('geom-info', GEOMETRY.length + ' ' + noun(GEOMETRY.length !== 1)
-        + ' with geometry');
-        renderScene();
-        renderEntityStats();
-      })
+      .then(afterGeometry)
       .catch(function(err) { console.warn('organella: geometry base unusable', err); });
   }
 }

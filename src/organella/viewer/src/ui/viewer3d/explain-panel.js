@@ -36,16 +36,16 @@ function scenePolarityReadout(ctx, live) {
   var frame = ctx.loaded.frame;
   if (!frame) return 'Nothing to measure from: ' + escHtml(ctx.explain.ref)
     + ' has no direction from the centre in this ' + noun() + '.';
-  var total = frame.units.length.toLocaleString();
-  var indices = 'R <b>' + (frame.R === null ? '–' : frame.R.toFixed(2)) + '</b>, V <b>'
-    + (frame.V === null ? '–' : frame.V.toFixed(2)) + '</b> for this ' + noun();
+  var total = fmtCount(frame.units.length);
+  var indices = 'R <b>' + (frame.R === null ? '–' : fmtIndex(frame.R)) + '</b>, V <b>'
+    + (frame.V === null ? '–' : fmtIndex(frame.V)) + '</b> for this ' + noun();
   if (ctx.explain.aspect === 'angle') {
     var wedge = live === undefined ? sceneState.wedge : live;
     var width = 180 / POLAR_ANGLE_BINS;
     var here = frame.units.filter(function(u){ return polarBinOf(u.angle) === wedge; });
     var whole = frame.units.reduce(function(n, u){ return n + u.weight; }, 0);
     var share = here.reduce(function(n, u){ return n + u.weight; }, 0) / (whole || 1);
-    return '<b>' + here.length.toLocaleString() + '</b> of <b>' + total + '</b> ' + named
+    return '<b>' + fmtCount(here.length) + '</b> of <b>' + total + '</b> ' + named
       + ' lie between <b>' + Math.round(wedge * width) + '°</b> and <b>'
       + Math.round((wedge + 1) * width) + '°</b> of ' + dataName(ctx.explain.ref) + ', <b>'
       + fmtPct(share, 1) + '</b> of them by size: the height of this wedge<br>' + indices;
@@ -56,7 +56,7 @@ function scenePolarityReadout(ctx, live) {
       + ' and its distance from the centre';
   }
   var counts = frame.groups.filter(function(g){ return g.units.length; }).map(function(g) {
-    return '<b>' + g.units.length.toLocaleString() + '</b> ' + escHtml(g.name);
+    return '<b>' + fmtCount(g.units.length) + '</b> ' + escHtml(g.name);
   });
   return counts.join(' · ') + '<br>in ' + escHtml(String(ctx.current.id))
     + ', each structure one diamond in the plot';
@@ -71,9 +71,9 @@ function sceneGroupReadout(ctx, live) {
   var largest = found.sizes[0] || 0;
   var within = '<b>' + fmtGap(gap) + ' µm</b>';
   if (ctx.explain.aspect === 'share') {
-    return '<b>' + grouped.toLocaleString() + '</b> of <b>' + found.total.toLocaleString() + '</b> ' + named
+    return '<b>' + fmtCount(grouped) + '</b> of <b>' + fmtCount(found.total) + '</b> ' + named
       + ' (<b>' + fmtPct(grouped, found.total) + '</b>) are in a group when touching means within ' + within
-      + '<br><b>' + found.alone.toLocaleString() + '</b> touch nothing';
+      + '<br><b>' + fmtCount(found.alone) + '</b> touch nothing';
   }
   if (groupHasReach(ctx.explain.aspect)) {
     var reach = sceneGroupReach(ctx), values = [];
@@ -81,14 +81,14 @@ function sceneGroupReadout(ctx, live) {
     if (!values.length) return 'No group of ' + named + ' has a measured distance here.';
     var at = live !== undefined && ctx.explain.__sliding ? live : (sceneState.threshold === null ? Math.max.apply(null, values) : sceneState.threshold);
     var close = values.filter(function(v){ return v <= at; }).length;
-    return '<b>' + close.toLocaleString() + '</b> of <b>' + values.length.toLocaleString() + '</b> groups come within <b>'
+    return '<b>' + fmtCount(close) + '</b> of <b>' + fmtCount(values.length) + '</b> groups come within <b>'
       + fmtValue(at) + ' µm</b><br>groups formed at ' + within + '; the nearest gets to <b>' + fmtValue(Math.min.apply(null, values))
       + ' µm</b>';
   }
-  return '<b>' + grouped.toLocaleString() + '</b> of <b>' + found.total.toLocaleString()
+  return '<b>' + fmtCount(grouped) + '</b> of <b>' + fmtCount(found.total)
     + '</b> ' + named + ' touch another within ' + within + ', in <b>'
-    + found.sizes.length.toLocaleString() + '</b> group' + (found.sizes.length === 1 ? '' : 's')
-    + (largest ? '<br>the largest holds <b>' + largest.toLocaleString() + '</b> ('
+    + fmtCount(found.sizes.length) + '</b> group' + (found.sizes.length === 1 ? '' : 's')
+    + (largest ? '<br>the largest holds <b>' + fmtCount(largest) + '</b> ('
         + fmtPct(largest, found.total) + ')' : '');
 }
 
@@ -104,7 +104,7 @@ function sceneReadoutHtml(ctx, live) {
   var top = Math.max.apply(null, values);
   var at = live !== undefined ? live : (sceneState.threshold === null ? top : sceneState.threshold);
   var under = values.filter(function(v){ return v <= at; }).length;
-  return '<b>' + under.toLocaleString() + '</b> of <b>' + values.length.toLocaleString()
+  return '<b>' + fmtCount(under) + '</b> of <b>' + fmtCount(values.length)
     + '</b> ' + named + ' at or below <b>' + fmtValue(at) + (ctx.explain.unit ? ' ' + ctx.explain.unit : '')
     + '</b>';
 }

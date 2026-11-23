@@ -24,29 +24,13 @@ function renderEntityStats() {
   // Structures as pills in the colours the rest of the page gives them, not a dropdown that
   // reads as a filter on the whole page: this is a choice of which structure the charts below
   // are about, and its answer should be visible without opening anything.
-  var pills = document.getElementById('entity-pills');
-  if (pills && pills.replaceChildren) {
-    pills.replaceChildren();
-    var label = document.createElement('span');
-    label.className = 'pill-label';
-    label.textContent = 'Structure';
-    pills.appendChild(label);
-    [['__all__', 'All structures', null, null]].concat(allEnts.map(function(e) {
-      return [e, e, entColor(e), presentMasks.indexOf(e) >= 0 ? 'mask' : null];
-    })).forEach(function(entry) {
-      var pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = 'pill' + (st.statsEntity === entry[0] ? ' active' : '');
-      if (entry[2]) pill.style.setProperty('--c', entry[2]);
-      pill.innerHTML = (entry[2] ? '<i style="background:' + entry[2] + '"></i>' : '')
-        + escHtml(entry[1]) + (entry[3] ? ' <small>' + entry[3] + '</small>' : '');
-      pill.addEventListener('click', function() {
-        st.statsEntity = entry[0];
-        renderEntityStats();
-      });
-      pills.appendChild(pill);
+  structurePills(document.getElementById('entity-pills'),
+    [{ name: '__all__', label: 'All structures', colour: null, note: null }].concat(allEnts.map(function(e) {
+      return { name: e, label: e, colour: entColor(e), note: presentMasks.indexOf(e) >= 0 ? 'mask' : null };
+    })), function(name){ return st.statsEntity === name; }, function(name) {
+      st.statsEntity = name;
+      renderEntityStats();
     });
-  }
   // The viewer's instance gallery goes where the charts go, once: after that it is the
   // reader's, and a filter changing under them does not take their choice away.
   if (st.statsEntity !== '__all__' && st.statsEntity !== dockState.followed) {
@@ -402,7 +386,7 @@ function panelStyleSentence(ent) {
  */
 function renderCorrelation(host, rows, ent, color, opts) {
   var axisCols = opts.axisCols;
-  var maskName = (OBJECTS[0] || {}).object_mask_name;
+  var maskName = boundingMaskName();
   var defX = axisCols.find(function(c) {
       return maskName && c.indexOf('distance_to_' + maskName) === 0;
     })
@@ -489,7 +473,7 @@ function renderCorrelation(host, rows, ent, color, opts) {
             return '<span class="fit-note-item">'
               + dotHtml(f.pooled ? CS.grey : gColor(f.facet))
               + escHtml(f.pooled ? f.facet : facets.labelOf(f.facet)) + ' <b>R²&nbsp;'
-              + (f.r2 != null ? f.r2.toFixed(2) : '–') + '</b> <span class="text-muted">n='
+              + (f.r2 != null ? fmtIndex(f.r2) : '–') + '</b> <span class="text-muted">n='
               + f.n + '</span></span>';
           }).join('')
       : '';

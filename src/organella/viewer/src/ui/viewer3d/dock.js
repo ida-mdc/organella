@@ -315,7 +315,7 @@ function sceneBuildControls(ctx, summary) {
     var label = document.createElement('label');
     label.title = [
       entity.instances
-        ? entity.instances.toLocaleString()
+        ? fmtCount(entity.instances)
           + (entity.instances === 1 ? ' instance' : ' instances') : '',
       entity.masks ? 'whole-structure mask' : ''
     ].filter(Boolean).join(', ');

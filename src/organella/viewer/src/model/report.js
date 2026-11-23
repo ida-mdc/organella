@@ -233,9 +233,21 @@ function groupNames() { return uniq(OBJECTS.map(function(r){ return r.group_id; 
 
 function kindOrder(kind) { return kind === 'mask' ? 0 : 1; }
 
+/**
+ * The mask that bounds every object, where they all agree on one.
+ *
+ * The radius of a circular map can be read to it instead of from the centre, which is the
+ * comparable way round: cells differ in size, so "0.4 µm inside the membrane" means the
+ * same thing in all of them where "5 µm from the centre" does not.
+ */
+function boundingMaskName() {
+  var names = uniq(OBJECTS.map(function(o){ return o.object_mask_name; }).filter(Boolean));
+  return names.length === 1 ? names[0] : null;
+}
+
 /** The structures of the batch, masks first, the object's own mask leading them. */
 function structureColumns() {
-  var maskName = (OBJECTS[0] || {}).object_mask_name;
+  var maskName = boundingMaskName();
   return uniq(ENTS.map(function(r){ return r.entity_name + '|' + r.entity_kind; }))
     .map(function(s){ var p = s.split('|'); return { name: p[0], kind: p[1] }; })
     .sort(function(a, b) {

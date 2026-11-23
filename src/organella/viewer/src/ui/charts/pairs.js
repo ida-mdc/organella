@@ -8,7 +8,7 @@ var _pairChoice = {};
  * 3. The same-structure distance last. It answers a different question: how clustered a structure is with itself.
  */
 function orderDistDims(cols) {
-  var maskName = (OBJECTS[0] || {}).object_mask_name;
+  var maskName = boundingMaskName();
   var rank = function(c) {
     if (c === 'distance_to_closest_same_type_um') return 2;
     if (maskName && c.indexOf('distance_to_' + maskName) === 0) return 0;

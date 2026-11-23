@@ -18,6 +18,13 @@ function inScope(r) {
   return !st.only || r[facetKey()] === st.only;
 }
 
+/** Each object's group by object id; `none` stands for an object without a group ('' unless given). */
+function groupOfObject(none) {
+  var groupOf = {};
+  OBJECTS.forEach(function(r){ groupOf[r.object_id] = r.group_id || (none === undefined ? '' : none); });
+  return groupOf;
+}
+
 function filteredInstances() { return INSTANCES.filter(inScope); }
 
 function filteredEnts() { return ENTS.filter(inScope); }

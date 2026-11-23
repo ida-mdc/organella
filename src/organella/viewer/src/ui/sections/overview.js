@@ -39,7 +39,7 @@ function compositionPanel(container, opt) {
   var rows = [];
   // The bounding mask is not one of the parts: it *is* the whole. Left in, it fills the bar
   // on its own and the structures inside it read as an overflow of their own container.
-  var maskName = (OBJECTS[0] || {}).object_mask_name;
+  var maskName = boundingMaskName();
   var names = opt.entNames.filter(function(n){ return n !== maskName; });
   opt.objects.forEach(function(oid) {
     var object = OBJECTS.find(function(r){ return r.object_id === oid; });
@@ -123,8 +123,7 @@ function compositionPanel(container, opt) {
     return { label: label, shares: shares, absolute: absolute, own: own, partial: partial,
              rest: Math.max(0, 100 - covered), restAbsolute: 0 };
   };
-  var groupOf = {};
-  OBJECTS.forEach(function(o){ groupOf[o.object_id] = o.group_id || ''; });
+  var groupOf = groupOfObject();
   var groupNamesHere = uniq(rows.map(function(r){ return groupOf[r.oid]; }).filter(Boolean));
   var averaged = rows.length < 2 ? null
     : (groupNamesHere.length
@@ -283,8 +282,7 @@ function renderOverview() {
   }).join(''));
 
   // ── presence / instance-count table ───────────────────────────────────────
-  var groupOf = {};
-  OBJECTS.forEach(function(r){ groupOf[r.object_id] = r.group_id || ''; });
+  var groupOf = groupOfObject();
   var hasGroups = groupNames().length > 0;
   var entRows = filteredEnts();
   var rowObjects = (objects.length ? objects.slice() : ['']).sort(function(a, b) {
