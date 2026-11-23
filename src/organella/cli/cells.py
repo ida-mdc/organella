@@ -44,7 +44,7 @@ def cells_command(store, out_dir, source, entities, instances, mask_names, membr
     try:
         cut_cells(store, out_dir, source=source, entities=named, instances=instances, mask_names=mask_names, membrane=membrane,
                   seed=seed, outside=outside, scale=scale, mask_scale=mask_scale, object_name=object_name,
-                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,   # 0 on the command line is off prefix=prefix, wall_voxels=wall_voxels,
-                  drop_edge=drop_edge, say=click.echo)
+                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,   # 0 on the command line is off
+                  prefix=prefix, wall_voxels=wall_voxels, drop_edge=drop_edge, say=click.echo)
     except (ValueError, FileNotFoundError) as error:
         raise click.ClickException(str(error)) from error

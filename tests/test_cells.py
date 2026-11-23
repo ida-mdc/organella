@@ -73,3 +73,18 @@ def test_cutting_cells_from_a_store_writes_folders_the_process_command_can_open(
     assert sorted(sample.structures) == ["cell", "mito"] and sample.object_mask == "cell"
     assert sample.shape == tuple(s.stop - s.start for s in cells[0].window)
     assert any("2 cell(s)" in line for line in say)
+
+
+def test_the_cells_command_hands_every_option_to_cut_cells(monkeypatch, tmp_path):
+    from click.testing import CliRunner
+
+    import organella.cli.cells as command
+    from organella.cli import main
+
+    seen = {}
+    monkeypatch.setattr(command, "cut_cells", lambda *args, **options: seen.update(options) or [])
+    result = CliRunner().invoke(main, ["cells", "s.n5", str(tmp_path), "--source", "em/x", "--entity", "mito=labels/mito",
+                                       "--membrane", "labels/pm", "--seed", "labels/nuc", "--scale", "s3",
+                                       "--prefix", "zz", "--wall-voxels", "7"])
+    assert result.exit_code == 0, result.output
+    assert seen["prefix"] == "zz" and seen["wall_voxels"] == 7
