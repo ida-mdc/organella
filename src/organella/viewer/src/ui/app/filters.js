@@ -31,26 +31,6 @@ function sayWhatIsTested() {
 }
 
 /**
- * What the groups' sizes allow a test to say, for the comparison between the two smallest.
- *
- * A rank test between 4 cells and 3 cannot return a p below 0.057 whatever the data, so every
- * bracket on the page would read "not significant" however different the groups are. That is
- * a fact about the batch and not about any chart, and the reader is owed it before they read
- * a single "ns" as a finding. Null where there are no two groups to compare.
- */
-function testLimit() {
-  if (plotGroupBy !== 'group') return null;
-  var sizes = {};
-  filteredObjects().forEach(function(o) {
-    if (o.group_id) sizes[o.group_id] = (sizes[o.group_id] || 0) + 1;
-  });
-  var counts = Object.keys(sizes).map(function(g){ return sizes[g]; }).sort(function(a, b){ return a - b; });
-  if (counts.length < 2) return null;
-  var pMin = smallestPossibleP(counts[0], counts[1]);
-  return { n1: counts[0], n2: counts[1], pMin: pMin, floor: pMin > 0.05, groups: counts.length };
-}
-
-/**
  * Redraw the whole report after a control changed, with a notice up while it happens.
  *
  * The redraw is one synchronous stretch that freezes the page, so the notice has to be on

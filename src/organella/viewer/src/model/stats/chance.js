@@ -28,51 +28,6 @@ function chanceRows(objectIds, target) {
   return out;
 }
 
-/** The median of a binned population, interpolated inside the bin that holds it. */
-function medianOfCounts(counts, min, width) {
-  var total = counts.reduce(function(a, b){ return a + b; }, 0);
-  if (!(total > 0)) return null;
-  var half = total / 2, seen = 0;
-  for (var i = 0; i < counts.length; i++) {
-    if (seen + counts[i] >= half) {
-      return min + (i + (counts[i] > 0 ? (half - seen) / counts[i] : 0)) * width;
-    }
-    seen += counts[i];
-  }
-  return min + counts.length * width;
-}
-
-/**
- * The pooled chance distribution of one target over several objects.
- *
- * One object answers with what the run measured off its own 4096-bin histogram. Several are
- * pooled first - a facet is the objects in it, and its reference has to be their distances
- * together, weighted by how much object each brought - and the median then comes off the
- * pooled bins.
- */
-function chanceStats(objectIds, target) {
-  var rows = chanceRows(objectIds, target);
-  if (!rows.length) return null;
-  var excluded = rows[0].chance_excluded || null;
-  if (rows.length === 1) {
-    return { median: rows[0].chance_median, mean: rows[0].chance_mean,
-             voxels: rows[0].chance_voxels, objects: 1, excluded: excluded };
-  }
-  var span = histSpan(rows, target);
-  var agg = span ? aggregateHistograms(rows, target, 200, span) : null;
-  var voxels = 0, weighted = 0;
-  rows.forEach(function(r) {
-    if (r.chance_voxels == null || r.chance_mean == null) return;
-    voxels += r.chance_voxels;
-    weighted += r.chance_mean * r.chance_voxels;
-  });
-  return {
-    median: agg ? medianOfCounts(agg.counts, agg.min, agg.width) : null,
-    mean: voxels > 0 ? weighted / voxels : null,
-    voxels: voxels || null, objects: rows.length, excluded: excluded
-  };
-}
-
 /** The chance distribution as a curve on a given grid, to draw a measured one against. */
 function chanceCurve(objectIds, target, span) {
   var rows = chanceRows(objectIds, target);

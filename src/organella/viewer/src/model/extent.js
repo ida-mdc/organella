@@ -55,34 +55,3 @@ function segmentedExtent(object) {
   var v = object.segmented_volume_um3 != null ? object.segmented_volume_um3 : object.segmented_area_um2;
   return v != null && isFinite(v) ? +v : null;
 }
-
-/**
- * How much of an instance's closeness is its own size, measured on the instances.
- *
- * A point has no extent; an instance touches from its surface. So under "placed wherever
- * there is room" an instance's *closest* point is already nearer any structure than a
- * random sample is, by however much its body reaches - and comparing the two without
- * allowing for that credits every granule with a couple of hundred nanometres it gets for
- * being 400 nm across.
- *
- * The allowance is the gap between an instance's body average and its closest point, which
- * the run measured for every instance against every target. For a sphere that gap is
- * exactly its radius; for a filament running along a structure it is much larger, and for
- * one crossing it much smaller. That is why it is read off the data and not computed
- * from a radius: the shape, the orientation and the target are all already in it.
- *
- * Null without --distance-histograms, which is what measures the body average.
- */
-function extentGapUm(rows, target) {
-  var col = distColumnsFor(target);
-  var gaps = [];
-  rows.forEach(function(r) {
-    var nearest = r[col.min], body = r[col.mean];
-    if (nearest == null || body == null || !isFinite(nearest) || !isFinite(body)) return;
-    // The body average cannot sit inside the closest point; anything else is not a gap.
-    if (body >= nearest) gaps.push(body - nearest);
-  });
-  if (!gaps.length) return null;
-  gaps.sort(function(a, b){ return a - b; });
-  return quantileSorted(gaps, 0.5);
-}

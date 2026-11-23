@@ -57,12 +57,6 @@ function objectHasStructure(objectId, name) {
   return INSTANCES.some(matches) || ENTS.some(matches);
 }
 
-/** The structures with a direction of their own from the centre, other than the reference. */
-function polarityStructures(ref) {
-  return uniq(INSTANCES.filter(function(r){ return r.entity_name !== ref && polarUnit(r); })
-                       .map(function(r){ return r.entity_name; }));
-}
-
 /** Which structure a distance column measures to, whichever end or mean of it. */
 function targetOfColumn(col) {
   var found = null;

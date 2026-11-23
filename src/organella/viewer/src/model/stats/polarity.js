@@ -631,29 +631,6 @@ function polarSubjects(ref) {
   return labels.concat(masks);
 }
 
-/**
- * One cell's point for one structure, as the group plot draws it: how far out (the size-
- * weighted median of the radius) and the angle to the axis of the mean direction. Read from the
- * report's rows, so a cell the viewer is not showing can still be placed. Null where the cell
- * has nothing of the structure, or no axis to measure from.
- */
-function polarCellPoint(objectId, ref, name, radiusMode) {
-  var axis = polarOffset(objectId, ref);
-  if (!axis) return null;
-  var mask = boundingMaskName();
-  var rows = INSTANCES.filter(function(r){ return String(r.object_id) === String(objectId) && r.entity_name === name; });
-  if (!rows.length) rows = ENTS.filter(function(r){ return String(r.object_id) === String(objectId) && r.entity_name === name; });
-  rows = rows.filter(function(r){ return polarUnit(r) && r.polar_dist_um > 0; });
-  var toMask = radiusMode === 'membrane';
-  rows = rows.filter(function(r){ return !toMask || polarDepth(r, mask) != null; });
-  if (!rows.length) return null;
-  var sizes = polarWeights(rows);
-  var found = polarityIndices(rows.map(polarUnit), axis.unit, sizes);
-  if (!found || !found.mean) return null;
-  return { id: objectId, name: name, cone: polarConeDeg(found.mean, axis.unit),
-           r: weightedQuantile(rows.map(function(r){ return toMask ? polarDepth(r, mask) : r.polar_dist_um; }), sizes, 0.5) };
-}
-
 /** The angular bins of the rose: the wedges a reader counts. */
 var POLAR_ANGLE_BINS = 12;
 

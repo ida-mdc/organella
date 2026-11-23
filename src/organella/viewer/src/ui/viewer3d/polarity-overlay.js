@@ -411,16 +411,6 @@ function polarMorphPoint(frame, layout, n, dist, radius, t, out, at, centreTheta
   }
 }
 
-/** Every instance of the frame at `t`, as a flat x, y, z array. */
-function polarMorphPositions(frame, layout, radiusMode, t) {
-  var out = new Float32Array(frame.units.length * 3);
-  frame.units.forEach(function(unit, i) {
-    polarMorphPoint(frame, layout, unit.n, unit.dist,
-                    polarPlotRadius(frame, unit, radiusMode), t, out, 3 * i);
-  });
-  return out;
-}
-
 /**
  * The turn that lays the plot's plane flat to the camera: axis to the right, `u` up, `w`
  * towards the viewer - which is how every circular chart is drawn - a fraction `t` of the

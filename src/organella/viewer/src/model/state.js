@@ -62,11 +62,6 @@ function pluralise(word) {
   return /s$/i.test(text) ? text : text + 's';
 }
 
-/** "a cell", "an object" - the article has to follow a word this page did not choose. */
-function aNoun() {
-  return ('aeiou'.indexOf(NOUN.one.charAt(0).toLowerCase()) >= 0 ? 'an ' : 'a ') + NOUN.one;
-}
-
 /**
  * Settle on the word, from what the run said and what the report turned out to hold.
  *
