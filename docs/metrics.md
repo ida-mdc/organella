@@ -14,7 +14,6 @@ Generated from `src/organella/report/column_descriptions.py`; the report page sh
 | `baseline_median_um` | Median distance in µm to this structure over the region - the distance half the object is closer than. This is the number a measured distance is read against: a structure whose instances sit at 0.3 µm from the membrane where half the object is within 0.9 µm is closer to it than the object's shape alone would put them; one at 0.9 µm is exactly as close as anything would be. Taken from a fine histogram of the samples, so it is exact to a small fraction of the range. |
 | `baseline_target` | Structure the chance distribution on this row is measured to. One row per structure measured to, for the object as a whole. |
 | `baseline_voxels` | How many samples of the object the chance distribution was taken over. |
-| `channel_names` | The structures stacked along C for this object, in order - one channel each, which is how an object is read as a single stack. |
 | `circularity` | Perimeter of the equal-area disc divided by the measured perimeter. 1 is a perfect disc; a few percent above it is the boundary estimator coming in short on a very small instance, and an elongated or ragged outline reads below. |
 | `contact_count` | Number of instance pairs of one structure within the recorded gap threshold; on the object row. |
 | `contact_entity` | Structure both instances of this pair belong to; a pair is always within one structure. |
@@ -33,14 +32,8 @@ Generated from `src/organella/report/column_descriptions.py`; the report page sh
 | `distance_target` | Structure measured to; for the object mask this is the distance to the object boundary. |
 | `distance_um` | Smallest distance in µm from this instance's voxels to the nearest voxel of the target structure. 0 means they overlap. Exact up to the run's reach; past it the value reads as the reach itself and distance_beyond_reach says so. |
 | `entity_colour` | Colour this structure is drawn in, as #rrggbb, from the settings file given to --colours (or `organella colours` afterwards). Null where the file did not name it, and the report falls back to its own palette. |
-| `entity_file_bytes` | Size on disk of each structure's file, in channel_names order. |
-| `entity_files` | File each structure was read from, in channel_names order. |
 | `entity_kind` | 'mask' where the structure was segmented as one whole thing, 'label' where it was segmented into separate instances. |
-| `entity_kinds` | Kind ('label' or 'mask') of each structure, in channel_names order. |
 | `entity_name` | Name of the structure this row measures, as the segmentation called it. |
-| `file_extension` | Lower-cased extension of the source image, without the leading dot. |
-| `file_name` | Name of the TIFF this structure was read from. |
-| `file_size_bytes` | Size on disk of that TIFF, in bytes. |
 | `imported_path_short` | The experimental group this object was imported as, from the -p path it was found under. This is the axis a difference between conditions is read along. |
 | `instance_area_um2` | Area of this instance in µm². |
 | `instance_aspect_ratio_major_minor` | Longest principal axis ÷ shortest. 1 is a sphere, or a disc in a plane; higher is more elongated, flatter, or both. |
@@ -68,16 +61,12 @@ Generated from `src/organella/report/column_descriptions.py`; the report page sh
 | `instance_tortuosity` | How far from straight the skeleton runs: length along it ÷ the straight line between its ends, weighted by branch length. 1 is straight. |
 | `instance_volume_um3` | Volume of this instance in µm³. |
 | `mesh_geometry_file` | Where this object's meshes and skeletons were written. The 3D widgets query this file for the instances they draw; null when the object produced no geometry. |
-| `modification_date` | When the source image was last modified. |
-| `n_entities` | How many structures were read for this object and stacked along C. |
-| `num_pixels` | Number of samples in the analysed region of this object. |
 | `object_area_um2` | Area in µm² enclosed by the object mask. |
 | `object_center_x_um` | X coordinate in µm of the object centre. |
 | `object_center_y_um` | Y coordinate in µm of the object centre. |
 | `object_center_z_um` | Z coordinate in µm of the object centre, the origin every polarity metric is measured from: the centroid of the object mask where one was named, and of everything segmented where none was. Null for a 2D object. |
 | `object_id` | Name of the object folder the structure volumes were read from. With groups, the group name comes first, as in control-cell1. |
 | `object_mask_name` | Name of the structure whose mask bounds the object; every measurement is relative to it. |
-| `object_shape` | Extent of the analysed region after cropping to the object mask's bounding box, in the spatial axes of dim_order: (Z, Y, X) for a volume, (Y, X) for a plane. |
 | `object_volume_um3` | Volume in µm³ enclosed by the object mask. |
 | `obs_level` | How deep in the report this row sits: 0 is the whole object, 1 is one structure of it, 2 is one instance, distance or contact below that. |
 | `path` | Path of the object folder, relative to the batch root. |
@@ -95,13 +84,11 @@ Generated from `src/organella/report/column_descriptions.py`; the report page sh
 | `row_type` | What this row is: 'object' (obs_level 0), 'entity' (obs_level 1, one per structure), or one of 'instance', 'distance' and 'contact' below them. |
 | `segmented_area_um2` | Area in µm² covered by at least one structure: where structures overlap (an ER mask and the sheets inside it) it counts the overlap once, which the sum of the structures' totals does not. |
 | `segmented_volume_um3` | Volume in µm³ covered by at least one structure: where structures overlap (an ER mask and the sheets inside it) it counts the overlap once, which the sum of the structures' totals does not. |
-| `size_bytes` | Size on disk of everything read for this object, in bytes. |
 | `spatial_dims` | 3 for a volume, 2 for a plane. Which size and shape metrics the object's rows carry follows from it. |
 | `sphericity` | Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it does on instances a handful of voxels across. |
 | `surface_area_um2` | Surface area of the whole structure in µm², by ITK's Crofton estimator: right on a smooth surface, and about 10% short on a flat axis-aligned face. |
 | `total_area_um2` | How much of this structure there is altogether, in µm²: every instance added together, or the whole thing where it was segmented as one. |
 | `total_volume_um3` | How much of this structure there is altogether, in µm³: every instance added together, or the whole thing where it was segmented as one. |
 | `volume_um3` | Volume of the whole structure in µm³, where it was segmented as one thing. |
-| `voxel_size_source` | Where the voxel size came from: 'tiff-metadata' or 'config'. |
 | `pixel_size_[zyx]` | Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it, and voxel_size_source says which. |
 | `size_[zyx]` | Extent of the analysed region along this axis, in samples. |

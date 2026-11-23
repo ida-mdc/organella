@@ -45,10 +45,6 @@ DESCRIPTIONS: dict[str, str] = {
     'baseline_voxels': (
         'How many samples of the object the chance distribution was taken over.'
     ),
-    'channel_names': (
-        'The structures stacked along C for this object, in order - one channel each, which is how an object is read '
-        'as a single stack.'
-    ),
     'circularity': (
         'Perimeter of the equal-area disc divided by the measured perimeter. 1 is a perfect disc; a few percent above '
         'it is the boundary estimator coming in short on a very small instance, and an elongated or ragged outline '
@@ -115,30 +111,12 @@ DESCRIPTIONS: dict[str, str] = {
         'Colour this structure is drawn in, as #rrggbb, from the settings file given to --colours (or `organella '
         'colours` afterwards). Null where the file did not name it, and the report falls back to its own palette.'
     ),
-    'entity_file_bytes': (
-        "Size on disk of each structure's file, in channel_names order."
-    ),
-    'entity_files': (
-        'File each structure was read from, in channel_names order.'
-    ),
     'entity_kind': (
         "'mask' where the structure was segmented as one whole thing, 'label' where it was segmented into separate "
         'instances.'
     ),
-    'entity_kinds': (
-        "Kind ('label' or 'mask') of each structure, in channel_names order."
-    ),
     'entity_name': (
         'Name of the structure this row measures, as the segmentation called it.'
-    ),
-    'file_extension': (
-        'Lower-cased extension of the source image, without the leading dot.'
-    ),
-    'file_name': (
-        'Name of the TIFF this structure was read from.'
-    ),
-    'file_size_bytes': (
-        'Size on disk of that TIFF, in bytes.'
     ),
     'imported_path_short': (
         'The experimental group this object was imported as, from the -p path it was found under. This is the axis a '
@@ -185,15 +163,6 @@ DESCRIPTIONS: dict[str, str] = {
         "Where this object's meshes and skeletons were written. The 3D widgets query this file for the instances they "
         'draw; null when the object produced no geometry.'
     ),
-    'modification_date': (
-        'When the source image was last modified.'
-    ),
-    'n_entities': (
-        'How many structures were read for this object and stacked along C.'
-    ),
-    'num_pixels': (
-        'Number of samples in the analysed region of this object.'
-    ),
     'object_area_um2': (
         'Area in µm² enclosed by the object mask.'
     ),
@@ -212,10 +181,6 @@ DESCRIPTIONS: dict[str, str] = {
     ),
     'object_mask_name': (
         'Name of the structure whose mask bounds the object; every measurement is relative to it.'
-    ),
-    'object_shape': (
-        "Extent of the analysed region after cropping to the object mask's bounding box, in the spatial axes of "
-        'dim_order: (Z, Y, X) for a volume, (Y, X) for a plane.'
     ),
     'object_volume_um3': (
         'Volume in µm³ enclosed by the object mask.'
@@ -282,9 +247,6 @@ DESCRIPTIONS: dict[str, str] = {
         'Volume in µm³ covered by at least one structure: where structures overlap (an ER mask and the sheets inside '
         'it) it counts the overlap once, which the sum of the structures\' totals does not.'
     ),
-    'size_bytes': (
-        'Size on disk of everything read for this object, in bytes.'
-    ),
     'spatial_dims': (
         "3 for a volume, 2 for a plane. Which size and shape metrics the object's rows carry follows from it."
     ),
@@ -307,9 +269,6 @@ DESCRIPTIONS: dict[str, str] = {
     ),
     'volume_um3': (
         'Volume of the whole structure in µm³, where it was segmented as one thing.'
-    ),
-    'voxel_size_source': (
-        "Where the voxel size came from: 'tiff-metadata' or 'config'."
     ),
 }
 
