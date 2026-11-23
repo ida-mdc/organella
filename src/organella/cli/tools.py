@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from organella.cli import main
+from organella.cli.group import main
 from organella.cli.options import read_colours
 
 

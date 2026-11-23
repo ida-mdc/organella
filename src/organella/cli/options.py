@@ -8,7 +8,7 @@ import click
 
 from organella.core.settings import Settings, SkeletonParams, parse_geometry_as
 from organella.core import normalised
-from organella.sinks.colours import colours_from_file
+from organella.report.colours import colours_from_file
 from organella.sources import open_source
 from organella.sources.arrays import DEFAULT_CACHE_BYTES
 from organella.sources.label_map import read_label_map

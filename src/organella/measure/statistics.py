@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from organella.core.settings import Settings
 from organella.core.findings import Findings, Shared
 from organella.core import Kind, RowType, Sample, Structure
-from organella.measure import columns
+import organella.measure.columns as columns
 from organella.measure.contacts import contacts_of
 from organella.measure.depth import boundary_voxels, centroid_depths
 from organella.measure.per_label import counts_and_centroids

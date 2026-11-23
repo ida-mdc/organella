@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from organella.cli import main
+from organella.cli.group import main
 from organella.cli.options import parse_voxel_size
 from organella.core import Kind
 from organella.sources.survey import survey
