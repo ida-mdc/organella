@@ -191,6 +191,10 @@ organella process groups/jurkat -o jurkat.parquet --object-noun cell --skeletons
 - A cell the volume cuts off is marked `touches_volume_edge`: its volume is a lower bound. `--drop-edge` leaves it out.
 - `--mask-scale` is the level the label arrays are read at (they must fit in memory). `--scale` is the level cells are
   measured at.
+- `--masks NAMES` lists the `--entity` structures that are one region each, not a set of instances.
+- `--name` is what the derived mask is called (default `cell`); `--prefix` names the folders `<prefix>_01`, `<prefix>_02`, ...
+- `--max-membrane-um` leaves out everything further than that from a membrane. It is off by default, because it clips the
+  middle of a cell the volume cuts off.
 - The masks are derived, not published; check one by overlaying it on the image.
 
 ## Output
@@ -230,8 +234,6 @@ report_meshes/<object>/geometry.parquet   # only with --with-mesh
 | --- | --- |
 | `organella mesh DIR -o OUTDIR` | Process geometry only, for a report you already have. |
 | `organella merge REPORTS... -o OUT` | Join the reports of objects measured in separate runs, e.g. one Slurm job per cell. An object in two reports is refused. |
-| `organella multires GEOMETRY -o OUTDIR` | Give the big meshes of existing geometry levels of detail as 3D Tiles, without meshing again. |
-| `organella pack GEOMETRY -o OUTDIR` | Pack each structure's tiles into one `.3tz` archive, so thousands of small files become a few large ones. |
 | `organella colours REPORT PALETTE` | Recolour a report. |
 | `organella describe REPORT TEXT` | Add a description to an existing report, shown at the top of the report. |
 

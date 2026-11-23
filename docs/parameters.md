@@ -48,6 +48,9 @@ All of it only with `--with-mesh`.
 | `--mesh-step-size N` | Marching-cubes step size; 1 is full resolution. Default 1. |
 | `--mesh-target-reduction F` | Decimation fraction. Default 0.8, keeping ~20% of faces. |
 | `--mesh-level L` | Iso-surface level on the signed distance field. Default 0. |
+| `--multires-min-vertices N` | Meshes with this many vertices or more are also written as levels of detail, which the viewer loads by range as the camera moves in. Default 6000; 0 writes none. |
+| `--multires-fragment-vertices N` | Vertices a fragment of those levels aims at. Default 12000. |
+| `--mesh-workers N` | Worker processes that mesh and simplify surfaces, which threads cannot do in parallel. Default: one per thread; 0 does it all in the main process. |
 | `--reuse-geometry` | Keep any `geometry.parquet` an object already has. |
 
 ## Volumes too big to hold
@@ -65,5 +68,6 @@ All of it only with `--with-mesh`.
 |  |  |
 | --- | --- |
 | `--threads N` | Most threads the run uses. Default: one per core. |
+| `--scheduler ADDRESS` | Run the work on a dask.distributed cluster whose scheduler is at `ADDRESS` (`tcp://host:8786`), not on this machine's threads. Needs the `distributed` extra: `uv sync --extra distributed`. |
 | `--resume` | Skip objects an interrupted run already measured. Each object's rows go to `<output>_parts/` as it finishes and are removed once the report is written. |
 
