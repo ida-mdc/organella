@@ -95,8 +95,8 @@ def ellipsoid_payload(centre_xyz: Sequence[float], diameters: Sequence[float], a
 def smooth_centre_line(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Take the voxel lattice out of a skeleton without moving where it branches or ends.
 
-    Only nodes with exactly two neighbours move: junctions and tips are anchors, since smoothing them pulls a junction
-    off the arms that share it and shortens every filament by half a step.
+    Only nodes with exactly two neighbours move. Junctions and tips stay put, because smoothing them would pull a junction
+    off the arms that share it and shorten every filament by half a step.
     """
     if len(vertices) < 3 or len(edges) == 0:
         return vertices, radii

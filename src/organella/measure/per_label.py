@@ -73,8 +73,8 @@ def counts_and_centroids(labels: da.Array) -> Delayed:
 def minimum_in_chunk(chunk: np.ndarray, field: np.ndarray) -> pl.DataFrame:
     """Per instance in this chunk: the smallest value of ``field`` over its voxels.
 
-    Only the instance voxels are sorted, by label: ``scipy.ndimage.minimum`` sorts every voxel of the chunk, background
-    included, which costs 25 to 100 times as much for the share of a chunk instances usually fill.
+    Only the instance voxels are sorted, by label. ``scipy.ndimage.minimum`` sorts every voxel of the chunk, background
+    included. That costs 25 to 100 times as much, for the share of a chunk that instances usually fill.
     """
     foreground = chunk > 0
     ids, values = chunk[foreground], field[foreground]

@@ -20,8 +20,10 @@ from organella.sinks.parts import ParquetParts
 
 
 def parts_for(output: Path, resume: bool) -> ParquetParts:
-    """Where each object's rows are saved as it finishes. They are saved on every run, since a run that dies cannot know
-    it will be resumed; ``--resume`` makes the next run read them back."""
+    """Where each object's rows are saved as it finishes.
+
+    Rows are saved on every run, because a run that dies cannot know it will be resumed.
+    ``--resume`` makes the next run read them back."""
     return ParquetParts(output.with_name(output.stem + "_parts"), reuse=resume)
 
 
@@ -105,9 +107,9 @@ def multires_command(geometry: Path, out_dir: Path, min_vertices: int, fragment_
                      threads: int | None, mesh_workers: int | None) -> None:
     """Give the big meshes of existing geometry levels of detail as 3D Tiles, without meshing again.
 
-    GEOMETRY is a <report>_meshes folder. Its geometry is left as it is; the converted copy is smaller to open and
-    holds the levels as tiles/<mesh>/tileset.json beside each geometry.parquet. Levels stored as a meshes.bin
-    are re-encoded as tiles as they are.
+    GEOMETRY is a <report>_meshes folder. It is left as it is. The converted copy is smaller to open.
+    It holds the levels as tiles/<mesh>/tileset.json beside each geometry.parquet.
+    Levels stored as a meshes.bin are re-encoded as tiles without change.
     """
     from organella.geometry.convert import convert_folder
 
@@ -126,8 +128,8 @@ def pack_command(geometry: Path, out_dir: Path) -> None:
     """Pack the 3D Tiles of existing geometry into one .3tz archive per structure, without meshing again.
 
     GEOMETRY is a <report>_meshes folder whose tiles/<structure>/ folders hold a tileset.json and a glb per fragment.
-    The copy holds each as tiles/<structure>.3tz, the OGC 3D Tiles archive: thousands of small files become a few
-    large ones, which copy and upload quickly and are still read a tile at a time by range requests.
+    The copy holds each tileset as tiles/<structure>.3tz, an OGC 3D Tiles archive. Thousands of small files become
+    a few large ones. These copy and upload quickly, and a viewer still reads them a tile at a time by range requests.
     """
     from organella.geometry.convert import pack_folder
 

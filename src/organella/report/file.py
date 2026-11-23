@@ -43,15 +43,15 @@ def write_report(rows: pl.DataFrame, path: Path, footer: dict[str, str]) -> None
 
 
 def set_description(path: Path, text: str) -> None:
-    """Put ``text`` in an existing report's footer without measuring anything again: credits are what nobody has ready when
-    a run starts and everybody wants once the report is being sent to someone."""
+    """Put ``text`` in an existing report's footer without measuring anything again: Credits are what nobody has ready when
+    a run starts, and everybody wants once the report is about to be sent to someone."""
     rows, footer = read_report(path)
     write_report(rows, path, {**footer, DESCRIPTION_KEY: text})
 
 
 def recolour(path: Path, colours: dict[str, str]) -> int:
     """Write ``colours`` into an existing report's entity rows; returns how many structures were coloured. Colouring is
-    presentation and a run takes minutes, so a palette can be tried against a report that already exists."""
+    presentation, and a run takes minutes, so this lets a palette be tried against a report that already exists."""
     rows, footer = read_report(path)
     if "entity_name" not in rows.columns:
         raise ValueError(f"{path} has no entity rows to colour")
@@ -62,7 +62,7 @@ def recolour(path: Path, colours: dict[str, str]) -> int:
 
 def merge_reports(sources: Sequence[Path], output: Path) -> int:
     """One report from several, for objects measured in separate runs; returns how many objects it holds. The footer is
-    the first report's, with the run statistics added up: the runs went side by side, so the longest one is the wall time."""
+    the first report's, with the run statistics added up. The runs went side by side, so the longest one is the wall time."""
     if not sources:
         raise ValueError("no reports to merge")
     parts = [read_report(path) for path in sources]

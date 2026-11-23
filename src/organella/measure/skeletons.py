@@ -57,8 +57,9 @@ def prune_spurs(skeleton, factor: float):
     """Cut the terminal branches shorter than ``factor`` radii, in place; the skeleton back.
 
     A terminal branch runs from a tip to the junction it leaves, and its length is judged against the radius at that
-    junction. Short ones go first, and a junction that is down to two branches is not a junction any more, so the
-    longest of the rest are never cut. A skeleton that is one unbranched path has no junction and is left alone.
+    junction. Short ones go first. A junction left with two branches is no longer a junction,
+    so the longest of the remaining branches are never cut.
+    A skeleton that is one unbranched path has no junction and is left alone.
     """
     vertices, edges = np.asarray(skeleton.vertices), np.asarray(skeleton.edges)
     radii = getattr(skeleton, "radii", None)
@@ -214,8 +215,8 @@ def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: 
 
 
 def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...]):
-    """One instance's medial axis in a plane: TEASAR is 3D only, so it is a thinning, with an edge between every
-    8-connected pair so a diagonal step costs the square root of two pixels."""
+    """One instance's medial axis in a plane: TEASAR is 3D only, so a plane gets a thinning.
+    It has an edge between every 8-connected pair, so a diagonal step costs the square root of two pixels."""
     region = window == label
     if int(region.sum()) < DUST_VOXELS:
         return None

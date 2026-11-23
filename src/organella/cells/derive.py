@@ -4,13 +4,13 @@ A published segmentation seldom ships a filled cell: it ships the plasma membran
 space as another class, and the nucleus. None of those is the cell, and a surface cut by the edge of the imaged volume
 cannot be hole-filled, since it is open there. What a person does instead is read which side each thing is on:
 
-1. The membrane (thickened by ``wall_voxels``, to close the gaps a predicted surface has) and the extracellular space are
-   walls; the default of three voxels closes the gaps of a predicted surface. The edge of the volume is not an exit.
+1. The membrane and the extracellular space are walls. The membrane is thickened by ``wall_voxels`` (three by default),
+   which closes the gaps a predicted surface has. The edge of the volume is not an exit.
 2. Free space is flooded from each nucleus. What a nucleus can reach without crossing a wall is the inside of its cell.
 3. Cells that touch with no membrane between them are cut apart at their necks, by a watershed on the distance transform
    that grows from each nucleus.
-4. Optionally, nothing further than ``max_membrane_um`` from a membrane is kept. Off by default: it clips the middle of a
-   cell the volume cuts off, which is far from any membrane.
+4. Optionally, nothing further than ``max_membrane_um`` from a membrane is kept. This is off by default, because it clips
+   the middle of a cell that the volume cuts off, which is far from any membrane.
 
 Every step only removes space from what the walls bound. A cell is derived, not published, and says so in its manifest.
 """
@@ -75,8 +75,10 @@ class Cell:
 
     @property
     def mask(self) -> np.ndarray:
-        """The mask at the working scale, in the window's shape. It is as large as the window: only a small volume or a
-        test should ask for it, since the folder written for a cell holds the coarse block and these picks instead."""
+        """The mask at the working scale, in the window's shape.
+
+        It is as large as the window, so only a small volume or a test should ask for it.
+        The folder written for a cell holds the coarse block and these picks instead."""
         return self.coarse[np.ix_(*self.picks)]
 
 
@@ -84,9 +86,9 @@ def cells_at_scale(labels: np.ndarray, coarse_um: Sequence[float], work_um: Sequ
                    drop_edge: bool = False) -> list[Cell]:
     """Each cell's window and mask carried to the working scale.
 
-    Every working voxel takes the value of the coarse voxel whose centre region contains it, so the ratio between the two
-    need not be a whole number, and a boundary is moved by at most one coarse voxel and is never smoother than the labels
-    it came from.
+    Every working voxel takes the value of the coarse voxel whose centre region contains it.
+    The ratio between the two scales need not be a whole number.
+    A boundary moves by at most one coarse voxel and is never smoother than the labels it came from.
     """
     ratio = np.array(work_um, float) / np.array(coarse_um, float)       # coarse voxels per fine one
     cells: list[Cell] = []

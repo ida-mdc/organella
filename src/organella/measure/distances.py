@@ -22,9 +22,9 @@ FINE_PER_STORED_BIN = 32
 class Distances:
     """How far each instance is from every other structure, and how far anything in the object is.
 
-    Distances are exact up to ``Settings.reach_um``; ``distance_beyond_reach`` marks the ones that are not measured past
-    it. The baseline is the same distance over every voxel of the object, which is what says whether a measured distance
-    is close or merely as close as anything would be.
+    Distances are exact up to ``Settings.reach_um``. ``distance_beyond_reach`` marks the ones that are not measured past it.
+    The baseline is the same distance over every voxel of the object.
+    It says whether a measured distance is close, or merely as close as anything would be.
     """
 
     def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:
@@ -115,8 +115,10 @@ class _Plan:
 
 
 def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
-    """One finished report per plan. A slab of chunks is computed at a time, every target in it: what is read and decoded
-    is shared by the targets, and only one slab's chunks are ever in flight, however large the volume."""
+    """One finished report per plan.
+
+    A slab of chunks is computed at a time, for every target in it.
+    What is read and decoded is shared by the targets, and only one slab's chunks are ever in flight, however large the volume."""
     merged_slabs: list[list[ChunkReport]] = [[] for _ in plans]
     for slab in range(len(plans[0].slabs)):
         computed = iter(dask.compute(*(report for plan in plans for report in plan.slabs[slab])))

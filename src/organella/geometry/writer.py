@@ -1,7 +1,7 @@
 """One geometry file per object, beside the report: the 3D views read it for the handful of instances they draw.
 
-Never table columns in the report: meshes would multiply the size of what every stats query loads. Parquet keeps the
-payloads queryable where a blob file would not, so opening one structure costs its own few MB.
+Meshes are never columns of the report, because they would multiply the size of what every stats query loads.
+Parquet keeps the payloads queryable, which a blob file would not. So opening one structure costs only its own few MB.
 """
 from __future__ import annotations
 
@@ -26,9 +26,9 @@ log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
 SETTINGS_FILENAME = "settings.json"
-# Part of the geometry fingerprint, since the settings alone cannot tell that the meshing code changed: without it a rerun
-# with --reuse-geometry keeps geometry the current code would no longer write.
-# Bump when a change to surfaces.py or multires.py alters the surfaces written under the same settings (how a level is
+# Part of the geometry fingerprint. The settings alone cannot tell that the meshing code changed, and without this number
+# a rerun with --reuse-geometry keeps geometry the current code would no longer write.
+# Bump it when a change to surfaces.py or multires.py alters the surfaces written under the same settings (how a level is
 # sampled, closed or cut).
 MESH_CODE_VERSION = 3
 
@@ -54,8 +54,9 @@ def _counts(row: dict, field: str, kind_aware: bool = False) -> tuple[int | None
 
 
 def write_parquet(path: Path, rows: list[dict]) -> Path:
-    """An explicit schema, so every object writes the same columns whether or not it has anything in them: an object
-    whose instances all failed to mesh would otherwise leave polars a column of nothing to guess a type from."""
+    """An explicit schema, so every object writes the same columns whether or not it has anything in them.
+
+    Without it, an object whose instances all failed to mesh would leave polars a column of nothing to guess a type from."""
     types = {c: pl.Utf8 if c in _TEXT else pl.Int64 if c in _INTS else pl.Binary if c in _BLOBS else pl.Float64 for c in GEOMETRY_COLUMNS}
     surface = [_counts(r, "surface", kind_aware=True) for r in rows]
     skeleton = [_counts(r, "skeleton") for r in rows]
@@ -92,7 +93,7 @@ class GeometryWriter:
             log.info("%s: reusing the geometry already at %s", sample.id, destination)
             return destination.resolve()
         rows, jobs = self._rows(sample, shared.findings, settings)
-        # The biggest boxes first: a few of them are most of the time, and one that starts last is the whole run's tail.
+        # Biggest boxes first. A few of them take most of the time, and one that starts last would be the whole run's tail.
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done = [None] * len(jobs)
         for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch)):
@@ -147,8 +148,9 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
 
 
 def _usable(path: Path, fingerprint: str) -> bool:
-    """An existing file is kept only if it was written under the same settings and holds rows: a run killed mid-write can
-    leave a file that opens and holds nothing, and geometry from other settings is worse than none."""
+    """An existing file is kept only if it was written under the same settings and holds rows.
+
+    A run killed mid-write can leave a file that opens but holds nothing. Geometry from other settings is worse than none."""
     try:
         recorded = json.loads((path.parent / SETTINGS_FILENAME).read_text())["fingerprint"]
         return recorded == fingerprint and pl.scan_parquet(path).select(pl.len()).collect().item() > 0

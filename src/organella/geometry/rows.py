@@ -22,8 +22,9 @@ CARRIED = ["aspect_ratio_major_minor", "branches", "length_um", "tortuosity", "d
            "polar_spread_deg"]
 # How many coarser meshes of a distance field a big mask or instance gets: grids of 2, 4 ... 64 times the first step.
 MAX_COARSER = 6
-# A whole structure is what the viewer draws first, from its coarsest level, so that level has to still look like the structure:
-# its ladder stops at this many vertices. An instance is one of hundreds and its coarsest level is stored in every row: smaller.
+# The viewer draws a whole structure first, from its coarsest level, so that level has to still look like the structure.
+# Its ladder stops at this many vertices. An instance is one of hundreds, and its coarsest level is stored in every row,
+# so an instance's ladder stops at a smaller count.
 MASK_COARSEST_VERTICES = 12_000
 SHAPE = {3: ["volume_um3", "surface_area_um2", "sphericity"], 2: ["area_um2", "perimeter_um", "circularity"]}
 
@@ -41,10 +42,11 @@ def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, vox
     """The ellipsoid with the instance's own second moments and its own volume: its centre, diameters and principal axes
     in x, y, z.
 
-    A solid ellipsoid of semi-axis r has variance r squared over five along that axis, so the shape comes from twice
-    the square root of five times the variance. It is then scaled to the volume the instance really has, as ITK's
-    equivalent ellipsoid is: a few voxels cannot fill the volume their moments imply.
-    Axes are the rows, in the order of the ascending diameters.
+    A solid ellipsoid with semi-axis r has variance r squared over five along that axis.
+    So each diameter is twice the square root of five times the variance.
+    The ellipsoid is then scaled to the volume the instance really has, as ITK's equivalent ellipsoid is,
+    because a few voxels cannot fill the volume their moments imply.
+    The axes are the rows, ordered by ascending diameter.
     """
     if len(voxel_um) != 3:
         return b""
@@ -60,8 +62,9 @@ def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxe
                  sigma, step: int, ellipsoid: bytes = b"") -> tuple[str, bytes, list]:
     """One instance's (or one mask's) surface as (kind, payload, coarser meshes): a mesh in a volume, an outline in a plane.
 
-    An ellipsoid that is given is kept if it covers the instance's voxels well enough, and otherwise the instance is meshed;
-    one too small to mesh keeps the ellipsoid. The coarser meshes of a volume's distance field are the coarse levels of
+    A given ellipsoid is kept if it covers the instance's voxels well enough.
+    Otherwise the instance is meshed, unless it is too small to mesh, in which case it keeps the ellipsoid.
+    The coarser meshes of a volume's distance field are the coarse levels of
     detail (none for an outline or an ellipsoid).
     """
     binary = window > 0 if label is None else window == label

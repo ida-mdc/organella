@@ -91,7 +91,7 @@ def open_store_array(url: str, array_path: str, context: ts.Context | None = Non
     """Always in C order (z, y, x): N5 lists dimensions fastest-varying first, and tensorstore passes that order on.
 
     ``window`` crops it, and ``chunks`` is the edge in voxels of the blocks dask reads, counted from the crop's corner;
-    the store's own chunks otherwise. Read in the edge a run will use, nothing regroups them afterwards."""
+    the store's own chunks otherwise. The blocks are read at the edge a run will use, so nothing regroups them afterwards."""
     drivers = ["n5"] if _is_n5(url) else ["zarr3", "zarr"]
     for driver in drivers:
         try:
@@ -118,8 +118,10 @@ def open_store_array(url: str, array_path: str, context: ts.Context | None = Non
 
 
 def _open_with_zarr(url: str, array_path: str) -> da.Array:
-    """What tensorstore's zarr driver refuses is read by zarr-python instead: it checks array metadata strictly, and
-    some published stores carry members it does not know, such as a ``checksum`` on a zstd compressor."""
+    """Arrays that tensorstore's zarr driver refuses are read by zarr-python instead.
+
+    The driver checks array metadata strictly, and some published stores carry members it does not know,
+    such as a ``checksum`` on a zstd compressor."""
     import zarr
     from zarr.errors import GroupNotFoundError
 

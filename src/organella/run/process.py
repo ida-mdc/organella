@@ -92,7 +92,7 @@ def process(
     if frames and sink is not None:
         sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach_um))
         if parts and not failures:
-            parts.discard()   # the report they were insurance for exists; with a failure they are kept for the next attempt
+            parts.discard()   # the report the parts were insurance for exists. With a failure, they are kept for the next attempt
     return failures
 
 
@@ -100,8 +100,9 @@ def _measure(sample: Sample, measurements: Sequence[Measurement], settings: Sett
              geometry: GeometryWriter | None = None) -> list[pl.DataFrame]:
     sample, shared = prepared(sample, settings), Shared()
     frames, written = [], None
-    # The geometry draws from what the statistics found and nothing else reads it, so it is written while the later
-    # measurements (the distances, which keep the cores busy) run: its few big meshes use one core each.
+    # The geometry draws from what the statistics found, and nothing else reads it.
+    # So it is written while the later measurements run (the distances, which keep the cores busy).
+    # Its few big meshes use one core each.
     with ThreadPoolExecutor(1) as writing:
         for measurement in measurements:
             frames += [(row_type, _stamped(rows, row_type, sample))

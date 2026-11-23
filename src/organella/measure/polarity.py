@@ -14,8 +14,8 @@ from organella.measure.windows import box, over_instances
 # Below this share of the longest axis' variance an axis is rounding noise, not a shape.
 DEGENERATE = 1e-9
 
-# The grid directions are counted on: a plane has this many angles; a volume has this many bins in z (an equal share of the
-# sphere each) by this many in azimuth, so every bin spans the same solid angle.
+# The grid that directions are counted on. A plane has this many angles. A volume has this many bins in z by this many in azimuth.
+# The z bins are an equal share of the sphere each, so every bin spans the same solid angle.
 PLANE_BINS = 360
 VOLUME_BINS = 32
 
@@ -58,9 +58,11 @@ def _merged_directions(parts: list[np.ndarray]) -> np.ndarray:
 
 
 def direction_profile(region: da.Array, voxel_um: np.ndarray, centre_um: np.ndarray) -> Delayed:
-    """Which directions the object's own voxels lie in as seen from its centre, and how far out they reach in each: what a
-    structure scattered anywhere in the object would be spread over, so an elongated object has more of it along its long axis
-    than across. Stacked: the counts, then the reach in µm."""
+    """The directions the object's own voxels lie in as seen from its centre, and how far out they reach in each.
+
+    This is what a structure scattered anywhere in the object would be spread over.
+    An elongated object has more of it along its long axis than across.
+    The two grids are stacked: the counts, then the reach in µm."""
     starts = [np.concatenate([[0], np.cumsum(c)[:-1]]) for c in region.chunks]
     parts = [dask.delayed(_block_directions)(block, np.array([starts[axis][i] for axis, i in enumerate(index)]), voxel_um, centre_um)
              for index, block in np.ndenumerate(region.to_delayed())]

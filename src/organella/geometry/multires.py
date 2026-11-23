@@ -1,15 +1,16 @@
 """A big mesh as several levels of detail, each cut into spatial fragments (the tiles of a 3D Tiles tileset, see tileset.py).
 
-Level 0 is the mesh as meshed; every further level is the one before it decimated to about a quarter of the vertices,
-down to a few thousand. A level is cut on a regular grid, each triangle going to the cell holding its centroid, so a
-fragment is a small mesh of its own and the fragments of one level together are the whole surface. The grids are nested
-(one origin, a cell twice as wide per level), which makes the fragments a tree. Neighbouring fragments of different
-levels do not meet exactly: the cracks are the price of loading only what is close.
+Level 0 is the mesh as meshed. Every further level is the one before it, decimated to about a quarter of the vertices,
+down to a few thousand. A level is cut on a regular grid, and each triangle goes to the cell holding its centroid.
+So a fragment is a small mesh of its own, and the fragments of one level together are the whole surface.
+The grids are nested (one origin, a cell twice as wide per level), which makes the fragments a tree.
+Neighbouring fragments of different levels do not meet exactly. These cracks are the price of loading only what is close.
 
-A structure is one tileset: ``tiles/<structure>.3tz`` under its object's folder (a 3D Tiles archive: a ``tileset.json`` and a glb per fragment) holds it, and
-the fragments of a level cover every big instance of the structure, each vertex carrying the id of its instance (EXT_mesh_features),
-so a viewer draws a whole structure from one set of tiles and colours, hides or moves instances by id. A whole-structure mask is a
-tileset of its own. The geometry file's ``multires`` column holds, per instance, the tileset's path, the instance's id and bounding sphere.
+A structure is one tileset. It lives in ``tiles/<structure>.3tz`` under the object's folder, a 3D Tiles archive holding a
+``tileset.json`` and a glb per fragment. The fragments of a level cover every big instance of the structure, and each vertex
+carries the id of its instance (EXT_mesh_features). So a viewer draws a whole structure from one set of tiles, and colours,
+hides or moves instances by id. A whole-structure mask is a tileset of its own.
+The geometry file's ``multires`` column holds, per instance, the tileset's path, the instance's id and its bounding sphere.
 """
 from __future__ import annotations
 
@@ -37,13 +38,14 @@ MIN_VERTICES = 6_000
 # What a fragment aims at, and where the levels stop. Fragments with 8-16k vertices are a few tens of kB deflated.
 FRAGMENT_VERTICES = 12_000
 COARSEST_VERTICES = 2_000
-# A whole-structure mask is one mesh for the whole cell, so its stored surface (what is drawn before any fragment arrives) is the
-# finest level with this many vertices: a few thousand is a handful of triangles across the cell. An instance keeps the coarsest.
+# A whole-structure mask is one mesh for the whole cell. Its stored surface is what is drawn before any fragment arrives.
+# That surface is the finest level with at most this many vertices. A few thousand vertices is a handful of triangles
+# across the cell. An instance keeps its coarsest level instead.
 MASK_STORED_VERTICES = 200_000
-# A structure's level is only cut if its error is at most this share of the structure's extent. A level coarser than that is drawn only
-# while the whole structure is under about 150 px across (1.5 px of error target over a hundredth), where the surface kept in the
-# geometry file does as well and the tiles would be the structure's most expensive way to show almost nothing. The two finest levels are
-# always cut, so there is always a choice.
+# A level is cut only if its error is at most this share of the structure's extent. A coarser level would be drawn only
+# while the whole structure is under about 150 px across (a 1.5 px error target over a hundredth). At that size the surface
+# kept in the geometry file does as well, and tiles would be the most expensive way to show almost nothing.
+# The two finest levels are always cut, so there is always a choice.
 LEVEL_ERROR_SHARE = 0.01
 # Each level keeps about this share of the vertices of the one before.
 LEVEL_KEEP = 0.25
@@ -121,8 +123,9 @@ def pieces(xyz: np.ndarray, faces: np.ndarray) -> int:
 
 
 def _folded(xyz: np.ndarray, faces: np.ndarray) -> float:
-    """The share of edges (those with two faces) across which the surface turns back on itself, by more than 140 degrees: a
-    smooth surface has none, and a mesh wrecked by collapsing or merging vertices has a great many."""
+    """The share of edges (those with two faces) where the surface turns back on itself by more than 140 degrees.
+
+    A smooth surface has none. A mesh wrecked by collapsing or merging vertices has a great many."""
     faces = np.asarray(faces, dtype=np.int64)
     faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
     if len(faces) < 2:
@@ -154,13 +157,16 @@ def _still_the_same_surface(xyz: np.ndarray, faces: np.ndarray, smaller_xyz: np.
 
 
 def _level_size_limit(vertices: int) -> float:
-    """How much of the vertices the next level may still have. A small mesh may stop short of a quarter without it meaning anything."""
+    """The largest share of the vertices the next level may still have. A small mesh is allowed 0.9, because it may stop short of
+    a quarter without that meaning anything."""
     return MAX_LEVEL_SIZE if vertices >= 2 * MIN_FACES_FOR_FOLD_GATE else 0.9
 
 
 def _grid(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int) -> tuple[np.ndarray, float]:
-    """Where the grid starts, and the side of a cell on the finest level: one that holds about ``fragment_vertices`` of the
-    mesh's vertices where the surface passes through it, taking a cell the surface crosses to hold 1.5 side² of it."""
+    """Where the grid starts, and the side of a cell on the finest level.
+
+    The side is chosen so that a cell the surface passes through holds about ``fragment_vertices`` of the mesh's vertices.
+    Such a cell is taken to hold 1.5 side² of surface."""
     low, high = xyz.min(axis=0).astype(np.float64), xyz.max(axis=0).astype(np.float64)
     side = float(np.sqrt(fragment_vertices * max(area(xyz, faces), 1e-12) / (1.5 * len(xyz))))
     return low, max(side, float((high - low).max()) / 256.0)     # never a grid of millions of cells for a thin, long mesh
@@ -186,13 +192,15 @@ def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: flo
 def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = COARSEST_VERTICES,
                  coarser: list[tuple[np.ndarray, np.ndarray]] | None = None,
                  stored_vertices: int = 0) -> tuple[list[tuple[np.ndarray, np.ndarray]], tuple[np.ndarray, np.ndarray]]:
-    """The mesh at each level of detail, finest first, and the mesh the geometry file keeps as the instance's surface: the finest
-    level with at most ``stored_vertices`` vertices, or the coarsest if none is that small (and with 0, always the coarsest).
+    """The mesh at each level of detail, finest first, and the mesh the geometry file keeps as the instance's surface.
+
+    The kept surface is the finest level with at most ``stored_vertices`` vertices. If none is that small, it is the coarsest
+    level. With 0 it is always the coarsest.
 
     A level has about a quarter of the vertices of the one before. ``coarser`` are meshes of the same surface made from the
-    volume (the distance field sampled on wider grids), finest first. They are the levels after the first, as far as they go:
-    a sheet or a tube survives being sampled coarsely where it does not survive collapsing its edges. Once they run out, or
-    when there are none, the last level is decimated further.
+    volume (the distance field sampled on wider grids), finest first. They are the levels after the first, as far as they go.
+    A sheet or a tube survives being sampled coarsely, where it does not survive collapsing its edges.
+    Once they run out, or when there are none, the last level is decimated further.
     """
     xyz, faces = np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64)
     levels = [(xyz, faces)]
@@ -203,10 +211,11 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
             break
         if len(next_xyz) >= len(xyz) * 0.7:
             continue
-        # Sampled too coarsely for the structure (an ER network at a step wider than the gaps between its sheets), a field gives
-        # a blob with a fraction of the surface: that and every grid wider than it are not levels of this surface.
-        # (Not while the last level is still too big to start from: a whole cell's ER has to get small somehow, and a coarse
-        # blob of it is better than a root of millions of vertices.)
+        # A field sampled too coarsely for the structure gives a blob with a fraction of its surface.
+        # An example is an ER network at a step wider than the gaps between its sheets.
+        # That grid and every wider one are not levels of this surface.
+        # The exception is while the last level is still too big to start from. A whole cell's ER has to get small somehow,
+        # and a coarse blob of it is better than a root of millions of vertices.
         if area(next_xyz, np.asarray(next_faces, dtype=np.int64)) < MIN_COARSE_AREA * finest_area and len(xyz) <= MASK_STORED_VERTICES:
             break
         if len(next_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(np.asarray(next_xyz, dtype=np.float32), next_faces) > MAX_FOLDED:
@@ -228,12 +237,14 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
 
 def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_vertices: int = FRAGMENT_VERTICES,
                error_share: float | None = LEVEL_ERROR_SHARE) -> list[Level]:
-    """The levels of a structure as fragments: ``instances`` are the ``level_meshes`` of each instance, and a level is all of them
-    together (one that has no coarser mesh than it has keeps its coarsest). Every vertex carries the position of its instance in
-    the list, so a viewer can tell the instances apart inside one tile.
+    """The levels of a structure as fragments.
 
-    The ladder ends before the first level (after the two finest) whose error is more than ``error_share`` of the structure's extent;
-    ``None`` cuts every level.
+    ``instances`` holds the ``level_meshes`` of each instance. A level is all of the instances together.
+    An instance with no coarser mesh than it has keeps its coarsest one.
+    Every vertex carries the position of its instance in the list, so a viewer can tell the instances apart inside one tile.
+
+    The ladder ends before the first level whose error is more than ``error_share`` of the structure's extent,
+    but never before the two finest levels. ``None`` cuts every level.
 
     The grids are nested: one origin, a cell twice the side of the level below it, so a coarse fragment is the union
     of at most eight finer ones and the viewer can swap one for the others anywhere on the surface without a gap or an
@@ -286,9 +297,11 @@ def sphere(xyz: np.ndarray) -> dict:
 
 
 def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: list[Level]) -> None:
-    """Writes the tileset that holds ``rows`` (the instances of one structure, in the order the levels were cut) under ``folder`` and points
-    each row's ``multires`` at it. A row's cell holds the tileset, the row's id (the feature id its vertices carry in the tiles), how many
-    ids there are, its own bounding sphere as ``centre`` and ``radius``, and the tileset's as ``tileset_centre`` and ``tileset_radius``."""
+    """Write the tileset that holds ``rows`` under ``folder``, and point each row's ``multires`` at it.
+
+    ``rows`` are the instances of one structure, in the order the levels were cut. A row's ``multires`` cell holds the tileset,
+    the row's id (the feature id its vertices carry in the tiles), and how many ids there are. It also holds the row's own
+    bounding sphere as ``centre`` and ``radius``, and the tileset's as ``tileset_centre`` and ``tileset_radius``."""
     name = f"{DIRNAME}/{_tile_name(rows[0])}{archive.EXTENSION}"
     whole = write_tileset(folder / name, levels)
     for position, (row, sphere) in enumerate(zip(rows, spheres)):
@@ -298,8 +311,10 @@ def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: li
 
 def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
                 coarsest_vertices: int = COARSEST_VERTICES, mask_vertices: int = MASK_STORED_VERTICES) -> int:
-    """Gives every big mesh row levels of detail: the big instances of a structure share one tileset in ``folder/tiles/<name>.3tz`` (so does
-    a structure's whole-cell mask, apart from them), that path goes to the row's ``multires`` and its coarsest level to ``surface``.
+    """Give every big mesh row levels of detail.
+
+    The big instances of a structure share one tileset in ``folder/tiles/<name>.3tz``. A structure's whole-cell mask has a
+    tileset of its own. The tileset's path goes to the row's ``multires`` and its coarsest level to ``surface``.
     Returns how many rows got them.
 
     ``min_vertices`` of 0 turns it off. Rows are changed in place.

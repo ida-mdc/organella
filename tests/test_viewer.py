@@ -1,5 +1,5 @@
-"""The report page: built as one file, its script checked by node, and drawn in a real browser. The node tools are
-missing locally, the tests skip; under CI that is a failure."""
+"""The report page: built as one file, its script checked by node, and drawn in a real browser. If the node tools are
+missing locally, the tests skip. Under CI that is a failure."""
 import json
 import os
 import shutil

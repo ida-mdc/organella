@@ -25,11 +25,13 @@ from organella.geometry.payloads import quantised_payload
 
 log = logging.getLogger(__name__)
 
-# Rounder than this is within a few percent of its own ellipsoid, unless it is also elongated: roundness alone cannot
-# tell a sphere from a smooth short rod, which an ellipsoid of the same moments draws too fat in the middle.
+# An instance rounder than this is within a few percent of its own ellipsoid, unless it is also elongated.
+# Roundness alone cannot tell a sphere from a smooth short rod, and an ellipsoid of the same moments draws the rod too fat
+# in the middle.
 ELLIPSOID_MIN_SPHERICITY = 0.75
 ELLIPSOID_MAX_ASPECT = 3.0
-# Only small instances: its coarse sphere and its mismatch with the real outline show on a big one, a nucleus above all.
+# Ellipsoids are for small instances only. On a big one, a nucleus above all, the coarse sphere and its mismatch with the
+# real outline show.
 ELLIPSOID_MAX_VOLUME_UM3 = 0.5
 # An ellipsoid is kept only if it covers this much of the instance's voxels (intersection over union, 1 is the same
 # shape): the measurements that pick the kind cannot tell a good fit from a loose one, so the voxels are asked.
@@ -40,15 +42,18 @@ TUBE_MIN_ASPECT = 3.0
 ASPECT_FLOOR = 1.0
 # A raw marching-cubes mesh with more vertices than this is sampled on a wider grid and not decimated from the full one.
 RAW_VERTICES = 4_000_000
-# A coarse level sampled on the true surface may be in this many times the finest level's pieces, plus a few, before it is taken outside.
+# A coarse level sampled on the true surface may have up to this many times the finest level's pieces (plus a few)
+# before it is taken outside.
 COARSE_PIECES_GROWTH = 1.1
 COARSE_PIECES_SLACK = 5
 
 
 def choose_surface(sphericity: float | None, aspect: float | None, branches: float | None, has_skeleton: bool,
                    volume_um3: float | None) -> str:
-    """Which kind of surface to store for one instance. A missing metric falls through to a mesh, which draws the
-    voxels it has where a primitive chosen on a NaN would be wrong about the shape."""
+    """Which kind of surface to store for one instance.
+
+    A missing metric falls through to a mesh. A mesh draws the voxels the instance has,
+    where a primitive chosen on a NaN would get the shape wrong."""
     def known(value) -> bool:
         return value is not None and not (isinstance(value, float) and math.isnan(value))
 
@@ -83,8 +88,10 @@ def ellipsoid_fit(binary: np.ndarray, origin_zyx: Sequence[float], voxel_um: Seq
 
 
 def sigma_for_shape(sphericity: float, fill_ratio: float, sigma_min: float = 0.3, sigma_max: float = 1.5) -> float:
-    """Gaussian sigma from shape: blobs get more smoothing, thin structures less. From roundness and the fill ratio
-    (voxels over box voxels, which catches curved filaments that look compact in PCA but are sparse)."""
+    """Gaussian sigma from shape: blobs get more smoothing, thin structures less.
+
+    It is computed from roundness and the fill ratio (voxels over box voxels).
+    The fill ratio catches curved filaments that look compact in PCA but are sparse."""
     if math.isnan(sphericity) or math.isnan(fill_ratio):
         return (sigma_min + sigma_max) / 2.0
     blob = math.sqrt(sphericity * min(1.0, fill_ratio / (math.pi / 6.0)))
@@ -105,8 +112,9 @@ def _distance_to_background(mask: np.ndarray, spacing: Sequence[float]) -> np.nd
 
 
 def _grown(stride: int, first: int, finest: float) -> float:
-    """How far outside the true surface (µm) a field sampled every ``stride`` voxels is taken, instead of every ``first``: half
-    the difference in step, so a sheet thinner than the step still has a surface."""
+    """How far outside the true surface (µm) to take a field sampled every ``stride`` voxels, where ``first`` is the finest step.
+
+    It is half the difference in step, so a sheet thinner than the step still has a surface."""
     return 0.5 * (stride - first) * finest
 
 
@@ -114,16 +122,19 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
                          smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
                          coarsest_vertices: int = multires.COARSEST_VERTICES, min_vertices: int = multires.MIN_VERTICES) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
-    """Mesh a (Z, Y, X) mask by marching cubes on a signed distance field, as a quantised payload (empty if it fails), and up to
-    ``coarser`` further meshes of the same field, each sampled on a grid twice as wide as the one before, as (vertices, faces).
+    """Mesh a (Z, Y, X) mask by marching cubes on a signed distance field.
 
-    The surface is the zero level of inside minus outside distance, optionally smoothed, which sits at the true voxel
-    boundary: thin structures survive, and blurring the binary would inflate the volume.
+    Returns a quantised payload (empty if meshing fails), and up to ``coarser`` further meshes of the same field as
+    (vertices, faces). Each further mesh is sampled on a grid twice as wide as the one before.
 
-    The further meshes are the coarse levels of detail. Decimating the finest mesh cannot make a network of thin sheets and tubes much
-    smaller (collapsing an edge of a sheet two voxels thick breaks it), but a distance field sampled every 2nd, 4th, 8th
-    voxel can. A level that falls apart on the true surface (a sheet thinner than the step) is taken a little outside it instead.
-    Stops once a level is down to ``coarsest_vertices``.
+    The surface is the zero level of the inside distance minus the outside distance, optionally smoothed.
+    It sits at the true voxel boundary. Thin structures survive, whereas blurring the binary would inflate the volume.
+
+    The further meshes are the coarse levels of detail. Decimating the finest mesh cannot make a network of thin sheets and
+    tubes much smaller, because collapsing an edge of a sheet two voxels thick breaks it.
+    A distance field sampled every 2nd, 4th or 8th voxel can.
+    A level that falls apart on the true surface (a sheet thinner than the step) is taken a little outside it instead.
+    Levels stop once one is down to ``coarsest_vertices``.
     """
     if binary.sum() < 8:
         return b"", []
@@ -170,10 +181,11 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
 
         first = step
         xyz, faces = mesh_at(step, 0.0)
-        # Decimating is the cost of a big mask (minutes for ten million vertices, one thread under a lock), and sampling the
-        # field on a grid twice as wide gives a quarter of the vertices in a couple of seconds: nearly what decimation would
-        # leave. So a surface past RAW_VERTICES is taken at the next step up instead, a little outside, as the coarse levels are,
-        # and is not decimated as well: that would take it far below what was asked for.
+        # Decimating is the main cost of a big mask: minutes for ten million vertices, on one thread under a lock.
+        # Sampling the field on a grid twice as wide gives a quarter of the vertices in a couple of seconds,
+        # which is nearly what decimation would leave.
+        # So a surface past RAW_VERTICES is taken at the next step up instead, a little outside, as the coarse levels are.
+        # It is not decimated as well, because that would take it far below what was asked for.
         while len(xyz) > RAW_VERTICES and min(field.shape) > 16 * step:
             step *= 2
             xyz, faces = mesh_at(step, _grown(step, first, finest))
@@ -193,10 +205,11 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
     while len(levels) < coarser and previous > coarsest_vertices and min(field.shape) > 4 * stride * 2:
         stride *= 2
         try:
-            # Not decimated: collapsing edges of a mesh of thin sheets leaves folded-over triangles and needles that a mesh
-            # sampled from the field does not have, and the grid already gives a quarter of the vertices per step. The surface is
-            # the field's zero level, not moved outward, so a tube keeps its thickness and the gaps between tubes stay open. Only
-            # when that falls apart (a sheet thinner than the step) is the level taken a little outside, which keeps it in one piece.
+            # Not decimated. Collapsing the edges of a mesh of thin sheets leaves folded-over triangles and needles,
+            # which a mesh sampled from the field does not have. The grid already gives a quarter of the vertices per step.
+            # The surface is the field's zero level, not moved outward, so a tube keeps its thickness and the gaps between
+            # tubes stay open. Only when that falls apart (a sheet thinner than the step) is the level taken a little outside,
+            # which keeps it in one piece.
             cx, cf = mesh_at(stride, 0.0)
             if pieces(cx, cf) > COARSE_PIECES_GROWTH * finest_pieces + COARSE_PIECES_SLACK:
                 cx, cf = mesh_at(stride, _grown(stride, first, finest))

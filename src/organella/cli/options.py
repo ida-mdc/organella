@@ -126,9 +126,11 @@ def source_from(path: Path, o: dict):
 
 
 def settings_from(o: dict, *, geometry: bool) -> Settings:
-    """The run's ``Settings`` from the parsed options, each named here: renaming a setting or an option is an error at
-    this line, not a default quietly taking over. The distance and statistics options are missing from ``mesh``, which
-    measures only what the geometry needs, so those keep their defaults there."""
+    """The run's ``Settings`` from the parsed options.
+
+    Every setting is passed by name here. Renaming a setting or an option is therefore an error at this line, and not a
+    default quietly taking over. The ``mesh`` command has no distance or statistics options, because it measures only what
+    the geometry needs. Those settings keep their defaults there."""
     defaults = Settings()
     return Settings(
         reach_um=o.get("reach_um", defaults.reach_um),

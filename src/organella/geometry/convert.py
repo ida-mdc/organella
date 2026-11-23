@@ -1,8 +1,9 @@
 """Give geometry that is already written levels of detail as 3D Tiles, from the meshes it holds and nothing else.
 
-No voxels and no measuring: each big mesh is decoded, decimated into levels and fragmented, its tileset goes to a
-``tiles`` folder beside the new ``geometry.parquet``, and its ``surface`` becomes the coarsest level. The first level is the
-mesh as it was stored, already decimated and quantised, so nothing finer than that comes back: only meshing again does.
+No voxels are read and nothing is measured. Each big mesh is decoded, decimated into levels and cut into fragments.
+Its tileset goes to a ``tiles`` folder beside the new ``geometry.parquet``, and its ``surface`` becomes the coarsest level.
+The first level is the mesh as it was stored, already decimated and quantised.
+Nothing finer comes back, and only meshing again can restore it.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from organella.geometry.writer import FILENAME, SETTINGS_FILENAME, write_parquet
 
 def convert_file(source: Path, destination: Path, min_vertices: int = multires.MIN_VERTICES,
                  fragment_vertices: int = multires.FRAGMENT_VERTICES, coarsest_vertices: int = multires.COARSEST_VERTICES) -> int:
-    """One object's geometry.parquet rewritten with levels of detail for its big meshes; how many it gave them to."""
+    """Rewrite one object's geometry.parquet with levels of detail for its big meshes. Returns how many meshes got them."""
     rows = pl.read_parquet(source).to_dicts()
     done = multires.give_levels(rows, destination.parent, min_vertices, fragment_vertices, coarsest_vertices)
     write_parquet(destination, rows)
@@ -28,8 +29,10 @@ def convert_file(source: Path, destination: Path, min_vertices: int = multires.M
 
 
 def upgrade_file(source: Path, destination: Path, fragment_vertices: int = multires.FRAGMENT_VERTICES) -> int:
-    """One object's geometry.parquet whose levels are fragments in a ``meshes.bin`` beside it (the layout that predates tilesets),
-    rewritten with them as tilesets, one per structure. The levels are the same meshes, cut again and re-encoded: nothing is meshed again."""
+    """Rewrite one object's geometry.parquet whose levels are fragments in a ``meshes.bin`` beside it.
+
+    That layout predates tilesets. The levels become tilesets, one per structure.
+    They are the same meshes, cut again and re-encoded. Nothing is meshed again."""
     rows = pl.read_parquet(source).to_dicts()
     groups: dict[tuple[str, bool], list[tuple[dict, list]]] = {}
     with (source.parent / "meshes.bin").open("rb") as old:
@@ -57,9 +60,9 @@ def upgrade_file(source: Path, destination: Path, fragment_vertices: int = multi
 
 
 def convert_folder(source: Path, destination: Path, **options) -> dict[str, int]:
-    """Every ``<object>/geometry.parquet`` under ``source``, rewritten under ``destination``; meshes given levels per object.
+    """Rewrite every ``<object>/geometry.parquet`` under ``source`` into ``destination``, giving each object's big meshes levels.
 
-    The source is never touched: it is the only copy of geometry that took hours to make.
+    The source is never touched, because it is the only copy of geometry that took hours to make.
     """
     if source.resolve() == destination.resolve():
         raise ValueError("the converted geometry has to go somewhere else than the geometry it is made from")
@@ -75,8 +78,10 @@ def convert_folder(source: Path, destination: Path, **options) -> dict[str, int]
 
 
 def pack_file(source: Path, destination: Path) -> int:
-    """One object's geometry.parquet whose tilesets are folders (``tiles/<name>/tileset.json`` and its glbs), rewritten with each tileset as a
-    ``tiles/<name>.3tz`` archive beside the new file. The tiles are copied byte for byte; how many tilesets were packed is returned."""
+    """Rewrite one object's geometry.parquet whose tilesets are folders (``tiles/<name>/tileset.json`` and its glbs).
+
+    Each tileset becomes a ``tiles/<name>.3tz`` archive beside the new file. The tiles are copied byte for byte.
+    Returns how many tilesets were packed."""
     rows = pl.read_parquet(source).to_dicts()
     packed: set[str] = set()
     for row in rows:

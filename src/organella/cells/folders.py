@@ -18,8 +18,8 @@ def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, sourc
     """A folder ``organella process`` reads: a manifest naming the store and the cell's window, and the cell's mask."""
     folder.mkdir(parents=True, exist_ok=True)
     mask_file = f"{object_name}_mask.npz"
-    # The coarse block and which of its voxels each working voxel takes: the mask at the working scale is rebuilt a chunk at
-    # a time, so a cell is never held whole however fine the scale.
+    # The file holds the coarse block, and which of its voxels each working voxel takes.
+    # The mask at the working scale is rebuilt from them a chunk at a time, so a cell is never held whole, however fine the scale.
     np.savez_compressed(folder / mask_file, coarse=cell.coarse, **{f"pick{axis}": pick for axis, pick in enumerate(cell.picks)})
     manifest = {
         "store": store, "scale": scale, "crop": box_string(cell.window), "source": source, "entities": entities,

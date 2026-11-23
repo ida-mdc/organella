@@ -31,7 +31,7 @@ def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int 
     """The estimate for the region in the box ``low``..``high`` (inclusive), as a one-row frame.
 
     A box over ``max_voxels`` is read every n-th voxel along each axis, so a whole-cell mask never has to
-    fit in memory; the spacing grows to match and the estimate is of the coarser region.
+    fit in memory. The spacing grows to match, so the estimate is of the coarser region.
     """
     step = max(1, int(np.ceil((np.prod(high - low + 1) / max_voxels) ** (1 / len(low)))))
     return dask.delayed(_crofton)(box(data, low, high, step=step), label, tuple(s * step for s in spacing_um))

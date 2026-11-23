@@ -14,9 +14,11 @@ def _array_path(path: str) -> str:
 
 
 def declared_entities(named: Mapping[str, str], instances: str | None, mask_names: str | None) -> dict:
-    """Entities as a manifest declares them: a bare array, or ``{array, kind}`` where the structure is said to be a set of
-    instances or one region. Said once here, so it is the same in every cell: left to be read off each cell's pixels, a
-    structure with a single instance in one cell is a mask there and a label in the next, and a group splits it in two."""
+    """Entities as a manifest declares them: a bare array, or ``{array, kind}``.
+
+    ``kind`` says whether the structure is a set of instances (``label``) or one region (``mask``). It is declared once here,
+    so it is the same in every cell. If it were read off each cell's pixels, a structure with a single instance in one cell
+    would be a mask there and a label in the next, and a group would split it in two."""
     kinds: dict[str, str] = {}
     for given, kind, flag in ((instances, "label", "--instances"), (mask_names, "mask", "--masks")):
         for name in (n.strip() for n in (given or "").split(",") if n.strip()):
@@ -34,9 +36,9 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
               say: Callable[[str], None] = lambda _: None) -> list[Cell]:
     """Cut the cells of a chunked volume apart, one object folder each.
 
-    Nothing is downloaded beyond the three label arrays at ``mask_scale``, which is the scale that has to fit in memory;
-    each cell's folder holds a manifest and its mask, and ``process`` reads the pixels it needs from the store itself.
-    ``max_membrane_um`` is None for no limit; ``say`` is told what is being done, one line at a time.
+    Only the three label arrays are downloaded, at ``mask_scale``. That scale has to fit in memory.
+    Each cell's folder holds a manifest and its mask. ``process`` reads the pixels it needs from the store itself.
+    ``max_membrane_um`` is None for no limit. ``say`` is told what is being done, one line at a time.
     """
     # Array paths are given with or without slashes; from here on they are written the way a store lists them.
     source, membrane, seed = (_array_path(a) for a in (source, membrane, seed))

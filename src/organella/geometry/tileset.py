@@ -1,12 +1,13 @@
 """A mesh's levels of detail as an OGC 3D Tiles tileset: ``tileset.json`` and one glTF tile per fragment.
 
-3D Tiles is the established way to stream a mesh by level of detail (Cesium, three.js through 3d-tiles-renderer, Blender,
-QGIS read it), and a tile is a plain glb whose triangles are Draco-compressed (KHR_draco_mesh_compression, the codec of
-Neuroglancer's meshes too). The fragments of the next finer level inside a fragment are its children in the tileset;
-``geometricError`` is the error of the level in µm, so a viewer refines a tile where that error looks larger than a pixel.
+3D Tiles is the established way to stream a mesh by level of detail. Cesium, three.js (through 3d-tiles-renderer),
+Blender and QGIS read it. A tile is a plain glb whose triangles are Draco-compressed (KHR_draco_mesh_compression, the codec
+of Neuroglancer's meshes too). The fragments of the next finer level that lie inside a fragment are its children in the
+tileset. ``geometricError`` is the error of the level in µm, so a viewer refines a tile where that error looks larger than
+a pixel.
 
-Coordinates are µm in the volume's x, y, z. glTF is Y-up and a 3D Tiles reader turns it to Z-up, (x, y, z) becoming
-(x, -z, y), so the vertices are written as (x, z, -y) and come out where they are.
+Coordinates are µm in the volume's x, y, z. glTF is Y-up, and a 3D Tiles reader turns it to Z-up, so (x, y, z) becomes
+(x, -z, y). The vertices are therefore written as (x, z, -y) and come out where they are.
 """
 from __future__ import annotations
 
@@ -31,9 +32,10 @@ _JSON_CHUNK, _BIN_CHUNK = 0x4E4F534A, 0x004E4942
 def glb(xyz: np.ndarray, faces: np.ndarray, ids: np.ndarray | None = None) -> bytes:
     """One fragment as a glb: its triangles as a Draco buffer, no normals (a viewer computes them from the triangles).
 
-    ``ids`` gives each vertex the instance it belongs to (EXT_mesh_features, as the vertex attribute _FEATURE_ID_0), so that one
-    tileset can hold every instance of a structure and a viewer can colour or hide them by looking the id up in a table.
-    Draco keeps them as integers; the accessor says FLOAT, which glTF vertex attributes require and which is exact to 2^24.
+    ``ids`` gives each vertex the instance it belongs to (EXT_mesh_features, as the vertex attribute _FEATURE_ID_0).
+    One tileset can then hold every instance of a structure, and a viewer can colour or hide instances by looking the id up
+    in a table. Draco keeps the ids as integers. The accessor says FLOAT, because glTF vertex attributes require it.
+    FLOAT is exact up to 2^24.
     """
     points = np.ascontiguousarray(np.column_stack([xyz[:, 0], xyz[:, 2], -xyz[:, 1]]), dtype=np.float32)
     draco = DracoPy.encode(points, np.ascontiguousarray(faces, dtype=np.uint32), quantization_bits=POSITION_BITS,
@@ -95,8 +97,9 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) ->
             del node["children"]        # a leaf has no children, not an empty list (the validator warns about each one)
     mid, half = (low + high) / 2, (high - low) / 2
     # The top has no content, so it must always split: with a small error it would count as fine enough and draw nothing.
-    # Version 1.0 with glTF content declared as the extension it is there (1.1 has it built in, but 3d-tiles-renderer 0.5 warns at every
-    # 1.1 tileset that it supports it only partly, and the validator is as content with this).
+    # Version 1.0, with glTF content declared as the extension it is in 1.0.
+    # Version 1.1 has glTF built in, but 3d-tiles-renderer 0.5 warns at every 1.1 tileset that it supports it only partly.
+    # The validator is as content with 1.0.
     return {"asset": {"version": "1.0"}, "extensionsUsed": ["3DTILES_content_gltf"], "extensionsRequired": ["3DTILES_content_gltf"],
             "extensions": {"3DTILES_content_gltf": {"extensionsUsed": ["KHR_draco_mesh_compression", "EXT_mesh_features"],
                                                     "extensionsRequired": ["KHR_draco_mesh_compression"]}},
@@ -107,8 +110,10 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) ->
 
 def write_tileset(destination: Path, levels: list) -> dict:
     """The tileset of ``levels`` at ``destination``: a ``.3tz`` archive (see ``archive``) when that is its suffix, otherwise a folder of
-    ``tileset.json`` and a glb per fragment beside it. Returns the centre and radius (µm) of the mesh's bounding sphere,
-    which a viewer wants before it has any reason to read the tileset: it only reads those of the meshes it can see."""
+    ``tileset.json`` and a glb per fragment beside it. Returns the centre and radius (µm) of the mesh's bounding sphere.
+
+    A viewer wants the sphere before it has any reason to read the tileset, because it only reads the tilesets of the meshes
+    it can see."""
     names = {}
     files = {}
     for l, level in enumerate(levels):
