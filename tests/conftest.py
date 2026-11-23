@@ -76,15 +76,22 @@ def synthetic_reports(tmp_path_factory) -> dict[str, Path]:
 
 @pytest.fixture(scope="session")
 def multires_report(synthetic_reports, tmp_path_factory) -> Path:
-    """The 3D synthetic report with its geometry converted so that its mid-sized meshes have levels of detail."""
-    import shutil
+    """The 3D synthetic batch measured again with the thresholds so low that its mid-sized meshes get levels of detail."""
+    from click.testing import CliRunner
 
-    from organella.geometry.convert import convert_folder
+    from organella.cli import main
+    from organella.geometry import multires
 
     source = synthetic_reports["3d"]
     folder = tmp_path_factory.mktemp("multires3d")
-    shutil.copy(source, folder / source.name)
-    made = convert_folder(source.parent / f"{source.stem}_meshes", folder / f"{source.stem}_meshes",
-                          min_vertices=50, fragment_vertices=20, coarsest_vertices=12)
-    assert sum(made.values()) > 0
+    give_levels = multires.give_levels
+    with pytest.MonkeyPatch.context() as patch:
+        # The meshes are tiny, so the ladder is also made to stop at a dozen vertices, which no command line option sets.
+        patch.setattr(multires, "give_levels", lambda rows, folder, *args: give_levels(rows, folder, *args, coarsest_vertices=12))
+        result = CliRunner().invoke(main, [
+            "process", str(source.parent / "batch"), "-p", "control", "-p", "treated", "-o", str(folder / source.name),
+            "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh",
+            "--multires-min-vertices", "50", "--multires-fragment-vertices", "20"])
+    assert result.exit_code == 0, result.output
+    assert list((folder / f"{source.stem}_meshes").glob("*/tiles/*.3tz"))
     return folder / source.name

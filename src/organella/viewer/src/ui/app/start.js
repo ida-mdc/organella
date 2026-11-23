@@ -86,7 +86,6 @@ if (typeof globalThis !== 'undefined') {
     setGroupBy: function(by){ plotGroupBy = by; },
     setSignificance: function(on){ showSignificance = on; },
     sourceOf: sourceOf, geometryFilesIn: geometryFilesIn,
-    geometryProblem: geometryProblem,
     geometryOwnersSql: geometryOwnersSql, sceneSummarySql: sceneSummarySql,
     sceneGapSql: sceneGapSql, sceneGeometrySql: sceneGeometrySql,
     sceneEdgesSql: sceneEdgesSql, galleryCountSql: galleryCountSql, gallerySql: gallerySql,

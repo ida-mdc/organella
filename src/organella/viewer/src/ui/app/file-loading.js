@@ -218,7 +218,7 @@ function acceptGeometry(fileList, named) {
     })
     .catch(function(err) {
       setText('geom-info', '');
-      alert(geometryProblem(err));
+      alert(err && err.message ? err.message : String(err));
     });
 }
 

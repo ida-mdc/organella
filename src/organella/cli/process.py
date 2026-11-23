@@ -95,49 +95,6 @@ def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path |
     _finish(failures)
 
 
-@main.command("multires")
-@click.argument("geometry", type=click.Path(exists=True, file_okay=False, path_type=Path))
-@click.option("-o", "--out-dir", required=True, type=click.Path(path_type=Path), help="Where the converted <object>/ folders go. Not the folder they are made from.")
-@click.option("--min-vertices", type=click.IntRange(min=1000), default=6_000, show_default=True, help="Meshes with fewer vertices keep their single payload.")
-@click.option("--fragment-vertices", type=click.IntRange(min=500), default=12_000, show_default=True, help="Vertices a fragment aims at.")
-@click.option("--coarsest-vertices", type=click.IntRange(min=100), default=2_000, show_default=True, help="Where the levels stop.")
-@threads_option
-@mesh_workers_option
-def multires_command(geometry: Path, out_dir: Path, min_vertices: int, fragment_vertices: int, coarsest_vertices: int,
-                     threads: int | None, mesh_workers: int | None) -> None:
-    """Give the big meshes of existing geometry levels of detail as 3D Tiles, without meshing again.
-
-    GEOMETRY is a <report>_meshes folder. It is left as it is. The converted copy is smaller to open.
-    It holds the levels as tiles/<mesh>/tileset.json beside each geometry.parquet.
-    Levels stored as a meshes.bin are re-encoded as tiles without change.
-    """
-    from organella.geometry.convert import convert_folder
-
-    with _mesh_workers(mesh_workers, threads):
-        made = convert_folder(geometry, out_dir, min_vertices=min_vertices, fragment_vertices=fragment_vertices,
-                              coarsest_vertices=coarsest_vertices)
-    for name, count in made.items():
-        click.echo(f"{name}: {count} mesh(es) given levels of detail")
-    click.echo(f"written to {out_dir}")
-
-
-@main.command("pack")
-@click.argument("geometry", type=click.Path(exists=True, file_okay=False, path_type=Path))
-@click.option("-o", "--out-dir", required=True, type=click.Path(path_type=Path), help="Where the packed <object>/ folders go. Not the folder they are made from.")
-def pack_command(geometry: Path, out_dir: Path) -> None:
-    """Pack the 3D Tiles of existing geometry into one .3tz archive per structure, without meshing again.
-
-    GEOMETRY is a <report>_meshes folder whose tiles/<structure>/ folders hold a tileset.json and a glb per fragment.
-    The copy holds each tileset as tiles/<structure>.3tz, an OGC 3D Tiles archive. Thousands of small files become
-    a few large ones. These copy and upload quickly, and a viewer still reads them a tile at a time by range requests.
-    """
-    from organella.geometry.convert import pack_folder
-
-    for name, count in pack_folder(geometry, out_dir).items():
-        click.echo(f"{name}: {count} tileset(s) packed")
-    click.echo(f"written to {out_dir}")
-
-
 @main.command("mesh")
 @click.argument("input", type=click.Path(exists=True, path_type=Path))
 @click.option("-o", "--out-dir", required=True, type=click.Path(path_type=Path), help="Where <object>/geometry.parquet goes.")

@@ -22,11 +22,9 @@ var INSTANCE_PREFIX = 'instance_';
  * ends up on screen: as a structure in a selector, in the heading it fills, and in every
  * sentence built from it. A row with no name is dropped instead, and said so once.
  */
-/** 2 or 3: the column says, and a report that predates it is a plane when it has no extent along z. */
+/** 2 or 3, as the object row's spatial_dims column says; null when it holds none. */
 function dimsOfObject(row) {
-  if (row.spatial_dims != null) return Number(row.spatial_dims);
-  if (row.size_y == null) return null;
-  return row.size_z == null ? 2 : 3;
+  return row.spatial_dims != null ? Number(row.spatial_dims) : null;
 }
 
 function nameOf(value) {
@@ -74,14 +72,8 @@ function checkReadable(rows, label) {
       + 'a report like this; re-run it and see what it says about each object.');
   }
   if (!cols.includes('row_type')) {
-    var older = cols.includes('object_id') || cols.includes('cell_id')
-      || cols.includes('n_entities');
-    throw new Error(older
-      ? label + ' is an Organella report from an older version: its instances and contacts '
-        + 'were list columns on the object row, a layout this '
-        + 'page cannot read. Measure the batch again with organella process.'
-      : label + ' has no row_type column, so it is not an Organella report. Produce one '
-        + 'with: organella process <folder> -o report.parquet --object-mask NAME');
+    throw new Error(label + ' has no row_type column, so it is not an Organella report. Produce one '
+      + 'with: organella process <folder> -o report.parquet --object-mask NAME');
   }
 }
 

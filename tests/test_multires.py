@@ -13,10 +13,8 @@ from skimage.measure import marching_cubes
 
 from organella.geometry import multires
 from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
-from organella.geometry.convert import convert_file, convert_folder
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
-from organella.geometry.writer import write_parquet
 
 
 def read_glb(data: bytes):
@@ -148,34 +146,6 @@ def test_a_structure_tileset_passes_the_3d_tiles_validator_with_no_errors_and_no
     assert run.returncode == 0 and report["numErrors"] == 0 and report["numWarnings"] == 0, problems
 
 
-def geometry_rows(mesh):
-    xyz, faces = mesh
-    big = quantised_payload(xyz, faces.astype(np.uint32))
-    small = quantised_payload(xyz[:40], np.array([[0, 1, 2], [1, 2, 3]], np.uint32))
-    return [{"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": 1, "surface_kind": "mesh", "surface": big},
-            {"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": 2, "surface_kind": "mesh", "surface": small},
-            {"object_id": "a", "entity_name": "vesicle", "row_type": "instance", "label_id": 3, "surface_kind": "ellipsoid",
-             "surface": b"\0" * 60}]
-
-
-def test_converting_geometry_changes_only_the_big_meshes_and_leaves_the_source_alone(mesh, tmp_path):
-    rows = geometry_rows(mesh)
-    source = write_parquet(tmp_path / "in" / "a" / "geometry.parquet", rows)
-    before = source.read_bytes()
-    destination = tmp_path / "out" / "a" / "geometry.parquet"
-    assert convert_file(source, destination, min_vertices=5000, fragment_vertices=400, coarsest_vertices=300) == 1
-    assert source.read_bytes() == before
-    converted = pl.read_parquet(destination).sort("label_id")
-    big, small, ellipsoid = converted.to_dicts()
-    tiles = json.loads(read_3tz(destination.parent / json.loads(big["multires"])["tileset"])["tileset.json"])
-    assert payload_counts(big["surface"])[0] < payload_counts(rows[0]["surface"])[0] / 4     # the coarsest level, not the mesh
-    assert big["surface_vertices"] == payload_counts(big["surface"])[0]
-    assert len(tiles["root"]["children"]) >= 1
-    assert small["multires"] is None and small["surface"] == rows[1]["surface"]
-    assert ellipsoid["multires"] is None and ellipsoid["surface"] == rows[2]["surface"]
-    assert destination.stat().st_size < source.stat().st_size
-
-
 def test_levels_much_coarser_than_the_structure_is_big_are_not_cut_but_the_two_finest_always_are(mesh):
     xyz, faces = mesh
     ladder, _ = multires.level_meshes(xyz, faces, coarsest_vertices=300)
@@ -211,40 +181,6 @@ def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_w
         seen |= set(ids.tolist())
     assert seen == {0, 1}
     assert {p.name for p in (tmp_path / multires.DIRNAME).iterdir()} == {"er.3tz", "er_mask.3tz"}
-
-
-def test_levels_stored_before_3d_tiles_are_cut_again_into_a_tileset_per_structure(mesh, tmp_path):
-    import zlib
-    xyz, faces = mesh
-    ladder, _ = multires.level_meshes(xyz, faces, coarsest_vertices=300)
-    rows, blob = [], b""
-    for label in (1, 2):
-        levels = []
-        for k, (lx, lf) in enumerate(ladder):
-            raw = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
-            packed = raw.compress(quantised_payload(lx, lf.astype(np.uint32))) + raw.flush()
-            levels.append({"error": 0.01 * 2 ** k, "origin": [0, 0, 0], "cell": [1.0, 1.0, 1.0],
-                           "fragments": [{"off": len(blob), "size": len(packed), "ijk": [0, 0, 0], "nv": len(lx), "nt": len(lf)}]})
-            blob += packed
-        rows.append({"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": label, "surface_kind": "mesh",
-                     "surface": quantised_payload(*ladder[-1][:1], ladder[-1][1].astype(np.uint32)), "multires": json.dumps({"levels": levels}).encode()})
-    source = write_parquet(tmp_path / "in" / "a" / "geometry.parquet", rows)
-    (source.parent / "meshes.bin").write_bytes(blob)
-    made = convert_folder(tmp_path / "in", tmp_path / "out", fragment_vertices=400)
-    assert made == {"a": 2}
-    cells = [json.loads(r["multires"]) for r in pl.read_parquet(tmp_path / "out" / "a" / "geometry.parquet").sort("label_id").to_dicts()]
-    assert cells[0]["tileset"] == cells[1]["tileset"] and (cells[0]["id"], cells[1]["id"]) == (0, 1)
-    assert (tmp_path / "out" / "a" / cells[0]["tileset"]).is_file()
-
-
-def test_a_folder_is_converted_object_by_object_and_never_onto_itself(mesh, tmp_path):
-    write_parquet(tmp_path / "in" / "a" / "geometry.parquet", geometry_rows(mesh))
-    write_parquet(tmp_path / "in" / "b" / "geometry.parquet", geometry_rows(mesh)[1:])
-    made = convert_folder(tmp_path / "in", tmp_path / "out", min_vertices=5000, fragment_vertices=400, coarsest_vertices=300)
-    assert made == {"a": 1, "b": 0}
-    assert (tmp_path / "out" / "b" / "geometry.parquet").exists()
-    with pytest.raises(ValueError, match="somewhere else"):
-        convert_folder(tmp_path / "in", tmp_path / "in")
 
 
 def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_path):
@@ -410,31 +346,3 @@ def test_a_tileset_archive_is_a_zip_with_the_index_cesium_reads_and_comes_out_th
     with pytest.raises(ValueError):
         write_3tz(tmp_path / "bad.3tz", {"0_0_0_0.glb": b"x"})
 
-
-def test_packing_existing_tilesets_gives_the_same_tiles_in_an_archive_and_leaves_the_source_alone(mesh, tmp_path):
-    rows = geometry_rows(mesh)
-    source = write_parquet(tmp_path / "in" / "a" / "geometry.parquet", rows)
-    folders = tmp_path / "folders"
-    convert_file(source, folders / "a" / "geometry.parquet", min_vertices=5000, fragment_vertices=400, coarsest_vertices=300)
-    # The tilesets as folders of tiles, not archives.
-    old = tmp_path / "old" / "a"
-    shutil.copytree(folders / "a", old)
-    only = json.loads(next(r for r in pl.read_parquet(old / "geometry.parquet").to_dicts() if r["multires"])["multires"])["tileset"]
-    unpacked = old / only[: -len(".3tz")]
-    unpacked.mkdir(parents=True)
-    for name, data in read_3tz(old / only).items():
-        (unpacked / name).write_bytes(data)
-    (old / only).unlink()
-    manifest_rows = pl.read_parquet(old / "geometry.parquet").to_dicts()
-    for row in manifest_rows:
-        if row["multires"]:
-            row["multires"] = json.dumps({**json.loads(row["multires"]), "tileset": only[: -len(".3tz")] + "/tileset.json"}).encode()
-    write_parquet(old / "geometry.parquet", manifest_rows)
-    before = sorted((p.relative_to(tmp_path / "old"), p.read_bytes()) for p in (tmp_path / "old").rglob("*") if p.is_file())
-    from organella.geometry.convert import pack_folder
-    assert pack_folder(tmp_path / "old", tmp_path / "packed") == {"a": 1}
-    assert before == sorted((p.relative_to(tmp_path / "old"), p.read_bytes()) for p in (tmp_path / "old").rglob("*") if p.is_file())
-    after = [json.loads(r["multires"])["tileset"] for r in pl.read_parquet(tmp_path / "packed" / "a" / "geometry.parquet").to_dicts() if r["multires"]]
-    assert after == [only]
-    assert read_3tz(tmp_path / "packed" / "a" / only) == {p.name: p.read_bytes() for p in unpacked.iterdir()}
-    assert not (tmp_path / "packed" / "a" / "tiles" / only.split("/")[1][: -len(".3tz")]).exists()

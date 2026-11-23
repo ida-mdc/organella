@@ -236,7 +236,7 @@ async function sceneDraw(ctx, refit) {
     }
   } catch (error) {
     ctx.holder.style.display = 'none';
-    ctx.noteEl.textContent = 'Could not read the geometry: ' + geometryProblem(error);
+    ctx.noteEl.textContent = 'Could not read the geometry: ' + (error && error.message ? error.message : String(error));
   } finally {
     done();
   }

@@ -358,7 +358,7 @@ function renderGallery(container, entity, rowType, opts) {
         + (masks ? '.' : '; one with a skeleton is drawn see-through.');
     } catch (error) {
       grid.replaceChildren();
-      footer.textContent = 'Could not read the geometry: ' + geometryProblem(error);
+      footer.textContent = 'Could not read the geometry: ' + (error && error.message ? error.message : String(error));
     }
   };
 
