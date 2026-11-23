@@ -7,7 +7,7 @@ import pytest
 from organella.run.process import process
 from organella.core.settings import Settings
 from organella.measure import DEFAULT
-from organella.sinks import ParquetSink
+from organella.report.sink import ParquetSink
 from organella.sources import FolderSource
 
 
@@ -55,7 +55,7 @@ def test_structures_named_in_the_colour_file_are_coloured_and_the_others_are_lef
 
 
 def test_a_colour_file_that_is_not_colours_is_refused_with_the_name_that_is_wrong(tmp_path):
-    from organella.sinks.colours import colours_from_file
+    from organella.report.colours import colours_from_file
 
     bad = tmp_path / "c.json"
     bad.write_text('{"mito": "red"}')

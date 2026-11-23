@@ -16,7 +16,7 @@ from functools import partial
 from pathlib import Path
 from typing import Iterator
 
-from organella.run.process import SampleRef
+from organella.core.source import SampleRef
 from organella.core.chunks import DEFAULT_CHUNK_EDGE
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.sources.selection import selected

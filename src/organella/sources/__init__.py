@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from organella.run.process import SampleSource
+from organella.core.source import SampleSource
 from organella.sources.arrays import DEFAULT_CACHE_BYTES
 from organella.sources.folder import FolderSource
 from organella.sources.store import MANIFEST, StoreSource

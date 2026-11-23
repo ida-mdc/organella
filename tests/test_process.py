@@ -10,7 +10,7 @@ from conftest import VOXEL_UM
 from organella.run.process import process
 from organella.core.settings import Settings
 from organella.measure import DEFAULT
-from organella.sinks import ParquetSink
+from organella.report.sink import ParquetSink
 from organella.sources import FolderSource
 
 

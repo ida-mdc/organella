@@ -2,12 +2,12 @@ import dask.array as da
 import numpy as np
 import polars as pl
 
-from organella.run.process import SampleRef
+from organella.core.source import SampleRef
 from organella.run.process import process
 from organella.core.settings import Settings
 from organella.core import Kind, RowType, Sample, Structure, VoxelSize
-from organella.sinks import ParquetSink
-from organella.sinks.parts import ParquetParts
+from organella.report.sink import ParquetSink
+from organella.run.parts import ParquetParts
 
 
 class Counting:

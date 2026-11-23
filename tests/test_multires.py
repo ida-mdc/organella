@@ -191,7 +191,7 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
     from organella.core import Kind, Sample, Structure, VoxelSize
     from organella.geometry.writer import FILENAME, GeometryWriter
     from organella.measure import DEFAULT
-    from organella.sinks import ParquetSink
+    from organella.report.sink import ParquetSink
 
     z, y, x = np.indices((70, 70, 70))
     ball = ((z - 35) ** 2 + (y - 35) ** 2 + (x - 35) ** 2 <= 30 ** 2) * (1 + 0.15 * np.sin(z / 2.0) * np.cos(y / 2.5) > 0)

@@ -70,7 +70,7 @@ def test_an_n5_array_comes_back_in_z_y_x_order(tmp_path):
 def test_a_manifest_over_an_n5_store_clips_in_the_right_axes(tmp_path):
     """The mask and the crop are z, y, x. With the store's axes swapped the clip keeps the wrong voxels."""
     import tifffile
-    from organella.run.prepare import prepared
+    from organella.measure.prepare import prepared
     from organella.core.settings import Settings
 
     z, y, x = 4, 6, 8

@@ -1,7 +1,7 @@
 """The data model every other package works on, and the words for it.
 
 - sample: ``Sample``, one measured thing on one voxel grid. The command line and the report call it an *object*
-  (``object_id``, row type "object", ``--object-noun``); with cell data it is a *cell*. ``SampleRef`` (in ``run``) names
+  (``object_id``, row type "object", ``--object-noun``); with cell data it is a *cell*. ``SampleRef`` (in ``core.source``) names
   one before it is opened.
 - structure: ``Structure``, one segmented thing in a sample (mitochondria, nucleus). Flags and report columns call it an
   *entity* (``--entities``, ``entity_name``, row type "entity"); both words mean the same thing.

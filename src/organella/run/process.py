@@ -4,57 +4,22 @@ from __future__ import annotations
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Protocol, Sequence
+from typing import Sequence
 
 import polars as pl
 
 from organella.core import RowType, Sample
-from organella.run.prepare import prepared
+from organella.core.source import SampleSource
+from organella.geometry.writer import GeometryWriter
+from organella.measure.protocol import Measurement
+from organella.measure.prepare import prepared
 from organella.core.settings import Settings
 from organella.core.findings import Shared
-
-if TYPE_CHECKING:  # each names the one implementation of what ``process`` writes to; importing them here would be circular
-    from organella.geometry.writer import GeometryWriter
-    from organella.sinks import ParquetSink
-    from organella.sinks.parts import ParquetParts
+from organella.report.footer import RunInfo
+from organella.report.sink import ParquetSink
+from organella.run.parts import ParquetParts
 
 log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class SampleRef:
-    """A sample named before it is opened, so one that cannot be opened is a failure of its own."""
-
-    id: str
-    open: Callable[[], Sample]
-    signature: str = ""   # what the sample's rows depend on beyond the settings (its files, how they are read); see ``process``
-
-
-class SampleSource(Protocol):
-    """Where samples come from (a folder of images, a store); opening one is cheap, its arrays stay lazy."""
-
-    def samples(self) -> Iterable[SampleRef]: ...
-
-
-class Measurement(Protocol):
-    """One thing measured on a sample, as rows by type. One pass may feed several row types."""
-
-    def measure(self, sample: Sample, settings: Settings, shared: Shared) -> Mapping[RowType, pl.DataFrame]: ...
-
-
-@dataclass(frozen=True)
-class RunInfo:
-    """How the run went: what the report's footer records."""
-
-    seconds: float
-    per_object_seconds: dict[str, float]
-    failures: dict[str, str]
-    reach_um: float | None = None   # how far a distance to another structure is exact; past it, it reads as this
-
-    @property
-    def n_objects(self) -> int:
-        return len(self.per_object_seconds)
 
 
 def process(

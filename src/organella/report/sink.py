@@ -1,22 +1,14 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Sequence
 
 import polars as pl
 
-import organella
-from organella.run.process import RunInfo
-from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, cast_null_columns, coloured, write_report
+from organella.report.file import cast_null_columns, coloured, write_report
+from organella.report.footer import RunInfo, run_footer
 
-PRIVACY_SUMMARY = [
-    "- object folder paths and the names of the volumes read",
-    "- voxel size, extent and per-structure measurements",
-    "- no pixel data: geometry is written beside the report, never into it",
-]
 
 
 @dataclass(frozen=True)
@@ -36,28 +28,9 @@ class ParquetSink:
 
     def write(self, rows: pl.DataFrame, run: RunInfo) -> None:
         rows = rows.sort("object_id", "obs_level", maintain_order=True).pipe(cast_null_columns).pipe(self._coloured)
-        write_report(rows, self.path, self._footer(run))
+        write_report(rows, self.path, run_footer(run, self.path.stem, self.description, self.paths, self.root, self.noun))
 
     def _coloured(self, rows: pl.DataFrame) -> pl.DataFrame:
         if not self.colours or "entity_name" not in rows.columns:
             return rows
         return coloured(rows, dict(self.colours))
-
-    def _footer(self, run: RunInfo) -> dict[str, str]:
-        footer = {
-            FOOTER + "project_name": self.path.stem, DESCRIPTION_KEY: self.description, FOOTER + "version": organella.__version__,
-            FOOTER + "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), FOOTER + "loader": "organella",
-            FOOTER + "paths": json.dumps(list(self.paths)),
-            FOOTER + "processing_stats": json.dumps({
-                "wall_s": round(run.seconds, 3), "n_objects": run.n_objects, "n_failed": len(run.failures),
-                "seconds_per_object": {k: round(v, 1) for k, v in run.per_object_seconds.items()}}),
-            FOOTER + "privacy_summary": json.dumps(PRIVACY_SUMMARY),
-        }
-        if self.root is not None:
-            footer[FOOTER + "base_dir"] = str(self.root.resolve())
-        if run.reach_um is not None:
-            footer[REACH_KEY] = repr(float(run.reach_um))
-        if self.noun:
-            footer[NOUN_KEY] = self.noun
-        return footer
-

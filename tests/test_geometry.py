@@ -7,14 +7,14 @@ import pytest
 import SimpleITK as sitk
 
 from organella.run.process import process
-from organella.run.process import SampleRef
+from organella.core.source import SampleRef
 from organella.core.settings import Settings, parse_geometry_as
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.geometry.rows import ellipsoid_of
 from organella.geometry.writer import FILENAME, GeometryWriter
 from organella.measure import DEFAULT
 from organella.measure.per_label import counts_and_centroids
-from organella.sinks import ParquetSink
+from organella.report.sink import ParquetSink
 
 
 class OneSample:
