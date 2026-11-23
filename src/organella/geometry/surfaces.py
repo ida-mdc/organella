@@ -46,6 +46,8 @@ RAW_VERTICES = 4_000_000
 # before it is taken outside.
 COARSE_PIECES_GROWTH = 1.1
 COARSE_PIECES_SLACK = 5
+# What marching cubes and contour tracing raise when a field has no surface to give.
+_MESHING_ERRORS = (ValueError, RuntimeError)
 
 
 def choose_surface(sphericity: float | None, aspect: float | None, branches: float | None, has_skeleton: bool,
@@ -195,8 +197,8 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
         if max_vertices and len(xyz) > max_vertices and len(faces) > 100:  # a fixed fraction bounds nothing, so cap the count
             xyz, faces = decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
         payload = quantised_payload(xyz, faces.astype(np.uint32))
-    except Exception as error:  # a speck too small to enclose a surface is ordinary
-        log.debug("meshing failed (%s); emitting no geometry", error)
+    except _MESHING_ERRORS as error:   # marching cubes and the distance transform refuse a speck that encloses no surface
+        log.warning("meshing failed (%s); emitting no geometry", error)
         return b"", []
     finest_pieces = pieces(xyz, faces)
     levels, previous, stride = [], len(xyz), step
@@ -213,8 +215,8 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
             cx, cf = mesh_at(stride, 0.0)
             if pieces(cx, cf) > COARSE_PIECES_GROWTH * finest_pieces + COARSE_PIECES_SLACK:
                 cx, cf = mesh_at(stride, _grown(stride, first, finest))
-        except Exception as error:   # a level the field cannot give (nothing left at this step) ends the ladder
-            log.debug("no coarser mesh at step %d (%s)", stride, error)
+        except _MESHING_ERRORS as error:   # a level the field cannot give (nothing left at this step) ends the ladder
+            log.warning("no coarser mesh at step %d (%s)", stride, error)
             break
         if len(cx) < 4 or len(cx) >= previous * 0.7:
             continue
@@ -244,6 +246,6 @@ def generate_outline(binary: np.ndarray, origin_yx: Sequence[int], voxel_um: Seq
             edges.append((np.column_stack([np.arange(n), (np.arange(n) + 1) % n]) + offset).astype(np.uint32))
             offset += n
         return quantised_payload(np.vstack(vertices), np.vstack(edges)) if vertices else b""
-    except Exception as error:
-        log.debug("outlining failed (%s); emitting no geometry", error)
+    except _MESHING_ERRORS as error:
+        log.warning("outlining failed (%s); emitting no geometry", error)
         return b""

@@ -153,5 +153,8 @@ def _usable(path: Path, fingerprint: str) -> bool:
     try:
         recorded = json.loads((path.parent / SETTINGS_FILENAME).read_text())["fingerprint"]
         return recorded == fingerprint and pl.scan_parquet(path).select(pl.len()).collect().item() > 0
-    except Exception:
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, KeyError, TypeError, pl.exceptions.PolarsError) as error:   # unreadable json, or a parquet that does not open
+        log.warning("not reusing the geometry at %s: %s", path, error)
         return False
