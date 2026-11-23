@@ -139,7 +139,6 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .totals-row { font-size: .74rem; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3);
   display: flex; flex-direction: column; justify-content: center; }
 .totals-row .unit { text-transform: none; letter-spacing: 0; font-size: .8rem; }
-.charts-row-compact { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) !important; }
 .charts-row, .pair-panels { display: grid; gap: 20px;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 /* A chart is a card: its title, its plot and what it is made of stay together, and the next
@@ -288,7 +287,6 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .main.docked > #s-3d .ctrl-bar { gap: .45rem .8rem; margin: .5rem 0 .6rem; font-size: .78rem; }
 .main.docked .stage-holder { height: clamp(320px, 62vh, 860px) !important; border-radius: 6px;
   border-color: var(--rule); box-shadow: inset 0 0 36px rgba(70, 60, 30, .06); }
-.explain-body { font-size: .78rem; }
 .dock-tabs { display: none; gap: .2rem; margin: .1rem 0 .7rem; border-bottom: 1px solid var(--rule); }
 .main.docked .dock-tabs { display: flex; }
 .dock-tab { font: inherit; font-size: .82rem; padding: .3rem .9rem; border: 0; background: none;
@@ -330,16 +328,11 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 
 .explain { margin-top: .9rem; padding-top: .85rem; border-top: 1px solid var(--rule);
   font-size: .8rem; line-height: 1.5; }
-.explain-empty { color: var(--ink-3); text-align: center; margin: 0; padding: .8rem 1rem;
-  border: 1px dashed var(--rule-2); border-radius: 6px; }
-.explain-head { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
-.explain-title { font-family: var(--serif); font-size: 1.12rem; font-weight: 600; color: var(--ink);
-  line-height: 1.25; }
 .explain-release { font: inherit; font-size: .7rem; padding: .1rem .6rem; white-space: nowrap;
   color: var(--ink-2); background: var(--surface); border: 1px solid var(--rule-2);
   border-radius: 999px; cursor: pointer; }
 .explain-release:hover { border-color: var(--ink-3); color: var(--ink); }
-.explain-body { color: var(--ink-2); margin: .35rem 0 .45rem; }
+.explain-body { font-size: .78rem; color: var(--ink-2); margin: .35rem 0 .45rem; }
 .explain-scope { color: var(--ink-3); font-size: .74rem; margin: 0 0 .6rem; }
 .explain label { display: block; margin: .5rem 0 0; color: var(--ink-2); }
 .explain .form-range { width: 100% !important; accent-color: var(--accent); margin: 0; }
@@ -442,7 +435,7 @@ html { scroll-behavior: smooth; }
 .chart-cell { box-shadow: 0 0 0 rgba(20, 30, 40, 0);
   transition: background .2s, border-color .2s, box-shadow .2s, transform .2s; }
 .chart-cell:hover { box-shadow: 0 6px 20px rgba(20, 30, 40, .07); border-color: var(--rule-2); }
-.chart-cell.has-cells-card, .has-cells .nsewdrag { cursor: pointer; }
+.has-cells .nsewdrag { cursor: pointer; }
 @keyframes flash-ring { 0% { box-shadow: 0 0 0 0 rgba(28, 92, 171, .55); }
   100% { box-shadow: 0 0 0 14px rgba(28, 92, 171, 0); } }
 .chart-cell.flash, #s-3d.flash { animation: flash-ring .9s ease-out; }
@@ -525,9 +518,6 @@ body { background-color: var(--paper); }
 .diff-bar { height: 8px; }
 
 
-.group-strip { margin: .5rem 0 .2rem; }
-.group-strip-label { font-size: .72rem; color: var(--ink-3); margin-bottom: .25rem; }
-.group-strip canvas { display: block; width: 100%; border-radius: 8px; background: #0d1218; padding: 4px 6px; box-sizing: border-box; }
 
 /* Which structure the section is about stays in view while its charts scroll past: pinned under
    the top bar, larger than the other pills, and the chosen one ringed in its own colour. */

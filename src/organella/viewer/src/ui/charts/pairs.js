@@ -91,7 +91,6 @@ function pairPanels(host, opts) {
   var pairLabel = function(pair){ return dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]); };
   var drawPair = function(pair) {
     row.innerHTML = '';
-    var xRange = undefined;
     var panel = chartCell(row);
     panel.style.maxWidth = '520px';
     // A pair of distances is for instances of one structure; a group's pair is for groups,
@@ -123,7 +122,7 @@ function pairPanels(host, opts) {
     drawPlot(plotEl, traces, {
       margin:{l:56, r:12, t:34, b:48}, height:300,
       title:{ text: dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]) },
-      xaxis:{ title:'within (µm) of both', rangemode:'tozero', range:xRange },
+      xaxis:{ title:'within (µm) of both', rangemode:'tozero' },
       yaxis:{ title:'% of ' + pluralise(member), range:[0, 103], dtick:25, ticksuffix:'%' },
       showlegend:false
     });

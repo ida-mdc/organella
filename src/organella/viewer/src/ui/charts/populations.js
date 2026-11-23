@@ -128,13 +128,6 @@ function distributionPanel(host, opts) {
   if (!series.length) return null;
   var el = chartCell(host, { width: opts.width || PANEL_WIDTH });
   if (opts.explain) explainButton(el, opts.explain);
-  if (opts.heading) {
-    var heading = document.createElement('div');
-    heading.style.cssText = 'font-size:.72rem;font-weight:600;color:' + CS.ink
-      + ';margin-bottom:2px;display:flex;align-items:center;gap:5px';
-    heading.innerHTML = opts.heading;
-    el.appendChild(heading);
-  }
   var plotEl = document.createElement('div');
   el.appendChild(plotEl);
 
@@ -142,31 +135,7 @@ function distributionPanel(host, opts) {
   var bars = isSingleValued(series);
   var bracketed = false, dotsDrawn = false;
   var traces, layout;
-  // Which style actually got drawn, not which was asked for: a histogram of one value per
-  // facet falls back to boxes, and the chance line goes on a different axis for each.
-  var drawn = bars ? 'bar' : (plotStyle === 'histogram' ? 'histogram' : 'box');
-  // The reference each facet is read against, where the caller has one.
-  var chanceOf = function(f) {
-    var at = opts.chanceBy ? opts.chanceBy[f.name] : null;
-    return at != null && isFinite(at) ? at : null;
-  };
-  var chances = series.map(chanceOf).filter(function(v){ return v != null; });
-  // A reference outside the data would sit off an autoranged panel, and a line nobody can see is worse than
-  // none. So wherever a reference is drawn, the axis is told to hold it. Both sides matter:
-  //   above the data, the population is closer, or leans harder, than the reference;
-  //   below the data, the opposite. A panel of nearly equal values would hide this one.
-  // This is computed once here and not per branch, because a single value per facet is drawn as a bar and
-  // needs it just as much as a box does.
   var dataSpan = seriesSpan(series);
-  var beyond = chances.filter(function(v) {
-    return v < dataSpan.min || v > dataSpan.max;
-  });
-  var heldRange = function() {
-    if (!beyond.length) return null;
-    var low = Math.min.apply(null, [dataSpan.min].concat(beyond));
-    var high = Math.max.apply(null, [dataSpan.max].concat(beyond));
-    return [Math.min(0, low), high > 0 ? high * 1.08 : 0];
-  };
 
   if (bars) {
     traces = [{ type:'bar', width: series.map(function(){ return 0.4; }),
@@ -180,15 +149,11 @@ function distributionPanel(host, opts) {
       title:{ text: opts.title }, showlegend:false,
       xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' },
       yaxis:{ title: opts.unit || null, rangemode:'tozero',
-              range: (opts.range ? opts.range.slice() : null) || heldRange() || undefined } };
+              range: opts.range ? opts.range.slice() : undefined } };
   } else if (plotStyle === 'histogram') {
     // Every facet binned on one grid, as a share of its own population, so the shapes are
     // comparable however many instances each facet holds.
     var grid = histogramOf(series, 24);
-    if (!grid) {
-      // One value across every facet: there is no shape to bin, so say the number.
-      grid = null;
-    }
     traces = grid ? series.map(function(f) {
       var binned = grid.of(f.values);
       return { type:'scatter', mode:'lines', name:f.label + ' (n=' + f.values.length + ')',
@@ -216,7 +181,6 @@ function distributionPanel(host, opts) {
       layout.xaxis = { type:'category', showticklabels:false, ticks:'' };
       layout.yaxis = { title: opts.unit || null,
                        range: flatRange(histSpanOf, opts) || undefined };
-      drawn = 'box';
     }
   } else {
     traces = [];
@@ -236,17 +200,14 @@ function distributionPanel(host, opts) {
         marker:{ symbol:'diamond', size:9, color:f.color, line:{ color:CS.ink, width:1.2 } },
         hovertemplate:'%{text}: %{y:.3g}<extra>median of one ' + noun() + '</extra>' });
     });
-    var span = beyond.length
-      ? { min: Math.min.apply(null, [dataSpan.min].concat(beyond)),
-          max: Math.max.apply(null, [dataSpan.max].concat(beyond)) }
-      : dataSpan;
+    var span = dataSpan;
     // The axis is a category axis by decree: Plotly reads group names such as "6" and "7" as numbers, puts
     // the boxes at x = 6 and 7 and leaves the diamonds, on [-0.5, n - 0.5], far to their left.
     layout = { margin:{l:54,r:6,t:28,b:opts.showFacetTicks ? 52 : 22}, height:opts.height || PANEL_HEIGHT,
       title:{ text: opts.title }, showlegend:false,
       xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' },
       yaxis:{ title: opts.unit || null,
-              range: flatRange(span, opts) || heldRange()
+              range: flatRange(span, opts)
                 || (opts.range ? opts.range.slice() : undefined) } };
     if (dotsDrawn) {
       layout.xaxis2 = { overlaying:'x', range:[-0.5, series.length - 0.5], visible:false,
@@ -265,23 +226,6 @@ function distributionPanel(host, opts) {
       if (forBrackets.length) bracketLayout(layout, forBrackets, span);
       bracketed = true;
     }
-  }
-
-  // The chance distribution's median, per facet: the distance that half the object sits within of that structure.
-  // It is dotted, and drawn on whichever axis carries the distance: across the panel over each box, or along
-  // the panel where a histogram puts the distance on x. A box sitting below its line is closer to the structure
-  // than the object's shape alone puts it.
-  if (chances.length) {
-    layout.shapes = layout.shapes || [];
-    series.forEach(function(f, i) {
-      var at = chanceOf(f);
-      if (at == null) return;
-      layout.shapes.push(drawn === 'histogram'
-        ? { type:'line', xref:'x', yref:'paper', x0:at, x1:at, y0:0, y1:1,
-            line:{ color:f.color, width:1, dash:'dot' } }
-        : { type:'line', xref:'x', yref:'y', x0:i - 0.42, x1:i + 0.42, y0:at, y1:at,
-            line:{ color:CS.ink3, width:1.2, dash:'dot' } });
-    });
   }
 
   // A line the panel is read against - 50% for the baseline scores - drawn across the
