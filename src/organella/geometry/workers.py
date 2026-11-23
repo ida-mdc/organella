@@ -1,7 +1,7 @@
 """Worker processes for the heavy, single-threaded steps of meshing.
 
 Meshing one instance is mostly numpy and C code. That code holds the interpreter or fights over memory bandwidth.
-Mesh decimation is also not safe in two threads at once (see ``multires._DECIMATION_LOCK``).
+Mesh decimation is also not safe in two threads at once (see ``levels._DECIMATION_LOCK``).
 So threads do not make meshing faster.
 Separate processes have neither limit. A step handed to ``run`` is executed in one of a few worker processes while the
 calling thread waits, and the lock only ever has one holder per process.

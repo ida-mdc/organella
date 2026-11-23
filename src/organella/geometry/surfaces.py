@@ -19,8 +19,8 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.measure import find_contours, marching_cubes
 
-from organella.geometry import multires
-from organella.geometry.multires import DECIMATION_AGGRESSION, decimated, pieces
+from organella.geometry import levels
+from organella.geometry.levels import DECIMATION_AGGRESSION, decimated, pieces
 from organella.geometry.payloads import quantised_payload
 
 log = logging.getLogger(__name__)
@@ -123,7 +123,7 @@ def _grown(stride: int, first: int, finest: float) -> float:
 def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um: Sequence[float], step_size: int = 1,
                          smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
-                         coarsest_vertices: int = multires.COARSEST_VERTICES, min_vertices: int = multires.MIN_VERTICES) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
+                         coarsest_vertices: int = levels.COARSEST_VERTICES, min_vertices: int = levels.MIN_VERTICES) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
     """Mesh a (Z, Y, X) mask by marching cubes on a signed distance field.
 
     Returns a quantised payload (empty if meshing fails), and up to ``coarser`` further meshes of the same field as

@@ -11,7 +11,7 @@ import polars as pl
 import pytest
 from skimage.measure import marching_cubes
 
-from organella.geometry import multires
+from organella.geometry import levels as mesh_levels, multires
 from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
@@ -39,11 +39,11 @@ def _draco_of(data: bytes):
     return np.column_stack([points[:, 0], -points[:, 2], points[:, 1]]), np.asarray(mesh.faces, dtype=np.uint32), ids
 
 
-def build_levels(xyz, faces, fragment_vertices=multires.FRAGMENT_VERTICES, error_share=None, **options):
+def build_levels(xyz, faces, fragment_vertices=mesh_levels.FRAGMENT_VERTICES, error_share=None, **options):
     """One mesh's levels as fragments, every one of them unless ``error_share`` says where to stop, and the surface the geometry
     file keeps for it."""
-    ladder, stored = multires.level_meshes(xyz, faces, **options)
-    return multires.cut_levels([ladder], fragment_vertices, error_share), stored
+    ladder, stored = mesh_levels.level_meshes(xyz, faces, **options)
+    return mesh_levels.cut_levels([ladder], fragment_vertices, error_share), stored
 
 
 def blob_mesh(size=56):
@@ -62,8 +62,8 @@ def mesh():
 def test_area_and_pieces_of_a_triangle_mesh():
     xyz = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0], [5, 5, 5], [6, 5, 5], [5, 6, 5], [9, 9, 9]], np.float32)   # the last vertex is in no face
     faces = np.array([[0, 1, 2], [3, 4, 5]])
-    assert multires.area(xyz, faces) == pytest.approx(2.0 + 0.5)
-    assert multires.pieces(xyz, faces) == 2          # a vertex no face uses is not a piece
+    assert mesh_levels.area(xyz, faces) == pytest.approx(2.0 + 0.5)
+    assert mesh_levels.pieces(xyz, faces) == 2          # a vertex no face uses is not a piece
 
 
 def test_a_big_mesh_gets_levels_each_coarser_than_the_one_before(mesh):
@@ -138,8 +138,8 @@ if not (shutil.which("node") and VALIDATOR.exists()) and os.environ.get("CI"):
 @pytest.mark.skipif(not (shutil.which("node") and VALIDATOR.exists()), reason="needs node and `npm ci` in tools/viewer")
 def test_a_structure_tileset_passes_the_3d_tiles_validator_with_no_errors_and_no_warnings(mesh, tmp_path):
     xyz, faces = mesh
-    ladders = [multires.level_meshes(xyz + shift, faces, coarsest_vertices=300)[0] for shift in (0.0, 3.0)]
-    write_tileset(tmp_path, multires.cut_levels(ladders, 400))
+    ladders = [mesh_levels.level_meshes(xyz + shift, faces, coarsest_vertices=300)[0] for shift in (0.0, 3.0)]
+    write_tileset(tmp_path, mesh_levels.cut_levels(ladders, 400))
     run = subprocess.run([str(VALIDATOR), "--tilesetFile", str(tmp_path / "tileset.json")], capture_output=True, text=True, timeout=300)
     report = json.loads(run.stdout[run.stdout.index("{"):run.stdout.rindex("}") + 1])
     problems = [i["message"] for i in report["issues"] if i["severity"] in ("ERROR", "WARNING")]
@@ -148,15 +148,15 @@ def test_a_structure_tileset_passes_the_3d_tiles_validator_with_no_errors_and_no
 
 def test_levels_much_coarser_than_the_structure_is_big_are_not_cut_but_the_two_finest_always_are(mesh):
     xyz, faces = mesh
-    ladder, _ = multires.level_meshes(xyz, faces, coarsest_vertices=300)
-    everything = multires.cut_levels([ladder], 400, error_share=None)
+    ladder, _ = mesh_levels.level_meshes(xyz, faces, coarsest_vertices=300)
+    everything = mesh_levels.cut_levels([ladder], 400, error_share=None)
     extent = float((xyz.max(axis=0) - xyz.min(axis=0)).max())
     assert len(everything) >= 4 and everything[-1].error_um > 0.01 * extent
-    limited = multires.cut_levels([ladder], 400)
+    limited = mesh_levels.cut_levels([ladder], 400)
     assert 2 <= len(limited) < len(everything)
     assert all(level.error_um <= 0.01 * extent for level in limited[2:])
     assert [l.error_um for l in limited] == [l.error_um for l in everything[:len(limited)]]      # the same levels, only fewer
-    assert len(multires.cut_levels([ladder], 400, error_share=1e-9)) == 2
+    assert len(mesh_levels.cut_levels([ladder], 400, error_share=1e-9)) == 2
 
 
 def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_whose_they_are(mesh, tmp_path):
@@ -212,18 +212,18 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
 
 def test_a_simplifier_that_stalls_ends_the_ladder_and_does_not_pad_it_with_wrecked_levels(monkeypatch, mesh):
     xyz, faces = mesh
-    monkeypatch.setattr(multires, "decimated", lambda x, f, r, **o: (x, f))     # what it does on a network of thin pieces
+    monkeypatch.setattr(mesh_levels, "decimated", lambda x, f, r, **o: (x, f))     # what it does on a network of thin pieces
     levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     assert len(levels) == 1 and len(coarse_xyz) == len(xyz)       # nothing coarser it could honestly offer
 
 
 def test_no_level_has_folded_over_triangles():
     xyz, faces = blob_mesh()
-    assert multires._folded(xyz, faces) < 0.001
+    assert mesh_levels._folded(xyz, faces) < 0.001
     levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=300)
-    assert len(levels) >= 2 and multires._folded(coarse_xyz, coarse_faces) <= multires.MAX_FOLDED
+    assert len(levels) >= 2 and mesh_levels._folded(coarse_xyz, coarse_faces) <= mesh_levels.MAX_FOLDED
     scrambled = np.random.default_rng(0).permutation(len(xyz))      # a mesh whose triangles point every way is folded all over
-    assert multires._folded(xyz, scrambled[faces]) > 0.3
+    assert mesh_levels._folded(xyz, scrambled[faces]) > 0.3
 
 
 def sheet_mesh():
