@@ -10,7 +10,7 @@ import polars as pl
 
 import organella
 from organella.run.process import RunInfo
-from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, write_report
+from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, cast_null_columns, coloured, write_report
 
 PRIVACY_SUMMARY = [
     "- object folder paths and the names of the volumes read",
@@ -35,13 +35,13 @@ class ParquetSink:
     root: Path | None = None
 
     def write(self, rows: pl.DataFrame, run: RunInfo) -> None:
-        rows = rows.sort("object_id", "obs_level", maintain_order=True).pipe(_without_null_columns).pipe(self._coloured)
+        rows = rows.sort("object_id", "obs_level", maintain_order=True).pipe(cast_null_columns).pipe(self._coloured)
         write_report(rows, self.path, self._footer(run))
 
     def _coloured(self, rows: pl.DataFrame) -> pl.DataFrame:
         if not self.colours or "entity_name" not in rows.columns:
             return rows
-        return rows.with_columns(entity_colour=pl.col("entity_name").replace_strict(dict(self.colours), default=None))
+        return coloured(rows, dict(self.colours))
 
     def _footer(self, run: RunInfo) -> dict[str, str]:
         footer = {
@@ -61,7 +61,3 @@ class ParquetSink:
             footer[NOUN_KEY] = self.noun
         return footer
 
-
-def _without_null_columns(rows: pl.DataFrame) -> pl.DataFrame:
-    """A column that is empty everywhere has no type; the viewer's parquet reader needs one."""
-    return rows.with_columns(pl.col(c).cast(pl.String) for c, t in rows.schema.items() if t == pl.Null)

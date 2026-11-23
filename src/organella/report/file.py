@@ -49,15 +49,25 @@ def set_description(path: Path, text: str) -> None:
     write_report(rows, path, {**footer, DESCRIPTION_KEY: text})
 
 
+def cast_null_columns(rows: pl.DataFrame) -> pl.DataFrame:
+    """A column that is empty everywhere has no type; the viewer's parquet reader needs one."""
+    return rows.with_columns(pl.col(c).cast(pl.String) for c, t in rows.schema.items() if t == pl.Null)
+
+
+def coloured(rows: pl.DataFrame, colours: dict[str, str]) -> pl.DataFrame:
+    """The rows with an ``entity_colour`` column: the colour of each row's structure, null where the palette has none."""
+    return rows.with_columns(entity_colour=pl.col("entity_name").replace_strict(colours, default=None))
+
+
 def recolour(path: Path, colours: dict[str, str]) -> int:
     """Write ``colours`` into an existing report's entity rows; returns how many structures were coloured. Colouring is
     presentation, and a run takes minutes, so this lets a palette be tried against a report that already exists."""
     rows, footer = read_report(path)
     if "entity_name" not in rows.columns:
         raise ValueError(f"{path} has no entity rows to colour")
-    coloured = rows.with_columns(entity_colour=pl.col("entity_name").replace_strict(colours, default=None))
-    write_report(coloured, path, footer)
-    return int(coloured.filter(pl.col("row_type") == "entity")["entity_colour"].is_not_null().sum())
+    recoloured = coloured(rows, colours)
+    write_report(recoloured, path, footer)
+    return int(recoloured.filter(pl.col("row_type") == "entity")["entity_colour"].is_not_null().sum())
 
 
 def merge_reports(sources: Sequence[Path], output: Path) -> int:
@@ -73,7 +83,7 @@ def merge_reports(sources: Sequence[Path], output: Path) -> int:
                 raise ValueError(f"object {object_id} is in both {seen[object_id]} and {path}")
             seen[object_id] = path
     rows = pl.concat([r for r, _ in parts], how="diagonal_relaxed").sort("object_id", "obs_level", maintain_order=True)
-    rows = rows.with_columns(pl.col(c).cast(pl.String) for c, t in rows.schema.items() if t == pl.Null)
+    rows = cast_null_columns(rows)
     footers = [f for _, f in parts]
     # Distances are exact only up to the shortest reach any part was measured with.
     reaches = [float(f[REACH_KEY]) for f in footers if REACH_KEY in f]
