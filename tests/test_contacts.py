@@ -58,3 +58,13 @@ def test_an_instance_searched_in_tiles_finds_the_same_gaps(monkeypatch):
 
 def test_no_pairs_gives_an_empty_table_with_its_columns():
     assert merged([], "m").columns == ["contact_entity", "contact_label_a", "contact_label_b", "contact_gap_um"]
+
+
+def test_a_gap_exactly_as_wide_as_the_limit_is_a_contact():
+    from organella.measure.contacts import _gaps_around
+    for voxel, steps, limit in ((0.1, 3, 0.3), (0.04, 7, 0.28), (0.01, 3, 0.03)):
+        window = np.zeros((3, 3, 20), np.uint8)
+        window[:, :, 2], window[:, :, 2 + steps] = 1, 2
+        pairs = _gaps_around(window, 1, (voxel,) * 3, limit)
+        assert pairs.height == 1, (voxel, steps, limit)
+        assert _gaps_around(window, 1, (voxel,) * 3, limit * 0.98).height == 0     # a limit just under the gap is no contact

@@ -34,7 +34,9 @@ def _gaps_around(window: np.ndarray, label: int, spacing_um: tuple[float, ...], 
         return pl.DataFrame(schema=_PAIRS)
     to_this_one = distance_to_voxels(window == label, spacing_um)
     nearest = pl.DataFrame({"b": window[others], "gap": to_this_one[others].astype(np.float64)}).group_by("b").min()
-    return nearest.filter(pl.col("gap") <= max_gap_um).select(
+    # The gaps come from a float32 distance transform, so a gap exactly as wide as the limit can read a rounding step above
+    # it (three 0.1 µm voxels give 0.30000001, not 0.3). The limit is rounded the same way before the comparison.
+    return nearest.filter(pl.col("gap") <= float(np.float32(max_gap_um)) * (1 + 1e-6)).select(
         pl.min_horizontal(pl.lit(label), pl.col("b")).cast(pl.Int64).alias("a"),
         pl.max_horizontal(pl.lit(label), pl.col("b")).cast(pl.Int64).alias("b"),
         "gap",
