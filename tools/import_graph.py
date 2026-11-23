@@ -73,9 +73,16 @@ def edges(source: Path = SOURCE) -> dict[str, set[str]]:
     return graph
 
 
+# Folders that group packages by role (model, view, control) and are not packages themselves.
+ROLE_FOLDERS = {"model", "view", "control"}
+
+
 def package_of(module: str) -> str:
-    parts = module.split(".")
-    return parts[1] if len(parts) > 1 else ""
+    """``organella.model.core.settings`` is in the package ``core``; ``organella.cli.group`` in ``cli``."""
+    parts = module.split(".")[1:]
+    if parts and parts[0] in ROLE_FOLDERS:
+        parts = parts[1:]
+    return parts[0] if parts else ""
 
 
 def upward_imports(graph: dict[str, set[str]]) -> list[str]:
