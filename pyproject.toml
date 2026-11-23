@@ -74,6 +74,11 @@ path = "src/organella/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/organella"]
 
+# hatch reads only the root .gitignore, so the sdist lists what goes in; node_modules lives in a nested one
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
+exclude = ["node_modules"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
