@@ -65,6 +65,14 @@ def test_the_built_page_runs_its_script_to_the_end_with_no_dom(tmp_path):
 
 
 @needs_tools
+def test_the_models_statistics_match_values_worked_out_by_numpy_and_scipy(tmp_path):
+    page = tmp_path / "page.html"
+    page.write_text(build())
+    run = subprocess.run(["node", "model-check.mjs", str(page)], cwd=TOOLS, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr[-2000:]
+
+
+@needs_tools
 def test_a_report_from_this_pipeline_draws_in_a_real_browser_and_knows_whether_it_is_a_plane(served):
     dimension, url = served
     run = subprocess.run(["node", "browser-check.mjs", url, "120"], cwd=TOOLS, capture_output=True, text=True, timeout=180)

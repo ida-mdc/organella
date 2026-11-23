@@ -307,6 +307,25 @@ function polarFrame(axis) {
   return { a: axis, u: best.u };
 }
 
+/**
+ * What a facet's rows would put in each of `bins` angle wedges if their structure ignored the axis and lay anywhere in
+ * its objects: each object's own share of shape per wedge, weighted by how much of the structure it has. Null where
+ * the report did not measure an object's shape.
+ */
+function polarChanceShare(rows, ref, bins) {
+  var sum = new Array(bins).fill(0), whole = 0, byObject = {};
+  var sizes = polarWeights(rows);
+  rows.forEach(function(r, i){ byObject[r.object_id] = (byObject[r.object_id] || 0) + sizes[i]; });
+  var complete = Object.keys(byObject).every(function(id) {
+    var axis = polarOffset(id, ref), mine = axis && polarShapeShare(id, axis.unit);
+    if (!mine) return false;
+    mine.forEach(function(v, k){ sum[k] += v * byObject[id]; });
+    whole += byObject[id];
+    return true;
+  });
+  return complete && whole ? sum.map(function(v){ return v / whole; }) : null;
+}
+
 /** Signed angle in degrees from the reference axis, in the plane of that frame. */
 function polarAngleDeg(unit, frame) {
   return Math.atan2(polDot(unit, frame.u), polDot(unit, frame.a)) * 180 / Math.PI;

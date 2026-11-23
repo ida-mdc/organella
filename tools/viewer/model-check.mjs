@@ -1,0 +1,74 @@
+// Call the page's model functions on small fixed inputs and compare with numbers worked out by hand or by numpy/scipy.
+//
+//   node model-check.mjs page.html     prints "ok" and exits 0, or lists every mismatch and exits 1
+//
+// The built script runs in `vm` with no DOM, as in load-check.mjs; the expected values were computed with
+// numpy.percentile, numpy.corrcoef, scipy.stats.mannwhitneyu(method='exact') and exact binomial counts.
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const html = readFileSync(process.argv[2], 'utf8');
+const script = [...html.matchAll(/<script>\n([\s\S]*?)<\/script>/g)][0][1];
+const context = vm.createContext({ console, setTimeout, clearTimeout });
+vm.runInContext(script, context);
+const call = (source) => vm.runInContext(`JSON.stringify(${source})`, context);
+const run = (source) => JSON.parse(call(source));
+
+const failures = [];
+function near(name, got, want, tolerance = 1e-9) {
+  const flat = (v) => (Array.isArray(v) ? v : [v]);
+  const g = flat(got), w = flat(want);
+  if (g.length !== w.length || g.some((x, i) => !(Math.abs(x - w[i]) <= tolerance))) {
+    failures.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  }
+}
+
+// Box: 1..20 plus three outliers. numpy: quartiles 4.5, 10, 15.5; whiskers 1 and 20; outliers -50, -40, 100.
+const box = run('boxSummary([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,100,-50,-40,null,NaN], 120)');
+near('box n', box.n, 23);
+near('box quartiles', [box.q1, box.median, box.q3], [4.5, 10, 15.5]);
+near('box whiskers', [box.low, box.high], [1, 20]);
+near('box outliers', box.outliers, [-50, -40, 100]);
+// Thinned to two outliers: the two extremes stay.
+near('box thinned', run('boxSummary([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,100,-50,-40], 2)').outliers, [-50, 100]);
+near('box empty', run('boxSummary([], 5)').n, 0);
+
+// Weighted shares in 4 bins of 45 degrees; 200 falls in the last bin, -5 in none but counts in the total (21).
+near('bin shares', run('weightedBinShares([10,50,100,170,200,-5], [1,2,3,4,5,6], 4, 45)'),
+     [1 / 21, 2 / 21, 3 / 21, 9 / 21]);
+near('isotropic cones', run('isotropicShares(4, false)'),
+     [0.1464466094067262, 0.35355339059327373, 0.3535533905932738, 0.14644660940672627]);
+near('isotropic plane', run('isotropicShares(4, true)'), [0.25, 0.25, 0.25, 0.25]);
+
+// Mann-Whitney, exact: scipy gives U = 4 and p = 0.05194805194805195.
+const mw = run('mannWhitney([1.1,2.3,3.2,4.8,5.1,6.7], [3.9,5.5,7.2,8.1,9.4])');
+near('mannWhitney u, p', [mw.u, mw.p], [4, 0.05194805194805195]);
+
+// Pearson r against numpy.corrcoef.
+near('pearsonR', run('pearsonR([1,2,3,4,5,6,7], [2.1,3.9,6.2,7.8,10.5,11.9,14.2])'), 0.9985361029462119, 1e-12);
+
+// Share of same-size groups beaten: pool of six, group of two, reach 1.5 -> (C(3,2)/15 + tie half) = 0.3.
+near('baselineScore', run('baselineScore([0.5,1,1.5,2,2.5,3], 2, 1.5)'), 0.3);
+
+// Contact groups: a|1 and a|2 touch, a|3 and b|1 stand alone. Reach per column is the nearest member; for two
+// columns the larger of the two (2). The group of two beats 2/15 of random pairs from the pool; chance is 1.5.
+const outcome = run(`(function() {
+  var items = [{ entity: 'a', label: 1, vals: [0.5, 2] }, { entity: 'a', label: 2, vals: [1, 3] },
+               { entity: 'a', label: 3, vals: [4, 4] }, { entity: 'b', label: 1, vals: [0.3, 0.2] }];
+  var reach = groupReachOf(items, [{ a: 'a|1', b: 'a|2' }], 2);
+  var scored = groupScoresOf(reach, [3, 0.5, 2.5, 1, 2, 1.5]);
+  var pair = reach.groups.rootOf('a|1');
+  return { size: reach.groups.sizeOfRoot(pair), reach: reach.values.get(pair),
+           alone: [reach.values.get(reach.groups.rootOf('a|3')), reach.values.get(reach.groups.rootOf('b|1'))],
+           score: scored.scores.get(pair), single: scored.scores.get(reach.groups.rootOf('a|3')) };
+})()`);
+near('group size and reach', [outcome.size, outcome.reach], [2, 2]);
+if (outcome.alone.some((v) => v !== null) || outcome.single !== null) failures.push('instances touching nothing must have no value');
+near('group score', [outcome.score.score, outcome.score.reach, outcome.score.size, outcome.score.typical],
+     [100 * 2 / 15, 2, 2, 1.5]);
+
+if (failures.length) {
+  console.error(failures.join('\n'));
+  process.exit(1);
+}
+console.log('ok');

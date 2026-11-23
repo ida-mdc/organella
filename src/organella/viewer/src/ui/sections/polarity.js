@@ -259,41 +259,17 @@ function roseLayout(ctx, name) {
 function roseTraces(ctx, name) {
   var facets = ctx.facetsFor(name);
   var fallback = { name: name, color: entColor(name) };
-  var traces = [], bins = POLAR_ANGLE_BINS, width = 180 / bins, centres = [], expected = [];
-  for (var b = 0; b < bins; b++) {
-    var lo = b * width, hi = lo + width;
-    centres.push(lo + width / 2);
-    // In a plane every direction is one angle; in a volume a cone of them, and the solid
-    // angle of that cone is what an isotropic population fills.
-    expected.push(PLANAR ? width / 180
-      : (Math.cos(lo * Math.PI / 180) - Math.cos(hi * Math.PI / 180)) / 2);
-  }
+  var traces = [], bins = POLAR_ANGLE_BINS, width = 180 / bins, centres = [];
+  for (var b = 0; b < bins; b++) centres.push(b * width + width / 2);
+  var expected = isotropicShares(bins, PLANAR);
   var shares = facets.split(ctx.relative[name], fallback).map(function(f) {
-    var counts = new Array(bins).fill(0);
-    var sizes = polarWeights(f.rows), whole = 0;
-    f.rows.forEach(function(r, i) {
-      var at = Math.min(bins - 1, Math.floor(r.angle_deg / width));
-      if (at >= 0) counts[at] += sizes[i];
-      whole += sizes[i];
-    });
-    return { facet: f, share: counts.map(function(c){ return c / (whole || 1); }) };
+    return { facet: f, share: weightedBinShares(f.rows.map(function(r){ return r.angle_deg; }),
+                                                polarWeights(f.rows), bins, width) };
   });
   // What each facet would have if its structure ignored the axis and lay anywhere in the object: the share of its
   // objects' own volume in each wedge. An object counts by how much of the structure it has, which is how the
   // wedges themselves are pooled. Null where the report did not measure the object's shape.
-  var chance = shares.map(function(x) {
-    var sum = new Array(bins).fill(0), whole = 0, byObject = {};
-    var sizes = polarWeights(x.facet.rows);
-    x.facet.rows.forEach(function(r, i){ byObject[r.object_id] = (byObject[r.object_id] || 0) + sizes[i]; });
-    var complete = Object.keys(byObject).every(function(id) {
-      var axis = polarOffset(id, ctx.ref), mine = axis && polarShapeShare(id, axis.unit);
-      if (!mine) return false;
-      mine.forEach(function(v, k){ sum[k] += v * byObject[id]; });
-      whole += byObject[id];
-      return true;
-    });
-    return complete && whole ? sum.map(function(v){ return v / whole; }) : null;
-  });
+  var chance = shares.map(function(x){ return polarChanceShare(x.facet.rows, ctx.ref, bins); });
   var top = Math.max.apply(null, [Math.max.apply(null, expected)].concat(
     shares.map(function(x){ return Math.max.apply(null, x.share); }),
     chance.filter(Boolean).map(function(c){ return Math.max.apply(null, c); })));
@@ -362,17 +338,11 @@ function ownRose(ctx, name, id) {
   var thetaOf = function(unit) {
     return PLANAR ? polarSignedDeg(unit, axis.unit) : polarConeDeg(unit, axis.unit);
   };
-  var weights = polarWeights(mine), share = new Array(BINS).fill(0), whole = 0;
-  mine.forEach(function(r, i) {
-    share[Math.min(BINS - 1, Math.floor(thetaOf(r.unit) / BIN_DEG))] += weights[i];
-    whole += weights[i];
-  });
-  share = share.map(function(v){ return v / (whole || 1); });
+  var weights = polarWeights(mine);
+  var share = weightedBinShares(mine.map(function(r){ return thetaOf(r.unit); }), weights, BINS, BIN_DEG);
   var group = ctx.groupOfObject[String(id)], colour = group ? gColor(group) : entColor(name);
   var chanceShare = (PLANAR ? polarShapeShareFull(id, axis.unit, BINS) : polarShapeShare(id, axis.unit))
-    || share.map(function(_, b) {
-      return PLANAR ? 1 / BINS : (Math.cos(b * Math.PI / POLAR_ANGLE_BINS) - Math.cos((b + 1) * Math.PI / POLAR_ANGLE_BINS)) / 2;
-    });
+    || isotropicShares(BINS, PLANAR);
   var found = polarityIndices(mine.map(function(r){ return r.unit; }), axis.unit, weights);
   var top = Math.max(Math.max.apply(null, share), Math.max.apply(null, chanceShare));
   var traces = [{ type: 'barpolar', name: String(id), showlegend: false,

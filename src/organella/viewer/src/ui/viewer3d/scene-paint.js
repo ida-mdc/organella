@@ -18,53 +18,19 @@ function sceneClearOverlay() {
   stage.overlay = null;
 }
 
-/**
- * Each group's closest approach to what the chart measures it against: the nearest any member
- * gets to each structure, and - for two structures - the larger of the two. Null for an
- * instance touching nothing, which is not a group, and for a group with no value.
- */
+/** Each group's closest approach to what the chart measures it against (see groupReachOf). */
 function sceneGroupReach(ctx) {
   var items = ctx.loaded.instances.filter(function(i){ return i.entity === ctx.subject; });
-  var groups = contactGroups(items.map(instanceKey), ctx.loaded.edges);
-  var columns = (ctx.explain.metrics || []).length, best = new Map();
-  items.forEach(function(item) {
-    var root = groups.rootOf(instanceKey(item));
-    var row = best.get(root);
-    if (!row) { row = []; for (var j = 0; j < columns; j++) row.push(Infinity); best.set(root, row); }
-    (item.vals || []).forEach(function(v, j){ if (v !== null && isFinite(v) && v < row[j]) row[j] = v; });
-  });
-  var values = new Map();
-  best.forEach(function(row, root) {
-    var done = groups.sizeOfRoot(root) >= 2 && row.length && row.every(isFinite);
-    values.set(root, done ? Math.max.apply(null, row) : null);
-  });
-  return { values: values, groups: groups };
+  return groupReachOf(items, ctx.loaded.edges, (ctx.explain.metrics || []).length);
 }
 
-/** The closest approach half of the random groups of size k get beyond: the chance level a group is scored against. */
-function sceneTypicalReach(pool, k) {
-  for (var i = 0; i < pool.length; i++) if (baselineScore(pool, k, pool[i]) <= 0.5) return pool[i];
-  return pool[pool.length - 1];
-}
-
-/**
- * What the baseline chart plots, for each group on show: the share of same-size groups it beats
- * (the pool being this cell's instances of the structure, measured to the same target), beside its own
- * closest approach and the one a group of that size typically has. Null for a group with no value.
- */
+/** What the baseline chart plots, for each group on show (see groupScoresOf). */
 function sceneGroupScores(ctx) {
-  var reach = sceneGroupReach(ctx), pool = [], typical = {}, scores = new Map();
+  var pool = [];
   ctx.loaded.instances.forEach(function(i) {
     if (i.entity === ctx.subject && i.vals && i.vals[0] !== null && isFinite(i.vals[0])) pool.push(i.vals[0]);
   });
-  pool.sort(function(a, b){ return a - b; });
-  reach.values.forEach(function(v, root) {
-    var k = reach.groups.sizeOfRoot(root), score = v === null ? null : baselineScore(pool, k, v);
-    if (score === null) { scores.set(root, null); return; }
-    if (!(k in typical)) typical[k] = sceneTypicalReach(pool, k);
-    scores.set(root, { score: score * 100, reach: v, size: k, typical: typical[k] });
-  });
-  return { scores: scores, groups: reach.groups };
+  return groupScoresOf(sceneGroupReach(ctx), pool);
 }
 
 /**

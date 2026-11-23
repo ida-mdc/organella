@@ -177,3 +177,47 @@ function contactGroups(instances, edges) {
   return { rootOf: function(key){ return find(key); },
            sizeOfRoot: function(root){ return members.get(root) || 1; } };
 }
+
+/**
+ * Each group's closest approach to what a chart measures it against: the nearest any member gets to each of `columns`
+ * structures (an item's `vals`), and - for two - the larger of the two. Null for an instance touching nothing, which is
+ * not a group, and for a group with no value. Returns `{ values: Map(root -> reach), groups }`.
+ */
+function groupReachOf(items, edges, columns) {
+  var groups = contactGroups(items.map(instanceKey), edges), best = new Map();
+  items.forEach(function(item) {
+    var root = groups.rootOf(instanceKey(item));
+    var row = best.get(root);
+    if (!row) { row = []; for (var j = 0; j < columns; j++) row.push(Infinity); best.set(root, row); }
+    (item.vals || []).forEach(function(v, j){ if (v !== null && isFinite(v) && v < row[j]) row[j] = v; });
+  });
+  var values = new Map();
+  best.forEach(function(row, root) {
+    var done = groups.sizeOfRoot(root) >= 2 && row.length && row.every(isFinite);
+    values.set(root, done ? Math.max.apply(null, row) : null);
+  });
+  return { values: values, groups: groups };
+}
+
+/** The closest approach half of the random groups of size k get beyond: the chance level a group is scored against. */
+function typicalReach(pool, k) {
+  for (var i = 0; i < pool.length; i++) if (baselineScore(pool, k, pool[i]) <= 0.5) return pool[i];
+  return pool[pool.length - 1];
+}
+
+/**
+ * For each group of `reach` (from groupReachOf): the share of same-size groups it beats, in percent, beside its own
+ * closest approach and the one a group of that size typically has. `pool` is the distances of one object's
+ * instances to the same target. Null for a group with no value.
+ */
+function groupScoresOf(reach, pool) {
+  var typical = {}, scores = new Map();
+  pool = pool.slice().sort(function(a, b){ return a - b; });
+  reach.values.forEach(function(v, root) {
+    var k = reach.groups.sizeOfRoot(root), score = v === null ? null : baselineScore(pool, k, v);
+    if (score === null) { scores.set(root, null); return; }
+    if (!(k in typical)) typical[k] = typicalReach(pool, k);
+    scores.set(root, { score: score * 100, reach: v, size: k, typical: typical[k] });
+  });
+  return { scores: scores, groups: reach.groups };
+}

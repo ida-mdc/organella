@@ -58,21 +58,11 @@ function boxTraces(f) {
     marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
     hovertemplate:'%{y:.3g}<extra>' + f.name + '</extra>' };
   if (f.values.length <= BOX_EXACT_UP_TO) return [plain];
-  var v = f.values.filter(function(x){ return x != null && isFinite(x); }).sort(function(a, b){ return a - b; });
-  if (v.length <= BOX_EXACT_UP_TO) return [plain];
-  var q1 = quantileSorted(v, 0.25), q3 = quantileSorted(v, 0.75), reach = 1.5 * (q3 - q1);
-  var low = v[0], high = v[v.length - 1], k;
-  for (k = 0; k < v.length && v[k] < q1 - reach; k++);
-  low = v[k];
-  for (k = v.length - 1; k >= 0 && v[k] > q3 + reach; k--);
-  high = v[k];
-  var outliers = v.filter(function(x){ return x < low || x > high; });
-  if (outliers.length > BOX_OUTLIERS_SHOWN) {
-    var step = (outliers.length - 1) / (BOX_OUTLIERS_SHOWN - 1);
-    outliers = Array.from({ length: BOX_OUTLIERS_SHOWN }, function(_, i){ return outliers[Math.round(i * step)]; });
-  }
-  var box = { type:'box', name:f.label, x:[f.label], q1:[q1], median:[quantileSorted(v, 0.5)], q3:[q3],
-    lowerfence:[low], upperfence:[high], marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
+  var sum = boxSummary(f.values, BOX_OUTLIERS_SHOWN);
+  if (sum.n <= BOX_EXACT_UP_TO) return [plain];
+  var outliers = sum.outliers;
+  var box = { type:'box', name:f.label, x:[f.label], q1:[sum.q1], median:[sum.median], q3:[sum.q3],
+    lowerfence:[sum.low], upperfence:[sum.high], marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
     hovertemplate:'%{y:.3g}<extra>' + f.name + '</extra>' };
   var traces = [box];
   if (outliers.length) {

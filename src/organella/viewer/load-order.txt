@@ -18,6 +18,7 @@ model/stats/histograms
 model/stats/polarity
 model/stats/significance
 model/stats/trend
+model/stats/summaries
 
 # io: reading the report and its geometry (DuckDB, SQL, mesh archives)
 io/duckdb
