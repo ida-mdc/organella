@@ -284,12 +284,12 @@ function renderGroupBaseline(scope, entity, thr, named) {
   var fallback = { name: entity + ' groups', color: entColor(entity) };
 
   setHtml('ct-baseline-label',
-    'Are groups of ' + named + ' entities forming bridges to other structures?');
+    'Are groups of ' + named + ' instances forming bridges to other structures?');
   setHtml('ct-baseline-desc',
-    'Naturally, a group of multiple entities reaches closer to'
-    + ' anything than individual entities, simply because of its increased size. In order to account for this,'
-    + ' each group is scored against a random group of its own size</b> and entity type. The dotted line represents'
-    + ' the average distance of a random grouping of this entity in any size, above it the group reaches closer than'
+    'Naturally, a group of multiple instances reaches closer to'
+    + ' anything than individual instances, simply because of its increased size. In order to account for this,'
+    + ' each group is scored against a random group of its own size and structure type. The dotted line represents'
+    + ' the average distance of a random grouping of this structure in any size, above it the group reaches closer than'
     + ' its size explains, below it further.');
 
   orderDistDims(targets).forEach(function(col) {

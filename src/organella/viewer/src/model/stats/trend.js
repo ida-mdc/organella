@@ -2,12 +2,8 @@
 // thousands of instances the cloud is opaque, and a cloud shows no trend. So x is
 // split into equal-count bins and each bin reports the median of y with its 25–75%
 // range. Every instance lands in a bin — nothing is sampled away.
-var TREND_MIN_N = 24;
-
-      // below this, bin medians are noise; show the points
-var TREND_MAX_BANDS = 4;
-
-   // more overlapping ribbons than this is mud
+var TREND_MIN_N = 24;   // below this, bin medians are noise; show the points
+var TREND_MAX_BANDS = 4;   // more overlapping ribbons than this is mud
 
 // Pearson correlation coefficient (r); square it for R²
 function pearsonR(xs, ys) {

@@ -8,7 +8,7 @@ var SURFACE_VERTEX_BUDGET = 4000000;
 /**
  * Decode one geometry blob into vertex positions and indices.
  *
- * The container is written by analysis/meshes.py and shared with geometry_to_blender.py:
+ * The container is written by geometry/payloads.py and shared with geometry_to_blender.py:
  *   [uint32 nV][uint32 nI][float32x3 min_xyz][float32x3 scale_xyz]
  *   [uint16 x nV*3 quantised XYZ][uint32 x nI*perIndex indices]
  * Vertices are µm in XYZ, dequantised against the min/scale that follow the header.
@@ -75,7 +75,7 @@ function setSurfaceDetail(count) {
  * needs to be.
  */
 // How far an ellipsoid's longest radius may stand out from the sphere of the same volume before this page
-// refuses to draw it. The writer refuses to store one past this limit (analysis/primitives.py,
+// refuses to draw it. The writer refuses to store one past this limit (geometry/payloads.py,
 // MAX_ELLIPSOID_STRETCH). The same number is here because geometry that is already written cannot be un-written.
 // For example, an instance of a few voxels whose principal moments collapsed arrives as radii of 1e-7, 9.2 and
 // 39.2 µm: a speck drawn 78 µm across in a cell 10 µm wide. One such ellipsoid is enough to set the scene's

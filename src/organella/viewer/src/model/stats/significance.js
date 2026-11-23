@@ -10,12 +10,8 @@
 // arrangements are enumerated with their midranks, which is exact whatever the ties are.
 // Only samples too large to enumerate fall to the tie-corrected normal approximation.
 
-var EXACT_U_MAX = 20;
-
-   // above this the exact table costs more than it is worth
-var PERMUTATION_MAX = 300000;
-
-   // arrangements enumerated before the approximation takes over
+var EXACT_U_MAX = 20;   // above this the exact table costs more than it is worth
+var PERMUTATION_MAX = 300000;   // arrangements enumerated before the approximation takes over
 
 /**
  * The exact two-sided p of a rank-sum test with ties, from every arrangement of the pooled

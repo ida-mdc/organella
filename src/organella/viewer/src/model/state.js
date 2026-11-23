@@ -1,29 +1,15 @@
-var OBJECTS = [];
-
-      // one per object folder (row_type='object')
-var ENTS = [];
-
-         // one per object x structure (row_type='entity')
-var INSTANCES = [];
-
-    // one per instance, distances widened onto it
-var CONTACTS = [];
-
-     // one per touching pair (row_type='contact')
+var OBJECTS = [];   // one per object folder (row_type='object')
+var ENTS = [];   // one per object x structure (row_type='entity')
+var INSTANCES = [];   // one per instance, distances widened onto it
+var CONTACTS = [];   // one per touching pair (row_type='contact')
 // object -> target -> the same distance from everywhere in the object (row_type='baseline'):
 // the chance distribution every measured distance is read against. Empty for a report
 // written before it was measured, and then the panels simply carry no reference line.
 var CHANCE = {};
 
-var COLS = [];
-
-         // the columns INSTANCES actually carry
-var DIST_TARGETS = [];
-
- // structures instances were measured to
-var PLANAR = false;
-
-    // 2D objects: area and perimeter, not volume and surface
+var COLS = [];   // the columns INSTANCES actually carry
+var DIST_TARGETS = [];   // structures instances were measured to
+var PLANAR = false;   // 2D objects: area and perimeter, not volume and surface
 var MIXED_DIMS = false;
 
 var COLUMN_HELP = {};
@@ -109,9 +95,7 @@ var showSignificance = true;
 // `?geometry=` and the files are read over HTTP. Either way they are registered into
 // the same DuckDB the report is read through, so a query joins across both.
 
-var GEOMETRY = [];
-
-     // [{ id, group, path }] — the objects that have geometry
+var GEOMETRY = [];   // [{ id, group, path }] — the objects that have geometry
 // Where the report itself was read from, absolute, when it came from a URL. The geometry
 // sits beside the report, not beside the page, so this is what its base resolves
 // against: upload a report and its <name>_meshes folder together and the links hold,
