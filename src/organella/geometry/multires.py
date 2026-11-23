@@ -310,7 +310,7 @@ def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: li
 
 
 def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
-                coarsest_vertices: int = COARSEST_VERTICES, mask_vertices: int = MASK_STORED_VERTICES) -> int:
+                coarsest_vertices: int = COARSEST_VERTICES) -> int:
     """Give every big mesh row levels of detail.
 
     The big instances of a structure share one tileset in ``folder/tiles/<name>.3tz``. A structure's whole-cell mask has a
@@ -333,7 +333,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                 made = []
                 for start in range(0, len(members), 2 * width):
                     window = members[start:start + 2 * width]
-                    stored_limit = mask_vertices if is_mask(window[0]) else 0
+                    stored_limit = MASK_STORED_VERTICES if is_mask(window[0]) else 0
                     made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
                                                                              row.pop(COARSER, None), stored_limit), window))
                 # A mesh that decimation gave nothing coarser has nothing to choose between: it stays one payload in the geometry file.

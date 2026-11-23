@@ -210,11 +210,6 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
             assert rows[0]["multires"] is None and not (tmp_path / name / "blob" / multires.DIRNAME).exists()
 
 
-def multires_finest(manifest):
-    """Vertices of the finest level: its fragments' counts added, so duplicated edge vertices count once per fragment."""
-    return sum(f["nv"] for f in manifest["levels"][0]["fragments"])
-
-
 def test_a_simplifier_that_stalls_ends_the_ladder_and_does_not_pad_it_with_wrecked_levels(monkeypatch, mesh):
     xyz, faces = mesh
     monkeypatch.setattr(multires, "decimated", lambda x, f, r, **o: (x, f))     # what it does on a network of thin pieces
