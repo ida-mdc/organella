@@ -8,7 +8,7 @@ import SimpleITK as sitk
 
 from organella.run.process import process
 from organella.run.process import SampleRef
-from organella.run.settings import Settings, parse_geometry_as
+from organella.core.settings import Settings, parse_geometry_as
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.geometry.rows import ellipsoid_of
 from organella.geometry.writer import FILENAME, GeometryWriter

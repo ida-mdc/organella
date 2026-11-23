@@ -5,7 +5,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from organella.run.process import process
-from organella.run.settings import Settings
+from organella.core.settings import Settings
 from organella.measure import DEFAULT
 from organella.sinks import ParquetSink
 from organella.sources import FolderSource

@@ -11,8 +11,8 @@ import polars as pl
 
 from organella.core import RowType, Sample
 from organella.run.prepare import prepared
-from organella.run.settings import Settings
-from organella.run.shared import Shared
+from organella.core.settings import Settings
+from organella.core.findings import Shared
 
 if TYPE_CHECKING:  # each names the one implementation of what ``process`` writes to; importing them here would be circular
     from organella.geometry.writer import GeometryWriter

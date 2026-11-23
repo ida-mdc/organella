@@ -7,8 +7,8 @@ import dask
 import numpy as np
 import polars as pl
 
-from organella.run.settings import Settings
-from organella.run.shared import Shared
+from organella.core.settings import Settings
+from organella.core.findings import Shared
 from organella.core import RowType, Sample, Structure, normalised
 from organella.measure.chunks import chunks_with_origin
 from organella.measure.distance_field import distance_to, reach_cap

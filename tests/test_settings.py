@@ -1,6 +1,6 @@
 import pytest
 
-from organella.run.settings import Settings, parse_geometry_as
+from organella.core.settings import Settings, parse_geometry_as
 
 
 def test_geometry_choices_parse_and_match_names_however_they_are_spelled():

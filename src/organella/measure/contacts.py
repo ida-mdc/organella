@@ -15,7 +15,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.run.settings import Settings
+from organella.core.settings import Settings
 from organella.core import Sample, VoxelSize
 from organella.measure.transform import distance_to_voxels
 from organella.measure.windows import box, over_instances

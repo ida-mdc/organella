@@ -187,7 +187,7 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
     import dask.array as da
     from test_geometry import OneSample
     from organella.run.process import process
-    from organella.run.settings import Settings, parse_geometry_as
+    from organella.core.settings import Settings, parse_geometry_as
     from organella.core import Kind, Sample, Structure, VoxelSize
     from organella.geometry.writer import FILENAME, GeometryWriter
     from organella.measure import DEFAULT

@@ -71,7 +71,7 @@ def test_a_manifest_over_an_n5_store_clips_in_the_right_axes(tmp_path):
     """The mask and the crop are z, y, x. With the store's axes swapped the clip keeps the wrong voxels."""
     import tifffile
     from organella.run.prepare import prepared
-    from organella.run.settings import Settings
+    from organella.core.settings import Settings
 
     z, y, x = 4, 6, 8
     labels = np.zeros((z, y, x), np.uint16)

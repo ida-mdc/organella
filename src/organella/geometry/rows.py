@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.run.settings import Settings
+from organella.core.settings import Settings
 from organella.core import Sample, Structure
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline,

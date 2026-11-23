@@ -6,7 +6,7 @@ from typing import Callable
 
 import click
 
-from organella.run.settings import Settings, SkeletonParams, parse_geometry_as
+from organella.core.settings import Settings, SkeletonParams, parse_geometry_as
 from organella.core import normalised
 from organella.sinks.colours import colours_from_file
 from organella.sources import open_source

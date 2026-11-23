@@ -16,7 +16,7 @@ import polars as pl
 from dask.delayed import Delayed
 from skimage.morphology import skeletonize
 
-from organella.run.settings import Settings, SkeletonParams
+from organella.core.settings import Settings, SkeletonParams
 from organella.core import Sample
 from organella.measure.windows import box, over_instances
 

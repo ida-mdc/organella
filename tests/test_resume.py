@@ -4,7 +4,7 @@ import polars as pl
 
 from organella.run.process import SampleRef
 from organella.run.process import process
-from organella.run.settings import Settings
+from organella.core.settings import Settings
 from organella.core import Kind, RowType, Sample, Structure, VoxelSize
 from organella.sinks import ParquetSink
 from organella.sinks.parts import ParquetParts

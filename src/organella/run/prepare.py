@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import dask.array as da
 
-from organella.run.settings import Settings
+from organella.core.settings import Settings
 from organella.core import Sample
 
 

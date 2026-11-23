@@ -8,7 +8,7 @@ import polars as pl
 import SimpleITK as sitk
 from dask.delayed import Delayed
 
-from organella.run.settings import Settings
+from organella.core.settings import Settings
 from organella.core import Kind, Sample
 from organella.measure.windows import box, over_instances
 
