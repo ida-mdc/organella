@@ -2,21 +2,23 @@
 
 ```text
 src/organella/
-  core/       the nouns: VoxelSize, Structure, Sample, row types. No files, no formats.
-  run/        what a run does: Settings, process(), and the SampleSource and Measurement protocols.
-  measure/    one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives.
+  core/       the nouns and what passes between steps: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef and SampleSource. No files, no formats.
+  measure/    one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
   sources/    folders of TIFFs, Zarr/N5 stores, and the cell masks `organella cells` writes -> Sample
+  report/     the report: file.py (read, write, merge), footer.py (RunInfo, the footer), sink.py (ParquetSink), colours.py, column descriptions
   cells/      cutting the cells of a volume apart, and the object folders that describe them
-  geometry/   surfaces, skeleton and tube payloads, the geometry rows and files
-  report/     the report file: footer, column descriptions, merging reports
-  sinks/      parquet
+  geometry/   the geometry file (file.py, writer.py, rows.py), surfaces, levels of detail (levels.py, multires.py), tilesets, skeleton and tube payloads
+  run/        what a run does: process() and the parts that let it resume
   viewer/     the report page, see below
   cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, tools.py
 tools/viewer/ node checks the viewer tests run
+tools/import_graph.py   the import rule below, checked by tests/test_layers.py
 examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
 
-Dependencies point inward: `core` <- `run` <- `measure`, `sources`, `sinks`, `viewer` <- `cli`.
+Dependencies point inward, layer by layer: `core` <- `measure`, `sources`, `report` <- `cells`, `geometry` <- `run` <- `cli`, `viewer`.
+A package imports only packages of an earlier layer, never a sibling in its own layer, and there are no import cycles.
+`tests/test_layers.py` fails on an import that breaks this (`python tools/import_graph.py --graph` prints the edges).
 
 A new input format is a `SampleSource`. A run is `process(source, measurements, sink, settings)`: each sample is read,
 clipped to its object mask, handed to every `Measurement` in turn, and the rows they return are stamped and written.
