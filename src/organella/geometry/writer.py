@@ -138,9 +138,9 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
     keys = ("mesh_smooth_sigma", "mesh_step_size", "mesh_target_reduction", "mesh_level", "mesh_max_vertices", "geometry_as",
             "skeletons", "max_skeleton_voxels", "skeleton_scale", "skeleton_const_voxels", "skeleton_prune",
             "contacts", "contact_max_um", "clip_to_object_mask", "coarse_voxels")
-    # The level settings are left out while at their defaults, so the fingerprint of a default run does not depend on them.
-    levels = ("multires_min_vertices", "multires_fragment_vertices")
-    keys += tuple(k for k in levels if getattr(settings, k) != getattr(type(settings), k))
+    # These are left out while at their defaults, so geometry written before they were counted still matches a default run.
+    optional = ("multires_min_vertices", "multires_fragment_vertices", "instances", "polarity_spread")
+    keys += tuple(k for k in optional if getattr(settings, k) != getattr(type(settings), k))
     plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in ((k, getattr(settings, k)) for k in keys)}
     blob = json.dumps({**plain, "ellipsoid_min_fit": ELLIPSOID_MIN_FIT, "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.um, "mask": sample.object_mask, "shape": sample.shape},
                       sort_keys=True, default=str).encode()

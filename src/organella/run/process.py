@@ -28,6 +28,7 @@ class SampleRef:
 
     id: str
     open: Callable[[], Sample]
+    signature: str = ""   # what the sample's rows depend on beyond the settings (its files, how they are read); see ``process``
 
 
 class SampleSource(Protocol):
@@ -71,9 +72,11 @@ def process(
     failures: dict[str, str] = {}
     seconds: dict[str, float] = {}
     started = time.time()
-    fingerprint = settings.fingerprint(geometry is not None, [type(m).__name__ for m in measurements])
+    run_fingerprint = settings.fingerprint(geometry is not None, [type(m).__name__ for m in measurements])
     for ref in source.samples():
         began = time.time()
+        # Kept rows are reused only if the sample's own files and the way they are read are unchanged too.
+        fingerprint = settings.fingerprint(run_fingerprint, ref.signature) if ref.signature else run_fingerprint
         try:
             kept = parts.load(ref.id, fingerprint) if parts else None
             if kept is not None:

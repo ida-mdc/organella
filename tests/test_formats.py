@@ -131,3 +131,20 @@ def test_only_the_named_structures_are_measured_and_the_object_mask_is_kept(obje
     assert sorted(ref.open().structures) == ["cell", "mito"]
     with pytest.raises(ValueError, match="nothing.*does not have|--entities names nothing"):
         (FolderSource(object_folder.parent, object_mask="cell", entities=frozenset({"nothing"})).samples().__iter__().__next__()).open()
+
+
+def test_folders_of_the_same_name_in_two_groups_are_two_samples_with_their_own_ids(tmp_path):
+    for group in ("control", "treated"):
+        folder = tmp_path / group / "cell1"
+        folder.mkdir(parents=True)
+        mask = np.zeros((6, 8, 8), np.uint8)
+        mask[1:5, 1:7, 1:7] = 1
+        tifffile.imwrite(folder / "pm_mask.tif", mask)
+        tifffile.imwrite(folder / "mito_label.tif", mask * np.arange(1, 9, dtype=np.uint8))
+    other = tmp_path / "control" / "cell2"
+    other.mkdir()
+    tifffile.imwrite(other / "pm_mask.tif", mask)
+    source = FolderSource(tmp_path, groups=("control", "treated"), object_mask="pm", voxel_size_um=(0.1,) * 3)
+    ids = [ref.id for ref in source.samples()]
+    assert sorted(ids) == ["cell2", "control-cell1", "treated-cell1"]      # only the name found twice gets its group in front
+    assert all(ref.open().id == ref.id for ref in source.samples())

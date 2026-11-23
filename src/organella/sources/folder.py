@@ -2,7 +2,9 @@
 image ``<prefix>.tif`` (or NIfTI, NRRD, MetaImage), or one file per structure in a ``segmentations/`` folder."""
 from __future__ import annotations
 
+import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -97,16 +99,34 @@ class FolderSource:
     label_map_entity: str | None = None
 
     def samples(self) -> Iterator[SampleRef]:
-        for folder, group in object_folders(self.root, self.groups):
-            yield SampleRef(folder.name, partial(self._open, folder, group))
+        folders = list(object_folders(self.root, self.groups))
+        taken = Counter(folder.name for folder, _ in folders)
+        for folder, group in folders:
+            # The folder name is the id, so two groups that both hold a `cell1` would write one report row, one parts file
+            # and one geometry folder. Only then is the group put in front.
+            sample_id = folder.name if taken[folder.name] == 1 else f"{group}-{folder.name}"
+            yield SampleRef(sample_id, partial(self._open, folder, group, sample_id), self._signature(folder, group))
 
-    def _open(self, folder: Path, group: str | None) -> Sample:
+    def _signature(self, folder: Path, group: str | None) -> str:
+        """What the sample's rows depend on besides the settings: its files as they are now, and how this source reads them."""
+        try:
+            files = object_files(folder)
+        except ValueError:
+            return ""    # opening it fails the same way, and that is reported as this sample's failure
+        paths = sorted([*(f.path for f in files.entities), *([files.source_image] if files.source_image else [])])
+        stamped = [(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in paths]
+        read_as = {"group": group, "voxel_size_um": self.voxel_size_um, "object_mask": self.object_mask,
+                   "entities": sorted(self.entities), "label_map_entity": self.label_map_entity,
+                   "label_map": sorted((self.label_map or {}).items())}
+        return json.dumps([stamped, read_as], default=str)
+
+    def _open(self, folder: Path, group: str | None, sample_id: str) -> Sample:
         files = object_files(folder)
         structures = {f.name: self._structure(f) for f in files.entities}
         if self.label_map:
             structures = split_label_map(structures, self.label_map, self.label_map_entity)
         return Sample(
-            id=folder.name,
+            id=sample_id,
             group=group,
             voxel_size=self._voxel_size(files),
             structures=selected(structures, self.entities, self.object_mask),

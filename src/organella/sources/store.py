@@ -55,7 +55,18 @@ class StoreSource:
     def samples(self) -> Iterator[SampleRef]:
         for manifest in _manifests(self.root):
             sample_id = manifest.parent.name if manifest.name == MANIFEST else manifest.stem
-            yield SampleRef(sample_id, partial(self._open, manifest, sample_id))
+            yield SampleRef(sample_id, partial(self._open, manifest, sample_id), self._signature(manifest))
+
+    def _signature(self, manifest: Path) -> str:
+        """What the sample's rows depend on besides the settings: the manifest, any mask files beside it, and the options."""
+        try:
+            spec = json.loads(manifest.read_text())
+        except ValueError:
+            return ""    # opening it fails the same way, and that is reported as this sample's failure
+        masks = spec.get("masks", {})
+        files = [manifest.parent / f for f in (masks.values() if isinstance(masks, dict) else ())]
+        stamped = [(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in files if f.is_file()]
+        return json.dumps([spec, stamped, self.object_mask, sorted(self.entities), self.chunk_edge], sort_keys=True, default=str)
 
     def _open(self, manifest: Path, sample_id: str) -> Sample:
         spec = json.loads(manifest.read_text())

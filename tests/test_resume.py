@@ -67,3 +67,23 @@ def test_a_part_is_trusted_only_if_it_is_readable_and_made_under_the_same_settin
     (parts.folder / "a.parquet").write_bytes(b"not parquet")
     pl.DataFrame(schema={"x": pl.Int64, "_organella_settings": pl.String}).write_parquet(parts.folder / "b.parquet")
     assert parts.load("a", "f") is None and parts.load("b", "f") is None and parts.load("missing", "f") is None
+
+
+def test_a_part_is_not_reused_when_the_sample_it_measured_has_changed(tmp_path):
+    class Signed(Source):
+        def __init__(self, signature):
+            super().__init__("a", "b")
+            self.signature = signature
+
+        def samples(self):
+            for ref in super().samples():
+                yield SampleRef(ref.id, ref.open, self.signature)
+
+    run(tmp_path, Signed("voxel 0.1"), Counting(fail_on={"b"}), resume=False)
+    same = Counting()
+    run(tmp_path, Signed("voxel 0.1"), same, resume=True, name="r")
+    assert same.seen == ["b"]                                                    # a kept: nothing about it changed
+    run(tmp_path, Signed("voxel 0.1"), Counting(fail_on={"b"}), resume=False, name="s")
+    other = Counting()
+    run(tmp_path, Signed("voxel 0.2"), other, resume=True, name="s")
+    assert other.seen == ["a", "b"]                                              # read another way: measured again
