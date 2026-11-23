@@ -30,19 +30,24 @@ def _direction_bins(units: np.ndarray, ndim: int) -> tuple[np.ndarray, tuple[int
     return z * VOLUME_BINS + azimuth, (VOLUME_BINS, VOLUME_BINS)
 
 
+def _binned(offsets_um: np.ndarray) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
+    """The distance of each offset, the direction bin of each offset that has one, and the shape of the bin grid."""
+    dist = np.linalg.norm(offsets_um, axis=1)
+    bins, shape = _direction_bins(offsets_um[dist > 0] / dist[dist > 0, None], offsets_um.shape[1])
+    return dist, bins, shape
+
+
 def direction_counts(offsets_um: np.ndarray) -> np.ndarray:
     """How many of the offsets ``(n, ndim)`` point into each bin of an equal-share grid of directions: ``(360,)`` for a
     plane, ``(32, 32)`` (z, azimuth) for a volume. An offset of 0 has no direction and is not counted."""
-    dist = np.linalg.norm(offsets_um, axis=1)
-    bins, shape = _direction_bins(offsets_um[dist > 0] / dist[dist > 0, None], offsets_um.shape[1])
+    _, bins, shape = _binned(offsets_um)
     return np.bincount(bins, minlength=int(np.prod(shape))).reshape(shape)
 
 
 def direction_reach(offsets_um: np.ndarray) -> np.ndarray:
     """The furthest offset in µm in each bin of the same grid as `direction_counts`, 0 where a bin has none: the outline of
     whatever the offsets are of, seen from the centre."""
-    dist = np.linalg.norm(offsets_um, axis=1)
-    bins, shape = _direction_bins(offsets_um[dist > 0] / dist[dist > 0, None], offsets_um.shape[1])
+    dist, bins, shape = _binned(offsets_um)
     reach = np.zeros(int(np.prod(shape)))
     np.maximum.at(reach, bins, dist[dist > 0])
     return reach.reshape(shape)
