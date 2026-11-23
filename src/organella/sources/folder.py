@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -99,12 +98,10 @@ class FolderSource:
     label_map_entity: str | None = None
 
     def samples(self) -> Iterator[SampleRef]:
-        folders = list(object_folders(self.root, self.groups))
-        taken = Counter(folder.name for folder, _ in folders)
-        for folder, group in folders:
+        for folder, group in object_folders(self.root, self.groups):
             # The folder name is the id, so two groups that both hold a `cell1` would write one report row, one parts file
-            # and one geometry folder. Only then is the group put in front.
-            sample_id = folder.name if taken[folder.name] == 1 else f"{group}-{folder.name}"
+            # and one geometry folder. With groups (-p) every id therefore starts with its group: `control-cell1`.
+            sample_id = f"{group}-{folder.name}" if group else folder.name
             yield SampleRef(sample_id, partial(self._open, folder, group, sample_id), self._signature(folder, group))
 
     def _signature(self, folder: Path, group: str | None) -> str:

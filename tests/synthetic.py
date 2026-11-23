@@ -151,10 +151,10 @@ def check(report: Path, ndim: int) -> None:
     of = lambda kind: rows.filter(pl.col("row_type") == kind)
     expected = [(group, name) for group, names in OBJECTS.items() for name in names]
     objects = of("object").sort("object_id")
-    assert objects["object_id"].to_list() == sorted(n for _, n in expected), objects["object_id"].to_list()
+    assert objects["object_id"].to_list() == sorted(f"{g}-{n}" for g, n in expected), objects["object_id"].to_list()
     for group, name in expected:
         arrays = arrays_of(ndim, group, name)
-        mine = lambda frame: frame.filter(pl.col("object_id") == name)
+        mine = lambda frame: frame.filter(pl.col("object_id") == f"{group}-{name}")
         obj = mine(objects).row(0, named=True)
         assert obj["imported_path_short"] == group, f"{name}: group {obj['imported_path_short']}"
         assert [obj[f"size_{a}"] for a in axes] == list(spec["shape"]), f"{name}: shape"

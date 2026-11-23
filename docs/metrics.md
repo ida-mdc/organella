@@ -75,7 +75,7 @@ Generated from `src/organella/report/column_descriptions.py`; the report page sh
 | `object_center_x_um` | X coordinate in µm of the object centre. |
 | `object_center_y_um` | Y coordinate in µm of the object centre. |
 | `object_center_z_um` | Z coordinate in µm of the object centre, the origin every polarity metric is measured from: the centroid of the object mask where one was named, and of everything segmented where none was. Null for a 2D object. |
-| `object_id` | Name of the object folder the structure volumes were read from. |
+| `object_id` | Name of the object folder the structure volumes were read from. With groups, the group name comes first, as in control-cell1. |
 | `object_mask_name` | Name of the structure whose mask bounds the object; every measurement is relative to it. |
 | `object_shape` | Extent of the analysed region after cropping to the object mask's bounding box, in the spatial axes of dim_order: (Z, Y, X) for a volume, (Y, X) for a plane. |
 | `object_volume_um3` | Volume in µm³ enclosed by the object mask. |

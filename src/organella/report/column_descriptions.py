@@ -208,7 +208,7 @@ DESCRIPTIONS: dict[str, str] = {
         'the object mask where one was named, and of everything segmented where none was. Null for a 2D object.'
     ),
     'object_id': (
-        'Name of the object folder the structure volumes were read from.'
+        'Name of the object folder the structure volumes were read from. With groups, the group name comes first, as in control-cell1.'
     ),
     'object_mask_name': (
         'Name of the structure whose mask bounds the object; every measurement is relative to it.'

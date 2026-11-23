@@ -133,7 +133,7 @@ def test_only_the_named_structures_are_measured_and_the_object_mask_is_kept(obje
         (FolderSource(object_folder.parent, object_mask="cell", entities=frozenset({"nothing"})).samples().__iter__().__next__()).open()
 
 
-def test_folders_of_the_same_name_in_two_groups_are_two_samples_with_their_own_ids(tmp_path):
+def test_with_groups_every_id_starts_with_its_group_so_the_same_folder_name_in_two_groups_is_two_samples(tmp_path):
     for group in ("control", "treated"):
         folder = tmp_path / group / "cell1"
         folder.mkdir(parents=True)
@@ -146,5 +146,7 @@ def test_folders_of_the_same_name_in_two_groups_are_two_samples_with_their_own_i
     tifffile.imwrite(other / "pm_mask.tif", mask)
     source = FolderSource(tmp_path, groups=("control", "treated"), object_mask="pm", voxel_size_um=(0.1,) * 3)
     ids = [ref.id for ref in source.samples()]
-    assert sorted(ids) == ["cell2", "control-cell1", "treated-cell1"]      # only the name found twice gets its group in front
+    assert sorted(ids) == ["control-cell1", "control-cell2", "treated-cell1"]      # with groups, every id starts with its group
+    ungrouped = FolderSource(tmp_path / "control", object_mask="pm", voxel_size_um=(0.1,) * 3)
+    assert sorted(ref.id for ref in ungrouped.samples()) == ["cell1", "cell2"]
     assert all(ref.open().id == ref.id for ref in source.samples())
