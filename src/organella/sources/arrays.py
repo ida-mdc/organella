@@ -11,6 +11,8 @@ import SimpleITK as sitk
 import tensorstore as ts
 import tifffile
 
+from organella.core.chunks import DEFAULT_CHUNK_EDGE
+
 log = logging.getLogger(__name__)
 
 TIFF_SUFFIXES = (".tif", ".tiff")
@@ -51,7 +53,7 @@ def open_itk(path: Path) -> da.Array:
     """NIfTI, NRRD or MetaImage, read whole through SimpleITK: none of them can be read in part. A 3D file of one
     slice is a plane, and measuring it as a volume one voxel deep would apply the wrong formulas to every metric."""
     pixels = sitk.GetArrayFromImage(sitk.ReadImage(str(path)))
-    return da.from_array(pixels[0] if pixels.ndim == 3 and pixels.shape[0] == 1 else pixels, chunks=128)
+    return da.from_array(pixels[0] if pixels.ndim == 3 and pixels.shape[0] == 1 else pixels, chunks=DEFAULT_CHUNK_EDGE)
 
 DEFAULT_CACHE_BYTES = 2 << 30
 
@@ -62,7 +64,7 @@ def cache_context(cache_bytes: int = DEFAULT_CACHE_BYTES) -> ts.Context:
     return ts.Context({"cache_pool": {"total_bytes_limit": cache_bytes}})
 
 
-def open_tiff(path: Path, chunks: int = 128) -> da.Array:
+def open_tiff(path: Path, chunks: int = DEFAULT_CHUNK_EDGE) -> da.Array:
     """Read lazily by the operating system when the file allows it, else whole: a compressed TIFF cannot be sliced."""
     try:
         pixels = tifffile.memmap(path, mode="r")

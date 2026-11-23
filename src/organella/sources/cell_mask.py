@@ -6,6 +6,8 @@ from pathlib import Path
 import dask.array as da
 import numpy as np
 
+from organella.core.chunks import DEFAULT_CHUNK_EDGE
+
 
 class _Upsampled:
     """What dask needs of an array: a shape, a dtype and slicing that returns numpy."""
@@ -20,7 +22,7 @@ class _Upsampled:
         return self._coarse[np.ix_(*(pick[where] for pick, where in zip(self._picks, index)))]
 
 
-def open_cell_mask(path: Path, chunks: int = 128) -> da.Array:
+def open_cell_mask(path: Path, chunks: int = DEFAULT_CHUNK_EDGE) -> da.Array:
     with np.load(path) as stored:
         coarse = stored["coarse"]
         picks = tuple(stored[f"pick{axis}"] for axis in range(coarse.ndim))

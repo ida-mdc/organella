@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Mapping
 
 from organella.core import normalised
+from organella.core.chunks import DEFAULT_CHUNK_EDGE
 
 SURFACES = ("mesh", "ellipsoid", "tube")
 EVERYTHING = "*"
@@ -80,7 +81,7 @@ class Settings:
     clip_to_object_mask: bool = True
     histogram_bins: int = 128
     instance_histogram_bins: int = 20
-    chunk_edge: int = 128
+    chunk_edge: int = DEFAULT_CHUNK_EDGE
     coarse_voxels: int = 200_000_000  # a whole-structure surface is read every n-th voxel past this many
     surface_batch: int = 100_000  # instances whose windows are read together
 

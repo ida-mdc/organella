@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Iterator
 
 from organella.run.process import SampleRef
+from organella.core.chunks import DEFAULT_CHUNK_EDGE
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.sources.selection import selected
 from organella.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
@@ -82,7 +83,7 @@ class StoreSource:
             structures[name] = Structure(name, Kind.MASK if name in masks and isinstance(masks, list) else kind,
                                          open_store_array(spec["store"], arrays[name], cache, window, self.chunk_edge))
         if isinstance(masks, dict):
-            structures.update({name: Structure(name, Kind.MASK, _open_mask(manifest.parent / file, self.chunk_edge or 128))
+            structures.update({name: Structure(name, Kind.MASK, _open_mask(manifest.parent / file, self.chunk_edge or DEFAULT_CHUNK_EDGE))
                                for name, file in masks.items()})
         mask_name = self.object_mask or spec.get("object_mask")
         return Sample(
