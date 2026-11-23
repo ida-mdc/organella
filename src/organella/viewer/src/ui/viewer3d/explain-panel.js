@@ -254,9 +254,9 @@ function sceneWedgeRail(ctx) {
     syncRoseMarkers();
   };
   var pauseWedge = function(on) { sceneState.wedgePaused = on; stopWedge(); if (!on) startWedge(); show(); };
-  // One step at a time: the next is scheduled when this one has finished, never on a clock that
-  // can run ahead of it. And if a step is slow - a machine that cannot draw the cell several times
-  // a second - the walk stops itself and the page never freezes; the bars still work.
+  // One step at a time. The next step is scheduled when this one has finished, never on a clock that can run
+  // ahead of it. If a step is slow, because the machine cannot draw the cell several times a second, the walk
+  // stops itself and the page never freezes. The bars still work.
   var startWedge = function() {
     stopWedge();
     if (sceneState.wedgePaused) return;

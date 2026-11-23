@@ -8,11 +8,15 @@
     uv run examples/diatoms_iron_example.py DATA        # downloads ~40 MB of masks, writes DATA/diatoms_iron_input/<group>/<cell>/
     sbatch examples/diatoms_iron_slurm.sh DATA/diatoms_iron_input diatoms_iron.parquet
 
-The data are BioImage Archive S-BIAD3307 (Thalassiosira oceanica and T. pseudonana at 5 nM and 100 nM iron, FIB-SEM, 34 cells), whose
-masks are 3D Slicer segmentations (.seg.nrrd). The record states no licence. A voxel is taken as 16 nm, as the record's methods give it.
-Each mask is one file per class; a class's pieces (connected components) are its instances. The cell's mask is the object. Only the
-masks are read: the image stacks (60 to 90 MB each) are not needed, and the cell's mask stands in as the plain image the tool names
-its files after. Cristae and thylakoids lie inside mitochondria and chloroplasts and are left out.
+The data are BioImage Archive S-BIAD3307 (Thalassiosira oceanica and T. pseudonana at 5 nM and 100 nM iron, FIB-SEM,
+34 cells). The masks are 3D Slicer segmentations (.seg.nrrd). The record states no licence.
+A voxel is taken as 16 nm, as the record's methods give it.
+
+- Each mask is one file per class. The pieces (connected components) of a class are its instances.
+- The cell's mask is the object.
+- Only the masks are read. The image stacks (60 to 90 MB each) are not needed. The tool names its files after a
+  plain image, and the cell's mask stands in for it.
+- Cristae and thylakoids lie inside mitochondria and chloroplasts, and are left out.
 """
 import argparse
 import re

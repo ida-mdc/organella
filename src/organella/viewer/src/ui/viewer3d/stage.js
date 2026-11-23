@@ -24,10 +24,10 @@ var STAGE = {
   key: 2.15, fill: 0.34, rim: 0.28
 };
 
-// How far the key light stands off the camera. Fixed in the world it would leave whole sides
-// unlit, so turning the back to the front would show a dark shape; riding with the camera at
-// an offset, the surface being looked at is always lit while the light still moves relative
-// to the object, so the shadows travel across it as you orbit. Head-on would flatten it.
+// How far the key light stands off the camera. A light fixed in the world would leave whole sides unlit, so
+// turning the back to the front would show a dark shape. A light that rides with the camera at an offset always
+// lights the surface being looked at, and still moves relative to the object, so the shadows travel across it
+// as you orbit. A light head-on would flatten the shape.
 var LIGHT_OFFSET = (35 * Math.PI) / 180;
 
 /**

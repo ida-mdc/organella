@@ -5,10 +5,11 @@
 #
 #   sbatch examples/betacells_mito_slurm.sh DATA OUT [CELLS]
 #
-# DATA is the betacells folder holding low/ and high/; OUT is where the results go and, while it runs,
-# about 17 GB per cell of intermediates (OUT/_work), so put it on fast scratch. CELLS is a comma list
-# such as high_c2; leave it out for all seven. A job that is killed and submitted again resumes from the
-# last finished tile.
+# DATA is the betacells folder holding low/ and high/.
+# OUT is where the results go. While the job runs it also holds about 17 GB of intermediates per cell (OUT/_work),
+# so put it on fast scratch.
+# CELLS is a comma-separated list such as high_c2. Leave it out for all seven.
+# A job that is killed and submitted again resumes from the last finished tile.
 #
 # The first `uv run` builds the environment into uv's default cache in $HOME, a few GB. Do it once on
 # the login node first, which has internet:  uv run examples/betacells_mito.py --help

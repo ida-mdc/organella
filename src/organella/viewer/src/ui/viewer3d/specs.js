@@ -153,11 +153,11 @@ function groupSpec(entity, aspect, cols) {
     var tb = targets[0];
     spec.valueLabel = 'Same-size groups beaten (%)';
     spec.title = entity + ' group to ' + (tb || (cols && cols[0]) || 'a structure');
-    spec.text = 'A bigger group reaches closer to anything just by being bigger, so each group of ' + named + ' is scored against random groups of'
-      + ' its own size drawn from this ' + noun() + '’s ' + named + ': the share of them it reaches ' + dataName(tb || 'the structure')
-      + ' closer than. That share is the number the chart plots, and 50% is what chance gives. Cyan groups are closer than their size explains,'
+    spec.text = 'A bigger group reaches closer to anything just by being bigger. So each group of ' + named + ' is compared with random groups of'
+      + ' its own size, drawn from this ' + noun() + '’s ' + named + '. The chart plots the share of those random groups that it reaches ' + dataName(tb || 'the structure')
+      + ' closer than, and 50% is what chance gives. Cyan groups are closer than their size explains,'
       + ' magenta ones further. Pick a group to see its nearest member against what a random group of its size gets.'
-      + ' ' + dataName(tb || 'It') + ' is drawn see-through in amber; instances touching nothing are not groups and stay faint.' + gap;
+      + ' ' + dataName(tb || 'It') + ' is drawn see-through in amber. Instances touching nothing are not groups and stay faint.' + gap;
   } else if (aspect === 'reach') {
     var t = targets[0];
     spec.valueLabel = 'Closest approach of the group to ' + (t || 'the structure') + ' (µm)';
@@ -209,9 +209,9 @@ function polaritySpec(structure, ref, aspect, objectId, radius) {
       + ' from the grey arrow an instance is becomes its place across, and how far from the'
       + ' centre it sits becomes its height.',
     map: 'Every dot is one instance of one structure, in that structure’s colour. Slide to turn the '
-      + noun() + ' into the plot: first each instance is swung round the grey arrow into one half-plane,'
-      + ' which keeps its angle to the arrow and its distance and drops only which side it was on - the one'
-      + ' thing the plot leaves out; then the instances of each structure gather into one diamond, their'
+      + noun() + ' into the plot. First each instance is swung round the grey arrow into one half-plane.'
+      + ' That keeps its angle to the arrow and its distance, and drops only which side it was on, the one'
+      + ' thing the plot leaves out. Then the instances of each structure gather into one diamond, their'
       + ' average, which is what the plot draws for this ' + noun() + '. The ring on the chart marks this'
       + ' ' + noun() + '’s diamonds, and the faint ones that arrive are the rest of its group.',
     cellmap: 'Each dot is one ' + named + '. Slide to lay the ' + noun() + ' flat into the full'

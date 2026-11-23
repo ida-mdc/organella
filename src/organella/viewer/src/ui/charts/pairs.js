@@ -1,10 +1,11 @@
 var _pairChoice = {};
 
 /**
- * The order the pairs are offered in: the object's own bounding mask first (the canonical
- * "how deep inside" axis, and the report says which mask that is, so no regex
- * has to guess), then the rest alphabetically, with the same-structure distance last - it
- * answers a different question, how clustered a structure is with itself.
+ * The order the pairs are offered in:
+ * 1. The object's own bounding mask first. It is the canonical "how deep inside" axis. The report says which
+ *    mask that is, so no regex has to guess.
+ * 2. The rest alphabetically.
+ * 3. The same-structure distance last. It answers a different question: how clustered a structure is with itself.
  */
 function orderDistDims(cols) {
   var maskName = (OBJECTS[0] || {}).object_mask_name;
@@ -51,10 +52,9 @@ function pairPanels(host, opts) {
   // thing as noun(), which is what one measured dataset is called.
   var member = opts.noun;
 
-  // A curve needs a few observations to be worth reading. Where a facet holds one or two
-  // members (single-copy structures: one ER, one nucleus) the split by facet is what fails,
-  // not the encoding - so pool them into one curve and say so, which avoids drawing eight
-  // single-step lines.
+  // A curve needs a few observations to be worth reading. A facet may hold only one or two members
+  // (single-copy structures: one ER, one nucleus). The split by facet is what fails there, not the encoding.
+  // So those members are pooled into one curve, and the chart says so. This avoids drawing eight single-step lines.
   var ECDF_MIN_PER_SERIES = 4;
   var thinnest = opts.series.reduce(function(m, f){ return Math.min(m, f.rows.length); }, Infinity);
   var pooling = opts.series.length > 1 && thinnest < ECDF_MIN_PER_SERIES;

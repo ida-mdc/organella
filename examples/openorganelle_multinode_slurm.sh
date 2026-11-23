@@ -1,14 +1,15 @@
 #!/bin/bash
-# One big cell of an OpenOrganelle volume on several nodes of one allocation: a dask scheduler is started here, a dask worker on
-# every node, and `organella process --scheduler` sends the cell's chunks to them. Submitted by openorganelle_submit_cells.sh
-# with NODES and CELLS set, after the volume has been cut.
+# One big cell of an OpenOrganelle volume on several nodes of one allocation. This script starts a dask scheduler here
+# and a dask worker on every node. `organella process --scheduler` then sends the cell's chunks to the workers.
+# openorganelle_submit_cells.sh submits it, with NODES and CELLS set, after the volume has been cut.
 #
 #   sbatch --nodes=N --ntasks-per-node=1 examples/openorganelle_multinode_slurm.sh DATASET OUT      with CELLS=<cell>
 #
-# The report and geometry go where the `cell` step of openorganelle_cells_slurm.sh puts them (<OUT>/<dataset>/reports/<cell>.parquet,
-# <OUT>/<dataset>_meshes), so its merge step joins them. The measuring settings (SCALE, MASK_SCALE, REACH_UM, CACHE_GB, CHUNK_EDGE)
-# are those of openorganelle_slurm.sh. WORKERS_PER_NODE (default 2) splits a node's cores and memory between that many worker
-# processes; MESH_WORKERS (default 4) are the processes that simplify meshes here.
+# The report and geometry go where the `cell` step of openorganelle_cells_slurm.sh puts them
+# (<OUT>/<dataset>/reports/<cell>.parquet and <OUT>/<dataset>_meshes), so its merge step joins them.
+# The measuring settings (SCALE, MASK_SCALE, REACH_UM, CACHE_GB, CHUNK_EDGE) are those of openorganelle_slurm.sh.
+# WORKERS_PER_NODE (default 2) splits a node's cores and memory between that many worker processes.
+# MESH_WORKERS (default 4) is the number of processes that simplify meshes here.
 #SBATCH --partition=normal
 set -eu
 
@@ -32,7 +33,7 @@ nodes=${SLURM_NNODES:-1}
 per_node=${WORKERS_PER_NODE:-2}
 cpus=${SLURM_CPUS_PER_TASK:-16}
 memory=auto
-# What a worker may use: 90% of the node's share, so the node is not the one to run out first.
+# Each worker may use 90% of its share of the node's memory, so that the node itself does not run out first.
 [ -n "${SLURM_MEM_PER_NODE:-}" ] && memory="$(( SLURM_MEM_PER_NODE * 9 / 10 / per_node ))MB"
 workers_pid=""; scheduler_pid=""
 trap 'kill $workers_pid $scheduler_pid 2>/dev/null || true' EXIT

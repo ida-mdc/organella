@@ -9,11 +9,18 @@
     uv run organella process DATA/diatoms_input -o diatoms.parquet --object-mask cell --object-noun cell \\
         --voxel-size-um 0.008,0.008,0.008 --with-mesh
 
-The data are BioImage Archive S-BIAD2407 (CC0; MorphoLearn, Phaeodactylum tricornutum and Thalassiosira pseudonana, FIB-SEM,
-isotropic voxels of 5 to 10 nm per the paper; 8 nm is assumed here, as neither the files (whose headers say 1) nor the record give each volume's own). One cell per volume, the image already cut to the
-cell (everything outside it is 0), so the cell's mask is the filled shape of the nonzero image. Phaeodactylum comes with
-chloroplast and vacuole masks; Thalassiosira with one label file in which 1 is the chloroplast and 2 the mitochondria (by volume:
-the files do not name the classes). Every label array is split into its connected pieces, one instance each.
+The data are BioImage Archive S-BIAD2407 (CC0; MorphoLearn, Phaeodactylum tricornutum and Thalassiosira pseudonana, FIB-SEM).
+The paper gives isotropic voxels of 5 to 10 nm. This script assumes 8 nm, because neither the files (whose headers say 1)
+nor the record give the voxel size of each volume.
+
+Each volume holds one cell, and the image is already cut to it: everything outside the cell is 0.
+The cell's mask is therefore the filled shape of the nonzero image.
+
+- Phaeodactylum comes with chloroplast and vacuole masks.
+- Thalassiosira comes with one label file, where 1 is the chloroplast and 2 the mitochondria. The files do not name
+  the classes, so these two are told apart by volume.
+
+Every label array is split into its connected pieces, one instance each.
 """
 import argparse
 import urllib.request

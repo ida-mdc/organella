@@ -1,8 +1,8 @@
 // Connected or not: one structure against another, with the distance that counts as connected set in the page.
 //
-// The report records how far each instance is from every structure, not whether it is connected to it - that is a choice
-// of distance, and a reader changing it should see the answer change - so the choice is made here, on the recorded
-// distances, with a slider. Nothing is measured again.
+// The report records how far each instance is from every structure. It does not record whether an instance is
+// connected to one, because that depends on a choice of distance, and a reader who changes the distance should see
+// the answer change. So the choice is made here, with a slider, on the recorded distances. Nothing is measured again.
 
 // The choice per structure, kept while the charts are drawn again: { target, gap, metric }.
 var _connectChoice = {};

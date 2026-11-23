@@ -9,15 +9,21 @@
 # its geometry <OUT>/jurkat_meshes. A job that is killed and submitted again carries on where it stopped (--resume).
 # One OUT per scale: a report at one scale is not comparable with one at another.
 #
-# STEP       all (default), or one part of it: cells (cut the 11 cells apart), cell (measure the one named by CELL into
-#            <OUT>/parts/<CELL>.parquet) and merge (join those into <OUT>/jurkat.parquet). jurkat_submit_all.sh runs them.
-# SCALE      the scale level every cell is measured at (default s3: 27.5 x 32 x 32 nm; s2 is 8 times the voxels, s1 64).
-# ONLY       with STEP=all, comma-separated cells to measure, e.g. jurkat_08; default all 11. All 11 are still cut apart.
-# CHUNK_EDGE sets --chunk-edge: the reach (1 um) must fit in it, which is 73 voxels at s2 and 146 at s1, so s1 needs
-# 192 or more; memory per thread grows with the cube of it, so give THREADS fewer then.
-# REACH_UM   how far distances are exact (default 1, the tool's own). At s0 use 0.5 with CHUNK_EDGE=192: the reach must fit in a chunk.
-# THREADS and CACHE_GB set --threads and --cache-gb. At s3 a cell peaks at about 5 GB; at s1 cell 8 used 58 GB (the
-# others are bigger, and it grows with the voxels); the memory request below is for s3.
+# STEP       all (default), or one part of it. jurkat_submit_all.sh runs the three parts:
+#              cells  cut the 11 cells apart
+#              cell   measure the cell named by CELL into <OUT>/parts/<CELL>.parquet
+#              merge  join those reports into <OUT>/jurkat.parquet
+# SCALE      the scale level every cell is measured at (default s3: 27.5 x 32 x 32 nm). s2 has 8 times the voxels of
+#            s3, and s1 has 64 times.
+# ONLY       with STEP=all, the cells to measure, comma-separated, e.g. jurkat_08. Default: all 11.
+#            All 11 are still cut apart.
+# CHUNK_EDGE sets --chunk-edge. The reach (1 um) must fit in it, which takes 73 voxels at s2 and 146 at s1, so s1
+#            needs 192 or more. Memory per thread grows with the cube of the edge, so give THREADS fewer then.
+# REACH_UM   how far distances are exact (default 1, the tool's own). The reach must fit in a chunk, so at s0 use 0.5
+#            with CHUNK_EDGE=192.
+# THREADS and CACHE_GB set --threads and --cache-gb.
+#            Memory grows with the voxels. At s3 a cell peaks at about 5 GB. At s1 cell 8 used 58 GB, and the other
+#            cells are bigger. The memory request below is for s3.
 #SBATCH --job-name=jurkat
 #SBATCH --partition=normal
 #SBATCH --cpus-per-task=32

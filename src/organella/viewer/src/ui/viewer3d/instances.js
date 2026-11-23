@@ -219,10 +219,10 @@ function galleryOrPointer(container, entity, rowType) {
 /**
  * The gallery strip for one structure, inside its block.
  *
- * `rowType` says what a card is. For a structure segmented instance by instance it is one
- * instance; for one segmented as a single piece it is that piece, one card per object -
- * a strip of six livers side by side, which is the only place in the report the shapes
- * themselves can be compared, not only their numbers.
+ * `rowType` says what a card is. For a structure segmented instance by instance, a card is one instance.
+ * For a structure segmented as a single piece, a card is that piece, one card per object. Such a strip, for example
+ * six livers side by side, is the only place in the report where the shapes themselves can be compared, and
+ * not only their numbers.
  */
 function renderGallery(container, entity, rowType, opts) {
   container.replaceChildren();
@@ -282,13 +282,13 @@ function renderGallery(container, entity, rowType, opts) {
           + labelFor(state.metric) + '.';
         return;
       }
-      // Two encodings: the shape takes the colour the sort metric gives it - the same
-      // scale, the same colours as the 3D scene - and the border says which object (or
-      // group) it came from, the colour the charts above use for it.
+      // Two encodings. The shape takes the colour that the sort metric gives it, on the same scale and with the same
+      // colours as the 3D scene. The border says which object (or group) it came from, in the colour the charts
+      // above use for it.
       //
-      // The scale spans the whole population of that structure, not the cards on screen:
-      // the ten largest granules of thirteen thousand are all "large", and scaled to each
-      // other they would be drawn as the full range of the colour map.
+      // The scale spans the whole population of that structure, not the cards on screen. The ten largest granules of
+      // thirteen thousand are all "large", and scaled to each other they would be drawn as the full range of the
+      // colour map.
       var scale = metricSpan(entity, objects, state.metric, rows);
       var colourFor = function(value) {
         return isFinite(value) ? viridisHexAt((value - scale.low) / (scale.high - scale.low))

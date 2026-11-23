@@ -1,8 +1,8 @@
-// Vertices a scene may tessellate its parametric surfaces into, shared out among them.
-// Every object of a scene is drawn (a reader cannot tell "this object has no more" from "the
-// viewer stopped drawing"), so it is the tessellation that gives way to fit the budget. A beta
-// cell is 59,284 granules and 4,972 microtubules: at a fixed 12x16 the granules alone are 13
-// million vertices before a tube is drawn.
+// The number of vertices a scene may tessellate its parametric surfaces into, shared out among them.
+// Every object of a scene is drawn, because a reader cannot tell "this object has no more" from "the viewer
+// stopped drawing". So it is the tessellation that gives way to fit the budget.
+// A beta cell is 59,284 granules and 4,972 microtubules. At a fixed 12x16 the granules alone are 13 million
+// vertices before a tube is drawn.
 var SURFACE_VERTEX_BUDGET = 4000000;
 
 /**
@@ -24,10 +24,10 @@ function decodePayload(bytes, perIndex) {
   if (!nVerts || !nIndices) return null;
   var params = new Float32Array(buffer, 8, 6);
   var quantised = new Uint16Array(buffer, 32, nVerts * 3);
-  // Two bytes an index unless the surface has more vertices than that can address. The
-  // width follows from nVerts and is not recorded, so writer and reader agree by
-  // construction - a triangle mesh has twice as many faces as vertices, which makes the
-  // index array three quarters of the payload and worth the branch.
+  // An index takes two bytes, unless the surface has more vertices than two bytes can address.
+  // The width follows from nVerts and is not recorded, so writer and reader agree by construction.
+  // A triangle mesh has twice as many faces as vertices, which makes the index array three quarters of the
+  // payload, so the narrower index is worth the branch.
   var indexBytes = buffer.slice(32 + nVerts * 6);
   var indices = nVerts < 65536
     ? new Uint16Array(indexBytes)
@@ -74,14 +74,13 @@ function setSurfaceDetail(count) {
  * is 60 bytes, and the tessellation happens here where the viewer can choose how fine it
  * needs to be.
  */
-// How far an ellipsoid's longest radius may stand out from the sphere of the same volume
-// before this page refuses to draw it. The writer refuses to store one past this
-// (analysis/primitives.py, MAX_ELLIPSOID_STRETCH), and the same number is here because
-// geometry already written cannot be un-written: an instance of a few voxels whose
-// principal moments collapsed arrives as radii of 1e-7, 9.2 and 39.2 µm - a speck drawn
-// 78 µm across in a cell 10 µm wide. One is enough to set the scene's bounding box, and
-// then the object it belongs to is a sub-pixel speck beside it. Refusing it drops that one
-// instance from the scene, which is the smaller loss by far.
+// How far an ellipsoid's longest radius may stand out from the sphere of the same volume before this page
+// refuses to draw it. The writer refuses to store one past this limit (analysis/primitives.py,
+// MAX_ELLIPSOID_STRETCH). The same number is here because geometry that is already written cannot be un-written.
+// For example, an instance of a few voxels whose principal moments collapsed arrives as radii of 1e-7, 9.2 and
+// 39.2 µm: a speck drawn 78 µm across in a cell 10 µm wide. One such ellipsoid is enough to set the scene's
+// bounding box, and then the object it belongs to shrinks to a sub-pixel speck beside it. Refusing it drops that
+// one instance from the scene, which is the smaller loss by far.
 var MAX_ELLIPSOID_STRETCH = 100;
 
 function ellipsoidOf(payload) {
@@ -416,9 +415,10 @@ function vertexNormals(positions, indices) {
 var PLANAR_LINE_PX = 2;
 
 /**
- * Line segments of a merged geometry, as the viewer draws them: a plane's outlines are two pixels wide, which WebGL's own
- * lines cannot be (they are one pixel on every browser), so each segment becomes a quad that a vertex shader widens in screen
- * space and the width holds while the camera zooms. A volume's lines stay the plain one-pixel kind.
+ * Line segments of a merged geometry, as the viewer draws them. A plane's outlines are two pixels wide, which
+ * WebGL's own lines cannot be (they are one pixel on every browser). So each segment becomes a quad that a vertex
+ * shader widens in screen space, and the width holds while the camera zooms. A volume's lines stay the plain
+ * one-pixel kind.
  */
 function drawnLines(THREE, geometry, opacity) {
   var alpha = opacity === undefined ? 1 : opacity;

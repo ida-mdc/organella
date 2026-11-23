@@ -1,12 +1,12 @@
 //
-// Both instances of a contact are of the same structure, so this section is about one
-// structure at a time - one `contact_entity` per pair is all a contact needs.
+// Both instances of a contact are of the same structure, so this section is about one structure at a time.
+// One `contact_entity` per pair is all a contact needs.
 //
-// A group is a chain of them at the slider's gap, and once it exists it is a thing with a
-// position, so the last two panels ask a group exactly what the section above asks an
-// instance: how far is it from each other structure, and is it close to two at once. The
-// answer for a group is its *closest approach* - the nearest any of its members gets -
-// because that is what "this network reaches the membrane" means.
+// A group is a chain of contacts at the slider's gap. Once it exists, a group has a position like an instance.
+// So the last two panels ask a group what the section above asks an instance: how far is it from each other
+// structure, and is it close to two at once.
+// The answer for a group is its *closest approach*, the nearest any of its members gets, because that is
+// what "this network reaches the membrane" means.
 
 /**
  * Structures this section can say anything about: ones with a recorded contact, and with

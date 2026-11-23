@@ -75,10 +75,12 @@ function geometryHint(container, clause) {
   container.appendChild(hint);
 }
 
-// What is on screen for the object view, kept at module scope so that pinning a chart, letting
-// go of it, or changing a slider recolours what is already loaded instead of reading and
-// decoding it again: the stage and its canvas, one object's decoded structures by name, which
-// object the camera was last framed on, and which call of renderScene is the current one.
+// What is on screen for the object view, kept at module scope. Pinning a chart, letting go of it, or changing a
+// slider then recolours what is already loaded instead of reading and decoding it again. It holds:
+//   the stage and its canvas,
+//   one object's decoded structures by name,
+//   the object the camera was last framed on,
+//   which call of renderScene is the current one.
 var _sceneHolder = null;
 
 var _geomCache = { key: null, summary: null, byEntity: new Map() };

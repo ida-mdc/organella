@@ -4,12 +4,15 @@
     uv run python examples/liver_cells.py jrc_mus-liver-6 OUT --scale s3 --mask-scale s4
 
 `jrc_mus-liver-6` and `-7` ship a `cell` array in which every cell has its own id (the segmentation of Parlakgül,
-Arruda et al., Nature 2022), so unlike `organella cells` nothing is derived: each id is carried to --scale and
-written as a manifest and a mask that `organella process` reads. The other structures are read from the store at
---scale; they are binary (0 and 255) masks, not labelled instances, and every one is declared as a mask: one
-region per structure and cell, with a volume and a surface but no per-droplet or per-mitochondrion numbers (touching
-droplets or mitochondria are one connected piece in the published arrays, so cutting them apart would count clusters).
-Cells under --min-um3 are the slivers of cells the volume cuts off, and are left out; the ones that reach a volume face
+Arruda et al., Nature 2022). Unlike `organella cells`, nothing is derived here. Each id is carried to --scale and
+written as a manifest and a mask that `organella process` reads.
+
+The other structures are read from the store at --scale. They are binary (0 and 255) masks, not labelled instances,
+so every one is declared as a mask. A mask is one region per structure and cell, with a volume and a surface but no
+per-droplet or per-mitochondrion numbers. Touching droplets or mitochondria are one connected piece in the published
+arrays, so cutting them apart would count clusters.
+
+Cells under --min-um3 are slivers of cells that the volume cuts off, and are left out. Cells that reach a volume face
 are kept and marked.
 """
 from __future__ import annotations

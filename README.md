@@ -58,7 +58,7 @@ Most important processing arguments:
 
 |  |  |
 | --- | --- |
-| `--object-mask pm` | The mask that bounds each object. It decides the origin of every distance and polarity, and everything inside it is clipped to it. |
+| `--object-mask pm` | The mask that bounds each object. Other structures are clipped to it. It is the origin of every distance and of polarity. |
 | `-p control -p treated` | Subdirectories to import as groups. That grouping becomes the default comparison in every chart. |
 | `--voxel-size-um 0.1,0.02,0.02` | The resolution of the image / volume. `z,y,x` for a volume,  `y,x` for a 2D image. |
 | `--skeletons mito,ER` | Calculates and measures the skeletons for these structures. |
@@ -93,9 +93,9 @@ control/cell_b
 | **structure** | One segmented kind of thing in an object, named by its file (`mito`, `nucleus`, `pm`). |
 | **label** / **mask** | A *label* image gives every instance its own value; a *mask* is one region, 0 or 1. |
 | **instance** | One labelled item of a structure: one mitochondrion. Masks have none. |
-| **object mask** | The mask that outlines the object (`--object-mask pm`). With one, everything is clipped to it, distances to it read as depth, and polarity is measured from its centroid. Without one, the object is everything segmented and nothing is clipped. |
+| **object mask** | The mask that outlines the object (`--object-mask pm`). With one, everything is clipped to it, distances to it read as depth, and polarity is measured from its centroid. Without one, the object is everything segmented, and nothing is clipped. |
 | **reach** | How far a distance to another structure is exact (`--reach-um`, default 1 µm). A farther instance reads as exactly the reach and is flagged `distance_beyond_reach`. |
-| **baseline** | The same distance taken over every voxel of the object: what "close" would mean if a structure sat anywhere. |
+| **baseline** | The same distance, taken at every voxel of the object. It shows what "close" would mean if a structure sat anywhere. |
 
 ## Open a report
 

@@ -2,13 +2,12 @@
  * What is drawn over the cell for one polarity chart, in a group so a slider can swap it
  * without touching the meshes.
  *
- * `o.aspect` says which chart. All of them have the centre, and the arrow to the
- * reference. The rose adds a line to every instance and the shell of angles one wedge
- * stands for. The two indices add the average direction, as an arrow as long as R whose
- * reach along the axis is V, with the lines shortening to unit length to show that
- * distance is not what they are about. The three plots add a point for each instance, and
- * the grid of the chart they are on, both of which are moved by `o.t` from the cell to the
- * chart.
+ * `o.aspect` says which chart. All charts have the centre and the arrow to the reference. Each adds its own:
+ *   - The rose adds a line to every instance, and the shell of angles that one wedge stands for.
+ *   - The two indices add the average direction, as an arrow as long as R whose reach along the axis is V. The
+ *     lines shorten to unit length, to show that distance is not what they are about.
+ *   - The three plots add a point for each instance, and the grid of the chart they are on. `o.t` moves both from
+ *     the cell to the chart.
  */
 function polarityOverlay(THREE, frame, o) {
   var group = new THREE.Group();
@@ -362,14 +361,15 @@ function polarPlotRadius(frame, unit, radiusMode) {
  * Where one direction and distance is, a fraction `t` of the way from where it sits in the
  * cell (t = 0) to where a chart plots it (t = 1).
  *
- * The three layouts are the three charts. `half` is the plot of angle to the axis against
- * distance: the instance is turned about the axis into the half-plane of `axis` and `u`,
- * which keeps its distance and its angle to the axis and loses only the rotation about it -
- * which is the part the plot leaves out. `circle` is the full circle: the instance's angle
- * once projected onto that plane, at its distance. `cart` is the scatter of angle against
- * distance, angle across and distance up. The last two go there in a straight line.
- * `centreTheta`, where given, is the angle a diamond takes in `circle` in place of its
- * direction's own: the middle of its dots.
+ * The three layouts are the three charts:
+ *   `half`    the plot of angle to the axis against distance. The instance is turned about the axis into the
+ *             half-plane of `axis` and `u`. That keeps its distance and its angle to the axis, and loses only
+ *             the rotation about it, which is the part the plot leaves out.
+ *   `circle`  the full circle: the instance's angle once projected onto that plane, at its distance.
+ *   `cart`    the scatter of angle against distance, angle across and distance up.
+ * The last two go there in a straight line.
+ * `centreTheta`, where given, is the angle a diamond takes in `circle` in place of its direction's own:
+ * the middle of its dots.
  * Writes x, y, z into `out` at `at`.
  */
 function polarMorphPoint(frame, layout, n, dist, radius, t, out, at, centreTheta) {

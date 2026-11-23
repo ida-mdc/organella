@@ -207,10 +207,10 @@ function renderEntityStats() {
       // "the report cannot answer this", which is the wrong thing to conclude.
       reveal('hist-label'); reveal('hist-desc');
       slot('hist-desc').innerHTML =
-        'Not measured in this run. Every voxel of every instance has its distance to each'
-        + ' structure, and the distribution of those is what says whether a ' + named
-        + ' <em>hugs</em> a structure along its length or only touches it at one point - the'
-        + ' closest-point charts above see only the single nearest point. Re-run with'
+        'Not measured in this run. Every voxel of every instance has a distance to each'
+        + ' structure. The distribution of those distances says whether a ' + named
+        + ' <em>hugs</em> a structure along its length or only touches it at one point.'
+        + ' The closest-point charts above see only the single nearest point. Re-run with'
         + ' <code>--distance-histograms</code> to record it.';
     }
     if (hTargets.length) {
@@ -222,10 +222,9 @@ function renderEntityStats() {
         var el = chartCell(dhEl);
         var histEl = document.createElement('div');
         el.appendChild(histEl);
-        // Shared grid across all facets so the density curves line up (no bar-width gaps),
-        // and wide enough to hold the chance distribution too: the two are only comparable
-        // drawn on one axis, and the object reaches further from a structure than the
-        // instances of any one population do.
+        // One grid shared by all facets, so the density curves line up (no bar-width gaps). It is wide enough to
+        // hold the chance distribution too, because the two are only comparable on one axis, and the object reaches
+        // further from a structure than the instances of any one population do.
         var measuredSpan = histSpan(rows, target);
         var span = spanUnion(measuredSpan,
                              histSpan(chanceRows(allObjects, target), target));
@@ -394,13 +393,12 @@ function panelStyleSentence(ent) {
 /**
  * Free exploration: any two measurements against each other.
  *
- * Two free-form measurements have no "close to both" reading, so this keeps an x-versus-y
- * view — but it must still say something when an object holds a single instance. Enough
- * instances to bin: median of y per equal-count x-bin with the middle 50% as a band. Too
- * few: the instances themselves plus a least-squares line, pooled across objects when no
- * single object can carry a line — with one instance per object the objects ARE the
- * observations. Either way there is a trend to look at. R² always comes from every
- * instance, never from the bins.
+ * Two free-form measurements have no "close to both" reading, so this keeps an x-versus-y view. It must still
+ * say something when an object holds a single instance:
+ *   Enough instances to bin: the median of y per equal-count x-bin, with the middle 50% as a band.
+ *   Too few: the instances themselves plus a least-squares line. The instances are pooled across objects when
+ *   no single object can carry a line. With one instance per object, the objects ARE the observations.
+ * Either way there is a trend to look at. R² always comes from every instance, never from the bins.
  */
 function renderCorrelation(host, rows, ent, color, opts) {
   var axisCols = opts.axisCols;

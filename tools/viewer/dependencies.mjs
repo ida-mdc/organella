@@ -2,13 +2,17 @@
 //
 //   node dependencies.mjs [--json] [--check]
 //
-// The files in src/ are chunks of one script, so a name one file declares is a global the others read.
-// This parses every file with acorn, resolves scopes with eslint-scope, and matches each name a file
-// reads but does not declare against the file that declares it. A read made while the page loads (outside
-// any function) is reported apart from one made later: only the first constrains load order.
-// --check exits 1 on a name nothing declares, a name declared twice, a load-time read of a name that is
-// not yet initialised in the order load-order.txt gives, a read of a file in a higher layer (layer-order.txt lists
-// them, lowest first; a trailing / is a folder), or a cycle between files.
+// The files in src/ are chunks of one script, so a name declared in one file is a global the others read.
+// This parses every file with acorn and resolves scopes with eslint-scope. Each name a file reads but does not
+// declare is matched against the file that declares it.
+// A read made while the page loads (outside any function) is reported apart from a later one,
+// because only a load-time read constrains the load order.
+//
+// --check exits 1 on any of these:
+//   a name nothing declares, or a name declared twice;
+//   a load-time read of a name that is not yet initialised in the order load-order.txt gives;
+//   a read of a file in a higher layer (layer-order.txt lists the layers, lowest first; a trailing / is a folder);
+//   a cycle between files.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -80,7 +84,7 @@ const result = files.map((f) => {
   }
   return { file: f.name, defines: Object.fromEntries(f.defines), uses };
 });
-// a cycle between files means they cannot be told apart as 'below' and 'above' each other
+// In a cycle, no file of it is below the others, so the layers cannot order them.
 const edges = new Map(result.map((r) => [r.file, Object.keys(r.uses)]));
 const visiting = new Set(), done = new Set();
 const visit = (file, trail) => {

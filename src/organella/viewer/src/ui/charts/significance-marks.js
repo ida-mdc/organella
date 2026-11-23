@@ -11,8 +11,8 @@ function bracketRungs(comparisons) {
 /**
  * Draw the brackets onto a Plotly layout, above everything already in the panel.
  *
- * Stacked, one rung per tested comparison and, last, one line for those that could not be, and
- * the y range is extended to make room: a bracket drawn at the top of the data lands on the
+ * The rungs are stacked: one per tested comparison and, last, one line for the comparisons that could not be tested.
+ * The y range is extended to make room, because a bracket drawn at the top of the data would land on the
  * whiskers it is about.
  */
 function bracketLayout(layout, comparisons, span) {
@@ -88,9 +88,8 @@ function significanceNote(container, comparisons, unit) {
   comparisons = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
   if (!comparisons.length) return;
   note.innerHTML = comparisons.map(function(c) {
-    // The short labels, not the full names: object ids are long shared paths, and set
-    // inline they break across the stars and the p-value until the three parts read as
-    // unrelated fragments. The full names are on the row's title.
+    // The short labels, not the full names. Object ids are long shared paths, and set inline they break across
+    // the stars and the p-value until the three parts read as unrelated fragments. The full names are on the row's title.
     var a = escHtml(c.aLabel || c.aName), b = escHtml(c.bLabel || c.bName);
     var t = c.test;
     if (!t) return '';

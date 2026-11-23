@@ -43,8 +43,8 @@ function initContactsControls() {
     });
   }
 
-  // Size the slider to the recorded gaps: full span = data max, ~100 steps. Start tight
-  // (a quarter of the range, near "actually touching") - opening at the max would link the
+  // Size the slider to the recorded gaps: the full span is the data maximum, in about 100 steps.
+  // It starts tight, at a quarter of the range, near "actually touching". Opening at the maximum would link the
   // whole recorded set into a few giant blobs and drown out the typical small groups.
   var maxGap = contactMaxGap();
   var slider = document.getElementById('ct-thr');
@@ -77,10 +77,9 @@ function renderContacts() {
   if (!entity) { section.classList.add('d-none'); return; }
   var named = dataName(entity);
 
-  // The example is the reader's own structures. Written out with somebody else's organelles
-  // it explained mitochondria to someone looking at blood vessels.
-  // No articles: a structure named `granules` turns "a granules" into nonsense, and the
-  // rule is clearer without an example anyway.
+  // The example uses the reader's own structures, not fixed organelle names.
+  // No articles: a structure named `granules` would turn "a granules" into nonsense, and the rule reads clearer
+  // without an example anyway.
   setHtml('ct-subtitle',
     'A contact group is a set of ' + named + ' that touch one another, directly or through '
     + 'others in the chain. Two ' + named + ' closer than the gap you choose belong to the '
@@ -273,16 +272,16 @@ function renderGroupReach(scope, entity, thr, named) {
 /**
  * Closer than a group of its size would be anyway?
  *
- * The panel above plots the distances themselves, which is what you want to know and is
- * also confounded by construction: a group of ten reaches closer than a group of two
- * whatever either is made of, because the closest of ten draws is closer than the closest
- * of two. Here each group is scored against the groups of its own size the same object
- * could have formed, so 50% is "nothing going on" at every size, and the concrete distance
- * stays under the panel so the score never has to be read on its own.
+ * The panel above plots the distances themselves. That is what you want to know, but it is also confounded by
+ * construction: a group of ten reaches closer than a group of two whatever either is made of, because the
+ * closest of ten draws is closer than the closest of two.
+ * Here each group is scored against the groups of its own size that the same object could have formed. So 50%
+ * means "nothing going on" at every size. The concrete distance stays under the panel, so the score never has to
+ * be read on its own.
  *
- * No bracket on this one. The scores are per group, and groups within one object come from
- * the same pool as each other, so they are not independent observations of a condition -
- * the difference between conditions is the block above, one number per object.
+ * This panel has no bracket. The scores are per group, and groups within one object come from the same pool, so
+ * they are not independent observations of a condition. The difference between conditions is in the block above,
+ * as one number per object.
  */
 function renderGroupBaseline(scope, entity, thr, named) {
   var wrap = document.getElementById('ct-baseline-wrap');

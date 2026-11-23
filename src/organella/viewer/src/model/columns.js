@@ -52,11 +52,10 @@ function scatterDistCols(rows) {
 /**
  * Metrics the report has per instance that a geometry file does not carry.
  *
- * Geometry is written with the instance's own measurements on it - volume, sphericity, the
- * skeleton, where it sits - but a distance belongs to a *pair*, and the pairs are rows of
- * the report, not columns of a surface. So the scene and the gallery read those from
- * the report and join them on by structure and label, which also means a report can be
- * coloured by them without meshing anything again.
+ * Geometry is written with the instance's own measurements on it: volume, sphericity, the skeleton, where it sits.
+ * A distance is different, because it belongs to a *pair*, and the pairs are rows of the report, not columns of a
+ * surface. So the scene and the gallery read distances from the report and join them on by structure and label.
+ * That also lets a report be coloured by them without meshing anything again.
  */
 function reportOnlyMetrics(objectId) {
   var rows = INSTANCES.filter(function(r) {
@@ -69,12 +68,12 @@ function reportOnlyMetrics(objectId) {
 }
 
 /**
- * The range a metric colouring should span, for one structure.
+ * The range that a metric colouring spans, for one structure.
  *
- * The report's own instances where it has them - which is the whole population, not the
- * handful of cards on screen - so the colour of a card means the same thing whichever end
- * of the sort you are looking at. A whole-structure mask has no instance rows, and one
- * card per object *is* its population, so there the cards themselves are the range.
+ * Where the report has the structure's instances, their range is used. That is the whole population, not the
+ * handful of cards on screen, so a card's colour means the same whichever end of the sort you are looking at.
+ * A whole-structure mask has no instance rows. There, one card per object is the whole population, so the
+ * cards themselves give the range.
  */
 function metricSpan(entity, objects, metric, shownRows) {
   var ids = new Set((objects || []).map(function(o){ return String(o.id); }));

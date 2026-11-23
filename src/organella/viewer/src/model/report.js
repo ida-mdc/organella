@@ -111,10 +111,9 @@ function adapt(rows) {
   var dims = uniq(objectRows.map(dimsOfObject).filter(function(d){ return d != null; }));
   PLANAR = dims.length > 0 && dims.every(function(d){ return d === 2; });
   MIXED_DIMS = dims.length > 1;
-  // Whether anything bounds the thing decides what to call it, and what can be said about
-  // it: with no mask it has no extent of its own, and that column is already absent. It
-  // still has a centre - the middle of everything segmented - so the polarity columns are
-  // there either way.
+  // Whether a mask bounds the object decides what it is called and what can be said about it.
+  // With no mask it has no extent of its own, and that column is already absent. It still has a
+  // centre, the middle of everything segmented, so the polarity columns are there either way.
   settleNoun(REPORT_NOUN,
              objectRows.some(function(r){ return r.object_mask_name != null; }));
 

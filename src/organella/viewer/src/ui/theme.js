@@ -44,12 +44,11 @@ if (typeof Plotly !== 'undefined') {
 // its rank, so filtering a series out never repaints the survivors.
 var _objPal = null, _entPal = null, _grpPal = null;
 
-// Past the hand-picked series the colours are generated, never repeated or greyed
-// out: the hue walks the wheel by the golden angle, so however many are wanted, successive
-// ones land far apart. Coming round the wheel they eventually land near a hand-picked hue
-// anyway, so the generated ones alternate between a pale and a dark band, either side of
-// the mid lightness the hand-picked eight all sit at - a pale salmon next to the palette's
-// orange reads as a different series where a second orange would not.
+// Past the hand-picked series the colours are generated, and never repeated or greyed out.
+// The hue walks the wheel by the golden angle, so however many are wanted, successive ones land far apart.
+// Going round the wheel, a generated hue eventually lands near a hand-picked one anyway. So the generated colours
+// alternate between a pale band and a dark band, either side of the mid lightness that the hand-picked eight sit at.
+// A pale salmon next to the palette's orange reads as a different series, where a second orange would not.
 function seriesColour(i) {
   if (i < CS.series.length) return CS.series[i];
   var n = i - CS.series.length;
@@ -91,10 +90,10 @@ var ENT_CYCLE = ['#ffd92f', '#66c2a5', '#fc8d62', '#8da0cb', '#a6d854', '#e78ac3
 // the entity rows), so a swatch here and a mesh in the 3D view are the same colour.
 function entPalette() {
   if (!_entPal) {
-    // Curated, not generated: the names a cell is made of get the colour a microscopist expects
-    // of them where there is one, and the rest take the next from a list that is meant to sit
-    // together on a dark stage. No blue and no cyan anywhere in it - those are the distance ramp's
-    // - and none of the two group colours (blue, orange) of the charts.
+    // Curated, not generated. A structure named like a part of a cell gets the colour a microscopist expects
+    // for it, where there is one. The rest take the next colour from a list meant to sit together on a dark stage.
+    // The list has no blue and no cyan, because those belong to the distance ramp, and none of the charts'
+    // two group colours (blue, orange).
     _entPal = {};
     var taken = {}, cycle = ENT_CYCLE.slice();
     var names = entityNames();

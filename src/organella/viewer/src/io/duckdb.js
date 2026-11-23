@@ -13,8 +13,9 @@ function getDuckDB() {
       var worker = await duckdb.createWorker(bundle.mainWorker);
       var db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING), worker);
       await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-      // Without these DuckDB-wasm 1.32 GETs a whole file over HTTP, however much of it a query needs. With them it probes the
-      // host with `HEAD` + `Range: bytes=0-` (206 means ranges work) and reads by range, falling back to the whole file.
+      // Without these options DuckDB-wasm 1.32 downloads a whole file over HTTP, however little of it a query needs.
+      // With them it probes the host with `HEAD` + `Range: bytes=0-`. A 206 answer means ranges work, and it then
+      // reads by range. If the probe fails, it falls back to the whole file.
       await db.open({ filesystem: { reliableHeadRequests: true, allowFullHTTPReads: true, forceFullHTTPReads: false } });
       return db;
     })();
@@ -75,16 +76,16 @@ async function registerReport(buffer) {
 }
 
 /**
- * What a deep row is read for, so it can be asked for by name.
+ * The columns each kind of deep row is read for, so a query can ask for them by name.
  *
- * A report is mostly deep rows - one real batch is 677k contacts and 197k distances
- * against 49k instances - and `SELECT *` turns every one of them into an object with a
- * key for each of the report's seventy columns, of which `adapt` reads five or nine. The
- * other sixty-odd are null on those rows: they belong to the depths above. Building them
- * anyway was most of the minute a real report took to open, and most of the two gigabytes
- * it took to hold.
+ * Most rows of a report are deep rows. One real batch has 677k contacts and 197k distances
+ * against 49k instances. `SELECT *` would build an object for each of them, with a key for
+ * every one of the report's seventy columns, but `adapt` reads only five or nine of them.
+ * The other sixty-odd are null on those rows, because they belong to the rows above.
+ * Building them was most of the minute a real report took to open, and most of the two
+ * gigabytes it took to hold.
  *
- * Baseline rows are not in here on purpose: there are a handful per object, and they come
+ * Baseline rows are left out on purpose. There are only a handful per object, and they come
  * through the whole-row read with the object and entity rows.
  */
 var DEEP_COLUMNS = {

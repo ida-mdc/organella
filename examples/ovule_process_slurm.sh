@@ -1,12 +1,16 @@
 #!/bin/bash
-# The ovules, one array task each, then a merge: <OUT>/reports/<ovule>.parquet, geometry in <OUT>_meshes, the joined report <OUT>.parquet.
+# The ovules, one array task each, then a merge. Each task writes <OUT>/reports/<ovule>.parquet. The geometry goes to
+# <OUT>_meshes, and the merge writes the joined report <OUT>.parquet.
 #
 #   sh examples/ovule_process_slurm.sh DATA/ovule_input OUT       # submits the array and the merge
 #
-# DATA/ovule_input is what examples/ovule_example.py wrote (a folder per ovule). Each task measures one ovule with its cells and
-# nuclei as the structures and the ovule's mask as the object, so the distances from every nucleus to the cells around it are there.
+# DATA/ovule_input is what examples/ovule_example.py wrote (a folder per ovule). Each task measures one ovule. Its
+# cells and nuclei are the structures and the ovule's mask is the object, so the report holds the distance from every
+# nucleus to the cells around it.
 #
-# STEP       submit (default): submit the array and the merge; task: measure one ovule (the array's own step); merge: join the reports.
+# STEP       submit (default)  submit the array and the merge
+#            task              measure one ovule (the array's own step)
+#            merge             join the reports
 set -eu
 step=${STEP:-submit}
 input=${1:?usage: sh examples/ovule_process_slurm.sh DATA/ovule_input OUT}

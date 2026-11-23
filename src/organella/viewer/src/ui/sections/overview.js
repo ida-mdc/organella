@@ -25,15 +25,14 @@ function perObjectFold(container, summary, build) {
 
 /** How much of the region is which structure: one stacked bar per group, one scale.
  *
- * This is the question "how much of each structure is there" actually asked of a whole:
- * absolute totals on eight separate axes cannot be compared - a nucleus and a lipid
- * droplet drew the same bar - where shares of one region can be read against each other
- * and across objects at a glance.
+ * This asks "how much of each structure is there" as a share of a whole. Absolute totals on eight separate axes
+ * cannot be compared, because a nucleus and a lipid droplet drew the same bar. Shares of one region can be read
+ * against each other, and across objects, at a glance.
  *
- * Structures may overlap (chromatin sits inside the nucleus), so the parts are not always
- * a partition. When they sum past the region the chart normalises to the segmented total
- * instead, drops the remainder, and says so: a stack that overflows its own axis, or a
- * negative remainder, would be worse than a different denominator named out loud.
+ * Structures may overlap (chromatin sits inside the nucleus), so the parts are not always a partition.
+ * When they sum past the region, the chart normalises to the segmented total instead, drops the remainder, and
+ * says so. A stack that overflows its own axis, or a negative remainder, would be worse than a different
+ * denominator named out loud.
  */
 function compositionPanel(container, opt) {
   var terms = opt.terms;
@@ -54,8 +53,9 @@ function compositionPanel(container, opt) {
       parts.push({ name: name, value: +value });
       sum += +value;
     });
-    // Structures may overlap (an ER mask and the sheets inside it), so their totals add up to more than they cover:
-    // what at least one covers is measured on its own, and is all the sum can stand for where it was not.
+    // Structures may overlap (an ER mask and the sheets inside it), so their totals can add up to more than they cover.
+    // The extent that at least one structure covers is measured on its own. Where it was not measured, the sum is
+    // all there is to use.
     var covered = segmentedExtent(object);
     if (parts.length) rows.push({ oid: oid, parts: parts, sum: sum,
                                   covered: covered != null ? Math.min(covered, sum) : sum,

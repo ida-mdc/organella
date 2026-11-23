@@ -36,11 +36,10 @@ var REPORT_REACH_UM = null;   // how far a distance is exact, from the footer; n
 // never quietly dropped: a report that loses rows should say so on its own face.
 var DROPPED = 0;
 
-// What one measured thing is called here. A run can say (--object-noun cell); otherwise it
-// depends on whether anything bounds it, which is not a preference but a fact about the
-// data: with a bounding mask there is a body with a centroid and an extent, and without one
-// there is only a source image with labels lying in it. Calling the second an "object"
-// promises a thing that is not there.
+// What one measured thing is called here. A run can say (--object-noun cell). Otherwise the name depends on
+// whether a mask bounds it, which is a fact about the data and not a preference. With a bounding mask there
+// is a body with a centroid and an extent. Without one there is only a source image with labels lying in it,
+// and calling that an "object" promises a thing that is not there.
 var NOUN = { one: 'object', many: 'objects', bounded: false };
 
 /** The noun, capitalised for the start of a sentence or a heading. */
@@ -92,17 +91,16 @@ var st = { only: '', statsEntity: null, polarRef: null, polarRadius: 'centre',
 // more than one, by object where there is not.
 var plotGroupBy = 'object';
 
-// How a population is drawn, everywhere one is: as a distribution (a box per facet, or a
-// bar where there is one value per facet) or as a histogram (a binned shape per facet, on
-// one shared grid). A box says where the middle and the spread are; a histogram says what
-// the shape is, and shows a second mode that a box hides completely. Which reads better
-// depends on the structure, so it is one choice for the whole report;
-// no panel carries a control of its own.
+// How a population is drawn, everywhere one is. There are two ways:
+//   distribution  a box per facet, or a bar where there is one value per facet
+//   histogram     a binned shape per facet, on one shared grid
+// A box says where the middle and the spread are. A histogram says what the shape is, and shows a second mode that
+// a box hides completely. Which reads better depends on the structure, so it is one choice for the whole report,
+// and no panel carries a control of its own.
 var plotStyle = 'distribution';
 
-// Mann-Whitney between facets, on or off and nothing else. What it is handed is not the
-// reader's choice, though: see pairwiseSignificance - the objects behind a facet, never the
-// instances inside them.
+// Mann-Whitney between facets: the reader only turns it on or off. What the test is given is not the reader's
+// choice (see pairwiseSignificance). It gets the objects behind a facet, never the instances inside them.
 var showSignificance = true;
 
 //

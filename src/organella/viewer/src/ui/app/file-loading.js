@@ -23,10 +23,10 @@ function loadingStep(text) {
 
 async function readReportRows(file, label) {
   var source = ' FROM read_parquet(' + esc(file) + ')';
-  // One row first, and the readability check against it: a file this page cannot read has
-  // to be named as what it is, not reported as a binder error about the `row_type` column
-  // the queries below name. It is also where the column list comes from, so a report
-  // written without histograms is not asked for the columns it has not got.
+  // One row is read first, and the readability check runs on it. A file this page cannot read must be named
+  // as what it is, and not reported as a binder error about the `row_type` column that the queries below name.
+  // This row also gives the column list, so a report written without histograms is not asked for columns it
+  // does not have.
   await loadingStep('opening…');
   var probe = await queryRows('SELECT *' + source + ' LIMIT 1');
   checkReadable(probe, label);
@@ -238,9 +238,9 @@ function onLoaded() {
   if (objectsClaimingGeometry().length) geomBtn.classList.remove('d-none');
   initFilters();
   renderAll();
-  // A base URL means the geometry can be read without anyone choosing a folder, which is
-  // what `organella view` sets up. A report read from a URL looks beside itself for the
-  // folder `--with-mesh` writes, so sharing the two together needs no parameter at all.
+  // With a base URL the geometry can be read without anyone choosing a folder, which is what `organella view`
+  // sets up. A report read from a URL looks beside itself for the folder that `--with-mesh` writes, so sharing
+  // the two together needs no parameter at all.
   var base = new URLSearchParams(window.location.search).get('geometry')
     || (REPORT_URL ? defaultGeometryBase(REPORT_URL) : null);
   if (base && objectsClaimingGeometry().length) {

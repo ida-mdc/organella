@@ -19,12 +19,12 @@ function goToChart(ent, col) {
 }
 
 /**
- * Where the groups differ most, one structure at a time: for every measurement, how far apart
- * the two groups' cells are (Cliff's delta over one median per cell, from -1 to +1) as a bar
- * from the middle, largest first. It answers "where should I look" before the reader has gone
- * through two hundred charts - and says how many comparisons that is, because a handful picked
- * out of dozens is not what it looks like on its own. Two groups only: with more there is no
- * single direction for a bar to point.
+ * Where the groups differ most, one structure at a time.
+ * For every measurement it draws how far apart the two groups' cells are (Cliff's delta over one median per cell,
+ * from -1 to +1) as a bar from the middle, largest first.
+ * It answers "where should I look" before the reader has gone through two hundred charts. It also says how many
+ * comparisons that is, because a handful picked out of dozens is not what it looks like on its own.
+ * It works for two groups only: with more, there is no single direction for a bar to point.
  */
 function renderDifferences() {
   var host = document.getElementById('glance-diff');

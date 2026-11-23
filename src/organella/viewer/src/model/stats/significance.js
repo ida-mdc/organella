@@ -269,10 +269,10 @@ function pairwiseSignificance(series) {
 
 /**
  * Why the pairs that were not tested were not, in lines: "macrophage (1 cell)" where one group
- * is too small, "a vs b" where the values were all the same. One annotation
- * and not a bracket each, because three groups with a single cell among them would otherwise
- * stack two rungs of "not tested" on a thumbnail that has room for one. Broken after the colon
- * once it is longer than a thumbnail is wide.
+ * is too small, "a vs b" where the values were all the same.
+ * It is one annotation and not a bracket per pair. Three groups with a single cell among them would otherwise
+ * stack two rungs of "not tested" on a thumbnail that has room for one.
+ * A line is broken after the colon once it is longer than a thumbnail is wide.
  */
 function untestedLines(comparisons) {
   var seen = {}, parts = [];

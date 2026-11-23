@@ -8,7 +8,7 @@
 | --- | --- |
 | `-o, --output FILE` | Where to write the report. Required. |
 | `-p, --paths TEXT` | Subdirectory to import as its own group, repeatable. Becomes the default grouping in every chart. |
-| `--object-mask NAME` | The mask that bounds each object. Other labels and masks are clipped to stay within this mask. It decides the origin of polarity. |
+| `--object-mask NAME` | The mask that bounds each object. Other labels and masks are clipped to it. Polarity is measured from its centroid. |
 | `--description TEXT` | What this data is and who it credits. The report page shows it above the first section. |
 | `--object-noun WORD` | What one measured thing is called in the report, e.g. `cell`, or `nucleus/nuclei` for an irregular plural. Presentation only. |
 | `--voxel-size-um Z,Y,X` | Voxel size in µm; `y,x` for a plane. Inferred from the source metadata when omitted. |
@@ -25,14 +25,14 @@
 | `--no-contacts` | Skip the calculation of contacts between entities. |
 | `--contact-max-um T` | Largest gap between two instances of one structure that still counts as a contact. Default 0.5 |
 | `--skeletons NAMES` | Structures to skeletonise, for branches, length and tortuosity. Opt-in: it is the most expensive thing in a run. |
-| `--max-skeleton-voxels N` | skip skeletons for instances above this voxel count. Default 500000 |
-| `--skeleton-scale R` | reach around a traced path, in local radii. Default 3 |
+| `--max-skeleton-voxels N` | Skip skeletons for instances above this voxel count. Default 500000 |
+| `--skeleton-scale R` | How far around a traced path the skeleton reaches, in local radii. Default 3 |
 | `--skeleton-const-voxels N` | extra reach, in voxels of the coarsest axis. Default 6 |
-| `--skeleton-prune R` | cut terminal branches shorter than R radii; 0 keeps all. Default 2 |
+| `--skeleton-prune R` | Cut terminal branches shorter than R radii. 0 keeps all. Default 2 |
 | `--polarity-spread` | Measure each instance's angular spread on the polarity sphere. |
 | `--distance-histograms` | Measure per-instance distance distributions, not just the minimum. |
-| `--baseline-exclude NAMES` | Structures left out of the region every distance is read against, e.g. `nucleus`: ones an instance can never sit inside. |
-| `--colours FILE` | also `--colors`. JSON of `{"mito": "#d62728"}`. Lands in the report, so every chart draws that structure the same. Unnamed structures keep the built-in palette. |
+| `--baseline-exclude NAMES` | Structures left out of the region that distances are compared against, e.g. `nucleus`, which an instance can never sit inside. |
+| `--colours FILE` | Also spelled `--colors`. JSON of `{"mito": "#d62728"}`. The colours are stored in the report, so every chart draws that structure the same. Unnamed structures keep the built-in palette. |
 
 ## Geometry
 
@@ -41,7 +41,7 @@ All of it only with `--with-mesh`.
 |  |  |
 | --- | --- |
 | `--with-mesh` | Write per-object geometry for the 3D views and Blender. Goes to `<output>_meshes/`, or to `--mesh-dir DIR`. |
-| `--geometry-as NAME=KIND,...` | How a surface is stored: `mesh`, `ellipsoid` or `tube`, e.g. `vesicle=ellipsoid`; `+skeleton` also skeletonises. Unnamed: decided from the shape. Measurements do not change. |
+| `--geometry-as NAME=KIND,...` | How a surface is stored: `mesh`, `ellipsoid` or `tube`, e.g. `vesicle=ellipsoid`. `+skeleton` also skeletonises. A structure not named is stored as whatever fits its shape. Measurements do not change. |
 | `--mesh-dir DIR` | Where the geometry goes. Default `<output>_meshes`. |
 | `--mesh-max-vertices N` | Max number of vertices per surface. Default 0: no cap. |
 | `--mesh-smooth-sigma SIGMA` | Gaussian sigma before marching cubes. Default 0.7; 0 disables smoothing. |

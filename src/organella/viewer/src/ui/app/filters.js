@@ -71,15 +71,14 @@ function renderAllWithNotice(text) {
 
 function initFilters() {
   var gs = groupNames();
-  // By group wherever a batch has groups. That is the comparison the run was set up to
-  // make - an object is one sample of a condition, not a thing to compare against another
-  // condition's - so it is what the report should open on. A reader who wants the objects
-  // can still say so, and with one group there is nothing to compare: the facets are the
-  // objects and the control is not offered at all.
+  // Group by group wherever a batch has groups. That is the comparison the run was set up to make, because an
+  // object is one sample of a condition and not a thing to compare against another condition's. So the report
+  // opens on it. A reader who wants the objects can still ask for them.
+  // With one group there is nothing to compare. The facets are the objects, and the control is not offered at all.
   plotGroupBy = gs.length > 1 ? 'group' : 'object';
   document.getElementById('plot-groupby-wrap').style.display = gs.length > 1 ? 'flex' : 'none';
-  // The select is markup, so it opens on its first option unless it is told otherwise -
-  // and a control reading "object" over charts grouped by group is worse than either.
+  // The select is markup, so it opens on its first option unless told otherwise. A control reading "object"
+  // over charts grouped by group would be worse than either option.
   document.getElementById('plot-groupby').value = plotGroupBy;
   fillFacetFilter();
   document.getElementById('flt-only').onchange = function(){

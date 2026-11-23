@@ -1,10 +1,12 @@
 // Levels of detail through the library 3d-tiles-renderer (three.js).
 //
-// A structure with levels is one 3D Tiles tileset on disk (tiles/<structure>.3tz, an archive of its tileset.json and a Draco glb per tile,
-// written by the geometry step) that holds every big instance of it, each vertex carrying the id of its instance (_FEATURE_ID_0). The library picks,
-// loads, caches and drops its tiles by how large each one's error looks on screen. A structure has one renderer and one material, and
-// a small texture with a row per instance says what each looks like: its colour, how far the explode moves it, whether it is drawn
-// at all. Colouring, hiding or moving an instance is a write into that texture.
+// A structure with levels is one 3D Tiles tileset on disk. The geometry step writes it as tiles/<structure>.3tz,
+// an archive of its tileset.json and a Draco glb per tile. The tileset holds every big instance of the structure,
+// and each vertex carries the id of its instance (_FEATURE_ID_0).
+// The library picks, loads, caches and drops tiles by how large each one's error looks on screen.
+// A structure has one renderer and one material. A small texture with a row per instance says what each instance
+// looks like: its colour, how far the explode moves it, and whether it is drawn at all.
+// Colouring, hiding or moving an instance is a write into that texture.
 
 // How wide the error of a tile may look on screen before the next finer one is wanted.
 var TILES_ERROR_PX = 1.5;
@@ -311,9 +313,10 @@ function tilesRedraw() {
 }
 
 /**
- * The finest level of one instance whole, for the look at a single instance: the leaves of its structure's tileset that lie where the
- * instance does (each the finest tile of its place) read, decoded, and the triangles with the instance's id joined into one geometry,
- * in the (x, y, z) the 3D code draws.
+ * The finest level of one instance whole, for the look at a single instance.
+ * It reads and decodes the leaves of the instance's structure's tileset that lie where the instance does (each is
+ * the finest tile of its place). The triangles with the instance's id are joined into one geometry, in the (x, y, z)
+ * that the 3D code draws.
  */
 async function tilesFinest(meshes, levels) {
   var archive = /\.3tz$/i.test(levels.tileset) ? tilesArchive(meshes, levels.tileset) : null;

@@ -11,8 +11,11 @@
 The data are the "Go-Nuclear" training set of Lin et al. (Nat Commun 2024), BioImage Archive S-BIAD1026 (CC0): confocal stacks of
 ovules with a 3D instance segmentation of every cell (cellseg) and of every nucleus (the StarDist gold standard). Only those two
 label files of each ovule are read from the archive, by range requests, so the images (up to 700 MB each) are not downloaded.
-The ovule's own mask is its cells together. A voxel is 0.127 x 0.127 x 0.28 um (the files say 0.1267 to 0.1276 in the plane and 0.278
-to 0.284 in z; one size is used for all five). Where the two label stacks differ by a slice or a row, both are cut to the shape they share.
+The ovule's own mask is its cells together.
+
+A voxel is 0.127 x 0.127 x 0.28 um. The files say 0.1267 to 0.1276 in the plane and 0.278 to 0.284 in z, and this script
+uses one size for all five ovules. Where the two label stacks differ by a slice or a row, both are cut to the shape
+they share.
 """
 import argparse
 import time

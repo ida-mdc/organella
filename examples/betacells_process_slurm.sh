@@ -3,9 +3,11 @@
 #
 #   sbatch examples/betacells_process_slurm.sh DATA OUT.parquet
 #
-# DATA is the folder holding high/ and low/ with each cell's masks and labels (the `result` folder of the mitochondria run, which has
-# the mitochondria labels beside links to the rest). OUT must be a name no earlier run used: geometry from an earlier run under the
-# same settings is kept when asked for, and a new name cannot pick it up. The measuring is betacells.sh, run in the project's environment.
+# DATA is the folder holding high/ and low/ with each cell's masks and labels. This is the `result` folder of the
+# mitochondria run, which holds the mitochondria labels beside links to the other files.
+# OUT must be a name that no earlier run used. Geometry from an earlier run with the same settings is kept when asked
+# for, and a new name cannot pick it up.
+# The measuring is betacells.sh, run in the project's environment.
 #SBATCH --job-name=betacells
 #SBATCH --partition=normal
 #SBATCH --cpus-per-task=16

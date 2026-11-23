@@ -72,7 +72,11 @@ pytest
 | `test_end_to_end.py` | The command line on a synthetic 2D and 3D batch (`tests/synthetic.py`): every number in the report against the arrays |
 | `test_viewer.py` | The page builds, its files respect their layers, and a report draws in headless Chrome |
 
-`conftest.py` makes one small object folder and the report measured from it, and the two synthetic reports. `tests/synthetic.py` makes the synthetic batches (`make`) and checks a report against them (`check`); CI's install job runs it on the installed wheel, and the Pages workflow publishes both reports with their geometry as `examples/synthetic-3d.parquet` and `examples/synthetic-2d.parquet`.
+`conftest.py` makes one small object folder, the report measured from it, and the two synthetic reports.
+
+`tests/synthetic.py` makes the synthetic batches (`make`) and checks a report against them (`check`).
+CI's install job runs it on the installed wheel. The Pages workflow publishes both reports with their geometry as
+`examples/synthetic-3d.parquet` and `examples/synthetic-2d.parquet`.
 
 ## The viewer
 
@@ -89,6 +93,8 @@ ui/       text, colour, theme, navigation
 ```
 
 The files are plain scripts joined in the order of `load-order.txt`. `build.py` makes the one-file page.
-`tools/viewer/` (`npm ci` there once) holds the checks the tests run: `dependencies.mjs --check` fails on an
-undeclared name, a duplicate, a read of a higher layer, a cycle between files, or a read before initialisation;
-`load-check.mjs` runs the built script with no DOM.
+`tools/viewer/` (run `npm ci` there once) holds the checks the tests run:
+
+- `dependencies.mjs --check` fails on an undeclared name, a duplicate, a read of a higher layer, a cycle between
+  files, or a read before initialisation.
+- `load-check.mjs` runs the built script with no DOM.

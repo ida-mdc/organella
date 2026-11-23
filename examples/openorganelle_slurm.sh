@@ -6,27 +6,34 @@
 #   sbatch examples/openorganelle_slurm.sh DATASET OUT
 #   sh examples/openorganelle_submit_all.sh OUT           all six, side by side
 #
-# DATASET is jrc_hela-2, jrc_hela-3, jrc_mus-liver-6, jrc_mus-liver-7, jrc_ctl-id8-2 or jrc_choroid-plexus-2. Run from the repository root. OUT gets
-# <OUT>/<dataset>/cells (a manifest and a small mask per cell), the report <OUT>/<dataset>.parquet and its geometry
-# <OUT>/<dataset>_meshes. Nothing is downloaded: the cells are read from S3 by the job. A job that is killed and submitted
-# again carries on where it stopped (--resume), so a time limit costs only the cell it was in.
+# DATASET is jrc_hela-2, jrc_hela-3, jrc_mus-liver-6, jrc_mus-liver-7, jrc_ctl-id8-2 or jrc_choroid-plexus-2.
+# Run from the repository root. OUT gets:
+#   <OUT>/<dataset>/cells        a manifest and a small mask per cell
+#   <OUT>/<dataset>.parquet      the report
+#   <OUT>/<dataset>_meshes       its geometry
+# Nothing is downloaded: the job reads the cells from S3. A job that is killed and submitted again carries on where
+# it stopped (--resume), so a time limit costs only the cell it was in.
 #
-# SCALE       the scale every cell is measured at (default s2, except s3 for choroid-plexus-2: HeLa 16 nm laterally and 21 nm
-#             in z, liver 32 nm). The papers measured at 4 and 8 nm (s0 and s1); a finer one takes more of everything, see below.
-# MASK_SCALE  a coarser scale the cells are cut apart at, read whole (default s3 for HeLa and ctl-id8-2, s4 for liver and choroid plexus).
-# MIN_UM3     liver and ctl-id8-2: cells smaller than this are the slivers of cells the volume cuts off (default 100, and 50 for ctl-id8-2).
-# REACH_UM    how far distances are exact (default 1). The reach must fit in CHUNK_EDGE voxels: 1 um is 63 voxels at HeLa
-#             s2 and 31 at liver s2; at HeLa s1 it is 125 and needs CHUNK_EDGE=192, and at s0 use REACH_UM=0.5.
+# SCALE       the scale every cell is measured at. Default s2, except s3 for choroid-plexus-2. At s2 a voxel is 16 nm
+#             laterally and 21 nm in z for HeLa, and 32 nm for liver. The papers measured at 4 and 8 nm (s0 and s1).
+#             A finer scale takes more of everything, see below.
+# MASK_SCALE  a coarser scale that the cells are cut apart at, read whole. Default s3 for HeLa and ctl-id8-2, s4 for
+#             liver and choroid plexus.
+# MIN_UM3     for liver and ctl-id8-2: cells smaller than this are slivers of cells that the volume cuts off.
+#             Default 100, and 50 for ctl-id8-2.
+# REACH_UM    how far distances are exact (default 1). The reach must fit in CHUNK_EDGE voxels. 1 um is 63 voxels at
+#             HeLa s2 and 31 at liver s2. At HeLa s1 it is 125 voxels and needs CHUNK_EDGE=192. At s0 use REACH_UM=0.5.
 # THREADS, CACHE_GB, CHUNK_EDGE   --threads, --cache-gb and --chunk-edge (defaults 16, 4 and 128).
 #
 # This runs every cell of the volume one after another in one job. To run the cells side by side, one job each, see
 # openorganelle_submit_cells.sh.
 #
-# Resources. The liver arrays are all masks, so a liver cell has no instances: its rows are the structures' volumes,
-# surfaces and how deep each sits, and it is the voxels that cost. A HeLa cell has thousands of instances, each measured in
-# its own box, and the instances are what take the time. The time and memory below are what the Jurkat cells needed at a
-# comparable number of voxels (58 GB and 16 minutes for 1.4 G voxels at s1), not measured on these volumes: look at the
-# first job's seff and adjust.
+# Resources.
+# - The liver arrays are all masks, so a liver cell has no instances. Its rows are the structures' volumes, surfaces
+#   and depths, and the voxels are what cost.
+# - A HeLa cell has thousands of instances, each measured in its own box. The instances are what take the time.
+# The time and memory below are what the Jurkat cells needed at a comparable number of voxels (58 GB and 16 minutes
+# for 1.4 G voxels at s1). They were not measured on these volumes. Look at the first job's seff and adjust.
 #SBATCH --job-name=openorganelle
 #SBATCH --partition=normal
 #SBATCH --cpus-per-task=16

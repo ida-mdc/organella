@@ -151,12 +151,12 @@ function distributionPanel(host, opts) {
     return at != null && isFinite(at) ? at : null;
   };
   var chances = series.map(chanceOf).filter(function(v){ return v != null; });
-  // A reference outside the data sits off an autoranged panel, and a line nobody can see is
-  // worse than none, so wherever one is drawn the axis is told to hold it. Both sides
-  // matter: above the data says the population is closer, or leans harder, than the
-  // reference, below it says the opposite, and a panel of nearly equal values would hide
-  // the second. Computed here, once, and not per branch because a single value per facet is
-  // drawn as a bar and needs it just as much as a box does.
+  // A reference outside the data would sit off an autoranged panel, and a line nobody can see is worse than
+  // none. So wherever a reference is drawn, the axis is told to hold it. Both sides matter:
+  //   above the data, the population is closer, or leans harder, than the reference;
+  //   below the data, the opposite. A panel of nearly equal values would hide this one.
+  // This is computed once here and not per branch, because a single value per facet is drawn as a bar and
+  // needs it just as much as a box does.
   var dataSpan = seriesSpan(series);
   var beyond = chances.filter(function(v) {
     return v < dataSpan.min || v > dataSpan.max;
@@ -221,10 +221,10 @@ function distributionPanel(host, opts) {
   } else {
     traces = [];
     series.forEach(function(f){ boxTraces(f).forEach(function(t){ traces.push(t); }); });
-    // The cells themselves, over the boxes of their instances. The box says where thousands
-    // of instances lie; the test compares one number per cell, and without those numbers on
-    // the picture a reader judges a difference by the wrong thing. On an axis of their own
-    // so they can be spread a little round the box, clear of its centre line.
+    // The cells themselves, drawn over the boxes of their instances. The box says where thousands of instances
+    // lie, but the test compares one number per cell. Without those numbers on the picture, a reader judges a
+    // difference by the wrong thing. They sit on an axis of their own, so they can be spread a little round the
+    // box, clear of its centre line.
     series.forEach(function(f, at) {
       if (!f.units || f.units.length >= f.values.length || isUngrouped(series)) return;
       dotsDrawn = true;
@@ -252,13 +252,13 @@ function distributionPanel(host, opts) {
       layout.xaxis2 = { overlaying:'x', range:[-0.5, series.length - 0.5], visible:false,
                         fixedrange:true };
     }
-    // Brackets belong on boxes, where there is a top to hang them above, and only while
-    // they fit. A bracket sets the range itself, to make room for the rungs, so a panel
-    // given an explicit range keeps it and says the comparison in text instead.
-    // Not the comparisons that cannot reach 0.05 with this many cells: a bracket says "tested, and this
-    // is what came out", and there is nothing to say.
-    // Only the pairs that differ are drawn (p <= 0.05, the stars): with four groups there are six pairs, and the
-    // "ns" ones crowded the panel until none could be read. All of them stay in the tooltips of the drawn ones
+    // Brackets belong on boxes, where there is a top to hang them above, and only while they fit.
+    // A bracket sets the range itself, to make room for the rungs. A panel given an explicit range keeps it
+    // and states the comparison in text instead.
+    // A comparison that cannot reach 0.05 with this many cells gets no bracket. A bracket says "tested, and this
+    // is what came out", and there would be nothing to say.
+    // Only the pairs that differ are drawn (p <= 0.05, the stars). With four groups there are six pairs, and the
+    // "ns" ones crowded the panel until none could be read. All pairs stay in the tooltips of the drawn ones
     // and in "Where this comes from".
     var forBrackets = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
     if (!layout.yaxis.range && comparisons.length && bracketRungs(forBrackets) <= MAX_BRACKETS) {
@@ -267,10 +267,10 @@ function distributionPanel(host, opts) {
     }
   }
 
-  // The chance distribution's median, per facet: the distance half the object sits within
-  // of that structure. Dotted, and on whichever axis carries the distance - across the
-  // panel over each box, along it where a histogram puts the distance on x. A box sitting
-  // below its line is closer to the structure than the object's shape alone puts it.
+  // The chance distribution's median, per facet: the distance that half the object sits within of that structure.
+  // It is dotted, and drawn on whichever axis carries the distance: across the panel over each box, or along
+  // the panel where a histogram puts the distance on x. A box sitting below its line is closer to the structure
+  // than the object's shape alone puts it.
   if (chances.length) {
     layout.shapes = layout.shapes || [];
     series.forEach(function(f, i) {
@@ -322,9 +322,9 @@ function distributionPanel(host, opts) {
     help.innerHTML = opts.help;
     el.appendChild(help);
   }
-  // Where a bracket could not be drawn - a histogram's facets share one x axis, so there
-  // are no positions to hang one between, and bars of one value each have nothing to test -
-  // the same comparison goes underneath as text instead of being dropped.
+  // Where a bracket could not be drawn, the same comparison goes underneath as text and is not dropped.
+  // That happens for a histogram, whose facets share one x axis, so there are no positions to hang a bracket
+  // between, and for bars of one value each, which have nothing to test.
   if (!bracketed) significanceNote(el, comparisons, opts.unit);
   return el;
 }

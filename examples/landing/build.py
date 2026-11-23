@@ -10,18 +10,23 @@
 
     uv run examples/landing/build.py PROFILE REPORT MESHES CELLS [-o landing.html]
 
-PROFILE is `liver` or `hela`, which says what to draw and how finely; REPORT is the report parquet the cells were
-measured into (it supplies the counts and volumes in the side panel); MESHES is the `<report>_meshes` folder that
-`organella process --with-mesh` wrote (one `<cell>/geometry.parquet` each); CELLS is the folder, or the folders,
-that hold the cell folders with their `source.json`, which says where each cell's crop starts in its volume.
+- PROFILE is `liver` or `hela`. It says what to draw and how finely.
+- REPORT is the report parquet that the cells were measured into. It supplies the counts and volumes in the side panel.
+- MESHES is the `<report>_meshes` folder that `organella process --with-mesh` wrote, with one `<cell>/geometry.parquet`
+  per cell.
+- CELLS is the folder, or the folders, that hold the cell folders. Each cell folder has a `source.json` that says where
+  the cell's crop starts in its volume.
 
 Cell folders are named with one underscore, `<tag>_<number>` (`liver6_03`, `hela2_01`): the page splits a name there
 into the short label of the cell and its number. The example scripts name their objects the same way.
 
-The page is one HTML file: the geometry is inside it, three.js comes from a CDN. Each volume is a group; the cells of
-a group stand where they stand in it, and the groups stand side by side. A mesh's points are in µm from the corner of
-the cell's crop, so a cell's place is that corner plus the point. The geometry is thinned to what a page can carry: a
-mesh keeps a budget of vertices, and the many small structures are drawn as spheres, the largest ones only.
+The page is one HTML file. The geometry is inside it, and three.js comes from a CDN.
+
+Each volume is a group. The cells of a group stand where they stand in the volume, and the groups stand side by side.
+A mesh's points are in µm from the corner of the cell's crop, so a point's place is that corner plus the point.
+
+The geometry is thinned to what a page can carry. A mesh keeps a budget of vertices. The many small structures are
+drawn as spheres, and only the largest ones.
 """
 from __future__ import annotations
 
@@ -37,8 +42,10 @@ from organella.geometry.payloads import decode_quantised
 
 HERE = Path(__file__).resolve().parent
 
-# A structure is drawn as a surface ("mesh", thinned to `budget` vertices) or as spheres of the same volume ("spheres":
-# those of at least `min_um3`, the largest `cap` of them, centred on the instance's own centre).
+# A structure is drawn in one of two ways:
+#   "mesh"     a surface, thinned to `budget` vertices
+#   "spheres"  spheres of the same volume as the instances, each centred on its instance's own centre. Only instances
+#              of at least `min_um3` are drawn, and only the largest `cap` of them.
 PROFILES = {
     "liver": {
         "title": "Mouse liver cells in 3D",
@@ -68,7 +75,8 @@ PROFILES = {
         "structures": {
             "cell": dict(label="Cell", colour="#656565", kind="mesh", budget=12000),
             "nucleus": dict(label="Nucleus", colour="#FFCC66", kind="mesh", budget=8000),
-            # A network of thin sheets: thinned to a budget its volume moves by a fifth, and kept whole it is most of the page.
+            # A network of thin sheets. Thinned to the budget, its volume changes by a fifth. Kept whole, it would be
+            # most of the page.
             "er": dict(label="Endoplasmic reticulum", colour="#C63929", kind="mesh", budget=60000, tolerance=0.3),
             "mito": dict(label="Mitochondria", colour="#00A1FF", kind="mesh", budget=25000),
             "golgi": dict(label="Golgi", colour="#2DB98A", kind="mesh", budget=6000),
@@ -84,8 +92,10 @@ PROFILES = {
 # ── the report's payloads ──────────────────────────────────────────────────
 
 def decode_ellipsoid(payload: bytes):
-    """Centre (xyz, µm) and the radius of the sphere with the same volume, of a 60-byte ellipsoid payload: 15 float32,
-    centre, three radii, then the axes (see organella.geometry.payloads.ellipsoid_payload)."""
+    """The centre (xyz, µm) and the radius of the sphere with the same volume, read from an ellipsoid payload.
+
+    The payload is 60 bytes, 15 float32: the centre, three radii, then the axes (see
+    organella.geometry.payloads.ellipsoid_payload)."""
     v = np.frombuffer(payload, "<f4", 15)
     return v[:3].astype(np.float64), float(np.cbrt(np.prod(v[3:6])))
 

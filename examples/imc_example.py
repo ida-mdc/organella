@@ -11,8 +11,9 @@
 
 The data are the steinbock example of Windhager et al. (Nat Protoc 2023), from the IMMUcan project, Zenodo 7624451 (CC BY 4.0):
 14 regions of 600 x 600 pixels at 1 um, 40 markers, and a segmentation of every cell (DeepCell). The published cell types sit in
-R objects this script does not read. It types each cell from the mean of its markers instead, by thresholds at a percentile of
-all cells and in a fixed order; these are rough phenotypes for showing what the tool measures, not the published gating.
+R objects that this script does not read. It types each cell itself, from the mean of its markers. A cell is typed by
+thresholds at a percentile of all cells, tried in a fixed order. These are rough phenotypes that show what the tool
+measures, not the published gating.
 The tissue mask is the cells closed over a gap of 12 um.
 """
 import argparse
@@ -26,7 +27,8 @@ import tifffile
 from scipy import ndimage
 
 ZENODO = "https://zenodo.org/records/7624451/files/"
-# type: the first rule a cell meets decides. (marker, percentile) pairs are all required, "any" of them for the lists.
+# type: the first rule a cell meets decides its type.
+# For a rule marked "all", every (marker, percentile) pair must hold. For "any", one pair is enough.
 RULES = [
     ("tumour", "all", [("Ecad", 85)]),
     ("CD8 T cell", "all", [("CD3", 85), ("CD8a", 85)]),

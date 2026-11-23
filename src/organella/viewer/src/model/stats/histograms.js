@@ -1,9 +1,9 @@
 // Each instance ships its own histogram over its own [min,max] range, as a JSON array of
 // fixed-width bins. Reading a population off them means re-binning onto one shared grid.
 
-// The common [min,max] span of a target's per-voxel histograms across rows — pass it to
-// aggregateHistograms so every group is binned on the SAME grid (otherwise per-group grids
-// produce misaligned curves with gaps when overlaid).
+// This is the common [min,max] span of a target's per-voxel histograms across rows. Pass it to
+// aggregateHistograms so that every group is binned on the SAME grid. With one grid per group,
+// the curves would be misaligned and have gaps when overlaid.
 function histSpan(rows, target) {
   var col = distColumnsFor(target);
   var gmin = Infinity, gmax = -Infinity, widths = [];

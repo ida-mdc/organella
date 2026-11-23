@@ -1,14 +1,15 @@
 #!/bin/bash
-# One step of an OpenOrganelle volume measured with every cell as a job of its own. Not submitted by hand: see
-# openorganelle_submit_cells.sh, which submits the three steps with their dependencies. One cell too big for a node has its own
-# script, openorganelle_multinode_slurm.sh.
+# One step of measuring an OpenOrganelle volume with every cell as a job of its own. Do not submit it by hand:
+# openorganelle_submit_cells.sh submits the three steps with their dependencies. A cell too big for one node has its
+# own script, openorganelle_multinode_slurm.sh.
 #
 #   cells   cut the volume into one folder per cell, <OUT>/<dataset>/cells/<cell>/source.json
-#   cell    one task of a job array: measure the cell this task's index picks (the n-th folder, in name order) into
-#           <OUT>/<dataset>/reports/<cell>.parquet, its geometry into <OUT>/<dataset>_meshes/<cell>/. A task past the last
-#           cell does nothing. CELLS="a b" picks from those names instead, so one big cell can be run again alone.
-#   merge   join the cells' reports into <OUT>/<dataset>.parquet, the report the single-job script writes, and say which
-#           cells have none
+#   cell    one task of a job array. It measures the cell that its index picks (the n-th folder, in name order).
+#           The report goes to <OUT>/<dataset>/reports/<cell>.parquet, the geometry to <OUT>/<dataset>_meshes/<cell>/.
+#           A task past the last cell does nothing. CELLS="a b" picks from those names instead, so one big cell
+#           can be run again alone.
+#   merge   join the cells' reports into <OUT>/<dataset>.parquet, the report that the single-job script writes,
+#           and name the cells that have none
 #
 # The measuring settings (SCALE, MASK_SCALE, MIN_UM3, REACH_UM, THREADS, CACHE_GB, CHUNK_EDGE) are those of
 # openorganelle_slurm.sh. A cell that was killed and is submitted again carries on where it stopped (--resume).

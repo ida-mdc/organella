@@ -15,10 +15,10 @@
 
 Status: not validated; the preprocessing has not been checked against ASEM's own.
 
-The beta-cell masks are 16 nm; the raw volumes behind them are on OpenOrganelle at 4 nm, and the
-ER is a thin tubular network that the 16 nm data cannot resolve. ASEM (Kirchhausen lab, `incasem`)
-publishes a 3D U-Net for the ER of high-pressure-frozen FIB-SEM at 4 x 4 x 4 nm. This script runs
-that network over each cell and writes the ER as an `er` mask beside the cell's other labels.
+The beta-cell masks are 16 nm. The raw volumes behind them are on OpenOrganelle at 4 nm. The ER is a thin tubular
+network that the 16 nm data cannot resolve. ASEM (Kirchhausen lab, `incasem`) publishes a 3D U-Net for the ER of
+high-pressure-frozen FIB-SEM at 4 x 4 x 4 nm. This script runs that network over each cell and writes the ER as an
+`er` mask beside the cell's other labels.
 
     uv run examples/betacells_er.py DATA_DIR OUT_DIR [--cells high_c1,low_c2] [--device cuda]
 
@@ -198,8 +198,8 @@ def run_cell(cell, loc, data_dir: Path, out_dir: Path, model, device, k, half, m
 
     group = cell.split("_")[0]
     base = data_dir / group / cell / cell
-    # Where the cell is: the published membrane mask is the cell's filled outline; it is in the
-    # local orientation, whose y runs opposite to the volume's.
+    # Where the cell is: the published membrane mask is the cell's filled outline.
+    # It is in the local orientation, whose y runs opposite to the volume's, so it is flipped in y.
     inside = (tifffile.imread(f"{base}_membrane_mask.tif") > 0)[:, ::-1, :]
     nz, ny, nx = loc["size_16nm_zyx"]
     shape4 = (nz * 4, ny * 4, nx * 4)
@@ -237,7 +237,7 @@ def run_cell(cell, loc, data_dir: Path, out_dir: Path, model, device, k, half, m
             break
     print(f"{cell}: {done} blocks done, {skipped} outside the cell, {time.time() - t0:.0f} s", flush=True)
 
-    # 16 nm in the published masks' own orientation: a voxel is ER when most of its 4 nm voxels are.
+    # Back to 16 nm in the published masks' orientation. A 16 nm voxel is ER when most of its 4 nm voxels are.
     er16 = np.zeros((nz, ny, nx), np.uint8)
     for z in range(0, nz, 32):
         part = np.asarray(store[z * 4:min(z + 32, nz) * 4])

@@ -1,10 +1,13 @@
 // ── the viewer docked beside the charts ───────────────────────────────────────────────────────────────
 //
-// renderScene draws it, and every piece of the scene takes the `ctx` of that one render: the page elements it draws into,
-// the object on show, the geometry loaded for it, and the chart being explained (null when none is pinned). What outlives
-// a render is at module scope in scene-controls.js: the stage, the geometry cache and `sceneState`. The pieces are in
-// scene-data.js (reading), scene-paint.js (painting), explain-panel.js (the panel under the viewer) and chart-marks.js
-// (which chart is pinned); this file runs them in order, and lays the dock out.
+// renderScene draws it. Every piece of the scene takes the `ctx` of that one render:
+//   the page elements it draws into,
+//   the object on show,
+//   the geometry loaded for it,
+//   the chart being explained (null when none is pinned).
+// What outlives a render is at module scope in scene-controls.js: the stage, the geometry cache and `sceneState`.
+// The pieces are in scene-data.js (reading), scene-paint.js (painting), explain-panel.js (the panel under the viewer)
+// and chart-marks.js (which chart is pinned). This file runs them in order and lays the dock out.
 
 /** Show a chart's subject in the viewer, or - given the spec already showing - let it go (see `pinSpec`). */
 function pinToViewer(spec, index) {

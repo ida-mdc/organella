@@ -185,9 +185,9 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .sig-note-eff { color: var(--ink-3); font-size: .72rem; }
 .sig-note { font-size: .74rem; line-height: 1.5; color: var(--ink-2); margin-top: .35rem;
   font-variant-numeric: tabular-nums; }
-/* One flowing sentence per comparison. It was a three-column grid, which lined the stars
-   and the p-values up neatly and broke a pair of long object names across all three, so the
-   parts read as unrelated fragments. Text that wraps like text does not do that. */
+/* One flowing sentence per comparison. A three-column grid would line the stars and the p-values
+   up neatly, but it would break a pair of long object names across all three, so the parts would
+   read as unrelated fragments. Text that wraps like text does not do that. */
 .sig-note-row { padding: .1rem 0; overflow-wrap: anywhere; }
 .sig-note-row + .sig-note-row { border-top: 1px dotted var(--rule); }
 .sig-note-stars { font-weight: 600; }

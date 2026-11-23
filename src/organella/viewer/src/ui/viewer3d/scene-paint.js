@@ -340,10 +340,9 @@ function sceneAddInstances(ctx, stage, style) {
   if (surfaces) {
     var mesh = new THREE.Mesh(surfaces, new THREE.MeshPhongMaterial({
       vertexColors: true, side: THREE.DoubleSide, flatShading: false,
-      // A grey specular is what makes a saturated surface look chalky: it adds the same
-      // amount to all three channels, so the brightest faces - the ones being looked at -
-      // lose their chroma (with a grey one the highlights come back at a third of the
-      // saturation they were handed). Nearly black keeps the sheen and the colour.
+      // A grey specular makes a saturated surface look chalky. It adds the same amount to all three channels, so the
+      // brightest faces, the ones being looked at, lose their chroma. With a grey specular the highlights come back
+      // at a third of the saturation they were handed. A nearly black specular keeps the sheen and the colour.
       shininess: 5, specular: 0x050505
     }));
     mesh.castShadow = true;
@@ -437,10 +436,11 @@ function sceneAddMasks(ctx, stage, style) {
       shininess: 5, specular: 0x050505,
       transparent: seeThrough, opacity: encloses ? (targeted ? 0.3 : 0.12) : targeted ? 0.5 : asContext ? 0.16 : 1,
       depthWrite: !seeThrough,
-      // Structures that share a membrane (ER and its sheets and tubules) put surfaces in the same place, and the depth buffer
-      // then picks a winner pixel by pixel. The camera's depth range gives about a nanometre per unit here, and the meshes of one
-      // membrane differ by some tens of nanometres, so a step of a few dozen units makes the smallest structure win where they
-      // meet. More than that buries whatever lies behind a surface by that much.
+      // Structures that share a membrane (the ER and its sheets and tubules) put surfaces in the same place, and the
+      // depth buffer then picks a winner pixel by pixel.
+      // The camera's depth range gives about a nanometre per unit here, and the meshes of one membrane differ by some
+      // tens of nanometres. A step of a few dozen units therefore makes the smallest structure win where they meet.
+      // A larger step buries whatever lies behind a surface by that much.
       polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -40 * rank
     }));
     if (!seeThrough) { surface.castShadow = true; surface.receiveShadow = true; }

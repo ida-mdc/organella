@@ -5,11 +5,10 @@
 // the centre to its centre, call that 0°, and "towards it" and "away from it" then mean the
 // same thing in every object and can be pooled.
 //
-// That is a rotation of what was already measured, so nothing has to be measured again -
-// but only what has a direction can be rotated. An instance has its centroid; a
-// whole-structure mask has one centre and nothing more, so a mask is one point here
-// and not a shape. Giving a mask an angular extent would mean measuring it per voxel, which
-// is a re-run.
+// That is a rotation of what was already measured, so nothing has to be measured again.
+// Only what has a direction can be rotated. An instance has its centroid. A whole-structure mask has one
+// centre and nothing more, so here a mask is one point and not a shape. Giving a mask an angular extent
+// would mean measuring it per voxel, which is a re-run.
 //
 // R and V are Polarity-JaM's two collective measures (Giese et al., Nat Commun 2025,
 // polarityjam.com), which this is deliberately comparable with: R is the length of the mean
@@ -60,9 +59,10 @@ function polarWeights(rows) {
 }
 
 /**
- * The share of an object's own volume (area, in a plane) that lies in each wedge of the rose, for one axis: what a structure
- * scattered anywhere in the object would put in each wedge, so that the shape of the object is in it. From the report's
- * count of the object's voxels per direction; null for an object that has none (a report from before it was measured).
+ * The share of an object's own volume (area, in a plane) that lies in each wedge of the rose, for one axis.
+ * It is what a structure scattered anywhere in the object would put in each wedge, so it carries the shape of the
+ * object. It is computed from the report's count of the object's voxels per direction.
+ * Null for an object without that count (a report from before it was measured).
  */
 function polarShapeShare(objectId, axis) {
   var counts = _SHAPE_COUNTS[objectId];
@@ -105,10 +105,12 @@ function polarShapeShare(objectId, axis) {
 }
 
 /**
- * The outline of an object seen from its centre, folded onto the half plane through an axis: for each angle to the axis (in
- * `bins` steps over 0..180°) the furthest any of the object's voxels reaches, from the report's reach per direction. A volume
- * is folded about the axis as well, so this is the outline of the cut through it. A list of [angle in degrees, µm], in order,
- * leaving out an angle no voxel lies at; null for an object with no reach (a report from before it was measured).
+ * The outline of an object seen from its centre, folded onto the half plane through an axis.
+ * For each angle to the axis (in `bins` steps over 0..180°) it gives the furthest any of the object's voxels
+ * reaches, from the report's reach per direction. A volume is folded about the axis as well, so this is the
+ * outline of the cut through it.
+ * The result is a list of [angle in degrees, µm], in order. An angle that no voxel lies at is left out.
+ * Null for an object with no reach (a report from before it was measured).
  */
 function polarOutline(objectId, axis, bins) {
   var reach = _SHAPE_REACH[objectId];
@@ -344,9 +346,10 @@ function polarCentreAngleDeg(units, frame, weights) {
 }
 
 /**
- * Where the dots of a half plot are centred: the weighted mean of the points as they are drawn, each at its angle to the axis
- * (degrees) and its radius. Folding puts the instances of both sides of the axis into one half, so this is not the angle of the
- * average vector, in which the two sides cancel; it is the middle of what the plot shows. Null without a point.
+ * Where the dots of a half plot are centred: the weighted mean of the points as they are drawn, each at its angle to
+ * the axis (degrees) and its radius.
+ * Folding puts the instances of both sides of the axis into one half. So this is not the angle of the average
+ * vector, in which the two sides cancel. It is the middle of what the plot shows. Null without a point.
  */
 function polarHalfCentre(angles, radii, weights) {
   var x = 0, y = 0, total = 0;
@@ -362,14 +365,17 @@ function polarHalfCentre(angles, radii, weights) {
 }
 
 /**
- * Where a structure lies in the half plane through the reference axis, pooled over cells: a smoothed density on a grid, along
- * the axis (x, towards the reference positive) and across it (y, never negative).
+ * Where a structure lies in the half plane through the reference axis, pooled over cells.
+ * The result is a smoothed density on a grid, along the axis (x, towards the reference positive) and across it
+ * (y, never negative).
  *
- * Every instance is a point at its distance from the centre and its angle to the axis. A cell counts once however many
- * instances it has - its own points sum to 1 by size - and the density is the average over the cells. Each point is a Gaussian
- * of width `sigma`, mirrored at y = 0 because the two sides of the axis are folded onto one. In a volume the half plane is
- * the rotation about the axis cut open, so a cell of it covers more space the further it is from the axis: the density is
- * divided by that ring's circumference, which makes an even spread of instances through space an even colour.
+ * Every instance is a point at its distance from the centre and its angle to the axis.
+ * A cell counts once, however many instances it has: its own points sum to 1 by size. The density is the average
+ * over the cells.
+ * Each point is a Gaussian of width `sigma`, mirrored at y = 0 because the two sides of the axis are folded onto one.
+ * In a volume, the half plane is the rotation about the axis cut open, so a ring further from the axis covers
+ * more space. The density is divided by that ring's circumference, so that an even spread of instances through space
+ * is an even colour.
  *
  * `cells` is a list of { angles (degrees), dists, weights }, one per cell; `extent` the largest distance drawn; the grid is
  * `nx` columns across -extent..extent and `ny` rows up 0..extent. Null without a point.
@@ -483,20 +489,21 @@ function polCross(a, b) {
  * Where the object's centre is among the meshes, which way the reference lies from it, and
  * the direction of every instance of the structure being read.
  *
- * The directions and distances are the report's own rows - the very numbers the charts are
- * drawn from, so what the viewer counts is what a chart counts - turned from array order
- * into the x, y, z the meshes are in. What a geometry file does not carry is the centre they
- * are measured from, and the viewer needs one to draw from. Every instance says where it is
- * (its mesh) and where it is from the centre (direction x distance), so each one implies a
- * centre, and the median of those implied centres is where the arrows start. A mesh's mean
- * vertex is not the measured centroid, which is why it is a median and not any one of them.
+ * The directions and distances are the report's own rows, the very numbers the charts are drawn from, so what the
+ * viewer counts is what a chart counts. They are turned from array order into the x, y, z that the meshes are in.
  *
- * The axis is the reference's offset from the centre, the same thing the charts' axis is,
- * and `u` is the direction across it that the circular charts are drawn in, so a chart's
- * angle is an angle in the plane of `axis` and `u`. `w` completes the three. Per instance:
- * `angle` to the axis (what the rose and the half-circle plots use, however it is turned
- * about the axis), `phi` how far round the axis it is, and `theta` its signed angle once
- * projected onto that plane (what the full circles use).
+ * A geometry file does not carry the centre that the directions are measured from, and the viewer needs one to draw
+ * from. Every instance says where it is (its mesh) and where it is from the centre (direction x distance), so each
+ * one implies a centre. The median of those implied centres is where the arrows start. A mesh's mean vertex is not
+ * the measured centroid, so each implied centre is slightly off, which is why the result is a median and not any
+ * one of them.
+ *
+ * The axis is the reference's offset from the centre, the same axis the charts use. `u` is the direction across it
+ * that the circular charts are drawn in, so a chart's angle is an angle in the plane of `axis` and `u`.
+ * `w` completes the three. Per instance:
+ *   `angle`  to the axis. The rose and the half-circle plots use it, however the instance is turned about the axis.
+ *   `phi`    how far round the axis it is.
+ *   `theta`  its signed angle once projected onto that plane. The full circles use it.
  *
  * Null when there is nothing to measure towards.
  */

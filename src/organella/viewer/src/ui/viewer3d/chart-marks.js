@@ -27,14 +27,13 @@ function pinIndexOf(button) {
 }
 
 /**
- * Record in the scene state which chart the viewer explains: `spec` is pinned, or - given the spec already
- * showing, or none - let go. Returns false when only the chart it is for changed (the same view, another chart of
- * it), so the viewer has nothing to redraw.
+ * Record in the scene state which chart the viewer explains. `spec` is pinned. If `spec` is the one already
+ * showing, or if there is none, the chart is let go.
+ * Returns false when only the chart changed (the same view, another chart of it), so the viewer has nothing to redraw.
  *
- * What changes is only what the spec asks for: which object, which structures, how they are
- * coloured. The object stays the one on screen where it has the structure, and moves to one
- * that does where it has not, since a chart about a structure an object lacks has nothing to
- * draw there.
+ * What changes is only what the spec asks for: which object, which structures, how they are coloured.
+ * The object on screen stays, if it has the structure. If it does not, the viewer moves to an object that does,
+ * because a chart about a structure an object lacks has nothing to draw there.
  */
 function pinSpec(spec, index) {
   var sameView = spec && sceneState.explain && explainKey(sceneState.explain) === explainKey(spec);
@@ -131,60 +130,5 @@ function syncRoseMarkers() {
     upsertOverlayTrace(plot, '__wedge', { update: { theta: [[centre]] },
       add: { type: 'barpolar', r: [1.02], theta: [centre], width: [width],
              marker: { color: withAlpha(CS.accent, 0.14), line: { color: CS.accent, width: 1.5 } } } });
-  });
-}
-
-/**
- * The wedge being explained, marked on the polarity rose: a shaded sector over it, so the bar
- * a reader is looking at in the chart and the shell of instances in the cell are the same
- * thing. Only the pinned chart's, and gone with it.
- */
-/**
- * The cell the viewer is showing, ringed on the group plot it belongs to: its diamonds - one
- * per structure - are the viewer's picture, so the two should be findable against each other.
- */
-function syncMapMarkers() {
-  var spec = sceneState.explain;
-  document.querySelectorAll('[data-map]').forEach(function(plot) {
-    if (!plot.data || !window.Plotly) return;
-    var at = plot.data.findIndex(function(t){ return t.name === '__cell'; });
-    var mine = spec && spec.kind === 'polarity' && spec.aspect === 'map'
-      && plot.parentNode.classList.contains('pinned')
-      ? (plot._cells || {})[String(sceneState.objectId)] : null;
-    if (!mine || !mine.length) {
-      if (at >= 0) Plotly.deleteTraces(plot, at);
-      return;
-    }
-    var update = { r: [mine.map(function(q){ return q.r; })], theta: [mine.map(function(q){ return q.theta; })] };
-    if (at >= 0) {
-      Plotly.restyle(plot, update, [at]);
-    } else {
-      Plotly.addTraces(plot, { type: 'scatterpolar', mode: 'markers', name: '__cell', showlegend: false,
-        r: update.r[0], theta: update.theta[0], hoverinfo: 'skip',
-        marker: { symbol: 'circle-open', size: 22, color: '#14181d', line: { color: '#14181d', width: 2.2 } } });
-    }
-  });
-}
-
-function syncRoseMarkers() {
-  var spec = sceneState.explain;
-  document.querySelectorAll('[data-rose]').forEach(function(plot) {
-    if (!plot.data || !window.Plotly) return;
-    var at = plot.data.findIndex(function(t){ return t.name === '__wedge'; });
-    var live = spec && spec.kind === 'polarity' && spec.aspect === 'angle'
-      && plot.parentNode.classList.contains('pinned') && sceneState.wedge !== null;
-    if (!live) {
-      if (at >= 0) Plotly.deleteTraces(plot, at);
-      return;
-    }
-    var width = 180 / POLAR_ANGLE_BINS, centre = (sceneState.wedge + 0.5) * width;
-    if (at >= 0) {
-      Plotly.restyle(plot, { theta: [[centre]] }, [at]);
-    } else {
-      Plotly.addTraces(plot, { type: 'barpolar', name: '__wedge', r: [1.02], theta: [centre],
-        width: [width], marker: { color: 'rgba(28, 92, 171, .14)',
-                                  line: { color: '#1c5cab', width: 1.5 } },
-        hoverinfo: 'skip', showlegend: false });
-    }
   });
 }

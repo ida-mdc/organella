@@ -12,9 +12,10 @@
 The data are the platelet-em volumes of Guay et al. (Sci Rep 2021), made by the Laboratory of Cellular Imaging and Macromolecular
 Biophysics (NIH/NIBIB), as mirrored on Hugging Face (MedOtter/3D-Platelet-EM): SBF-SEM at 10 x 10 nm in the plane, with the
 cell and five organelle classes labelled. The work is a US-government release cleared for the public; the paper is CC BY 4.0.
-This takes SLICES slices of the train volume and, for each platelet in them, a folder with the slice, the platelet's mask and the
-organelles of each class as 2D instances (connected pieces of the class). The released labels number the classes 3 = alpha
-granule and 4 = canalicular vessel, the swap of the paper's prose; the names here follow the files.
+This script takes SLICES slices of the train volume. For each platelet in them it writes a folder with the slice, the
+platelet's mask and the organelles of each class as 2D instances (connected pieces of the class).
+The released labels number the classes 3 = alpha granule and 4 = canalicular vessel. The paper's prose has these two
+swapped. The names here follow the files.
 """
 import argparse
 import urllib.request

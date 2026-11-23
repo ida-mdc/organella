@@ -1,13 +1,15 @@
 // Reads a tileset from a .3tz, the OGC 3D Tiles archive: an uncompressed ZIP with tileset.json and the tiles it names at its root.
 //
-// 3d-tiles-renderer 0.5 cannot open one, so this is the part it lacks: a plugin that answers the library's requests for
-// <archive>/<path> from the archive. Only the pieces asked for are read, by range requests from a host (or slices of a dropped
-// File): the end of the file for the ZIP's central directory, then each tile where the directory says it is. Whether there are
-// ten tiles or ten thousand, nothing else is downloaded.
+// 3d-tiles-renderer 0.5 cannot open one. This file is the missing part: a plugin that answers the library's requests
+// for <archive>/<path> from the archive.
+// Only the pieces asked for are read, by range requests from a host (or slices of a dropped File).
+// First the end of the file is read, for the ZIP's central directory. Then each tile is read where the directory
+// says it is. Whether there are ten tiles or ten thousand, nothing else is downloaded.
 //
-// The archive's own @3dtilesIndex1@ (MD5 of each path to its offset, for readers that look one file up without reading a
-// directory) is not used: the central directory has the offset and the size of every file, which is all a reader here needs, and
-// every ZIP has it. A file in the archive is stored, never deflated: the tiles are Draco already.
+// The archive's own @3dtilesIndex1@ is not used. It maps the MD5 of each path to its offset, for readers that look up
+// one file without reading a directory. The central directory already has the offset and the size of every file,
+// which is all this reader needs, and every ZIP has one.
+// A file in the archive is stored, never deflated, because the tiles are Draco already.
 
 var ZIP_END_SIG = 0x06054b50, ZIP_ENTRY_SIG = 0x02014b50, ZIP_LOCAL_SIG = 0x04034b50;
 // Read from the end of the archive at first: the end-of-directory record, and with luck the directory with it.
