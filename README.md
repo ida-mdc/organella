@@ -184,7 +184,7 @@ organella cells s3://janelia-cosem-datasets/jrc_jurkat-1/jrc_jurkat-1.n5 groups/
 organella process groups/jurkat -o jurkat.parquet --object-noun cell --skeletons mito --with-mesh
 ```
 
-`examples/jurkat.sh` runs all eight structures of that dataset.
+`jurkat.sh` in the organella-examples repository runs all eight structures of that dataset.
 
 - A nucleus (at least `--min-seed-um3`) seeds each cell. The membrane (thickened by `--wall-voxels`) and the
   extracellular space are walls. Touching cells are cut apart by a watershed.

@@ -13,7 +13,7 @@ src/organella/
   viewer/     the report page, see below
   cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, tools.py
 tools/viewer/ node checks the viewer tests run
-examples/     the Jurkat, HeLa, liver and beta-cell batches, and the landing and overview pages
+examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
 
 Dependencies point inward: `core` <- `run` <- `measure`, `sources`, `sinks`, `viewer` <- `cli`.
@@ -76,7 +76,7 @@ pytest
 
 `tests/synthetic.py` makes the synthetic batches (`make`) and checks a report against them (`check`).
 CI's install job runs it on the installed wheel. The Pages workflow publishes both reports with their geometry as
-`examples/synthetic-3d.parquet` and `examples/synthetic-2d.parquet`.
+`examples/synthetic-3d.parquet` and `examples/synthetic-2d.parquet` (the published copies, not the folder of that name).
 
 ## The viewer
 
