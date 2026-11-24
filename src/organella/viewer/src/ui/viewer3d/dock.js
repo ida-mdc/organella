@@ -1,15 +1,8 @@
-// ── the viewer docked beside the charts ───────────────────────────────────────────────────────────────
-//
-// renderScene draws it. Every piece of the scene takes the `ctx` of that one render:
-//   the page elements it draws into,
-//   the object on show,
-//   the geometry loaded for it,
-//   the chart being explained (null when none is pinned).
-// What outlives a render is at module scope in scene-controls.js: the stage, the geometry cache and `sceneState`.
-// The pieces are in scene-data.js (reading), scene-paint.js (painting), explain-panel.js (the panel under the viewer)
-// and chart-marks.js (which chart is pinned). This file runs them in order and lays the dock out.
+// renderScene draws the viewer; `ctx` is built in sceneBegin and handed to every piece (page elements, object on show, loaded geometry, pinned chart).
+// What outlives a render is in scene-controls.js: the stage, the geometry cache and `sceneState`.
+// Pieces: scene-data.js reads, scene-paint.js paints, explain-panel.js is the panel under the viewer, chart-marks.js marks the pinned chart.
 
-/** Show a chart's subject in the viewer, or - given the spec already showing - let it go (see `pinSpec`). */
+/** Show a chart's subject in the viewer, or, given the spec already showing, let it go (see `pinSpec`). */
 function pinToViewer(spec, index) {
   if (!hasGeometry()) return;
   var redraw = pinSpec(spec, index);
@@ -22,14 +15,12 @@ function pinToViewer(spec, index) {
 /** Called when the viewer docks beside the charts or leaves; the page redraws what depends on that. */
 var dockChangeListeners = [];
 
-/** The context of the scene on show, which the contacts slider reaches (see `syncViewerGap`). */
-
-/** The line above the viewer: what it shows, why, and the way to change that. */
+/** The line above the viewer: what it shows and how to change that. */
 function renderDockStatus() {
   var host = document.getElementById('dock-status');
   if (!host || !host.replaceChildren) return;
   host.replaceChildren();
-  // Nothing to follow or to explain in without geometry: the section says how to get some.
+  // Without geometry the section says how to get some.
   if (!hasGeometry()) return;
   var add = function(tag, className, html) {
     var el = document.createElement(tag);
@@ -61,13 +52,12 @@ function renderDockStatus() {
   }
 }
 
-/** Draw the viewer section for the object on show and the chart pinned (if any). Called whenever the page redraws, and by a pin. */
+/** Draw the viewer for the object on show and the chart pinned, if any. Called whenever the page redraws, and by a pin. */
 async function renderScene() {
   var ctx = sceneBegin();
   if (!sceneChooseObject(ctx)) return;
   sceneAcquireStage(ctx);
-  // The structure a chart is about, and the ones drawn solid for it. The rest of what is
-  // loaded is there to measure against and is drawn faint.
+  // The structure a chart is about is drawn solid; the other loaded ones are drawn faint to measure against.
   var explain = ctx.explain;
   ctx.subject = explain ? (explain.kind === 'polarity' ? explain.structure : explain.entity) : null;
   ctx.shown = explain ? explainShown(explain) : null;
@@ -84,13 +74,13 @@ function sceneBegin() {
     explainEl: document.getElementById('scene-explain'),
     rampHost: document.getElementById('scene-scale'),
     explain: scene.state.explain,
-    loaded: null,        // what was read for the object on show, and is drawn
-    readoutEl: null,     // the readout under the explanation, kept so a slider can rewrite it as it moves
+    loaded: null,        // what was read for the object on show
+    readoutEl: null,     // the readout under the explanation; a slider rewrites it
     stripEl: null,
-    groupView: null,    // the groups on show, set by the painting for the group menu to list
-    groupNoteEl: null,  // what the chart's number is for the group picked
-    groupMenuEl: null,  // the menu choosing the group to highlight, set by sceneBuildExplain
-    gapAsked: 0          // only the latest gap is drawn: dragging the chart's slider asks faster than contacts can be read
+    groupView: null,     // the groups on show, set by the painting for the group menu
+    groupNoteEl: null,   // what the chart's number is for the group picked
+    groupMenuEl: null,   // the menu choosing the group to highlight, set by sceneBuildExplain
+    gapAsked: 0          // only the latest gap is drawn: dragging the slider asks faster than contacts are read
   };
   ctx.controls.replaceChildren();
   ctx.holderWrap.replaceChildren();
@@ -101,24 +91,21 @@ function sceneBegin() {
   var dockEl = document.getElementById('s-3d');
   if (dockEl) dockEl.classList.toggle('explaining', !!ctx.explain);
   syncDock();
-  // Two renders can overlap - a second pin before the first has read anything - and the
-  // older must not paint over the newer.
+  // Two renders can overlap; the older must not paint over the newer.
   var run = ++scene.run;
   ctx.isLatest = function() { return run === scene.run; };
-  // What a finished paint tells the panel under the viewer: the group menu and the readout follow the colours.
+  // After a paint the group menu and the readout follow the colours.
   ctx.onPainted = function() { sceneFillGroupMenu(ctx); sceneWriteExplain(ctx); };
   return ctx;
 }
 
-/** With geometry the viewer is a column of its own, beside the charts (see the stylesheet); without it, this section is
- *  where the page says how to get some. */
+/** With geometry the viewer is its own column beside the charts; without it this section says how to get some. */
 function sceneDockLayout() {
   var mainEl = document.getElementById('main-content');
   var wasDocked = mainEl.classList.contains('docked');
   mainEl.classList.toggle('docked', hasGeometry());
   if (wasDocked !== hasGeometry()) dockChangeListeners.forEach(function(listen) { listen(); });
-  // The charts were drawn at the width the page had, and the viewer takes some of it: a
-  // chart only follows the window, so the ones already drawn would run on under the card.
+  // Charts drawn before the viewer took width would run on under the card.
   if (wasDocked !== hasGeometry() && window.Plotly) {
     requestAnimationFrame(function() {
       document.querySelectorAll('.js-plotly-plot').forEach(function(plot) {
@@ -132,8 +119,7 @@ function sceneDockLayout() {
 
 /** Pick the object on show, and the metrics it can be coloured by. False when the filter leaves none. */
 function sceneChooseObject(ctx) {
-  // Only the objects the filter leaves, so "the object in 3D" is one the rest of the page
-  // is also about.
+  // Only the objects the filter leaves.
   ctx.objects = filteredGeometry();
   if (!ctx.objects.length) {
     geometryHint(ctx.holderWrap, 'the ' + noun() + ' is drawn here');
@@ -141,7 +127,7 @@ function sceneChooseObject(ctx) {
   }
   ctx.current = ctx.objects.find(function(o){ return o.id === scene.state.objectId; }) || ctx.objects[0];
   scene.state.objectId = ctx.current.id;
-  // Both kinds: what the geometry file carries, and what only the report does.
+  // What the geometry file has, and what only the report has.
   ctx.fromReport = reportOnlyMetrics(ctx.current.id);
   ctx.metrics = geometryMetrics().concat(ctx.fromReport);
   if (!scene.state.metric || ctx.metrics.indexOf(scene.state.metric) < 0) scene.state.metric = ctx.metrics[0];
@@ -150,8 +136,7 @@ function sceneChooseObject(ctx) {
 
 /** Put the one stage canvas in the section. */
 function sceneAcquireStage(ctx) {
-  // The same canvas every time: a new one would need a new WebGL context, and a browser
-  // gives up the oldest of those after a handful.
+  // The same canvas every time: a browser drops the oldest WebGL context after a handful.
   var stageParts = scene.holder;
   if (stageParts) {
     ctx.holderWrap.replaceChildren(stageParts.holder);
@@ -162,8 +147,7 @@ function sceneAcquireStage(ctx) {
   }
   ctx.holder = stageParts.holder;
   ctx.canvas = stageParts.canvas;
-  // Under the scene, filled by the painting - which is where the scale's ends are known,
-  // since they come from the instances on screen and not from the whole report.
+  // Filled by the painting, which knows the scale's ends from the instances on screen.
   ctx.rampHost.replaceChildren();
 }
 
@@ -183,10 +167,7 @@ async function sceneSetGap(ctx, gap) {
   scenePaint(ctx);
 }
 
-/**
- * Read what the object on show needs and draw it, with the controls and the explanation under it. `refit` false keeps the
- * camera where it is (see below); it is what a colour, a gap or a structure switched on asks for.
- */
+/** Read what the object on show needs and draw it, with the controls and the explanation. `refit` false keeps the camera where it is. */
 async function sceneDraw(ctx, refit) {
   var done = busy(ctx.holder, scene.cache.summary ? 'Drawing…' : 'Reading geometry…');
   try {
@@ -200,7 +181,7 @@ async function sceneDraw(ctx, refit) {
       scene.state.maxGap = summary.widestGap;
       scene.state.gap = summary.widestGap === null ? null : summary.widestGap * 0.25;
     }
-    // A chart of contact groups has a gap of its own; the viewer takes it from there.
+    // A chart of contact groups has its own gap; the viewer takes it from there.
     if (ctx.explain && ctx.explain.kind === 'group' && contactGapUm() !== null) {
       scene.state.gap = contactGapUm();
     }
@@ -216,8 +197,7 @@ async function sceneDraw(ctx, refit) {
     scene.stage.setPlanar(report.planar);
     scenePaint(ctx);
     scene.stage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
-    // Framed once per object: pinning a chart changes what is drawn and how, not where the
-    // reader was looking, and turning the camera back each time would undo their work.
+    // Framed once per object: pinning a chart must not undo the reader's camera.
     if (refit !== false && scene.framedFor !== ctx.current.id) {
       scene.stage.fit();
       scene.framedFor = ctx.current.id;
@@ -227,11 +207,9 @@ async function sceneDraw(ctx, refit) {
     sceneBuildExplain(ctx);
     syncRoseMarkers();
     syncMapMarkers();
-    // Said, not left as an empty box: the chart is about something this object has no
-    // surface for - a structure written without geometry, say.
+    // No geometry for this structure: say so.
     if (ctx.explain && !ctx.loaded.instances.concat(ctx.loaded.masks).some(function(i){ return i.entity === ctx.subject; })) {
-      ctx.noteEl.textContent = 'There is no geometry for ' + ctx.subject + ' in this ' + noun()
-        + ', so there is nothing to draw it from.';
+      ctx.noteEl.textContent = 'No geometry for ' + ctx.subject + ' in this ' + noun() + '.';
     }
   } catch (error) {
     ctx.holder.style.display = 'none';
@@ -241,7 +219,7 @@ async function sceneDraw(ctx, refit) {
   }
 }
 
-/** The controls above the viewer: which object, the group it is in, and - when no chart is pinned - how to colour it. */
+/** The controls above the viewer: which object, its group, and, when no chart is pinned, how to colour it. */
 function sceneBuildControls(ctx, summary) {
   ctx.controls.replaceChildren();
   if (ctx.objects.length > 1) {
@@ -265,8 +243,7 @@ function sceneBuildControls(ctx, summary) {
     ctx.controls.appendChild(badge);
   }
 
-  // A chart being explained has already said how things are coloured and which structures
-  // matter, so the free ctx.controls would only contradict it.
+  // A pinned chart already says how things are coloured and which structures matter.
   if (ctx.explain) return;
   var colourings = ['entity', 'metric'];
   if (summary.widestGap !== null) colourings.push('group');
@@ -293,9 +270,7 @@ function sceneBuildControls(ctx, summary) {
     }));
   }
 
-  // Exploding needs each instance's direction from the object centre, which rides in the
-  // geometry file. Geometry written before that was carried has none, and a slider that
-  // silently does nothing is worse than no slider.
+  // Exploding needs each instance's direction, which is in the geometry file; older files have none.
   if (!report.planar && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
       || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
     ctx.controls.appendChild(slider('Explode', {

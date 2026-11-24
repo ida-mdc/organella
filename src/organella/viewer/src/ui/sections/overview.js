@@ -1,10 +1,4 @@
-/**
- * A fold for what is done once per object: the page shows the average of a group by default,
- * and the object-by-object view is here for whoever wants to check one.
- *
- * `build` runs on first opening, not on drawing the page: a chart built inside a closed
- * fold has no width to be drawn at, and thirty hidden panels are thirty drawn for nothing.
- */
+/** A fold for what is done once per object. `build` runs on first opening: a chart in a closed fold has no width. */
 function perObjectFold(container, summary, build) {
   var fold = document.createElement('details');
   fold.className = 'per-object';
@@ -23,22 +17,11 @@ function perObjectFold(container, summary, build) {
   return fold;
 }
 
-/** How much of the region is which structure: one stacked bar per group, one scale.
- *
- * This asks "how much of each structure is there" as a share of a whole. Absolute totals on eight separate axes
- * cannot be compared, because a nucleus and a lipid droplet drew the same bar. Shares of one region can be read
- * against each other, and across objects, at a glance.
- *
- * Structures may overlap (chromatin sits inside the nucleus), so the parts are not always a partition.
- * When they sum past the region, the chart normalises to the segmented total instead, drops the remainder, and
- * says so. A stack that overflows its own axis, or a negative remainder, would be worse than a different
- * denominator named out loud.
- */
+/** One stacked bar per group, one scale, as shares of the region. Where structures overlap and sum past the region, bars are shares of the segmented total and the note says so. */
 function compositionPanel(container, opt) {
   var terms = opt.terms;
   var rows = [];
-  // The bounding mask is not one of the parts: it *is* the whole. Left in, it fills the bar
-  // on its own and the structures inside it read as an overflow of their own container.
+  // The bounding mask is the whole, not a part.
   var maskName = boundingMaskName();
   var names = opt.entNames.filter(function(n){ return n !== maskName; });
   opt.objects.forEach(function(oid) {
@@ -53,9 +36,7 @@ function compositionPanel(container, opt) {
       parts.push({ name: name, value: +value });
       sum += +value;
     });
-    // Structures may overlap (an ER mask and the sheets inside it), so their totals can add up to more than they cover.
-    // The extent that at least one structure covers is measured on its own. Where it was not measured, the sum is
-    // all there is to use.
+    // Structures may overlap, so totals can add up to more than they cover. The covered extent is measured on its own; if not, the sum.
     var covered = segmentedExtent(object);
     if (parts.length) rows.push({ oid: oid, parts: parts, sum: sum,
                                   covered: covered != null ? Math.min(covered, sum) : sum,
@@ -67,23 +48,19 @@ function compositionPanel(container, opt) {
     return;
   }
 
-  // One denominator for the whole chart, so the bars are comparable: the region when every
-  // object has one and nothing overflows it, the segmented total otherwise.
+  // One denominator: the region when every object has one and nothing overflows it, else the segmented total.
   var haveRegion = rows.every(function(r){ return r.region != null; });
   var overflows = haveRegion && rows.some(function(r){ return r.covered > r.region.value * 1.0005; });
   var useRegion = haveRegion && !overflows;
   var bounded = useRegion && rows[0].region.bounded;
-  // Where structures overlap, each is drawn as its share of what they cover together, so the bar never outgrows
-  // its whole; the hover still says how much of the whole each one is on its own.
+  // Where structures overlap, each is its share of what they cover together; the hover gives its share of the whole.
   var overlapped = rows.some(function(r){ return r.sum > r.covered * 1.0005; });
   rows.forEach(function(r) { r.whole = useRegion ? r.region.value : r.covered; });
 
   var wholeLabel = useRegion ? (bounded ? 'the ' + noun() : 'the analysed region')
                              : 'the segmented ' + terms.word;
 
-  // The legend is the page's own, in HTML above the plot and not Plotly's: a nine-key
-  // legend under a chart this short lands inside the bottom margin and sits on top of the
-  // axis title.
+  // The legend is HTML above the plot; Plotly's would overlap the axis title.
   var keys = names.concat(useRegion ? [' rest'] : []);
   container.insertAdjacentHTML('beforeend', '<div class="chart-legend">'
     + keys.map(function(name) {
@@ -91,8 +68,7 @@ function compositionPanel(container, opt) {
         return legendItem(rest ? '#e4e8ed' : entColor(name), rest ? 'not in any structure' : dataName(name), 'square');
       }).join('') + '</div>');
 
-  // A bar is shares of one whole, one per structure, whatever it stands for: one object, or
-  // the mean of a group of them.
+  // A bar is shares of one whole: one object, or the mean of a group.
   var barOf = function(label, row) {
     var shares = {}, absolute = {}, own = {};
     row.parts.forEach(function(part) {
@@ -106,9 +82,7 @@ function compositionPanel(container, opt) {
   };
   var objectBars = rows.map(function(r){ return barOf(r.oid || '(unnamed)', r); });
 
-  // The mean over the objects that have a structure: one without it has no share of it to
-  // average in, and a zero would say it has none of something it was never segmented for.
-  // What is left over is then whatever the means do not cover.
+  // Mean over the objects that have the structure; one without it is not a zero. The rest is what the means do not cover.
   var meanBar = function(label, members) {
     var shares = {}, absolute = {}, own = {}, partial = false;
     names.forEach(function(name) {
@@ -137,8 +111,7 @@ function compositionPanel(container, opt) {
   var drawBars = function(host, bars) {
     var plotEl = document.createElement('div');
     host.appendChild(plotEl);
-    // Top to bottom in reading order, done by reversing the data and not the
-    // axis: a reversed autorange on a one-category axis put the only bar outside the range.
+    // Reversed data, not axis: a reversed autorange put the only bar out of range.
     var shown = bars.slice().reverse();
     var yLabels = shown.map(function(b){ return b.label; });
     var traces = names.map(function(name) {
@@ -162,8 +135,7 @@ function compositionPanel(container, opt) {
         hovertemplate: '%{x:.2g}% unsegmented<extra>not in any structure</extra>',
       });
     }
-    // One bar needs no y tick - the table above already named it, and the axis then
-    // carries a single label wider than the bar it points at.
+    // One bar needs no y tick; the table already names it.
     var single = bars.length === 1 && rows.length === 1;
     drawPlot(plotEl, traces, {
       barmode: 'stack', bargap: single ? 0.15 : 0.3,
@@ -178,7 +150,7 @@ function compositionPanel(container, opt) {
 
   drawBars(container, averaged || objectBars);
   if (averaged) {
-    // Said before the list that opens every cell on its own, since it is about the bars above it.
+    // Before the per-cell list; it is about the bars above.
     container.insertAdjacentHTML('beforeend', '<div class="chart-note">Each bar is the mean of its '
       + noun(true) + (averaged.some(function(b){ return b.partial; })
           ? ', over the ones that have each structure' : '') + '.</div>');
@@ -190,18 +162,14 @@ function compositionPanel(container, opt) {
   var note;
   if (!useRegion) {
     note = overflows
-      ? 'The structures cover more than the region holds, so this is each one\'s share of what '
-        + 'they cover together, not of the ' + noun() + '.'
-      : 'No ' + noun() + ' extent was recorded, so this is each structure\'s share of what '
-        + 'they cover together.';
+      ? 'The structures cover more than the region holds, so each bar is a share of what they cover together.'
+      : 'No ' + noun() + ' extent was recorded, so each bar is a share of what the structures cover together.';
   } else if (!bounded) {
-    note = 'Nothing bounds ' + (rows.length > 1 ? 'these ' + noun(true) : 'this ' + noun())
-      + ', so the whole is the region analysed - the image itself. Name one with '
-      + '--object-mask to read these as shares of the ' + noun() + '.';
+    note = 'No mask bounds ' + (rows.length > 1 ? 'these ' + noun(true) : 'this ' + noun())
+      + ', so shares are of the image. Set --object-mask to read them as shares of the ' + noun() + '.';
   }
   if (overlapped) {
-    note = (note ? note + ' ' : '') + 'Structures overlap (one is inside another), so where they share voxels each '
-      + 'is drawn as its part of what they cover together; hover for its own size.';
+    note = (note ? note + ' ' : '') + 'Structures overlap, so each is drawn as its share of what they cover together. Hover for its own size.';
   }
   if (note) {
     container.insertAdjacentHTML('beforeend',
@@ -209,10 +177,7 @@ function compositionPanel(container, opt) {
   }
 }
 
-/**
- * Keep a long table from pushing everything after it off the screen: past a handful of rows
- * it is cut short and fades out, with a button that opens the rest.
- */
+/** A long table is cut short and fades out past a few rows, with a button that opens the rest. */
 var TABLE_FOLD_ROWS = 8;
 
 function foldLongTable(host, rows) {
@@ -257,9 +222,7 @@ function renderOverview() {
 
   var warnings = [];
   if (summary.mixedDims) {
-    warnings.push('This batch mixes 2D and 3D ' + noun(true) + '. An area and a volume are not'
-      + ' comparable, so the extent charts below hold both and only one of them is about any'
-      + ' given ' + noun() + '.');
+    warnings.push('This batch mixes 2D and 3D ' + noun(true) + '. The extent charts hold areas and volumes together.');
   }
   if (report.dropped) {
     warnings.push('Some rows of this report name no structure and could not be placed. They are'
@@ -281,7 +244,7 @@ function renderOverview() {
     return '<span class="item"><i style="background:' + entColor(c.name) + '"></i>' + escHtml(c.name) + '</span>';
   }).join(''));
 
-  // ── presence / instance-count table ───────────────────────────────────────
+  // Presence and instance count.
   var groupOf = groupOfObject();
   var hasGroups = groupNames().length > 0;
   var entRows = filteredEnts();
@@ -298,8 +261,7 @@ function renderOverview() {
         return '<th class="text-center">' + escHtml(c.name)
           + '<br><span class="cs-chip-kind">' + escHtml(c.kind) + '</span></th>';
       }).join('')
-    // Its own extent is a thing only a bounded one has. Without a mask the column is not
-    // in the report at all, so the table does not offer a row of dashes where it would be.
+    // The extent column exists only with a bounding mask.
     + (report.noun.bounded
         ? '<th class="text-end">' + escHtml(noun()) + ' ' + escHtml(terms.word)
           + ' <span class="unit">(' + terms.unit + ')</span></th>'
@@ -331,7 +293,7 @@ function renderOverview() {
     + '<thead class="table-light">' + thead + '</thead><tbody>' + tbody + '</tbody></table></div>');
   foldLongTable(document.getElementById('overview-table-wrap'), rowObjects.length);
 
-  // ── what share of the region each structure occupies ──────────────────────
+  // Share of the region per structure.
   var volContainer = document.getElementById('overview-volumes');
   volContainer.innerHTML = '';
   var entNames = cols.map(function(c){ return c.name; });
@@ -341,21 +303,14 @@ function renderOverview() {
     objects: rowObjects, entNames: entNames, entRows: entRows, terms: terms,
   });
 
-  // Below it, how many of each structure and how much of it, one value per object. For a single object
-  // that is the composition above told again.
+  // Count and total per object.
   if (rowObjects.length < 2) return;
   structureTotals(volContainer, {
     objects: rowObjects, groupOf: groupOf, entNames: entNames, entRows: entRows, terms: terms
   });
 }
 
-/**
- * How many of each structure there are, and how much of it in all, per object: the page's own box panels, in
- * two rows - the count, and the total - with a column per structure.
- *
- * A mask is one shape and has no count, so those columns come last and are empty in the first row. The columns
- * share the width and no narrower than a panel can be read; below that the table scrolls sideways.
- */
+/** Count and total of each structure per object, as box panels in two rows with a column per structure. A mask has no count, so its columns come last. */
 function structureTotals(host, o) {
   var groups = uniq(o.objects.map(function(oid){ return o.groupOf[oid]; }).filter(Boolean));
   var grouped = view.groupBy === 'group' && groups.length > 1;

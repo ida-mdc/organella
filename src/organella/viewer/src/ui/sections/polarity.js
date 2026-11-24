@@ -1,14 +1,7 @@
 /**
- * Everything the report can say about direction, made comparable between objects.
- *
- * One reference structure turns every measured direction into an angle against something
- * inside the object (see model/stats/polarity.js): the distributions of that angle,
- * Polarity-JaM's R and V per object, the joint reading of angle against distance, and one
- * circular map per object. The reference is the reader's to choose, and the section is only
- * drawn where something has a direction at all.
- *
- * `renderPolarity` builds one context (see `polarContext`) and hands it to one function per
- * panel row.
+ * Direction, made comparable between objects: angles against a reference structure (model/stats/polarity.js).
+ * Panels: the angle distributions, R and V per object, angle against distance, one circular map per object.
+ * `renderPolarity` builds one context (`polarContext`) and hands it to one function per panel row.
  */
 function renderPolarity() {
   var section = document.getElementById('s-polarity');
@@ -38,13 +31,7 @@ function renderPolarity() {
   polarMaps(ctx);
 }
 
-// ── what every panel of the section shares ──────────────────────────────────
-
-/**
- * The reference, and the words that say what it is: the dropdown, the subtitle, and a note where some objects lack it.
- * The most off-centre structure is the one to begin with: it makes the best-defined axis, and how far off centre each
- * one is stands beside the choice so a poor one is visible as one.
- */
+/** The reference and the words that say what it is: the dropdown, the subtitle, and a note where some objects lack it. Starts with the most off-centre structure. */
 function polarChooseReference(references) {
   if (view.polarRef == null || !references.some(function(r){ return r.name === view.polarRef; })) {
     view.polarRef = references[0].name;
@@ -63,14 +50,10 @@ function polarChooseReference(references) {
   };
   var chosen = references.filter(function(r){ return r.name === ref; })[0];
   setHtml('pol-subtitle',
-    'Directions in the data are measured from the centre of the ' + noun() + ', and a ' + noun()
-    + ' can lie in any orientation, so an angle on its own cannot be compared between ' + noun(true)
-    + '. Here every direction is measured against the line from the centre of the ' + noun()
-    + ' to the centre of ' + dataName(ref) + ': <b>0° points towards</b> ' + dataName(ref)
-    + ' and <b>180° points away</b> from it. Angles measured this way can be compared between '
-    + noun(true) + ' and pooled.');
-  // Only the thing the choice does not already say: how far off centre it is stands in
-  // the dropdown beside every option.
+    'Angles are measured against the line from the centre of the ' + noun() + ' to the centre of '
+    + dataName(ref) + '. <b>0° points towards</b> ' + dataName(ref) + ', <b>180° away</b>.'
+    + ' That makes them comparable between ' + noun(true) + '.');
+  // Only what the dropdown does not say: the offset stands beside every option.
   setHtml('pol-axis', chosen.objects < chosen.of
     ? '<b>' + (chosen.of - chosen.objects) + ' of ' + chosen.of + ' ' + noun(true)
       + ' have no ' + escHtml(chosen.name) + ' to measure against, and are left out of'
@@ -79,14 +62,9 @@ function polarChooseReference(references) {
   return ref;
 }
 
-/**
- * What the panels read, built once from the reference and its angles (see `polarAngles`): the readings by structure, the
- * objects in group order, and the radius the maps are drawn against.
- */
+/** What the panels read: readings by structure (`polarAngles`), objects in group order, the radius the maps use. */
 function polarContext(ref, angles) {
-  // The radius is offered only where there is a depth to read: without a bounding mask, or on a report written without
-  // per-instance distances, there is no second radius to switch to. Only the maps are drawn against it, which is why
-  // the control sits with them.
+  // The second radius needs a depth to read; only the maps use it.
   if (!angles.hasDepth) view.polarRadius = 'centre';
   var radiusChoices = [['centre', 'from the ' + noun() + ' centre (µm)']];
   if (angles.hasDepth) radiusChoices.push(['membrane', 'to the ' + angles.mask + ' (µm)']);
@@ -149,10 +127,7 @@ function polarRadialAxis(range, angle) {
   return { range: range, angle: angle, nticks: 4, ticksuffix: ' µm', tickfont: { size: 9 } };
 }
 
-/**
- * The legends of the section. Those of the roses are the page's own, made clickable: a group pressed here is left out of
- * every rose below, and the arrows (one per object, its average direction) are switched on beside it.
- */
+/** The section's legends. The roses' are the page's own, clickable: a group pressed leaves every rose and switches the per-object arrows on. */
 function polarLegends(ctx) {
   ['pol-index-legend', 'pol-where-legend', 'pol-pool-legend']
     .forEach(function(id){ setHtml(id, ctx.legend); });
@@ -178,20 +153,9 @@ function polarLegends(ctx) {
   };
 }
 
-// ── which way it points: the spread and the average in one picture ─────────
-//
-// Polarity-JaM's plot (their Fig 2C): the distribution of angles as a rose, with the mean direction over it as an
-// arrow whose *length* is the polarity index. Both readings are in one panel because they are readings of one thing.
-// Boxes of angles or indices would repeat the reading and invite a test over instances that are not independent
-// of each other.
-//
-// The plot is half a disc. The angle to the axis runs 0° to 180°, and the rotation about it is arbitrary
-// (see the maps below), so the missing half is not data. Polarity-JaM's hemirose plots are half for the same reason.
-
-/**
- * The share chance gives each wedge, as a dotted line stepping across the wedge's own width at its height: a wedge and
- * what it is compared with are the same shape, and the step between two wedges is a radial line.
- */
+// Polarity-JaM's plot (Fig 2C): the angle distribution as a rose with the mean direction as an arrow whose length is R.
+// It is half a disc: the angle to the axis runs 0° to 180°, and the rotation about it is arbitrary.
+/** The share chance gives each wedge, as a dotted line stepping across the wedge's width at its height. */
 function steppedOutline(share, top, colour, hidden) {
   var ARC = 6, r = [], theta = [], width = 180 / POLAR_ANGLE_BINS;
   share.forEach(function(v, b) {
@@ -203,10 +167,7 @@ function steppedOutline(share, top, colour, hidden) {
     customdata: share.reduce(function(all, v){ for (var k = 0; k <= ARC; k++) all.push(100 * v); return all; }, []) };
 }
 
-/**
- * One arrow per object: its average direction, length R, at the angle to the axis. On the roses of the groups only when
- * asked for, since an arrow per object over the wedges of every group is more than a rose can carry.
- */
+/** One arrow per object: its average direction, length R, at the angle to the axis. Only when asked for. */
 function roseArrows(ctx, name) {
   var isMask = ctx.kinds[name] === 'mask', traces = [];
   ctx.mapObjects.forEach(function(id) {
@@ -251,11 +212,7 @@ function roseLayout(ctx, name) {
   };
 }
 
-/**
- * The traces of one structure's rose: a wedge per bin and group, and the share an isotropic population would have in
- * the same bin. All scaled by the same number, so the shapes can be read against each other. Instances count by size:
- * three labels of one nucleus, two of them specks, are one nucleus and not three.
- */
+/** The traces of one structure's rose: a wedge per bin and group, and the share an isotropic population would have. All scaled alike; instances count by size. */
 function roseTraces(ctx, name) {
   var facets = ctx.facetsFor(name);
   var fallback = { name: name, color: entColor(name) };
@@ -266,9 +223,7 @@ function roseTraces(ctx, name) {
     return { facet: f, share: weightedBinShares(f.rows.map(function(r){ return r.angle_deg; }),
                                                 polarWeights(f.rows), bins, width) };
   });
-  // What each facet would have if its structure ignored the axis and lay anywhere in the object: the share of its
-  // objects' own volume in each wedge. An object counts by how much of the structure it has, which is how the
-  // wedges themselves are pooled. Null where the report did not measure the object's shape.
+  // What each facet would have if its structure ignored the axis: its objects' shape share per wedge, weighted by structure size. Null without shape counts.
   var chance = shares.map(function(x){ return polarChanceShare(x.facet.rows, ctx.ref, bins); });
   var top = Math.max.apply(null, [Math.max.apply(null, expected)].concat(
     shares.map(function(x){ return Math.max.apply(null, x.share); }),
@@ -293,8 +248,7 @@ function roseTraces(ctx, name) {
       traces.push(steppedOutline(o.share, top, o.colour, o.hidden));
     });
   }
-  // A structure with one centre per object has no wedges, so its readings are all there is to draw; for the others
-  // the arrows are the reader's to switch on.
+  // A mask has one centre per object and no wedges, so its readings are drawn; for the others the arrows are optional.
   if (ctx.kinds[name] === 'mask' || view.polarArrows) traces = traces.concat(roseArrows(ctx, name));
   return traces;
 }
@@ -303,31 +257,26 @@ function roseTraces(ctx, name) {
 function polarRoses(ctx) {
   setHtml('pol-angle-label', 'Which way does each structure point, relative to '
     + dataName(ctx.ref) + '?');
-  setHtml('pol-angle-desc', 'Each <b>wedge</b> shows how much of the structure lies at that angle to the axis,'
-    + ' with instances weighted by size. The <b>dotted outline</b>, one step across each wedge, is the share expected if the'
-    + ' structure ignored the axis and lay anywhere in the ' + noun() + '. It is made from the directions of the ' + noun() + '’s own '
-    + (report.planar ? 'area' : 'volume') + ' seen from its centre, so it carries the shape of the ' + noun() + ', with one outline per group.'
-    + ' Where a report did not measure that shape, the outline is that of ' + (report.planar ? 'a circle' : 'a sphere') + ' instead.'
-    + ' Wedge heights are relative: the tallest reaches the rim.'
-    + ' With <b>Show each ' + noun() + '’s average direction</b> on, each <b>line with a dot at its end</b> is one ' + noun() + '. It runs from the centre in the average direction of the structure in that '
-    + noun() + '. Its length is <b>R</b>, measured against the rim as 1, from 0 (the directions cancel) to 1'
-    + ' (all directions agree). A structure with a single centre per ' + noun() + ' is drawn as one dot.');
+  setHtml('pol-angle-desc', 'A <b>wedge</b> is the share of the structure at that angle to the axis, weighted by instance size.'
+    + ' The <b>dotted outline</b> is the share expected if the structure ignored the axis; it follows the shape of the '
+    + noun() + ', one outline per group. Without a measured shape it is that of ' + (report.planar ? 'a circle' : 'a sphere') + '.'
+    + ' With <b>Show each ' + noun() + '’s average direction</b> on, a <b>line with a dot</b> is one ' + noun()
+    + ': its average direction, with length <b>R</b>. A structure with one centre per ' + noun() + ' is one dot.');
   var host = document.getElementById('pol-angle-charts');
   ctx.structures.forEach(function(name) {
     var traces = roseTraces(ctx, name);
     if (!traces.length) return;
     var card = polarCard(host, {});
     drawPlot(card.plotEl, traces, roseLayout(ctx, name));
-    // The wedge marker of the viewer is drawn on this plot, so it has to be findable.
+    // The viewer marks the wedge on this plot, so it must be findable.
     card.plotEl.dataset.rose = '1';
     explainButton(card.cell, polaritySpec(name, ctx.ref, 'angle'));
   });
 }
 
 /**
- * One object's own rose: its wedges, its chance outline and its average vector, with R and V in the title. Null where it
- * has nothing of the structure or no axis. In a plane an object's angle has a side, so its rose is the full circle; in a
- * volume the rotation about the axis is arbitrary and the half rose stays.
+ * One object's own rose: wedges, chance outline, average vector, R and V in the title. Null without the structure or an axis.
+ * A plane gets the full circle (an angle has a side); a volume keeps the half rose.
  */
 function ownRose(ctx, name, id) {
   var BINS = report.planar ? 2 * POLAR_ANGLE_BINS : POLAR_ANGLE_BINS, BIN_DEG = 180 / POLAR_ANGLE_BINS;
@@ -352,7 +301,7 @@ function ownRose(ctx, name, id) {
     hovertemplate: '%{theta:.0f}°: %{customdata:.1f}%<extra></extra>',
     customdata: share.map(function(v){ return 100 * v; }) },
     steppedOutline(chanceShare, top, colour, false)];
-  // The arrow is R long, a stub where the directions mostly cancel: a faint ray carries its direction to the rim.
+  // The arrow is R long; a faint ray carries its direction to the rim.
   if (found && found.mean) {
     var at = thetaOf(found.mean);
     traces.push({ type: 'scatterpolar', mode: 'lines', r: [0, 1], theta: [at, at], showlegend: false, hoverinfo: 'skip',
@@ -411,20 +360,15 @@ function polarOwnRoses(ctx) {
     });
 }
 
-// ── the two collective measures, one per object ────────────────────────────
-
 /** V and R of each structure, one value per object, as a distribution plot of their own like every other measurement. */
 function polarIndexPanels(ctx) {
   var ref = ctx.ref;
   setHtml('pol-index-label', 'How strongly does each structure lean towards '
     + dataName(ref) + '?');
-  setHtml('pol-index-desc', '<b>V</b> is the average direction projected onto the axis, from +1 (all instances'
-    + ' on the side of ' + dataName(ref) + ') to −1 (all on the opposite side). <b>R</b> is the length of'
-    + ' the average direction, from 0 (the directions cancel) to 1 (all point the same way). A V near 0'
-    + ' with a high R means the structure lies to one side that is not the side of ' + dataName(ref)
-    + '; with a low R it means the structure is spread evenly around the ' + noun() + '. Each point'
-    + ' is one ' + noun() + ', because instances within a ' + noun() + ' are not independent samples.'
-    + ' V and R follow Polarity-JaM (Giese et al., <i>Nat Commun</i> 2025).');
+  setHtml('pol-index-desc', '<b>V</b> is the average direction projected onto the axis: +1 towards '
+    + dataName(ref) + ', −1 away. <b>R</b> is the length of the average direction: 0 when directions cancel,'
+    + ' 1 when they agree. One point per ' + noun() + '.'
+    + ' After Polarity-JaM (Giese et al., <i>Nat Commun</i> 2025).');
   var host = document.getElementById('pol-index-charts');
   ctx.structures.forEach(function(name) {
     var byObject = {};
@@ -452,15 +396,12 @@ function polarIndexPanels(ctx) {
     panel('V', [-1, 1], '<b>V</b>, the signed polarity index: <b>+1</b> every ' + dataName(name)
       + ' towards ' + dataName(ref) + ', <b>0</b> spread evenly about the axis, <b>−1</b>'
       + ' every one away.');
-    // A mask is one centre and so one direction: its R is 1 whatever it does, and a point
-    // plotted against R would read as a measurement. It keeps the one-number panel for V.
+    // A mask has one direction, so R is 1; only the V panel is kept.
     if (ctx.kinds[name] === 'mask') return;
     panel('R', [0, 1], '<b>R</b>, how much the directions agree: <b>1</b> every ' + dataName(name) + ' points the same way,'
       + ' <b>0</b> they cancel out.');
   });
 }
-
-// ── angle against distance ─────────────────────────────────────────────────
 
 /** For each structure with instances, its instances by angle to the axis against distance from the centre. */
 function polarWherePanels(ctx) {
@@ -468,9 +409,8 @@ function polarWherePanels(ctx) {
   setHtml('pol-where-label', 'How far out does it sit, and which way?');
   setHtml('pol-where-desc', 'Each point is one instance, placed by its angle to the axis towards '
     + dataName(ref) + ' and its distance from the centre of the ' + noun() + '. The line is the median'
-    + ' in bins holding equal numbers of instances, and the band covers the middle 50 percent.'
-    + ' Structures with a single centre per ' + noun() + ' are not shown, since one point per '
-    + noun() + ' gives no trend.');
+    + ' in bins of equal count; the band is the middle half. Structures with one centre per '
+    + noun() + ' are left out.');
   var host = document.getElementById('pol-where-charts');
   ctx.structures.forEach(function(name) {
     if (ctx.kinds[name] !== 'label') return;
@@ -500,18 +440,15 @@ function polarWherePanels(ctx) {
   });
 }
 
-// ── where each structure lies, pooled over the cells of a group ─────────────
-
 /** For each structure with instances, the half plane through the axis, shaded where the groups' objects hold it. */
 function polarPoolPanels(ctx) {
   var ref = ctx.ref;
   setHtml('pol-pool-label', 'Which space does each structure occupy?');
-  setHtml('pol-pool-desc', 'The half plane through the axis towards ' + dataName(ref) + ': across the page the distance'
-    + ' along the axis (' + dataName(ref) + ' on the right), up the page the distance from the axis. Both are in µm from the'
-    + ' centre of the ' + noun() + ', marked by the black dot. Darker means more of the structure lies there; each '
-    + noun() + ' counts once, and the ' + noun(true) + ' of a group are averaged. Groups lie on top of each other, each in its own colour, with a line round where it is densest. A thin line in the same colour is the outline of each ' + noun() + ' itself, the space the structure could have filled. The side of the axis is arbitrary, so both'
-    + ' sides are folded together' + (report.planar ? '.' : ', and the shading is per volume, so an even spread is an even colour.')
-    + ' A star marks the average position of ' + dataName(ref) + '.');
+  setHtml('pol-pool-desc', 'The half plane through the axis towards ' + dataName(ref) + ': distance along the axis across the page ('
+    + dataName(ref) + ' on the right), distance from the axis up the page, from the centre of the ' + noun()
+    + ' (black dot). Darker is more of the structure. Each ' + noun() + ' counts once and the ' + noun(true)
+    + ' of a group are averaged, one colour per group, with a line round the densest part. Thin lines are the outline of each '
+    + noun() + '. The star is ' + dataName(ref) + '.');
   var host = document.getElementById('pol-pool-charts');
   var poolReach = 0;
   ctx.structures.forEach(function(name) {
@@ -529,7 +466,7 @@ function polarPoolPanels(ctx) {
       return { entry: entry, field: polarPooledDensity(cells, poolReach * 1.05, 52, 26, poolReach * 0.07, report.planar) };
     }).filter(function(f){ return f.field; });
     if (!fields.length) return;
-    // One scale for the structure, so that two groups are shaded alike where they hold alike.
+    // One scale per structure, so groups are shaded alike where they hold alike.
     var top = 0;
     fields.forEach(function(f) {
       f.field.z.forEach(function(row){ row.forEach(function(v){ if (v > top) top = v; }); });
@@ -540,12 +477,12 @@ function polarPoolPanels(ctx) {
       traces.push({ type: 'heatmap', x: f.field.x, y: f.field.y, z: f.field.z, zmin: 0, zmax: top,
         showscale: false, hoverinfo: 'skip', zsmooth: 'best',
         colorscale: [[0, withAlpha(colour, 0)], [1, withAlpha(colour, 0.8)]] });
-      // An outline at a fixed share of the darkest, so where two groups overlap each is still readable.
+      // Outline at a fixed share of the darkest, so overlaps stay readable.
       traces.push({ type: 'contour', x: f.field.x, y: f.field.y, z: f.field.z, showscale: false, hoverinfo: 'skip',
         contours: { type: 'levels', start: top * 0.4, end: top * 0.4, size: top, coloring: 'none', showlabels: false },
         line: { color: colour, width: 1.5 } });
     });
-    // Each cell's own outline, faint, in its group's colour: the space the structure could have filled.
+    // Each object's outline, faint, in its group's colour.
     fields.forEach(function(f) {
       var colour = f.entry.group ? groupColor(f.entry.group) : '#888';
       f.entry.ids.forEach(function(id) {
@@ -577,8 +514,6 @@ function polarPoolPanels(ctx) {
   });
 }
 
-// ── the maps: where each structure sits in the object ──────────────────────
-
 /** How far out the maps reach: the furthest reading, or the reference's own marker where that is further. */
 function polarMapReach(ctx) {
   var reach = 0;
@@ -588,9 +523,7 @@ function polarMapReach(ctx) {
       if (radius != null && radius > reach) reach = radius;
     });
   });
-  // The reference's own marker counts towards the reach: it is often the most peripheral
-  // structure there is (which is why it is the default axis) and would be drawn off the
-  // edge of the plot otherwise.
+  // The reference marker counts: it is often the most peripheral structure and would fall off the plot.
   scopedObjectNames().forEach(function(id) {
     var radius = polarRefRadius(ctx, id);
     if (radius != null && radius > reach) reach = radius;
@@ -607,24 +540,20 @@ function polarMappedStructure(ctx) {
 function polarMaps(ctx) {
   var ref = ctx.ref, mask = ctx.mask, toMask = ctx.toMask;
   setHtml('pol-map-label', 'Where does each structure sit in the ' + noun() + '?');
-  var cellMapDesc = ('One panel per ' + noun() + ', showing the whole layout. The angle around the circle is'
-    + ' the angle to the axis towards ' + dataName(ref) + ', with 0° at the right. The radius is '
+  var cellMapDesc = ('One panel per ' + noun() + '. The angle is the angle to the axis towards ' + dataName(ref)
+    + ', 0° at the right. The radius is '
     + (toMask
-        ? 'the depth inside the ' + dataName(mask) + ', with the ' + dataName(mask) + ' at the rim and the'
-          + ' deepest instances at the centre'
+        ? 'the depth inside the ' + dataName(mask) + ', with the boundary at the rim'
         : 'the distance from the centre of the ' + noun())
     + '. A diamond marks the centre of each structure.'
     + (toMask && !ctx.masksHaveDepth
-        ? ' Structures measured as one whole mask are left out, because their depth was not measured.'
+        ? ' Structures measured as one whole mask are left out.'
         : '')
     + (toMask && ctx.masksHaveDepth
         ? ' A whole-structure mask is drawn at the depth of its own centre.'
         : '')
-    + ' Only the angle to the axis is fixed by the data. The rotation about the axis is arbitrary and'
-    + ' differs from panel to panel, so each panel is read on its own.');
-  // Named by colour. Every other row titles its panels by the structure, but these are titled by the object,
-  // so without a legend the diamonds would be unlabelled. The legend names only what this view can draw.
-  // Reading to the boundary leaves the masks out, and a legend naming them would have a reader hunting for a
+    + ' The rotation about the axis is arbitrary, so read each panel on its own.');
+  // A legend names the structures this view can draw; the panels are titled by object.
   // colour that is not there.
   setHtml('pol-map-legend', ctx.structures.filter(function(name) {
     return ctx.relative[name].some(function(r){ return ctx.radiusOf(r) != null; });
@@ -640,8 +569,7 @@ function polarMaps(ctx) {
 
   polarGroupMaps(ctx, document.getElementById('pol-map-charts'));
 
-  // The full circles, one per cell: what the points above were taken from, for whoever wants
-  // to look at one cell's whole layout.
+  // Full circles, one per cell.
   perObjectFold(document.getElementById('pol-map-fold'), 'Show each ' + noun() + '’s own map: every instance, round the full circle',
     function(body) {
       var words = document.createElement('p');
@@ -691,9 +619,7 @@ function polarCellMaps(ctx, host) {
           + (toMask ? 'inside the ' + mask : 'out') + ' at %{theta:.0f}°'
           + '<br>R ' + fmtIndex(found.R) + ', V ' + fmtIndex(found.V) + '<extra></extra>' });
     });
-    // The reference on its own axis: 0° by construction, and its distance is the thing
-    // that differs between objects - how far out the structure everything is measured
-    // against actually sits in this one.
+    // The reference on its own axis: 0° by construction; its distance differs between objects.
     var refRadius = polarRefRadius(ctx, id);
     if (refRadius != null) {
       traces.push({ type: 'scatterpolar', mode: 'markers', showlegend: false,
@@ -710,13 +636,10 @@ function polarCellMaps(ctx, host) {
       margin: { l: 52, r: 52, t: 34, b: 26 }, height: 320,
       title: { text: String(id) }, showlegend: false,
       polar: {
-        // Ticks go up the 45° spoke, and only a few of them. Along 0° they would sit on the dots and on each other.
-        // The radius is the one axis here that is plain µm.
-        // Reversed for a depth, so the boundary stays at the rim where it belongs and deeper is further in.
-        // That is the picture the right way round, from the number as it was measured.
+        // Ticks go up the 45° spoke; along 0° they would sit on the dots. Plain µm.
+        // Reversed for a depth: the boundary stays at the rim.
         radialaxis: polarRadialAxis(toMask ? [ctx.reach * 1.02, 0] : [0, ctx.reach * 1.02], 45),
-        // Only the two directions that mean anything are named. The perpendicular is the arbitrary part of the
-        // frame, so a tick saying 90° there would read as a measurement of something.
+        // Only 0° and 180° are named; the perpendicular is arbitrary.
         angularaxis: polarAngularAxis(ref, [0, 180])
       }
     });
@@ -732,11 +655,8 @@ function polarCellMaps(ctx, host) {
 }
 
 /**
- * One point per cell, one plot per group. It keeps the full circles to what a reader compares.
- * Each cell's average for a structure is one diamond: how far out it sits (the median) and which way it points
- * (the mean direction). A group's cells sit in one plot, so a group of seven is seven points and not seven circles.
- * Only the angle *to the axis* is drawn, 0° to 180°, never the rotation about it. Nothing in the data fixes that
- * rotation, so full circles cannot be laid over one another, and half ones can.
+ * One point per cell, one plot per group: each cell's average for a structure is a diamond (median distance, mean direction).
+ * Only the angle to the axis is drawn, 0° to 180°; the rotation about it is arbitrary, so half circles can be overlaid.
  */
 function polarGroupMaps(ctx, host) {
   var ref = ctx.ref, mask = ctx.mask, toMask = ctx.toMask, radiusOf = ctx.radiusOf;
@@ -750,17 +670,15 @@ function polarGroupMaps(ctx, host) {
     var sizes = polarWeights(rows);
     var found = polarityIndices(rows.map(function(r){ return r.unit; }), axis.unit, sizes);
     if (!found || !found.mean) return null;
-    // The middle of the instances as the plot would draw them, each at its angle to the axis and its radius.
+    // The middle of the instances as drawn: angle to the axis and radius.
     var centre = polarHalfCentre(rows.map(function(r){ return r.angle_deg; }), rows.map(radiusOf), sizes);
     return { id: id, r: centre.radius, cone: centre.angle * 180 / Math.PI,
              R: found.R, V: found.V, n: rows.length };
   };
-  setHtml('pol-map-desc', 'One diamond per ' + noun() + ' and structure, one plot per group. The radius is '
+  setHtml('pol-map-desc', 'One diamond per ' + noun() + ' and structure, one plot per group: the average position of its instances. The radius is '
     + (toMask ? 'the depth inside the ' + dataName(mask) : 'the distance from the centre of the ' + noun())
-    + ' and the angle to the axis towards ' + dataName(ref) + ' (<b>0° towards</b>, <b>180° away</b>) at which the structure lies: the'
-    + ' average position of its instances, each placed at its own radius and angle. A star marks '
-    + dataName(ref) + '. Only the angle to the axis is fixed by the data; the side of the axis on which a'
-    + ' structure falls is arbitrary, so the ' + noun(true) + ' of a group can share a plot.');
+    + ', the angle is to the axis towards ' + dataName(ref) + ' (<b>0° towards</b>, <b>180° away</b>). A star marks '
+    + dataName(ref) + '.');
   ctx.groups.forEach(function(entry) {
     var traces = [];
     var byCell = {};

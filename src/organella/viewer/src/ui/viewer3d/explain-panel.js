@@ -1,7 +1,5 @@
-// ── the panel under the viewer: what the pinned chart's number is, counted on this object ───────────────
-//
-// The readout, the strip of group bars, the key to the colours, the wedge rail and the group menu. Built once per
-// load (sceneBuildExplain) and rewritten in place by `sceneWriteExplain` as a slider moves.
+// The panel under the viewer: the readout, the strip of group bars, the colour key, the wedge rail and the group menu.
+// Built once per load (sceneBuildExplain); `sceneWriteExplain` rewrites it as a slider moves.
 
 var _wedgeTimer = null;
 
@@ -109,10 +107,7 @@ function sceneReadoutHtml(ctx, live) {
     + '</b>';
 }
 
-/**
- * One bar per group, tallest first, in the colour that group has in the cell: the very
- * values the group-size chart plots, set out so a bar can be matched to a blob.
- */
+/** One bar per group, tallest first, in the group's colour in the cell, so a bar can be matched to a blob. */
 function sceneDrawGroupStrip(ctx) {
   if (!ctx.stripEl || !ctx.loaded) return;
   var found = sceneCurrentGroups(ctx);
@@ -124,7 +119,7 @@ function sceneDrawGroupStrip(ctx) {
   g.clearRect(0, 0, width, height);
   var aspect = ctx.explain.aspect;
   if (aspect === 'share') {
-    // The two parts of the share, as one bar: in a group, and touching nothing.
+    // One bar for the two parts of the share: in a group, and touching nothing.
     var inGroup = found.sizes.reduce(function(n, v){ return n + v; }, 0);
     var wide = found.total ? width * inGroup / found.total : 0;
     g.fillStyle = litEntColour(ctx.subject); g.fillRect(0, 16, wide, 32);
@@ -176,8 +171,7 @@ function sceneWriteExplain(ctx, live) {
   sceneDrawGroupStrip(ctx);
 }
 
-/** What is drawn, in what: the boundary, the structure being measured and - for a distance - the one it is measured to,
- *  each in the colour it has everywhere. */
+/** What is drawn, in what: the boundary, the structure measured and, for a distance, the one it is measured to, each in its usual colour. */
 function sceneExplainLegend(ctx) {
   var legend = document.createElement('div');
   legend.className = 'explain-key';
@@ -210,8 +204,7 @@ function sceneExplainLegend(ctx) {
   ctx.explainEl.appendChild(legend);
 }
 
-/** Not a slider: the wedges of the rose are a sequence the cell is walked through, so it plays by itself. The strip is the
- *  rose's own bar heights, and pressing a bar stops on that wedge. */
+/** The rose's wedges are a sequence, so the cell is walked through them by itself. The strip is the rose's bar heights; pressing a bar stops on that wedge. */
 function sceneWedgeRail(ctx) {
   var binWidth = 180 / POLAR_ANGLE_BINS;
   var rail = document.createElement('div');
@@ -254,9 +247,7 @@ function sceneWedgeRail(ctx) {
     syncRoseMarkers();
   };
   var pauseWedge = function(on) { scene.state.wedgePaused = on; stopWedge(); if (!on) startWedge(); show(); };
-  // One step at a time. The next step is scheduled when this one has finished, never on a clock that can run
-  // ahead of it. If a step is slow, because the machine cannot draw the cell several times a second, the walk
-  // stops itself and the page never freezes. The bars still work.
+  // The next step is scheduled when this one has finished; a slow step stops the walk.
   var startWedge = function() {
     stopWedge();
     if (scene.state.wedgePaused) return;
@@ -273,7 +264,7 @@ function sceneWedgeRail(ctx) {
     _wedgeTimer = setTimeout(step, 1400);
   };
   play.addEventListener('click', function(){ pauseWedge(!scene.state.wedgePaused); });
-  // Motion is the explanation here, but it is never forced on someone who has asked for less of it.
+  // Starts paused when the reader prefers reduced motion.
   if (scene.state.wedgePaused === undefined || scene.state.wedgePaused === null) {
     scene.state.wedgePaused = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
@@ -331,22 +322,16 @@ function scenePolarityExplain(ctx) {
 function sceneBaselineNote(ctx, order, scores) {
   var target = dataName(ctx.explain.targets[0] || 'the structure'), named = dataName(ctx.subject);
   if (scene.state.groupAt === null) {
-    var closer = 0, valued = 0;
-    order.forEach(function(root) {
-      var s = scores.get(root);
-      if (s) { valued++; if (s.score > 50) closer++; }
-    });
-    return closer + ' of ' + valued + ' groups reach ' + target + ' closer than a random group of their size: cyan groups beat'
-      + ' many random groups of their size, magenta ones few. Pick a group to see its numbers.';
+    return 'Cyan groups reach ' + target + ' closer than random groups of their size, magenta ones further.'
+      + ' Pick a group to see its numbers.';
   }
   var s2 = scores.get(order[scene.state.groupAt]);
   if (!s2) return 'This group has no measured distance to ' + target + '.';
-  return 'Its nearest ' + dataName(ctx.subject) + ' is ' + fmtValue(s2.reach) + ' µm from ' + target + '. Half of the random groups of '
-    + s2.size + ', drawn from this ' + noun() + '’s ' + named + ', get as near as ' + fmtValue(s2.typical) + ' µm; this one is nearer than '
-    + Math.round(s2.score) + '% of them.';
+  return 'Its nearest ' + dataName(ctx.subject) + ' is ' + fmtValue(s2.reach) + ' µm from ' + target + '. Random groups of the same size from this '
+    + noun() + ' typically get as near as ' + fmtValue(s2.typical) + ' µm.';
 }
 
-/** The menu that picks which contact group stands out; its entries are filled in on every paint, since the groups follow the gap. */
+/** The menu that picks which contact group stands out. Entries are refilled on every paint, since the groups follow the gap. */
 function sceneGroupRail(ctx) {
   var rail = document.createElement('div');
   rail.className = 'group-pick';
@@ -367,8 +352,7 @@ function sceneGroupRail(ctx) {
   sceneFillGroupMenu(ctx);
 }
 
-/** The menu's entries: all groups, then one per group, with the pick kept, and the note on what the chart's number is for the pick.
- *  The first paint comes before the menu exists, so what it lists waits on `ctx.groupView`. */
+/** The menu's entries: all groups, then one per group, with the pick kept and the note for it. The first paint comes before the menu exists, so it waits on `ctx.groupView`. */
 function sceneFillGroupMenu(ctx) {
   var menu = ctx.groupMenuEl, groupView = ctx.groupView;
   if (!menu) return;
@@ -390,9 +374,8 @@ function sceneFillGroupMenu(ctx) {
 }
 
 /**
- * The panel under the viewer: what the pinned chart is about, the slider that ties the
- * picture to it, and a count of what the picture shows. Built once per load - the
- * sliders keep their grip while the scene repaints behind them.
+ * The panel under the viewer: what the pinned chart is about, the slider that ties the picture to it, and a count.
+ * Built once per load; the sliders keep their grip while the scene repaints.
  */
 function sceneBuildExplain(ctx) {
   stopWedge();
@@ -401,8 +384,7 @@ function sceneBuildExplain(ctx) {
   ctx.stripEl = null;
   ctx.groupMenuEl = null;
   ctx.groupNoteEl = null;
-  // Nothing pinned: the status line above the viewer says what it is showing, so there is
-  // no box here repeating it.
+  // Nothing pinned: the status line above the viewer already says what it shows.
   if (!ctx.explain) return;
   var body = document.createElement('p');
   body.className = 'explain-body';
@@ -410,15 +392,13 @@ function sceneBuildExplain(ctx) {
   var scope = document.createElement('p');
   scope.className = 'explain-scope';
   var pooled = scopedObjectNames().length;
-  scope.textContent = 'Drawn for ' + ctx.current.id + ' alone' + (pooled > 1
-    ? '; the chart pools ' + pooled + ' ' + noun(true) + '.' : '.');
-  // What to touch and what it says come first, under the picture; the words explaining the
-  // picture follow, since they are read once and the slider is used again and again.
+  scope.textContent = 'Drawn for ' + ctx.current.id + (pooled > 1
+    ? '. The chart pools all ' + noun(true) + ' in scope.' : '.');
+  // The slider and what it says come first; the explanation follows.
   if (ctx.explain.kind !== 'polarity') sceneExplainLegend(ctx);
   if (ctx.explain.kind === 'polarity' && ctx.loaded && ctx.loaded.frame) scenePolarityExplain(ctx);
   if (ctx.explain.kind === 'group' && ctx.explain.aspect !== 'share') sceneGroupRail(ctx);
-  // A chart of one measurement is explained by the status line above the viewer and the key
-  // under it, so it gets no slider, count or caption of its own.
+  // A chart of one measurement is explained by the status line and the key: no slider, count or caption.
   if (ctx.explain.kind !== 'structure') return;
   ctx.readoutEl = document.createElement('div');
   ctx.readoutEl.className = 'explain-readout';

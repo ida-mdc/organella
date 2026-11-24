@@ -8,22 +8,18 @@ function renderEntityStats() {
   var terms = extentTerms();
   var facets = facetsOf(instRows);
 
-  // Every chart says what its colours are and how much is behind each (see sizeLine), so the
-  // block carries no legend of its own: it would repeat that without the counts.
+  // Each chart says what its colours are (see sizeLine), so the block has no legend.
   var presentLabels = uniq(instRows.map(function(r){ return r.entity_name; }));
   var presentMasks = uniq(entRows.filter(function(r){ return r.entity_kind === 'mask'; })
                                   .map(function(r){ return r.entity_name; }));
 
-  // One structure at a time: rendering every structure's charts is the main cost on a real
-  // batch, and the question is always about one of them.
+  // One structure at a time: drawing every structure's charts is the main cost on a real batch.
   var allEnts = presentLabels.concat(presentMasks);
   if (view.statsEntity === null
       || (view.statsEntity !== '__all__' && allEnts.indexOf(view.statsEntity) === -1)) {
     view.statsEntity = allEnts.length ? allEnts[0] : '__all__';
   }
-  // Structures as pills in the colours the rest of the page gives them, not a dropdown that
-  // reads as a filter on the whole page: this is a choice of which structure the charts below
-  // are about, and its answer should be visible without opening anything.
+  // Structures as pills in the page's colours, so the choice stays visible.
   structurePills(document.getElementById('entity-pills'),
     [{ name: '__all__', label: 'All structures', colour: null, note: null }].concat(allEnts.map(function(e) {
       return { name: e, label: e, colour: entColor(e), note: presentMasks.indexOf(e) >= 0 ? 'mask' : null };
@@ -31,8 +27,7 @@ function renderEntityStats() {
       view.statsEntity = name;
       renderEntityStats();
     });
-  // The viewer's instance gallery goes where the charts go, once: after that it is the
-  // reader's, and a filter changing under them does not take their choice away.
+  // The instance gallery goes where the charts go, once; a filter change keeps the reader's choice.
   if (view.statsEntity !== '__all__' && view.statsEntity !== scene.dock.followed) {
     scene.dock.followed = view.statsEntity;
     scene.dock.entity = view.statsEntity;
@@ -67,39 +62,34 @@ function renderEntityStats() {
       + '<div class="subsection-label mt-3" data-slot="end-label" style="display:none">How far'
         + ' is each ' + named + '’s <b>end</b> from other structures?</div>'
       + '<p class="subsection-desc" data-slot="end-desc" style="display:none">The distance of'
-        + ' the nearest <b>tip</b> of each ' + named + ' - where its skeleton stops. ' + reachSentence() + '</p>'
+        + ' the nearest <b>tip</b> of each ' + named + ', where its skeleton stops. ' + reachSentence() + '</p>'
       + '<div class="charts-row" data-slot="end"></div>'
       + '<div class="subsection-label mt-3" data-slot="both-label" style="display:none">Is each'
         + ' ' + named + ' close to two structures at once?</div>'
       + '<p class="subsection-desc" data-slot="both-desc" style="display:none">One panel per'
-        + ' pair of structures. For each ' + named + ' we take the <b>larger</b> of its two'
-        + ' distances - the distance at which it is close to <b>both</b> - and the curve shows'
-        + ' the share of them at or below it.</p>'
+        + ' pair of structures. The curve is the cumulative share of ' + named + ' by the larger'
+        + ' of its two distances, the distance at which it reaches both.</p>'
       + '<div data-slot="both"></div>'
       + '<div class="subsection-label mt-3" data-slot="connect-label" style="display:none">Which'
         + ' ' + named + ' are connected to another structure?</div>'
       + '<p class="subsection-desc" data-slot="connect-desc" style="display:none">Pick a structure'
-        + ' and the distance that counts as connected: a ' + named + ' closer than that to the'
-        + ' structure is connected, and the charts redraw as you move the slider. Nothing is'
-        + ' measured again, the recorded closest-point distances are only read against your'
-        + ' threshold.</p>'
+        + ' and a distance. A ' + named + ' closer than that distance to the structure counts as'
+        + ' connected. The charts follow the slider.</p>'
       + '<div data-slot="connect"></div>'
       + '<div class="subsection-label mt-3" data-slot="hist-label" style="display:none">How much'
         + ' of the body of each ' + named + ' lies near a structure?</div>'
       + '<p class="subsection-desc" data-slot="hist-desc" style="display:none">Every voxel'
         + ' making up the ' + named + ' population, binned by its distance to a structure. A'
-        + ' tall peak near 0 means they hug that structure along much of their body - not just'
-        + ' touch at a single point. The dotted line is the same distances taken over every'
-        + ' voxel of the ' + noun() + ', not only over the ' + named + '.</p>'
+        + ' peak near 0 means the ' + named + ' lies against the structure. The dotted line is'
+        + ' the same distance from every voxel of the ' + noun() + '.</p>'
       + '<div data-slot="hist-legend"></div>'
       + '<div class="charts-row" data-slot="hist"></div>'
       + '<div class="subsection-label mt-3" data-slot="corr-label" style="display:none">Free'
         + ' exploration: compare any two measurements of ' + named + '</div>'
       + '<p class="subsection-desc" data-slot="corr-desc" style="display:none">One point per ' + named + ' instance, with any two of'
         + ' its own measurements on the two axes. With enough instances the line is the median'
-        + ' y per equal-count bin of x and the band the middle 50%; with only a few, the'
-        + ' instances are drawn with a dotted least-squares line through them. R² is the share'
-        + ' of the variation in y that a straight line through x accounts for, across all'
+        + ' y per bin of x and the band the middle half; with only a few, the'
+        + ' instances are drawn with a dotted fitted line through them. R² is given across all'
         + ' instances.</p>'
       + '<div class="charts-row" data-slot="corr"></div>';
     container.appendChild(block);
@@ -109,7 +99,7 @@ function renderEntityStats() {
       if (el) el.style.display = '';
     };
 
-    // ── how big and what shape ────────────────────────────────────────────────
+    // Size and shape.
     var mcEl = slot('metrics');
     nonDistMetricCols(rows).forEach(function(metric) {
       distributionPanel(mcEl, {
@@ -123,18 +113,17 @@ function renderEntityStats() {
       });
     });
 
-    // ── the instances themselves ──────────────────────────────────────────────
+    // The instances.
     galleryOrPointer(slot('gallery'), ent);
 
-    // Which objects each facet is made of: a chance distribution is per object, and a
-    // facet is read against its own objects pooled, not against the batch.
+    // Which objects each facet is made of; a chance distribution is per object.
     var allObjects = uniq(rows.map(function(r){ return r.object_id; }));
     var objectsOf = {}, rowsOf = {};
     facets.split(rows, fallback).forEach(function(f) {
       objectsOf[f.name] = uniq(f.rows.map(function(r){ return r.object_id; }));
       rowsOf[f.name] = f.rows;
     });
-    // ── how far from other structures ─────────────────────────────────────────
+    // Distance to other structures.
     var dCols = distCols(rows);
     if (dCols.length) {
       reveal('dist-label'); reveal('dist-desc');
@@ -150,7 +139,7 @@ function renderEntityStats() {
       });
     }
 
-    // ── how far the ends sit, for a structure that has ends ───────────────────
+    // Distance of the ends, for structures with ends.
     var eCols = endDistCols(rows);
     if (eCols.length) {
       reveal('end-label'); reveal('end-desc');
@@ -166,7 +155,7 @@ function renderEntityStats() {
       });
     }
 
-    // ── close to two structures at once ───────────────────────────────────────
+    // Close to two structures at once.
     var d2cols = scatterDistCols(rows);
     if (d2cols.length >= 2) {
       reveal('both-label'); reveal('both-desc');
@@ -177,25 +166,21 @@ function renderEntityStats() {
       });
     }
 
-    // ── connected to a structure, at a distance the reader sets ───────────────
+    // Connected to a structure within a distance the reader sets.
     var cCols = dCols.filter(function(c){ return c !== 'distance_to_closest_same_type_um'; });
     if (cCols.length) {
       reveal('connect-label'); reveal('connect-desc');
       renderConnected(slot('connect'), rows, ent, cCols, facets);
     }
 
-    // ── how much of the body lies near a structure ────────────────────────────
+    // Share of the body near a structure.
     var hTargets = histTargets(rows);
     if (!hTargets.length && dCols.length) {
-      // The measurement exists; this run just did not ask for it. Silence here reads as
-      // "the report cannot answer this", which is the wrong thing to conclude.
+      // Not recorded in this run; say so.
       reveal('hist-label'); reveal('hist-desc');
       slot('hist-desc').innerHTML =
-        'Not measured in this run. Every voxel of every instance has a distance to each'
-        + ' structure. The distribution of those distances says whether a ' + named
-        + ' <em>hugs</em> a structure along its length or only touches it at one point.'
-        + ' The closest-point charts above see only the single nearest point. Re-run with'
-        + ' <code>--distance-histograms</code> to record it.';
+        'Distance histograms were not recorded in this run. Re-run with'
+        + ' <code>--distance-histograms</code>.';
     }
     if (hTargets.length) {
       reveal('hist-label'); reveal('hist-desc');
@@ -206,15 +191,12 @@ function renderEntityStats() {
         var el = chartCell(dhEl);
         var histEl = document.createElement('div');
         el.appendChild(histEl);
-        // One grid shared by all facets, so the density curves line up (no bar-width gaps). It is wide enough to
-        // hold the chance distribution too, because the two are only comparable on one axis, and the object reaches
-        // further from a structure than the instances of any one population do.
+        // One grid for all facets, wide enough for the chance distribution, which reaches further than any population.
         var measuredSpan = histSpan(rows, target);
         var span = spanUnion(measuredSpan,
                              histSpan(chanceRows(allObjects, target), target));
         var traces = [];
-        // The same distances taken over the whole object, dotted: the shape a population
-        // that cared nothing for this structure would have, in the same object.
+        // The same distances over the whole object, dotted.
         var addChance = function(objects, name, colour) {
           var curve = chanceCurve(objects, target, span);
           if (!curve) return;
@@ -245,8 +227,7 @@ function renderEntityStats() {
           }
         }
         if (!traces.length) {
-          // The column is there and the panel is not: without saying so, a reader is left
-          // to conclude the report cannot answer this, which is not what happened.
+          // The column exists but cannot be binned; say so.
           unbinnable.push(target);
           el.remove();
           return;
@@ -260,8 +241,7 @@ function renderEntityStats() {
         });
       });
       if (drewChance) {
-        // Ground the run was told no instance could occupy (--baseline-exclude) is not in the
-        // dotted distribution, so the page says which structures those are.
+        // Ground excluded with --baseline-exclude is not in the dotted distribution; name those structures.
         var leftOut = {};
         hTargets.forEach(function(t) {
           chanceRows(allObjects, t).forEach(function(r) {
@@ -298,7 +278,7 @@ function renderEntityStats() {
       }
     }
 
-    // ── free exploration ──────────────────────────────────────────────────────
+    // Free exploration.
     var axisCols = correlationAxisCols(rows);
     if (axisCols.length >= 2) {
       reveal('corr-label'); reveal('corr-desc');
@@ -308,7 +288,7 @@ function renderEntityStats() {
     }
   });
 
-  // ── whole-structure masks: one shape, measured once per object ─────────────
+  // Whole-structure masks: one shape, measured once per object.
   showMasks.forEach(function(ent) {
     var mRows = entRows.filter(function(r) {
       return r.entity_name === ent && r.entity_kind === 'mask';
@@ -365,24 +345,17 @@ function renderEntityStats() {
 function panelStyleSentence(ent) {
   var by = view.groupBy === 'group' ? 'group' : noun();
   if (view.plotStyle === 'histogram') {
-    return 'One histogram per ' + by + ', binned on a shared grid and drawn as a share of'
-      + ' that ' + by + '’s own ' + dataName(ent) + ' instances - so the shapes are'
-      + ' comparable however many each holds. Switch <b>Charts</b> in the bar above back to'
-      + ' <b>Distributions</b> for boxes.';
+    return 'One histogram per ' + by + ' on a shared grid, as a share of that ' + by + '’s '
+      + dataName(ent) + ' instances. Switch <b>Charts</b> above back to <b>Distributions</b> for boxes.';
   }
-  return 'One box per ' + by + '. The box is the middle 50% of instances, the line the'
-    + ' median, dots the individual ' + dataName(ent) + ' instances that sit outside it.';
+  return 'One box per ' + by + '. The box spans the middle half of the instances, the line is the'
+    + ' median, dots are ' + dataName(ent) + ' instances outside the whiskers.';
 }
 
 /**
- * Free exploration: any two measurements against each other.
- *
- * Two free-form measurements have no "close to both" reading, so this keeps an x-versus-y view. It must still
- * say something when an object holds a single instance:
- *   Enough instances to bin: the median of y per equal-count x-bin, with the middle 50% as a band.
- *   Too few: the instances themselves plus a least-squares line. The instances are pooled across objects when
- *   no single object can carry a line. With one instance per object, the objects ARE the observations.
- * Either way there is a trend to look at. R² always comes from every instance, never from the bins.
+ * Any two measurements against each other: the median of y per equal-count bin of x with the middle half as a band.
+ * With too few instances: the points and a fitted line, pooled over objects if none can carry one.
+ * R² always uses every instance.
  */
 function renderCorrelation(host, rows, ent, color, opts) {
   var axisCols = opts.axisCols;
@@ -398,8 +371,7 @@ function renderCorrelation(host, rows, ent, color, opts) {
     || axisCols.find(function(c){ return c !== defX; })
     || axisCols[0];
 
-  // Wide, because this one carries two selectors, a chart and a fit note per facet, which
-  // stack and crowd each other at the panel width the rest of the page uses.
+  // Wide: two selectors, a chart and a fit note per facet.
   var wrap = chartCell(host, { wide: true });
 
   var ctrl = document.createElement('div');
@@ -421,8 +393,7 @@ function renderCorrelation(host, rows, ent, color, opts) {
   var plotEl = document.createElement('div');
   plotEl.style.cssText = 'width:620px;height:360px';
   wrap.appendChild(plotEl);
-  // Per-facet fit quality goes here and not into the chart legend: as legend entries
-  // these lines wrap one-per-row over the x-axis title; as text they stay readable.
+  // Per-facet fit as text under the chart; as legend entries the lines wrap over the x-axis title.
   var fitEl = document.createElement('div');
   fitEl.className = 'fit-note';
   wrap.appendChild(fitEl);
@@ -454,13 +425,12 @@ function renderCorrelation(host, rows, ent, color, opts) {
         if (fit) { anyFitted = true; traces.push(fitTrace(fit, sr.color, traceOpts)); }
       }
     });
-    // No single series could be summarised: fit the pooled instances instead, so the chart
-    // still shows the relationship and not a handful of loose dots.
+    // No single series could be summarised: fit the pooled instances.
     if (!anyTrend && !anyFitted) {
       var pfit = fitLine(pooled);
       if (pfit) {
         traces.push(fitTrace(pfit, CS.grey, { xlabel:lblX, ylabel:lblY, pooled:true }));
-        // The drawn line gets its own number: the per-object rows all read n=1 here.
+        // The per-object rows all have n=1, so the line gets its own number.
         var prr = pearsonR(pooled.map(function(q){ return q[0]; }),
                            pooled.map(function(q){ return q[1]; }));
         fits.push({ facet:'all ' + facets.word + 's pooled',

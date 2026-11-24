@@ -5,13 +5,7 @@ var _ctInited = false;
 /** A report was opened: its controls are filled again. */
 function contactsReset() { _ctInited = false; }
 
-/**
- * Fill the structure selector and the gap slider, and say which structure was chosen.
- *
- * The choice is returned and never read back off the select, because the select is
- * rebuilt here: reading it afterwards is how the section ended up drawing "% touching
- * another , by object" about a structure named nothing at all.
- */
+/** Fill the structure selector and the gap slider; return the structure chosen (the select is rebuilt, so do not read it back). */
 function initContactsControls() {
   var sel = document.getElementById('ct-pair');
   var previous = sel.value;
@@ -23,8 +17,7 @@ function initContactsControls() {
     : structures.indexOf(view.statsEntity) >= 0 ? view.statsEntity
     : structures[0];
   sel.value = chosen;
-  // The structure as pills, pinned under the top bar like the ones in the structure section: the
-  // choice stays in view while the section's charts scroll past.
+  // Structures as pills pinned under the top bar, as in the structure section.
   structurePills(document.getElementById('ct-pills'), structures.map(function(name) {
     return { name: name, label: name, colour: entColor(name), note: null };
   }), function(name){ return name === chosen; }, function(name) {
@@ -32,9 +25,7 @@ function initContactsControls() {
     renderContacts();
   });
 
-  // Size the slider to the recorded gaps: the full span is the data maximum, in about 100 steps.
-  // It starts tight, at a quarter of the range, near "actually touching". Opening at the maximum would link the
-  // whole recorded set into a few giant blobs and drown out the typical small groups.
+  // The slider spans the recorded gaps. It starts at a quarter of the range: at the maximum everything links into a few giant groups.
   var maxGap = contactMaxGap();
   var slider = document.getElementById('ct-thr');
   slider.max = maxGap;
@@ -66,13 +57,10 @@ function renderContacts() {
   if (!entity) { section.classList.add('d-none'); return; }
   var named = dataName(entity);
 
-  // The example uses the reader's own structures, not fixed organelle names.
-  // No articles: a structure named `granules` would turn "a granules" into nonsense, and the rule reads clearer
-  // without an example anyway.
+  // The example uses the reader's own structures. No articles: "a granules" would be wrong.
   setHtml('ct-subtitle',
-    'A contact group is a set of ' + named + ' that touch one another, directly or through '
-    + 'others in the chain. Two ' + named + ' closer than the gap you choose belong to the '
-    + 'same group, and one with none close enough to another stands alone.');
+    'A contact group is a set of ' + named + ' that touch, directly or through others in the chain. '
+    + named + ' closer than the chosen gap belong to one group; one with none that close stands alone.');
   setHtml('ct-coverage', coverageNote('contacts'));
 
   var scope = uniq(filteredInstances().filter(function(r){ return r.entity_name === entity; })
@@ -88,13 +76,7 @@ function renderContacts() {
   renderGroupBaseline(scope, entity, thr, named);
 }
 
-/**
- * How large the groups get, and what share of instances are in one.
- *
- * Two views of the same graph: an instance is in a group iff it lands in one of 2+, so the
- * two always agree. The share is the block a condition has replicates for - one number per
- * object - which is why it is the one that gets a bracket.
- */
+/** How large the groups get, and the share of instances in one. The share is one number per object, so it gets a bracket. */
 function renderGroupSizes(scope, entity, thr, named) {
   var wrap = document.getElementById('ct-compare-wrap');
   var chartsEl = document.getElementById('ct-compare-charts');
@@ -116,19 +98,14 @@ function renderGroupSizes(scope, entity, thr, named) {
   var facets = facetsOf(perObject);
   setHtml('ct-compare-title', 'How large do the ' + named + ' groups get?');
   setHtml('ct-compare-desc',
-    '<b>Left:</b> how many instances chain together into one group. <b>Right:</b> the share'
-    + ' of ' + named + ' instances that reach another, out of <em>every</em> instance of it -'
-    + ' including the ones touching nothing, which is what makes it a share.'
-    + ' Both panels are tested on one number per ' + noun() + ' - the share itself,'
-    + ' and the median group size - since group sizes within one ' + noun() + ' are not'
-    + ' independent of each other.');
+    '<b>Left:</b> how many instances chain into one group. <b>Right:</b> the share of '
+    + named + ' instances that reach another, of all ' + named + ' instances including those that touch nothing.');
   setHtml('ct-legend', !facets.many ? '' : facets.values.map(function(v) {
     return legendItem(gColor(v), escHtml(v));
   }).join(''));
 
   chartsEl.innerHTML = '';
-  // Group sizes, pooled per facet to draw, and one median per object to test on - the same
-  // rule every other panel follows.
+  // Group sizes pooled per facet to draw; one median per object to test on.
   var sizeSeries = facets.split(perObject, { name: entity, color: entColor(entity) })
     .map(function(f) {
       var medians = f.rows.map(function(r) {
@@ -155,7 +132,7 @@ function renderGroupSizes(scope, entity, thr, named) {
     series: facets.valuesOf(perObject, 'share', { name: entity, color: entColor(entity) }),
     title: '% of ' + entity + ' reaching another', unit: '%', noun: noun(),
     width: 340, height: 268, showFacetTicks: !facets.many,
-    // A share is out of a hundred whether or not any object gets near either end.
+    // Out of a hundred.
     range: [0, 104], explain: groupSpec(entity, 'share')
   });
 
@@ -194,13 +171,7 @@ function renderGroupSizes(scope, entity, thr, named) {
   });
 }
 
-/**
- * Where the groups sit: the same two questions the instance section asks, asked of groups.
- *
- * A group's distance to a structure is its closest approach - the nearest any member gets -
- * so "this network touches the membrane" is one number per group, and the panels are the
- * same ones drawn above.
- */
+/** Where the groups sit: the instance section's two questions asked of groups. A group's distance is its closest approach, the nearest any member gets. */
 function renderGroupReach(scope, entity, thr, named) {
   var farWrap = document.getElementById('ct-far-wrap');
   var bothWrap = document.getElementById('ct-both-wrap');
@@ -224,15 +195,13 @@ function renderGroupReach(scope, entity, thr, named) {
   setHtml('ct-far-label', 'How far is each ' + named + ' group from other structures?');
   setHtml('ct-far-desc',
     'One value per group: its <b>closest approach</b> to that structure, the nearest any of'
-    + ' its members gets. Near 0 means the group is up against it somewhere along its'
-    + ' length. ' + fmtCount(rows.length) + ' group'
+    + ' its members gets. ' + fmtCount(rows.length) + ' group'
     + (rows.length === 1 ? '' : 's') + ' of 2+ at the current gap.');
   orderDistDims(targets).forEach(function(col) {
     distributionPanel(farEl, {
       series: facets.valuesOf(rows, col, fallback),
       title: entity + ' group to ' + distColLabel(col), unit: 'µm', noun: 'group',
-      // Not the instance-level description with a prefix: that one talks about "the
-      // instance's voxels", which is not what this panel measures.
+      // Not the instance help text, which talks about instance voxels.
       help: 'The nearest any member of the group gets to ' + dataName(distColLabel(col))
         + '. 0 means the group overlaps it somewhere.',
       showFacetTicks: !facets.many, explain: groupSpec(entity, 'reach', [col])
@@ -243,11 +212,8 @@ function renderGroupReach(scope, entity, thr, named) {
     bothWrap.classList.remove('d-none');
     setHtml('ct-both-label', 'Is each ' + named + ' group close to two structures at once?');
     setHtml('ct-both-desc',
-      'One panel per pair. For each group we take the <b>larger</b> of its two closest'
-      + ' approaches - the distance at which it reaches <b>both</b> structures - and the curve'
-      + ' shows the share of groups at or below it. A curve that <b>rises early and steeply</b>'
-      + ' means most groups bridge the two. The panels above read the same way for single'
-      + ' instances.');
+      'One panel per pair. The curve is the cumulative share of groups by the larger of their two'
+      + ' closest approaches, the distance at which a group reaches both.');
     pairPanels(bothEl, {
       series: facets.split(rows, fallback), dims: orderDistDims(targets), noun: 'group',
       entity: entity
@@ -258,18 +224,8 @@ function renderGroupReach(scope, entity, thr, named) {
 }
 
 /**
- * Closer than a group of its size would be anyway?
- *
- * The panel above plots the distances themselves. That is what you want to know, but it is also confounded by
- * construction: a group of ten reaches closer than a group of two whatever either is made of, because the
- * closest of ten draws is closer than the closest of two.
- * Here each group is scored against the groups of its own size that the same object could have formed. So 50%
- * means "nothing going on" at every size. The concrete distance stays under the panel, so the score never has to
- * be read on its own.
- *
- * This panel has no bracket. The scores are per group, and groups within one object come from the same pool, so
- * they are not independent observations of a condition. The difference between conditions is in the block above,
- * as one number per object.
+ * Each group scored against random groups of its own size from the same object, so 50% is chance at every size.
+ * No bracket: groups of one object are not independent. The distances behind the scores stay under the panel.
  */
 function renderGroupBaseline(scope, entity, thr, named) {
   var wrap = document.getElementById('ct-baseline-wrap');
@@ -289,11 +245,8 @@ function renderGroupBaseline(scope, entity, thr, named) {
   setHtml('ct-baseline-label',
     'Are groups of ' + named + ' instances forming bridges to other structures?');
   setHtml('ct-baseline-desc',
-    'Naturally, a group of multiple instances reaches closer to'
-    + ' anything than individual instances, simply because of its increased size. In order to account for this,'
-    + ' each group is scored against a random group of its own size and structure type. The dotted line represents'
-    + ' the average distance of a random grouping of this structure in any size, above it the group reaches closer than'
-    + ' its size explains, below it further.');
+    'Each group is scored against random groups of its own size from the same ' + noun() + '.'
+    + ' The dotted line is the level of chance; above it a group reaches closer than its size explains.');
 
   orderDistDims(targets).forEach(function(col) {
     var series = facets.valuesOf(built.rows, col, fallback);
