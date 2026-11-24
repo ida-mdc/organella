@@ -12,6 +12,7 @@ from pathlib import Path
 
 import polars as pl
 
+from organella.model.core.progress import phase
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Findings, Shared
 from organella.model.core import Kind, Sample
@@ -42,12 +43,14 @@ class GeometryWriter:
         if self.reuse and _usable(destination, fingerprint):
             log.info("%s: reusing the geometry already at %s", sample.id, destination)
             return destination.resolve()
-        rows, jobs = self._rows(sample, shared.findings, settings)
+        with phase(log, "geometry: rows and whole-structure surfaces"):
+            rows, jobs = self._rows(sample, shared.findings, settings)
         # Biggest boxes first.
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done = [None] * len(jobs)
-        for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch)):
-            done[i] = result
+        with phase(log, "geometry: instance surfaces"):
+            for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch, "surfaces")):
+                done[i] = result
         field = "outline" if len(sample.voxel_size.um) == 2 else "surface"
         for job, (kind, payload, coarser) in zip(jobs, done):
             row = job.row
@@ -56,8 +59,9 @@ class GeometryWriter:
                 row[multires.COARSER] = coarser
         for row in rows:
             row["object_id"], row["group_id"] = sample.id, sample.group or ""
-        leveled = multires.give_levels(rows, destination.parent, settings.multires_min_vertices, settings.multires_fragment_vertices) \
-            if field == "surface" else 0
+        with phase(log, "geometry: levels of detail"):
+            leveled = multires.give_levels(rows, destination.parent, settings.multires_min_vertices, settings.multires_fragment_vertices) \
+                if field == "surface" else 0
         path = write_parquet(destination, rows)
         (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n")
         drawn = sum(1 for r in rows if r.get(field))

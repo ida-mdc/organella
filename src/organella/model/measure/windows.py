@@ -1,11 +1,17 @@
 """Reading the box around one instance, for measurements that need the instance whole."""
 from __future__ import annotations
 
+import logging
+
 import dask
 import dask.array as da
 import numpy as np
 import polars as pl
 from dask.delayed import Delayed
+
+from organella.model.core.progress import Counter
+
+log = logging.getLogger(__name__)
 
 
 def box(data: da.Array, low: np.ndarray, high: np.ndarray, pad: np.ndarray | int = 0, step: int = 1) -> da.Array:
@@ -16,9 +22,13 @@ def box(data: da.Array, low: np.ndarray, high: np.ndarray, pad: np.ndarray | int
     return data[tuple(slice(int(a), int(b), step) for a, b in zip(lo, hi))]
 
 
-def compute_in_batches(lazies: list[Delayed], batch: int) -> list[pl.DataFrame]:
-    """Compute in batches, so the windows a batch reads are not all alive together."""
-    return [frame for start in range(0, len(lazies), batch) for frame in dask.compute(*lazies[start:start + batch])]
+def compute_in_batches(lazies: list[Delayed], batch: int, what: str = "instances") -> list[pl.DataFrame]:
+    """Compute in batches, so the windows a batch reads are not all alive together. The log counts what it has done."""
+    counter, frames = Counter(log, what, len(lazies)), []
+    for start in range(0, len(lazies), batch):
+        frames += dask.compute(*lazies[start:start + batch])
+        counter.reached(len(frames))
+    return frames
 
 
 def over_instances(data: da.Array, stats: pl.DataFrame, task, batch: int) -> list:

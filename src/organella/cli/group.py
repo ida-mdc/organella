@@ -18,6 +18,6 @@ class UserError(click.ClickException):
 @click.option("-v", "--verbose", is_flag=True, envvar="ORGANELLA_VERBOSE", help="Print a traceback for every failed object.")
 def main(verbose: bool) -> None:
     """Measure segmented objects and read the report."""
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     if verbose:
         logging.getLogger("organella").setLevel(logging.DEBUG)

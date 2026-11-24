@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, replace
 
 import dask
 import numpy as np
 import polars as pl
 
+from organella.model.core.progress import Counter, phase
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Shared
 from organella.model.core import RowType, Sample, Structure, normalised
@@ -14,6 +16,8 @@ from organella.model.measure.chunks import chunks_with_origin
 from organella.model.measure.distance_field import distance_to, reach_cap
 from organella.model.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
+
+log = logging.getLogger(__name__)
 
 # The baseline is binned this much finer than it is stored, so its median is exact to a small fraction of the reach.
 FINE_PER_STORED_BIN = 32
@@ -30,7 +34,8 @@ class Distances:
         _require_halo_fits(sample, settings)
         tips = _tip_voxels(sample, shared.tips)
         plans = [_Plan.of(sample, target, settings, tips) for target in sample.structures.values()]
-        reports = _computed_by_slab(plans)
+        with phase(log, "distances"):
+            reports = _computed_by_slab(plans)
         return {
             RowType.DISTANCE: _distance_rows(plans, reports, settings),
             RowType.BASELINE: _baseline_rows(plans, reports, settings),
@@ -118,10 +123,12 @@ def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
 
     A slab of chunks is computed at a time, for every target in it, so only one slab is in flight."""
     merged_slabs: list[list[ChunkReport]] = [[] for _ in plans]
+    counter = Counter(log, "slabs", len(plans[0].slabs))
     for slab in range(len(plans[0].slabs)):
         computed = iter(dask.compute(*(report for plan in plans for report in plan.slabs[slab])))
         for plan, so_far in zip(plans, merged_slabs):
             so_far.append(ChunkReport.merged([next(computed) for _ in plan.slabs[slab]]))
+        counter.reached(slab + 1)
     return [ChunkReport.merged(slabs).finished() for slabs in merged_slabs]
 
 

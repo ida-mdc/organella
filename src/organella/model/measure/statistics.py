@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from functools import reduce
 
 import dask
@@ -9,6 +10,7 @@ import numpy as np
 import polars as pl
 from scipy.spatial import cKDTree
 
+from organella.model.core.progress import phase
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Findings, Shared
 from organella.model.core import Kind, RowType, Sample, Structure
@@ -19,6 +21,8 @@ from organella.model.measure.per_label import counts_and_centroids
 from organella.model.measure.polarity import aspect_ratio, direction_profile, polarity, spreads
 from organella.model.measure.skeletons import trace_all
 from organella.model.measure.boundary import boundaries
+
+log = logging.getLogger(__name__)
 
 
 class Statistics:
@@ -31,17 +35,23 @@ class Statistics:
 
     def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:
         structures = list(sample.structures.values())
-        centre_stats, per_structure, boundary, segmented = _first_pass(sample)
+        with phase(log, "counts, centroids and boxes"):
+            centre_stats, per_structure, boundary, segmented = _first_pass(sample)
         edge = np.array(sample.voxel_size.um)
         centre = None if centre_stats.height == 0 else np.array(centre_stats.select(f"c{i}" for i in range(len(edge))).row(0)) * edge
         centroids = {s.name: _entity_centroid(per_structure[s.name]) for s in structures}
 
-        depths = centroid_depths(sample, boundary, centroids)
-        shapes = boundaries(sample, per_structure, settings)
-        contacts = contacts_of(sample, per_structure, settings) if settings.contacts else None
-        skeletons = trace_all(sample, per_structure, settings)
-        spread = spreads(sample, per_structure, settings, centre)
-        directions = None if centre is None else dask.compute(direction_profile(_origin_region(sample), edge, centre))[0]
+        with phase(log, "depth"):
+            depths = centroid_depths(sample, boundary, centroids)
+        with phase(log, "surface area and shape"):
+            shapes = boundaries(sample, per_structure, settings)
+        with phase(log, "contacts"):
+            contacts = contacts_of(sample, per_structure, settings) if settings.contacts else None
+        with phase(log, "skeletons"):
+            skeletons = trace_all(sample, per_structure, settings)
+        with phase(log, "polarity"):
+            spread = spreads(sample, per_structure, settings, centre)
+            directions = None if centre is None else dask.compute(direction_profile(_origin_region(sample), edge, centre))[0]
         shared.tips = {name: {int(label): t.tips for label, t in zip(per_structure[name]["id"], traced)}
                        for name, traced in skeletons.items()}
 
