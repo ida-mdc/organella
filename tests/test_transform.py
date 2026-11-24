@@ -16,7 +16,7 @@ def shapes(rng):
 
 
 @pytest.mark.parametrize("spacing", [(0.1, 0.1, 0.1), (0.1, 0.02, 0.05), (0.02752, 0.032, 0.032)])
-def test_the_transform_equals_the_one_edt_gives_on_awkward_shapes(spacing):
+def test_transform_equals_edt_on_odd_shapes(spacing):
     for name, target in shapes(np.random.default_rng(3)).items():
         expected = edt.edt(~target, anisotropy=spacing)
         np.testing.assert_allclose(distance_to_voxels(target, spacing), expected, atol=1e-5, err_msg=name)

@@ -32,7 +32,7 @@ def distances(report: pl.DataFrame, target: str) -> pl.DataFrame:
     ((40, 40, 130), (0.1, 0.1, 0.1), 1.0, 128),
     ((40, 40, 40), (0.4, 0.05, 0.02), 0.3, 16),
 ])
-def test_a_shape_that_is_not_a_multiple_of_the_chunk_gives_the_in_memory_answer(shape, voxel, reach, chunk):
+def test_shape_not_a_multiple_of_chunk(shape, voxel, reach, chunk):
     labels = np.zeros(shape, np.uint16)
     labels[3:7, 3:7, 3:7] = 1
     labels[-6:-2, -6:-2, -6:-2] = 2
@@ -56,7 +56,7 @@ def test_label_dtypes_give_the_same_instances(dtype):
     assert got["instance_volume_um3"].to_numpy() == pytest.approx([64 * 1e-3] * 2)
 
 
-def test_an_id_that_does_not_fit_int64_is_refused_not_wrapped():
+def test_id_over_int64_is_refused():
     labels = np.zeros((8, 8, 8), np.uint64)
     labels[1:3, 1:3, 1:3] = 2**63 + 5
     with pytest.raises(ValueError, match="int64"):
@@ -70,12 +70,12 @@ def test_an_empty_object_mask_has_no_centre():
     assert row["object_volume_um3"] == 0 and row.get("object_center_z_um") is None
 
 
-def test_a_voxel_size_of_the_wrong_rank_is_refused():
+def test_voxel_size_wrong_rank_is_refused():
     with pytest.raises(ValueError, match="voxel size"):
         sample_of({"m": np.zeros((4, 4), np.uint8)}, {"m": Kind.LABEL}, (0.1, 0.1, 0.1))
 
 
-def test_a_target_touching_the_volume_border_is_zero_away(tmp_path):
+def test_target_on_border_is_zero_away(tmp_path):
     labels = np.zeros((16, 16, 16), np.uint8)
     labels[0:2, 4:6, 4:6] = 1
     target = np.zeros_like(labels)
@@ -85,7 +85,7 @@ def test_a_target_touching_the_volume_border_is_zero_away(tmp_path):
     assert distances(report, "t")["distance_um"][0] == 0.0
 
 
-def test_a_plane_is_measured_with_area_perimeter_circularity_and_distances():
+def test_plane_is_measured():
     labels = np.zeros((40, 40), np.uint16)
     labels[8:20, 8:20] = 1
     target = np.zeros((40, 40), np.uint8)
@@ -102,7 +102,7 @@ def test_a_plane_is_measured_with_area_perimeter_circularity_and_distances():
     assert report.filter(pl.col("row_type") == "object")["object_area_um2"][0] == pytest.approx(1600 * 0.02)
 
 
-def test_a_structure_with_no_instances_or_no_voxels_sits_beside_a_measured_one():
+def test_empty_structure_beside_measured_one():
     present = np.zeros((16, 16, 16), np.uint16)
     present[2:6, 2:6, 2:6] = 1
     kinds = {"a": Kind.LABEL, "b": Kind.LABEL}
@@ -112,7 +112,7 @@ def test_a_structure_with_no_instances_or_no_voxels_sits_beside_a_measured_one()
     assert report.filter(pl.col("row_type") == "baseline")["baseline_target"].to_list() == ["a"]   # and no baseline to it
 
 
-def test_clipping_to_the_object_mask_can_be_turned_off():
+def test_clipping_can_be_turned_off():
     cell = np.zeros((16, 16, 16), np.uint8)
     cell[:, :, :8] = 1
     labels = np.zeros_like(cell, dtype=np.uint16)
@@ -124,7 +124,7 @@ def test_clipping_to_the_object_mask_can_be_turned_off():
     assert (clipped, whole) == pytest.approx((4 * 4 * 4 * 1e-3, 4 * 4 * 8 * 1e-3))
 
 
-def test_distance_to_the_object_mask_is_the_depth_inside_it():
+def test_object_mask_distance_is_depth():
     shape, voxel, reach = (30, 40, 40), (0.1, 0.05, 0.05), 0.6
     cell = np.zeros(shape, np.uint8)
     cell[5:25, 8:32, 8:32] = 1
@@ -140,7 +140,7 @@ def test_distance_to_the_object_mask_is_the_depth_inside_it():
     assert baseline["baseline_voxels"][0] == int(cell.sum())
 
 
-def test_contacts_are_rows_with_a_count_on_the_object_and_can_be_switched_off():
+def test_contacts_rows_and_switch():
     labels = np.zeros((20, 20, 20), np.uint16)
     labels[2:6, 2:6, 2:6] = 1
     labels[6:10, 2:6, 2:6] = 2          # shares a face with 1
@@ -156,7 +156,7 @@ def test_contacts_are_rows_with_a_count_on_the_object_and_can_be_switched_off():
     assert "contact_count" not in off.columns and off.filter(pl.col("row_type") == "contact").is_empty()
 
 
-def test_skeleton_columns_and_how_far_the_tips_of_an_instance_are_from_a_structure():
+def test_skeleton_columns_and_tip_distances():
     shape = (16, 16, 60)
     z, y, x = np.indices(shape)
     tube = ((y - 8) ** 2 + (z - 8) ** 2 <= 3.5 ** 2) & (x >= 6) & (x <= 53)    # 48 voxels long, along x
@@ -172,7 +172,7 @@ def test_skeleton_columns_and_how_far_the_tips_of_an_instance_are_from_a_structu
     assert far["distance_end_min_um"] == pytest.approx(far["distance_um"], abs=0.35)
 
 
-def test_skeleton_columns_exist_only_for_what_was_asked_and_tips_need_a_target_with_voxels():
+def test_skeleton_columns_only_when_asked():
     shape = (16, 16, 40)
     z, y, x = np.indices(shape)
     tube = (((y - 8) ** 2 + (z - 8) ** 2 <= 3.5 ** 2) & (x >= 5) & (x <= 34)).astype(np.uint16)
@@ -206,7 +206,7 @@ def blobs_in_a_cell():
     return sample_of({"cell": cell, "nucleus": nucleus, "blobs": blobs}, {"cell": Kind.MASK, "nucleus": Kind.MASK, "blobs": Kind.LABEL}, (0.1,) * 3, mask="cell")
 
 
-def test_a_structure_left_out_of_the_baseline_takes_its_voxels_out_and_says_so():
+def test_baseline_exclude():
     s = blobs_in_a_cell()
     plain = measure_all(s, Settings(reach_um=1.0, chunk_edge=48, contacts=False))
     left_out = measure_all(s, Settings(reach_um=1.0, chunk_edge=48, contacts=False, baseline_exclude=frozenset({"nucleus"})))
@@ -218,7 +218,7 @@ def test_a_structure_left_out_of_the_baseline_takes_its_voxels_out_and_says_so()
     assert own["baseline_excluded"] == "nucleus"       # named by the user, so listed even where it is also the target
 
 
-def test_the_baseline_median_is_the_median_of_the_distances_to_the_target():
+def test_baseline_median():
     s = blobs_in_a_cell()
     report = measure_all(s, Settings(reach_um=1.5, chunk_edge=48, contacts=False))
     row = report.filter((pl.col("row_type") == "baseline") & (pl.col("baseline_target") == "nucleus")).row(0, named=True)
@@ -228,7 +228,7 @@ def test_the_baseline_median_is_the_median_of_the_distances_to_the_target():
     assert sum(json.loads(row["baseline_hist_counts"])) == row["baseline_voxels"]
 
 
-def test_distance_histograms_count_every_voxel_of_the_instance_and_have_a_mean():
+def test_histograms_count_every_voxel():
     s = blobs_in_a_cell()
     report = measure_all(s, Settings(reach_um=1.5, chunk_edge=48, contacts=False, distance_histograms=True))
     rows = report.filter((pl.col("row_type") == "distance") & (pl.col("distance_target") == "nucleus")).sort("distance_label")
@@ -239,14 +239,14 @@ def test_distance_histograms_count_every_voxel_of_the_instance_and_have_a_mean()
         assert row["distance_um"] <= row["distance_mean_um"] <= 1.5 and row["distance_hist_max_um"] == 1.5
 
 
-def test_polarity_spread_is_small_for_a_compact_instance_and_large_for_one_that_wraps_the_centre():
+def test_polarity_spread_compact_and_wrapping():
     report = measure_all(blobs_in_a_cell(), Settings(reach_um=1.0, chunk_edge=48, contacts=False, polarity_spread=True))
     spread = dict(report.filter(pl.col("row_type") == "instance").select("instance_label", "instance_polar_spread_deg").rows())
     assert spread[1] < 8 and spread[2] > 3 * spread[1]      # a compact blob far away, against a ring around the centre
     assert "instance_polar_spread_deg" not in measure_all(blobs_in_a_cell(), Settings(reach_um=1.0, chunk_edge=48, contacts=False)).columns
 
 
-def test_the_object_row_says_which_directions_its_voxels_lie_in_from_its_centre():
+def test_object_row_has_voxel_directions():
     from organella.model.measure.polarity import direction_counts
     long_box = np.zeros((9, 9, 61), dtype=bool)
     long_box[:, :, :] = True
@@ -263,14 +263,14 @@ def test_the_object_row_says_which_directions_its_voxels_lie_in_from_its_centre(
     assert np.allclose(direction_reach(np.array([[0.0, 3.0], [0.0, 1.0], [-2.0, 0.0]])).max(), 3.0)
 
 
-def test_without_instances_only_the_per_structure_rows_remain_and_contacts_stay_their_own_switch():
+def test_no_instances_keeps_structure_rows():
     report = measure_all(blobs_in_a_cell(), Settings(reach_um=1.0, chunk_edge=48, instances=False, contacts=False), (Statistics(),))
     assert set(report["row_type"]) == {"object", "entity"}
     entities = report.filter(pl.col("row_type") == "entity")
     assert entities.filter(pl.col("entity_name") == "blobs")["instance_count"][0] == 2 and "surface_area_um2" in report.columns
 
 
-def test_the_object_row_says_what_the_structures_cover_together_so_an_overlap_counts_once():
+def test_object_row_counts_overlap_once():
     er = np.zeros((8, 8, 8), np.uint8)
     er[1:7, 1:7, 1:7] = 1                       # 216 voxels
     sheets = np.zeros((8, 8, 8), np.uint8)
@@ -285,7 +285,7 @@ def test_the_object_row_says_what_the_structures_cover_together_so_an_overlap_co
     assert row["segmented_volume_um3"] == pytest.approx((216 + 4) * 1e-3)                # the union counts it once
 
 
-def test_the_object_mask_is_not_one_of_the_structures_the_union_is_taken_of():
+def test_union_excludes_object_mask():
     cell = np.ones((8, 8, 8), np.uint8)
     part = np.zeros((8, 8, 8), np.uint8)
     part[2:4, 2:4, 2:4] = 1

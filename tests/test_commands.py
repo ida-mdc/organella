@@ -21,7 +21,7 @@ def processed(object_folder, tmp_path_factory):
     return out
 
 
-def test_process_writes_the_report_and_with_mesh_the_geometry_beside_it(processed):
+def test_process_writes_report_and_geometry(processed):
     rows, footer = read_report(processed)
     assert footer["organella_object_noun"] == "cell" and rows.filter(pl.col("row_type") == "object").height == 1
     object_row = rows.filter(pl.col("row_type") == "object").row(0, named=True)
@@ -36,7 +36,7 @@ def test_mesh_writes_the_geometry_alone(object_folder, tmp_path):
     assert (tmp_path / "g" / "cell_a" / "geometry.parquet").is_file() and not list(tmp_path.glob("*.parquet"))
 
 
-def test_process_exits_non_zero_and_says_which_object_failed(tmp_path, object_folder, caplog):
+def test_process_names_the_failed_object(tmp_path, object_folder, caplog):
     broken = tmp_path / "batch" / "x_broken"
     broken.mkdir(parents=True)
     import numpy as np, tifffile
@@ -48,7 +48,7 @@ def test_process_exits_non_zero_and_says_which_object_failed(tmp_path, object_fo
     assert "Traceback" in caplog.text
 
 
-def test_process_prints_where_the_report_is_and_how_many_objects_it_holds(object_folder, tmp_path):
+def test_process_prints_report_path_and_count(object_folder, tmp_path):
     out = tmp_path / "s.parquet"
     result = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach-um", "0.4")
     assert f"Report written to {out}: 1 object, " in result.output
@@ -59,13 +59,13 @@ def test_version_is_printed():
     assert organella.__version__ in run("--version").output
 
 
-def test_page_writes_the_standalone_page_and_prints_where(tmp_path):
+def test_page_writes_standalone_file(tmp_path):
     result = run("page", tmp_path / "p.html")
     assert result.exit_code == 0 and (tmp_path / "p.html").read_text().startswith("<!DOCTYPE html>")
     assert result.output.strip() == str((tmp_path / "p.html").resolve())
 
 
-def test_colours_and_describe_amend_a_report_without_measuring(processed, tmp_path):
+def test_colours_and_describe_amend_a_report(processed, tmp_path):
     copy = tmp_path / "copy.parquet"
     copy.write_bytes(processed.read_bytes())
     palette = tmp_path / "palette.json"
@@ -76,12 +76,12 @@ def test_colours_and_describe_amend_a_report_without_measuring(processed, tmp_pa
     assert footer["organella_description"] == "Credits." and rows.filter(pl.col("entity_name") == "mito")["entity_colour"][0] == "#d62728"
 
 
-def test_a_geometry_choice_that_is_not_one_is_refused_with_the_kinds_there_are(object_folder, tmp_path):
+def test_unknown_geometry_kind_is_refused(object_folder, tmp_path):
     result = CliRunner().invoke(main, ["process", str(object_folder.parent), "-o", str(tmp_path / "r.parquet"), "--geometry-as", "mito=blob"])
     assert result.exit_code != 0 and "no kind called 'blob'" in result.output
 
 
-def test_dry_run_lists_what_would_be_analysed_from_headers_and_exits_zero(object_folder):
+def test_dry_run_lists_objects(object_folder):
     result = run("dry-run", object_folder.parent)
     assert result.exit_code == 0
     for text in ("cell_a", "sample.tif", "labels  mito", "masks   cell, wall", "mask:cell", "1/1", "Pick the mask that bounds each object"):
@@ -89,7 +89,7 @@ def test_dry_run_lists_what_would_be_analysed_from_headers_and_exits_zero(object
     assert "cell*" in run("dry-run", object_folder.parent, "--object-mask", "cell").output
 
 
-def test_dry_run_exits_one_for_an_object_that_cannot_be_analysed_and_says_why(tmp_path, object_folder):
+def test_dry_run_fails_on_bad_object(tmp_path, object_folder):
     import numpy as np, tifffile
     odd = tmp_path / "batch" / "odd"
     odd.mkdir(parents=True)
@@ -100,13 +100,13 @@ def test_dry_run_exits_one_for_an_object_that_cannot_be_analysed_and_says_why(tm
     assert "2 problem(s) found" in result.output
 
 
-def test_dry_run_of_an_empty_folder_exits_one(tmp_path):
+def test_dry_run_empty_folder_fails(tmp_path):
     (tmp_path / "nothing").mkdir()
     result = CliRunner().invoke(main, ["dry-run", str(tmp_path / "nothing")])
     assert result.exit_code == 1 and "No object folders found" in result.output
 
 
-def test_threads_caps_the_workers_dask_uses_for_the_run(object_folder, tmp_path, monkeypatch):
+def test_threads_caps_dask_workers(object_folder, tmp_path, monkeypatch):
     import dask
     seen = []
     real = dask.config.set
@@ -123,21 +123,21 @@ def refused(*args, says):
     return result
 
 
-def test_a_voxel_size_that_is_not_numbers_is_refused(object_folder, tmp_path):
+def test_voxel_size_must_be_numbers(object_folder, tmp_path):
     refused("dry-run", object_folder.parent, "--voxel-size-um", "0.1,abc,0.1", says="--voxel-size-um: expected positive numbers")
     refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--voxel-size-um", "0,0.1,0.1", says="got '0,0.1,0.1'")
 
 
-def test_a_smoothing_sigma_that_is_not_numbers_is_refused(object_folder, tmp_path):
+def test_sigma_must_be_numbers(object_folder, tmp_path):
     refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--mesh-smooth-sigma", "abc", says="--mesh-smooth-sigma: expected a number")
 
 
-def test_a_group_folder_that_does_not_exist_is_refused_with_the_folders_there_are(tmp_path, object_folder):
+def test_missing_group_folder_is_refused(tmp_path, object_folder):
     refused("dry-run", object_folder.parent.parent, "-p", "nothere", says=f"No folder 'nothere' under {object_folder.parent.parent} (found: ")
     refused("process", object_folder.parent.parent, "-o", tmp_path / "r.parquet", "-p", "nothere", says="No folder 'nothere'")
 
 
-def test_dry_run_names_an_unreadable_image_and_says_to_move_it_out(tmp_path, object_folder):
+def test_dry_run_names_unreadable_image(tmp_path, object_folder):
     import shutil
     batch = tmp_path / "batch"
     shutil.copytree(object_folder, batch / "cell_a")
@@ -147,7 +147,7 @@ def test_dry_run_names_an_unreadable_image_and_says_to_move_it_out(tmp_path, obj
     assert "ERROR   notes.tif: cannot read its header" in result.output and "move it out of the folder" in result.output
 
 
-def test_a_scheduler_that_cannot_be_reached_is_refused(object_folder, tmp_path, monkeypatch):
+def test_unreachable_scheduler_is_refused(object_folder, tmp_path, monkeypatch):
     import distributed
 
     def unreachable(address, **_):
@@ -156,7 +156,7 @@ def test_a_scheduler_that_cannot_be_reached_is_refused(object_folder, tmp_path, 
     refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--scheduler", "tcp://localhost:1", says="cannot reach a scheduler at tcp://localhost:1")
 
 
-def test_merge_refuses_an_object_in_two_reports_and_an_output_that_is_an_input(processed, tmp_path):
+def test_merge_refuses_duplicate_and_input_output(processed, tmp_path):
     result = refused("merge", processed, processed, "-o", tmp_path / "m.parquet", says="cell_a is in both")
     assert "an object may be in only one report" in result.output
     copy = tmp_path / "copy.parquet"
@@ -165,18 +165,18 @@ def test_merge_refuses_an_object_in_two_reports_and_an_output_that_is_an_input(p
     assert copy.read_bytes() == processed.read_bytes()
 
 
-def test_skeletons_and_baseline_exclude_must_name_a_structure_the_objects_have(object_folder, tmp_path):
+def test_option_names_must_be_known_structures(object_folder, tmp_path):
     result = refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--skeletons", "nothere", says="--skeletons: no object has a structure named nothere")
     assert "Structures: cell, mito, wall" in result.output
     refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--baseline-exclude", "nothere", says="--baseline-exclude: no object has")
 
 
-def test_a_mesh_target_reduction_outside_zero_to_one_is_refused(object_folder, tmp_path):
+def test_mesh_reduction_must_be_in_zero_to_one(object_folder, tmp_path):
     for value in ("5", "-1"):
         assert CliRunner().invoke(main, ["process", str(object_folder.parent), "-o", str(tmp_path / "r.parquet"), "--mesh-target-reduction", value]).exit_code == 2
 
 
-def test_a_label_map_without_an_entity_counts_only_the_labelled_structures(tmp_path):
+def test_label_map_without_entity_counts_labels(tmp_path):
     import numpy as np, tifffile
     folder = tmp_path / "batch" / "x"
     folder.mkdir(parents=True)
@@ -191,6 +191,6 @@ def test_a_label_map_without_an_entity_counts_only_the_labelled_structures(tmp_p
     assert "there are 2 labelled structures (x_a, x_b)" in result.output and "Traceback" not in result.output
 
 
-def test_cells_of_a_store_that_does_not_exist_says_so(tmp_path):
+def test_cells_missing_store_says_so(tmp_path):
     refused("cells", tmp_path / "store.n5", tmp_path / "out", "--source", "em/x", "--entity", "m=labels/m", "--membrane", "labels/pm",
             "--seed", "labels/n", "--scale", "s0", says="No N5 or Zarr store at")

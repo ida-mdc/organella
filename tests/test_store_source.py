@@ -24,7 +24,7 @@ def test_a_store_manifest_opens_a_cropped_sample(tmp_path):
     np.testing.assert_array_equal(sample.structures["mito"].data.compute(), data[2:6, :, :4])
 
 
-def test_a_manifest_in_the_older_form_opens_with_a_level_a_local_mask_and_the_voxel_size_from_the_store(tmp_path):
+def test_older_manifest_form_opens(tmp_path):
     import tifffile
     root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
     labels = np.zeros((6, 8, 8), np.uint16)
@@ -58,7 +58,7 @@ def write_n5(root, array_path, zyx):
     (array_dir / "0" / "0" / "0").write_bytes(header + zyx.astype(">u2").tobytes())
 
 
-def test_an_n5_array_comes_back_in_z_y_x_order(tmp_path):
+def test_n5_array_is_zyx(tmp_path):
     from organella.model.sources.arrays import open_store_array
     zyx = np.arange(4 * 6 * 8, dtype=np.uint16).reshape(4, 6, 8)
     write_n5(tmp_path / "cell.n5", "labels/mito", zyx)
@@ -67,7 +67,7 @@ def test_an_n5_array_comes_back_in_z_y_x_order(tmp_path):
     np.testing.assert_array_equal(got.compute(), zyx)
 
 
-def test_a_manifest_over_an_n5_store_clips_in_the_right_axes(tmp_path):
+def test_n5_manifest_clips_right_axes(tmp_path):
     """The mask and the crop are z, y, x. With the store's axes swapped the clip keeps the wrong voxels."""
     import tifffile
     from organella.model.measure.prepare import prepared
@@ -91,7 +91,7 @@ def test_a_manifest_over_an_n5_store_clips_in_the_right_axes(tmp_path):
     assert int((sample.structures["mito"].data > 0).sum().compute()) == z * y * 2
 
 
-def test_an_array_whose_metadata_tensorstore_refuses_is_read_by_zarr_python(tmp_path):
+def test_zarr_python_fallback(tmp_path):
     """Published stores carry members tensorstore's zarr driver does not know, such as a checksum on a zstd compressor."""
     import json
 
@@ -112,7 +112,7 @@ def test_an_array_whose_metadata_tensorstore_refuses_is_read_by_zarr_python(tmp_
         open_store_array(str(tmp_path), "labels/missing")
 
 
-def test_a_manifest_crop_accepts_open_ends_and_refuses_empty_or_strided(tmp_path):
+def test_crop_accepts_open_ends(tmp_path):
     import zarr
     root = zarr.open_group(tmp_path / "c.zarr", mode="w")
     root.create_array("a", data=np.ones((8, 8, 8), np.uint8), chunks=(4, 4, 4))
@@ -136,7 +136,7 @@ def test_the_cache_size_reaches_the_store_source(tmp_path):
     assert isinstance(open_source(manifest), StoreSource)
 
 
-def test_a_read_the_network_drops_is_asked_for_again_and_a_dead_store_still_fails():
+def test_dropped_reads_are_retried():
     import numpy as np
     from obstore.exceptions import GenericError
 
@@ -162,10 +162,9 @@ def test_a_read_the_network_drops_is_asked_for_again_and_a_dead_store_still_fail
     assert dead.calls == 3
 
 
-def test_cells_run_as_separate_jobs_one_manifest_each_join_into_the_report_of_the_single_run(tmp_path):
+def test_separate_cell_jobs_join_into_one_report(tmp_path):
     """What the job array does: ``process`` on one cell's source.json into a shared geometry folder, then ``merge``."""
     import tifffile
-    import polars as pl
     from click.testing import CliRunner
     from organella.cli import main
 

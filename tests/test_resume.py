@@ -39,7 +39,7 @@ def run(tmp_path, source, measurement, *, resume, settings=Settings(), name="r")
                    ParquetParts(tmp_path / f"{name}_parts", reuse=resume))
 
 
-def test_a_failed_run_keeps_what_it_measured_and_resuming_measures_only_the_rest(tmp_path):
+def test_resume_measures_only_the_rest(tmp_path):
     first = Counting(fail_on={"b"})
     assert list(run(tmp_path, Source("a", "b", "c"), first, resume=False)) == ["b"]
     assert first.seen == ["a", "c"] and (tmp_path / "r_parts" / "a.parquet").is_file() and not (tmp_path / "r_parts" / "b.parquet").exists()
@@ -50,14 +50,14 @@ def test_a_failed_run_keeps_what_it_measured_and_resuming_measures_only_the_rest
     assert not (tmp_path / "r_parts").exists()                                   # the report exists, so the insurance is gone
 
 
-def test_without_resume_a_part_is_never_read_back(tmp_path):
+def test_parts_unused_without_resume(tmp_path):
     run(tmp_path, Source("a", "b"), Counting(fail_on={"b"}), resume=False)        # leaves a's part behind
     again = Counting()
     run(tmp_path, Source("a", "b"), again, resume=False)
     assert again.seen == ["a", "b"]
 
 
-def test_a_part_is_trusted_only_if_it_is_readable_and_made_under_the_same_settings(tmp_path):
+def test_part_needs_same_settings(tmp_path):
     run(tmp_path, Source("a", "b"), Counting(fail_on={"b"}), resume=False, settings=Settings(reach_um=1.0))
     changed = Counting()
     run(tmp_path, Source("a", "b"), changed, resume=True, settings=Settings(reach_um=2.0))
@@ -69,7 +69,7 @@ def test_a_part_is_trusted_only_if_it_is_readable_and_made_under_the_same_settin
     assert parts.load("a", "f") is None and parts.load("b", "f") is None and parts.load("missing", "f") is None
 
 
-def test_a_part_is_not_reused_when_the_sample_it_measured_has_changed(tmp_path):
+def test_part_not_reused_if_sample_changed(tmp_path):
     class Signed(Source):
         def __init__(self, signature):
             super().__init__("a", "b")

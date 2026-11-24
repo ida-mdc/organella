@@ -4,13 +4,11 @@
     python tests/synthetic.py make 2d batch2d
     python tests/synthetic.py check 3d report.parquet
 
-Each object is a cell with a ragged outline (``pm``, the object mask), an irregular nucleus, a Golgi crescent beside it,
-curved mitochondria and a scatter of granules in the cytoplasm. The treated group has more, and fatter, mitochondria
-and fewer granules, so the charts have something to compare. Everything is seeded: the same call makes the same cells.
+Each object is a cell with a ragged outline (``pm``, the object mask), an irregular nucleus, a Golgi crescent,
+curved mitochondria and granules. The treated group has more, fatter mitochondria and fewer granules. Everything is seeded.
 
-The expected numbers are not written down here. ``check`` rebuilds the arrays and takes every one from numpy and scipy:
-volumes, centroids, the distance of each instance to each other structure, and the contacts between instances, by
-brute force. The pytest suite and the install job of CI both run it; the Pages workflow publishes the reports.
+``check`` rebuilds the arrays and takes volumes, centroids, distances and contacts from numpy and scipy by brute force.
+The pytest suite and the install job of CI run it; the Pages workflow publishes the reports.
 
 Needs numpy, scipy and tifffile (the installed package brings all three).
 """
@@ -197,7 +195,7 @@ def check(report: Path, ndim: int) -> None:
             assert clear <= got_pairs.keys() <= truth.keys(), f"{name}/{structure}: contact pairs differ by {set(got_pairs) ^ set(truth)}"
             assert all(abs(got_pairs[k] - truth[k]) < 1e-5 for k in got_pairs), f"{name}/{structure}: contact gaps"
 
-        # Skeletons were asked for on the mitochondria: a path about as long as the rod is long, at the very least.
+        # Skeletons on the mitochondria: at least half as long as the rod.
         rods = mine(of("instance")).filter((pl.col("instance_entity") == "mito") & (pl.col(f"instance_{size}") > 200 * cell))
         extent = {int(i): float(np.ptp(np.argwhere(arrays["mito"] == i) * voxel, axis=0).max()) for i in rods["instance_label"]}
         for label, length, branches in zip(rods["instance_label"], rods["instance_length_um"], rods["instance_branches"]):

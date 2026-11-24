@@ -26,7 +26,7 @@ def traced(mask, params=SkeletonParams(), voxel=VOXEL, max_voxels=None):
                                       voxel, params, max_voxels))[0]
 
 
-def test_a_straight_tube_is_one_branch_as_long_as_the_tube_and_straight():
+def test_straight_tube_is_one_branch():
     result = traced(tube((16, 16, 60), [(8, 8, 6), (8, 8, 53)], 3.5))
     assert result.branches == 1
     assert result.length_um == pytest.approx((47 + 2 * 3.5) * 0.1, rel=0.06)   # a skeleton runs into the rounded ends
@@ -34,13 +34,13 @@ def test_a_straight_tube_is_one_branch_as_long_as_the_tube_and_straight():
     assert len(result.tips) == 2
 
 
-def test_a_y_has_three_branches_and_three_tips():
+def test_y_has_three_branches_and_tips():
     result = traced(tube((40, 40, 60), [(20, 20, 5), (20, 20, 30)], 3.5) | tube((40, 40, 60), [(20, 20, 30), (6, 6, 52)], 3.5)
                     | tube((40, 40, 60), [(20, 20, 30), (34, 34, 52)], 3.5))
     assert result.branches == 3 and len(result.tips) == 3
 
 
-def test_a_bent_tube_is_less_straight_than_a_straight_one():
+def test_bent_tube_is_less_straight():
     straight = traced(tube((30, 30, 60), [(15, 15, 5), (15, 15, 55)], 3.5))
     bent = traced(tube((50, 30, 60), [(5, 15, 5), (5, 15, 30), (40, 15, 30), (40, 15, 55)], 3.5))
     assert bent.tortuosity > straight.tortuosity
@@ -55,14 +55,14 @@ class Hand:
         self.radii = np.full(6, 1.0)
 
 
-def test_a_stub_shorter_than_the_pruning_reach_is_cut_and_a_longer_branch_is_kept():
+def test_short_stub_is_pruned():
     from organella.model.measure.skeletons import prune_spurs
     short, long = prune_spurs(Hand(0.5), 2.0), prune_spurs(Hand(3.0), 2.0)
     assert len(short.vertices) == 5 and len(long.vertices) == 6
     assert len(prune_spurs(Hand(0.5), 0.0).vertices) == 6      # 0 keeps everything
 
 
-def test_an_instance_over_the_size_cap_is_not_measured_and_a_speck_has_no_branches():
+def test_size_cap_and_speck():
     big = traced(tube((16, 16, 60), [(8, 8, 6), (8, 8, 53)], 3.5), max_voxels=100)
     assert np.isnan(big.branches) and np.isnan(big.length_um)
     speck = np.zeros((16, 16, 16), bool)
@@ -71,7 +71,7 @@ def test_an_instance_over_the_size_cap_is_not_measured_and_a_speck_has_no_branch
     assert result.branches == 0 and result.length_um == 0.0 and np.isnan(result.tortuosity)
 
 
-def test_a_plane_instance_is_thinned_to_one_branch():
+def test_plane_instance_has_one_branch():
     labels = np.zeros((30, 60), np.uint16)
     labels[12:17, 5:55] = 1
     where = np.argwhere(labels == 1)

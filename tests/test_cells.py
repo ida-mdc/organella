@@ -21,7 +21,7 @@ def two_touching_cells(shape=(24, 40, 80)):
     return membrane, nuclei
 
 
-def test_touching_cells_are_cut_apart_numbered_by_nucleus_and_found_cut_off_by_the_volume():
+def test_touching_cells_are_cut_apart():
     membrane, nuclei = two_touching_cells()
     labels = derive_cell_labels(membrane, None, nuclei, (0.1,) * 3, min_seed_um3=0.1, wall_voxels=1)
     assert sorted(np.unique(labels)) == [0, 1, 2]
@@ -33,12 +33,12 @@ def test_touching_cells_are_cut_apart_numbered_by_nucleus_and_found_cut_off_by_t
     assert not cells_at_scale(labels, (0.1,) * 3, (0.1,) * 3, labels.shape, drop_edge=True)
 
 
-def test_a_seed_smaller_than_the_minimum_is_no_cell():
+def test_small_seed_is_no_cell():
     membrane, nuclei = two_touching_cells()
     assert not derive_cell_labels(membrane, None, nuclei, (0.1,) * 3, min_seed_um3=1e6).any()
 
 
-def test_the_scale_a_cell_is_cut_at_can_be_coarser_than_the_one_it_is_measured_at():
+def test_cut_scale_can_be_coarser():
     coarse = np.zeros((10, 20, 20), np.uint16)
     coarse[2:8, 4:16, 4:16] = 1
     (cell,) = cells_at_scale(coarse, (0.2, 0.2, 0.2), (0.1, 0.1, 0.1), (20, 40, 40))
@@ -46,7 +46,7 @@ def test_the_scale_a_cell_is_cut_at_can_be_coarser_than_the_one_it_is_measured_a
     assert cell.volume_um3 == pytest.approx(cell.mask.sum() * 1e-3)
 
 
-def test_entities_are_declared_once_so_every_cell_reads_them_the_same_way():
+def test_entities_are_declared_once():
     named = {"mito": "labels/mito", "nucleus": "labels/nuc", "er": "labels/er"}
     declared = declared_entities(named, "mito,er", "nucleus")
     assert declared == {"mito": {"array": "labels/mito", "kind": "label"}, "nucleus": {"array": "labels/nuc", "kind": "mask"},
@@ -57,7 +57,7 @@ def test_entities_are_declared_once_so_every_cell_reads_them_the_same_way():
         declared_entities(named, "mito", "mito")
 
 
-def test_cutting_cells_from_a_store_writes_folders_the_process_command_can_open(tmp_path):
+def test_cut_cells_write_openable_folders(tmp_path):
     membrane, nuclei = two_touching_cells()
     root = zarr.open_group(tmp_path / "volume.zarr", mode="w")
     for path, data in (("labels/pm", membrane), ("labels/nuc", nuclei), ("labels/mito", nuclei.astype(np.uint16)), ("em", np.zeros_like(membrane))):
@@ -75,7 +75,7 @@ def test_cutting_cells_from_a_store_writes_folders_the_process_command_can_open(
     assert any("2 cell(s)" in line for line in say)
 
 
-def test_the_cells_command_hands_every_option_to_cut_cells(monkeypatch, tmp_path):
+def test_cells_command_passes_every_option(monkeypatch, tmp_path):
     from click.testing import CliRunner
 
     import organella.cli.cells as command

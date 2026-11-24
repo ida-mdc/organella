@@ -29,7 +29,7 @@ def make_cell(tmp_path):
     return folder / "source.json"
 
 
-def test_a_run_on_a_distributed_cluster_measures_what_the_run_on_threads_does(tmp_path):
+def test_distributed_run_matches_threads(tmp_path):
     """The chunks go to worker processes, which read the store themselves; what comes back is the same report."""
     from distributed import Client, LocalCluster
     from polars.testing import assert_frame_equal
@@ -51,7 +51,7 @@ def test_a_run_on_a_distributed_cluster_measures_what_the_run_on_threads_does(tm
     assert (tmp_path / "m2" / "cell_a" / "geometry.parquet").is_file()
 
 
-def test_the_scheduler_option_says_what_is_missing_without_the_distributed_package(monkeypatch, tmp_path):
+def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
     import sys
     monkeypatch.setitem(sys.modules, "distributed", None)
     result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--scheduler", "tcp://127.0.0.1:1"])

@@ -15,7 +15,7 @@ def labels_across_chunks():
     return labels
 
 
-def test_counts_centroids_covariances_and_boxes_equal_numpy_across_chunk_borders():
+def test_statistics_equal_numpy_across_chunks():
     labels = labels_across_chunks()
     labels *= np.random.default_rng(3).random(labels.shape) > 0.2        # ragged, so the covariance is not trivial
     found = counts_and_centroids(da.from_array(labels, chunks=8)).compute()
@@ -33,12 +33,12 @@ def test_counts_centroids_covariances_and_boxes_equal_numpy_across_chunk_borders
         assert [found[f"hi{i}"][row] for i in range(3)] == coords.max(axis=0).tolist()
 
 
-def test_a_plane_has_a_two_by_two_covariance():
+def test_plane_has_two_by_two_covariance():
     found = counts_and_centroids(da.from_array(np.ones((20, 24), np.uint8), chunks=7)).compute()
     assert [c for c in found.columns if c.startswith("v")] == ["v00", "v01", "v11"]
 
 
-def test_minimum_equals_the_in_memory_answer_across_chunk_borders():
+def test_minimum_equals_memory_across_chunks():
     labels = labels_across_chunks()
     field = np.random.default_rng(0).random(labels.shape)
     chunks = chunks_with_origin(da.from_array(labels, chunks=8), da.from_array(field, chunks=8))
@@ -61,7 +61,7 @@ def test_no_instance_gives_empty_results():
     assert found.height == 0 and {"id", "count", "c0", "c1", "c2", "v00", "v22", "lo0", "hi2"} <= set(found.columns)
 
 
-def test_the_minimum_over_each_instance_matches_scipy_and_skips_the_background():
+def test_minimum_matches_scipy():
     from scipy import ndimage
     rng = np.random.default_rng(5)
     labels = np.where(rng.random((20, 22, 18)) < 0.15, rng.integers(1, 9, size=(20, 22, 18)), 0).astype(np.uint32)

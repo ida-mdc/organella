@@ -16,7 +16,7 @@ def enclosed_volume(vertices, faces):
     return abs(np.einsum("ij,ij->i", a, np.cross(b, c)).sum()) / 6.0
 
 
-def test_a_sphere_is_meshed_to_about_its_own_volume():
+def test_sphere_mesh_has_its_volume():
     z, y, x = np.indices((30, 30, 30))
     binary = (z - 15) ** 2 + (y - 15) ** 2 + (x - 15) ** 2 <= 10 ** 2
     voxel = (0.1, 0.1, 0.1)
@@ -27,7 +27,7 @@ def test_a_sphere_is_meshed_to_about_its_own_volume():
     assert enclosed_volume(vertices, faces) == pytest.approx(expected, rel=0.08)
 
 
-def test_the_mesh_sits_where_the_instance_is_in_the_volume_frame():
+def test_mesh_sits_at_the_instance():
     binary = np.zeros((20, 20, 20), bool)
     binary[5:15, 5:15, 5:15] = True
     vertices, _, _ = decode(generate_mesh(binary, (100, 200, 300), (0.1, 0.2, 0.3), smooth_sigma=0))
@@ -35,7 +35,7 @@ def test_the_mesh_sits_where_the_instance_is_in_the_volume_frame():
     assert low[0] == pytest.approx((300 + 5) * 0.3, abs=0.4) and high[2] == pytest.approx((100 + 15) * 0.1, abs=0.2)
 
 
-def test_a_speck_gets_no_mesh_and_a_square_gets_one_closed_outline():
+def test_speck_has_no_mesh_square_has_outline():
     assert generate_mesh(np.ones((2, 2, 1), bool), (0, 0, 0), (0.1,) * 3) == b""
     square = np.zeros((20, 20), bool)
     square[5:15, 5:15] = True
@@ -56,13 +56,13 @@ def test_the_surface_kind_follows_the_measured_shape(sphericity, aspect, branche
     assert choose_surface(sphericity, aspect, branches, skeleton, volume) == expected
 
 
-def test_smoothing_scales_with_roundness_and_zero_means_none():
+def test_smoothing_scales_with_roundness():
     assert sigma_for_shape(1.0, 0.6) > sigma_for_shape(0.2, 0.1)
     assert sigma_for_shape(float("nan"), 0.5) == pytest.approx(0.9)
     assert instance_sigma(0, 1.0, 0.6) == 0.0 and instance_sigma((0.7, 0, 0.7), 1.0, 0.6)[1] == 0.0
 
 
-def test_meshes_made_in_threads_are_the_meshes_made_one_at_a_time():
+def test_threaded_meshes_equal_serial_meshes():
     """Mesh decimation shares state between threads: without a lock around it some meshes came back wrong."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -86,7 +86,7 @@ def _own_ellipsoid(mask: np.ndarray, voxel=(0.1, 0.1, 0.1)) -> bytes:
     return ellipsoid_of(np.cov(points.T, bias=True), points.mean(axis=0), np.array(voxel), len(points))
 
 
-def test_an_ellipsoid_fits_a_digital_ellipsoid_and_a_cube_fits_badly():
+def test_ellipsoid_fit_good_and_bad():
     z, y, x = np.indices((40, 40, 40))
     blob = ((z - 20) / 12.0) ** 2 + ((y - 20) / 8.0) ** 2 + ((x - 20) / 6.0) ** 2 <= 1
     cube = np.zeros((40, 40, 40), bool)
@@ -96,7 +96,7 @@ def test_an_ellipsoid_fits_a_digital_ellipsoid_and_a_cube_fits_badly():
     assert ellipsoid_fit(blob, (0, 0, 0), (0.1,) * 3, b"") == 0.0
 
 
-def test_the_fit_does_not_depend_on_where_the_box_sits_or_if_it_cuts_the_ellipsoid_short():
+def test_fit_ignores_box_position():
     z, y, x = np.indices((40, 40, 40))
     blob = ((z - 20) / 10.0) ** 2 + ((y - 20) / 7.0) ** 2 + ((x - 20) / 5.0) ** 2 <= 1
     payload = _own_ellipsoid(blob)

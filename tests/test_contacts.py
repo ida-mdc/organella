@@ -44,11 +44,11 @@ def _checked_against_a_transform_per_instance():
     np.testing.assert_allclose([got[k] for k in expected], list(expected.values()), rtol=1e-6)
 
 
-def test_the_gaps_between_instances_equal_a_transform_per_instance_across_chunk_borders():
+def test_gaps_equal_transform_across_chunks():
     _checked_against_a_transform_per_instance()
 
 
-def test_an_instance_searched_in_tiles_finds_the_same_gaps(monkeypatch):
+def test_tiled_search_finds_same_gaps(monkeypatch):
     """Tiles of 7 voxels, far smaller than the instances, so every pair is found across a tile border or two."""
     from organella.model.measure import contacts
     monkeypatch.setattr(contacts, "WHOLE_WINDOW_VOXELS", 1)
@@ -56,11 +56,11 @@ def test_an_instance_searched_in_tiles_finds_the_same_gaps(monkeypatch):
     _checked_against_a_transform_per_instance()
 
 
-def test_no_pairs_gives_an_empty_table_with_its_columns():
+def test_no_pairs_gives_empty_table():
     assert merged([], "m").columns == ["contact_entity", "contact_label_a", "contact_label_b", "contact_gap_um"]
 
 
-def test_a_gap_exactly_as_wide_as_the_limit_is_a_contact():
+def test_gap_at_the_limit_is_a_contact():
     from organella.model.measure.contacts import _gaps_around
     for voxel, steps, limit in ((0.1, 3, 0.3), (0.04, 7, 0.28), (0.01, 3, 0.03)):
         window = np.zeros((3, 3, 20), np.uint8)

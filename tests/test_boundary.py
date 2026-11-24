@@ -15,7 +15,7 @@ def itk_on_the_whole_volume(labels, spacing):
     return {int(i): (statistics.GetPerimeter(i), statistics.GetRoundness(i)) for i in statistics.GetLabels()}
 
 
-def test_a_window_gives_the_estimate_ITK_gives_on_the_whole_volume_including_at_the_edge():
+def test_window_matches_itk_on_whole_volume():
     rng = np.random.default_rng(2)
     labels = np.zeros((24, 40, 40), np.uint16)
     labels[0:10, 5:20, 5:20] = 1                    # touches the volume's z edge
@@ -33,7 +33,7 @@ def test_a_window_gives_the_estimate_ITK_gives_on_the_whole_volume_including_at_
         np.testing.assert_allclose([frame["boundary"][0], frame["roundness"][0]], expected[label], rtol=1e-9)
 
 
-def test_a_box_over_the_limit_is_read_coarser_and_still_measured():
+def test_big_box_is_read_coarser():
     labels = np.zeros((40, 40, 40), np.uint8)
     labels[5:35, 5:35, 5:35] = 1
     frame, = compute_in_batches([lazy_boundary(da.from_array(labels, chunks=16), np.array([5, 5, 5]), np.array([34, 34, 34]),

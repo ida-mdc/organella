@@ -43,20 +43,20 @@ def served(synthetic_reports, request):
     server.terminate()
 
 
-def test_page_is_one_file_with_nothing_left_to_fill_in():
+def test_page_is_one_complete_file():
     page = build()
     assert "/*@" not in page and "base64,@" not in page
     assert page.count("<script>") == 1 and "data:font/woff2;base64," in page
 
 
 @needs_tools
-def test_every_name_a_viewer_file_reads_is_declared_once_and_ready_when_read():
+def test_viewer_names_are_declared_once():
     run = subprocess.run(["node", "dependencies.mjs", "--check"], cwd=TOOLS, capture_output=True, text=True)
     assert run.returncode == 0, run.stdout[-3000:]
 
 
 @needs_tools
-def test_the_built_page_runs_its_script_to_the_end_with_no_dom(tmp_path):
+def test_built_page_script_runs_without_dom(tmp_path):
     page = tmp_path / "page.html"
     page.write_text(build())
     run = subprocess.run(["node", "load-check.mjs", str(page)], cwd=TOOLS, capture_output=True, text=True)
@@ -65,7 +65,7 @@ def test_the_built_page_runs_its_script_to_the_end_with_no_dom(tmp_path):
 
 
 @needs_tools
-def test_the_models_statistics_match_values_worked_out_by_numpy_and_scipy(tmp_path):
+def test_model_statistics_match_scipy(tmp_path):
     page = tmp_path / "page.html"
     page.write_text(build())
     run = subprocess.run(["node", "model-check.mjs", str(page)], cwd=TOOLS, capture_output=True, text=True)
@@ -73,7 +73,7 @@ def test_the_models_statistics_match_values_worked_out_by_numpy_and_scipy(tmp_pa
 
 
 @needs_tools
-def test_a_report_from_this_pipeline_draws_in_a_real_browser_and_knows_whether_it_is_a_plane(served):
+def test_report_draws_in_a_browser(served):
     dimension, url = served
     run = subprocess.run(["node", "browser-check.mjs", url, "120"], cwd=TOOLS, capture_output=True, text=True, timeout=180)
     if run.returncode == SKIPPED:
@@ -101,7 +101,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
 
 
 @needs_tools
-def test_big_meshes_are_refined_from_their_tiles_as_the_camera_closes_in(multires_report, tmp_path):
+def test_meshes_refine_as_camera_closes_in(multires_report, tmp_path):
     port, log = free_port(), tmp_path / "requests.log"
     server = subprocess.Popen([sys.executable, "-c", SERVE_AND_LOG, str(multires_report), str(port), str(log)], stdout=subprocess.DEVNULL)
     try:

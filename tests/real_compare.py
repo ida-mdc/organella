@@ -1,7 +1,6 @@
 """How the committed real-data fixtures (tests/data/README.md) are measured, and how a report is compared with a stored one.
 
-The stored reports come from the code before the readability refactor (tests/data/make_expected.py); the same
-options and the same comparison are used to produce and to check them."""
+The stored reports come from tests/data/make_expected.py, with the same options and comparison used here."""
 import json
 import re
 from pathlib import Path

@@ -22,14 +22,14 @@ def pool():
     workers.shutdown()
 
 
-def test_without_workers_a_step_runs_here_and_with_them_in_another_process(pool):
+def test_step_runs_in_worker_process(pool):
     workers.configure(0)
     assert workers.run(_double, 21) == 42 and workers.run(_is_worker) is False
     workers.configure(2)
     assert workers.run(_double, 21) == 42 and workers.run(_is_worker) is True
 
 
-def test_levels_come_out_the_same_whether_the_meshes_were_simplified_here_or_in_workers(tmp_path):
+def test_levels_same_with_or_without_workers(tmp_path):
     rng = np.random.default_rng(3)
     rows = []
     for _ in range(3):

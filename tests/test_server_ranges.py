@@ -28,13 +28,13 @@ def get(port, path, range_header=None):
     return response, body
 
 
-def test_a_byte_range_of_a_file_comes_back_as_206_with_only_those_bytes(served):
+def test_byte_range_returns_206(served):
     response, body = get(served, "/meshes.bin", "bytes=10-19")
     assert response.status == 206 and response.getheader("Content-Range") == "bytes 10-19/1024"
     assert body == bytes(range(10, 20)) and response.getheader("Content-Length") == "10"
 
 
-def test_open_ended_and_suffix_ranges_and_a_range_past_the_end(served):
+def test_open_suffix_and_past_end_ranges(served):
     response, body = get(served, "/meshes.bin", "bytes=1020-")
     assert response.status == 206 and body == bytes([252, 253, 254, 255])
     response, body = get(served, "/meshes.bin", "bytes=-3")
@@ -45,7 +45,7 @@ def test_open_ended_and_suffix_ranges_and_a_range_past_the_end(served):
     assert response.status == 416 and response.getheader("Content-Range") == "bytes */1024"
 
 
-def test_without_a_range_the_whole_file_comes_back_and_says_ranges_are_welcome(served):
+def test_no_range_returns_whole_file(served):
     response, body = get(served, "/meshes.bin")
     assert response.status == 200 and len(body) == 1024 and response.getheader("Accept-Ranges") == "bytes"
     response, body = get(served, "/")
@@ -54,7 +54,7 @@ def test_without_a_range_the_whole_file_comes_back_and_says_ranges_are_welcome(s
     assert response.status == 404
 
 
-def test_a_head_with_a_range_says_206_and_the_whole_length_as_s3_does_which_is_how_duckdb_finds_a_host_reads_ranges(served):
+def test_head_with_range_says_206_like_s3(served):
     connection = http.client.HTTPConnection("127.0.0.1", served, timeout=5)
     connection.request("HEAD", "/meshes.bin", headers={"Range": "bytes=0-"})
     response = connection.getresponse()

@@ -3,7 +3,7 @@ import pytest
 from organella.model.core.settings import Settings, parse_geometry_as
 
 
-def test_geometry_choices_parse_and_match_names_however_they_are_spelled():
+def test_geometry_choices_parse():
     chosen = parse_geometry_as("ER=tube, Mito-Mem=mesh+skeleton ,vesicle=ellipsoid")
     assert chosen == {"er": "tube", "mito_mem": "mesh+skeleton", "vesicle": "ellipsoid"}
     settings = Settings(geometry_as=chosen)
@@ -11,7 +11,7 @@ def test_geometry_choices_parse_and_match_names_however_they_are_spelled():
     assert settings.forced_surface("nucleus") is None
 
 
-def test_skeletons_are_asked_for_by_name_or_by_drawing_a_tube_and_a_name_beats_the_wildcard():
+def test_skeleton_choice_by_name_or_tube():
     settings = Settings(geometry_as=parse_geometry_as("er=tube,mito=mesh+skeleton,golgi=ellipsoid"), skeletons=frozenset({"ld"}))
     assert [settings.wants_skeleton(n) for n in ("er", "mito", "golgi", "ld", "lyso")] == [True, True, False, True, False]
     assert Settings(geometry_as=parse_geometry_as("mito=skeleton")).forced_surface("mito") is None   # draws nothing different
@@ -21,12 +21,12 @@ def test_skeletons_are_asked_for_by_name_or_by_drawing_a_tube_and_a_name_beats_t
 
 
 @pytest.mark.parametrize("raw,message", [("mito", "NAME=KIND"), ("mito=blob", "no kind called 'blob'"), ("mito=mesh+tube", "one")])
-def test_a_malformed_choice_is_an_error_that_says_what_was_wrong(raw, message):
+def test_malformed_choice_is_an_error(raw, message):
     with pytest.raises(ValueError, match=message):
         parse_geometry_as(raw)
 
 
-def test_settings_are_built_from_the_options_by_name_and_a_no_flag_switches_one_off():
+def test_settings_from_options():
     from organella.cli.options import settings_from
     options = {
         "chunk_edge": 128, "no_clip": True, "no_contacts": False, "contact_max_um": 0.5, "skeletons": frozenset({"er"}),

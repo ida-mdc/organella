@@ -16,14 +16,14 @@ def _measure(name, tmp_path, threads=None):
 
 
 @pytest.mark.parametrize("name", ["3d", "2d"])
-def test_real_data_is_measured_as_the_expected_report_says(name, tmp_path):
+def test_real_data_matches_expected_report(name, tmp_path):
     rows, geometry = _measure(name, tmp_path)
     want_rows, want_geometry = rc.expected(name)
     assert rc.differences(want_rows, rows, "report") == []
     assert rc.differences(want_geometry, geometry, "geometry") == []
 
 
-def test_the_report_does_not_depend_on_the_number_of_threads(tmp_path):
+def test_report_ignores_thread_count(tmp_path):
     for folder in ("one", "many"):
         (tmp_path / folder).mkdir()
     one, many = _measure("3d", tmp_path / "one", 1), _measure("3d", tmp_path / "many", 4)
@@ -31,6 +31,6 @@ def test_the_report_does_not_depend_on_the_number_of_threads(tmp_path):
 
 
 @pytest.mark.parametrize("command", ["process", "cells"])
-def test_a_command_has_exactly_the_options_it_had(command):
+def test_command_options_are_unchanged(command):
     want = json.loads((rc.DATA / "cli_options.json").read_text())[command]
     assert rc.option_names(CliRunner().invoke(main, [command, "--help"]).output) == want

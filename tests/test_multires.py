@@ -66,7 +66,7 @@ def test_area_and_pieces_of_a_triangle_mesh():
     assert mesh_levels.pieces(xyz, faces) == 2          # a vertex no face uses is not a piece
 
 
-def test_a_big_mesh_gets_levels_each_coarser_than_the_one_before(mesh):
+def test_big_mesh_gets_coarser_levels(mesh):
     xyz, faces = mesh
     levels, (coarse_xyz, _) = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     counts = [sum(f.vertices for f in level.fragments) for level in levels]
@@ -77,7 +77,7 @@ def test_a_big_mesh_gets_levels_each_coarser_than_the_one_before(mesh):
     assert len(levels[-1].fragments) < len(levels[0].fragments)     # a coarser level is cut into fewer, wider cells
 
 
-def test_the_grids_are_nested_so_every_coarse_cell_is_the_union_of_finer_ones(mesh):
+def test_grids_are_nested(mesh):
     xyz, faces = mesh
     levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     assert len({level.origin for level in levels}) == 1
@@ -93,7 +93,7 @@ def test_the_grids_are_nested_so_every_coarse_cell_is_the_union_of_finer_ones(me
     assert len(parents) <= len(finest.fragments) and parents & {f.cell for f in next_level.fragments}
 
 
-def test_the_fragments_of_a_level_together_are_the_whole_surface(mesh):
+def test_fragments_make_the_whole_surface(mesh):
     xyz, faces = mesh
     levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     finest = levels[0]
@@ -109,7 +109,7 @@ def test_the_fragments_of_a_level_together_are_the_whole_surface(mesh):
     assert area == pytest.approx(whole, rel=1e-3)
 
 
-def test_a_tileset_holds_every_fragment_once_with_finer_fragments_as_children(mesh, tmp_path):
+def test_tileset_holds_each_fragment_once(mesh, tmp_path):
     xyz, faces = mesh
     levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     write_tileset(tmp_path, levels)
@@ -136,7 +136,7 @@ if not (shutil.which("node") and VALIDATOR.exists()) and os.environ.get("CI"):
 
 
 @pytest.mark.skipif(not (shutil.which("node") and VALIDATOR.exists()), reason="needs node and `npm ci` in tools/viewer")
-def test_a_structure_tileset_passes_the_3d_tiles_validator_with_no_errors_and_no_warnings(mesh, tmp_path):
+def test_tileset_passes_validator(mesh, tmp_path):
     xyz, faces = mesh
     ladders = [mesh_levels.level_meshes(xyz + shift, faces, coarsest_vertices=300)[0] for shift in (0.0, 3.0)]
     write_tileset(tmp_path, mesh_levels.cut_levels(ladders, 400))
@@ -146,7 +146,7 @@ def test_a_structure_tileset_passes_the_3d_tiles_validator_with_no_errors_and_no
     assert run.returncode == 0 and report["numErrors"] == 0 and report["numWarnings"] == 0, problems
 
 
-def test_levels_much_coarser_than_the_structure_is_big_are_not_cut_but_the_two_finest_always_are(mesh):
+def test_too_coarse_levels_are_not_cut(mesh):
     xyz, faces = mesh
     ladder, _ = mesh_levels.level_meshes(xyz, faces, coarsest_vertices=300)
     everything = mesh_levels.cut_levels([ladder], 400, error_share=None)
@@ -159,7 +159,7 @@ def test_levels_much_coarser_than_the_structure_is_big_are_not_cut_but_the_two_f
     assert len(mesh_levels.cut_levels([ladder], 400, error_share=1e-9)) == 2
 
 
-def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_whose_they_are(mesh, tmp_path):
+def test_instances_share_one_tileset(mesh, tmp_path):
     xyz, faces = mesh
     rows = [{"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": label, "surface_kind": "mesh",
              "surface": quantised_payload(xyz + shift, faces.astype(np.uint32))} for label, shift in ((7, 0.0), (9, 3.0))]
@@ -183,7 +183,7 @@ def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_w
     assert {p.name for p in (tmp_path / multires.DIRNAME).iterdir()} == {"er.3tz", "er_mask.3tz"}
 
 
-def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_path):
+def test_run_writes_levels_unless_off(tmp_path):
     import dask.array as da
     from test_geometry import OneSample
     from organella.control.run.process import process
@@ -210,11 +210,11 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
             assert rows[0]["multires"] is None and not (tmp_path / name / "blob" / multires.DIRNAME).exists()
 
 
-def test_a_simplifier_that_stalls_ends_the_ladder_and_does_not_pad_it_with_wrecked_levels(monkeypatch, mesh):
+def test_stalled_simplifier_ends_levels(monkeypatch, mesh):
     xyz, faces = mesh
     monkeypatch.setattr(mesh_levels, "decimated", lambda x, f, r, **o: (x, f))     # what it does on a network of thin pieces
     levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
-    assert len(levels) == 1 and len(coarse_xyz) == len(xyz)       # nothing coarser it could honestly offer
+    assert len(levels) == 1 and len(coarse_xyz) == len(xyz)       # no coarser level
 
 
 def test_no_level_has_folded_over_triangles():
@@ -251,7 +251,7 @@ def pieces(xyz, faces):
     return len(np.unique(labels[np.unique(faces)]))
 
 
-def test_no_level_of_a_thin_sheet_surface_is_a_wreck_of_the_one_before_it():
+def test_thin_sheet_levels_are_not_wrecked():
     xyz, faces = sheet_mesh()
     assert len(xyz) > 20_000
     levels, (coarse_xyz, coarse_faces) = build_levels(xyz, faces, fragment_vertices=1500, coarsest_vertices=300)
@@ -269,7 +269,7 @@ def sheet_mask():
     return ((np.abs(grid[2] - middle) < 1.4) & holes).transpose(2, 1, 0)
 
 
-def test_a_thin_sheet_mask_gets_coarse_levels_sampled_from_its_field_that_still_cover_it():
+def test_thin_sheet_levels_come_from_field():
     from organella.view.geometry.surfaces import generate_mesh_levels
     payload, coarser = generate_mesh_levels(sheet_mask(), (0, 0, 0), (0.02,) * 3, coarser=4, coarsest_vertices=500, min_vertices=1000)
     xyz, faces = decode_quantised(payload)
@@ -291,7 +291,7 @@ def open_edges(faces):
     return int((np.unique(edges, axis=0, return_counts=True)[1] == 1).sum())
 
 
-def test_every_coarse_level_of_a_mask_that_fills_its_box_is_a_closed_surface():
+def test_full_box_mask_levels_are_closed():
     from organella.view.geometry.surfaces import generate_mesh_levels
     mask = sheet_mask()
     mask[:, :, 0] = True            # touching the box on every side, as a structure cut off by the volume does
@@ -308,16 +308,15 @@ def test_a_small_mask_gets_no_coarser_meshes():
     assert generate_mesh_levels(ball, (0, 0, 0), (0.1,) * 3, coarser=4)[1] == []
 
 
-def test_the_stored_surface_is_the_finest_level_within_the_vertex_limit(mesh):
+def test_stored_surface_is_finest_within_limit(mesh):
     levels, coarsest = build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300)
-    sizes = [sum(f.vertices for f in level.fragments) for level in levels]
     assert len(levels) >= 3
     _, kept = build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=len(mesh[0]) // 3)
     assert len(coarsest[0]) < len(kept[0]) <= len(mesh[0]) // 3      # not the coarsest, and the finest that fits
     assert build_levels(*mesh, fragment_vertices=1500, coarsest_vertices=300, stored_vertices=1)[1][0].shape == coarsest[0].shape
 
 
-def test_a_tileset_archive_is_a_zip_with_the_index_cesium_reads_and_comes_out_the_same_every_time(tmp_path):
+def test_archive_is_indexed_zip_and_repeatable(tmp_path):
     import hashlib
     import struct
     import zipfile

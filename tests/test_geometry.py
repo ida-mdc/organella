@@ -26,7 +26,7 @@ class OneSample:
 
 
 @pytest.mark.parametrize("semi_axes", [(8.0, 12.0, 20.0), (2.5, 3.5, 4.5), (1.6, 2.2, 3.1)])
-def test_the_ellipsoid_is_the_one_ITK_reports_even_for_an_instance_a_few_voxels_across(semi_axes):
+def test_ellipsoid_matches_itk_for_tiny_instance(semi_axes):
     z, y, x = np.indices((40, 40, 60))
     labels = ((((z - 20) / semi_axes[0]) ** 2 + ((y - 20) / semi_axes[1]) ** 2 + ((x - 30) / semi_axes[2]) ** 2) <= 1).astype(np.uint16)
     voxel = (0.2, 0.1, 0.05)
@@ -76,13 +76,13 @@ def written(tmp_path_factory):
     return pl.read_parquet(report), pl.read_parquet(folder / "meshes" / "cell_a" / FILENAME), folder
 
 
-def test_the_object_row_says_where_its_geometry_went(written):
+def test_object_row_names_geometry_file(written):
     report, _, folder = written
     path = report.filter(pl.col("row_type") == "object")["mesh_geometry_file"][0]
     assert path.endswith("cell_a/" + FILENAME) and (folder / "meshes" / "cell_a" / FILENAME).samefile(path)
 
 
-def test_each_instance_is_drawn_as_the_kind_its_shape_calls_for(written):
+def test_instance_kind_follows_shape(written):
     _, geometry, _ = written
     kinds = {(r["entity_name"], r["label_id"]): r["surface_kind"] for r in geometry.filter(pl.col("row_type") == "instance").to_dicts()}
     assert kinds[("vesicles", 1)] == kinds[("vesicles", 2)] == "ellipsoid"
@@ -91,7 +91,7 @@ def test_each_instance_is_drawn_as_the_kind_its_shape_calls_for(written):
     assert row["skeleton"] is not None and row["skeleton_vertices"] > 2 and row["surface_vertices"] > 2
 
 
-def test_rows_carry_their_measurements_and_every_surface_has_geometry(written):
+def test_rows_have_measurements_and_geometry(written):
     report, geometry, _ = written
     instances = geometry.filter(pl.col("row_type") == "instance")
     assert instances["volume_um3"].null_count() == 0 and instances["sphericity"].null_count() == 0
@@ -102,21 +102,21 @@ def test_rows_carry_their_measurements_and_every_surface_has_geometry(written):
     assert carried["volume_um3"].to_list() == pytest.approx(reported["instance_volume_um3"].to_list())
 
 
-def test_every_whole_structure_mask_is_a_file_row_the_object_mask_included(written):
+def test_masks_are_file_rows(written):
     _, geometry, _ = written
     files = geometry.filter(pl.col("row_type") == "file").sort("entity_name")
     assert files["entity_name"].to_list() == ["cell", "nucleus"] and files["surface"].null_count() == 0
     assert set(files["entity_kind"]) == {"mask"} and files["volume_um3"].min() > 0
 
 
-def test_touching_instances_are_contact_rows_in_the_geometry_too(written):
+def test_contacts_are_geometry_rows(written):
     _, geometry, _ = written
     contacts = geometry.filter(pl.col("row_type") == "contact")
     assert contacts.select("entity_a", "label_a", "label_b").rows() == [("vesicles", 1, 2)]
     assert contacts["gap_um"][0] == pytest.approx(0.1, abs=0.05)
 
 
-def test_geometry_from_the_same_settings_is_kept_when_asked_and_made_again_otherwise(tmp_path):
+def test_geometry_reuse_needs_same_settings(tmp_path):
     settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     for reuse, expect_new in ((False, True), (True, False), (False, True)):
         before = (tmp_path / "m" / "cell_a" / FILENAME).stat().st_mtime_ns if (tmp_path / "m" / "cell_a" / FILENAME).exists() else 0
@@ -125,7 +125,7 @@ def test_geometry_from_the_same_settings_is_kept_when_asked_and_made_again_other
         assert (after != before) == expect_new
 
 
-def test_every_instance_row_holds_the_surface_of_its_own_instance(tmp_path):
+def test_row_holds_its_own_surface(tmp_path):
     """Many instances of different sizes and kinds: a payload on the wrong row puts a surface far from its centroid."""
     rng = np.random.default_rng(7)
     shape, voxel = (50, 90, 90), VoxelSize((0.1, 0.1, 0.1))
@@ -154,7 +154,7 @@ def test_every_instance_row_holds_the_surface_of_its_own_instance(tmp_path):
     assert checked >= 30
 
 
-def test_an_instance_past_the_voxel_cap_is_meshed_from_every_nth_voxel_and_still_fills_its_extent(tmp_path):
+def test_instance_over_cap_is_meshed_coarser(tmp_path):
     from test_payloads import decode
 
     def kinked_extent(coarse_voxels):
@@ -173,7 +173,7 @@ def test_an_instance_past_the_voxel_cap_is_meshed_from_every_nth_voxel_and_still
     np.testing.assert_allclose(coarse_high, whole_high, atol=0.25)
 
 
-def test_geometry_written_by_another_version_of_the_meshing_code_is_made_again_even_when_reuse_is_asked(tmp_path, monkeypatch):
+def test_other_mesh_code_version_is_rewritten(tmp_path, monkeypatch):
     from organella.view.geometry import writer
 
     settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
