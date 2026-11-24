@@ -64,7 +64,10 @@ function resetLoadState() {
   sceneReset();
   paletteReset();
   contactsReset();
+  pinSpec(null);
+  scene.state.objectId = null;
   view.only = ''; view.statsEntity = null;
+  view.polarRef = null; view.polarFold = null; view.polarHidden = {};
 }
 
 function isParquetName(name) {
