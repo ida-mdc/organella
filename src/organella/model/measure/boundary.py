@@ -1,7 +1,6 @@
 """Boundary (surface area, or perimeter of a plane) and roundness (sphericity, or circularity) of instances, by ITK's Crofton estimate."""
 from __future__ import annotations
 
-import dask
 import dask.array as da
 import numpy as np
 import polars as pl
@@ -10,6 +9,7 @@ from dask.delayed import Delayed
 
 from organella.model.core.settings import Settings
 from organella.model.core import Kind, Sample
+from organella.model.measure.chunks import windowed
 from organella.model.measure.windows import box, over_instances
 
 
@@ -33,7 +33,7 @@ def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int 
     A box over ``max_voxels`` is read every n-th voxel along each axis, with the spacing grown to match.
     """
     step = max(1, int(np.ceil((np.prod(high - low + 1) / max_voxels) ** (1 / len(low)))))
-    return dask.delayed(_crofton)(box(data, low, high, step=step), label, tuple(s * step for s in spacing_um))
+    return windowed(box(data, low, high, step=step), _crofton, label, tuple(s * step for s in spacing_um))
 
 
 def boundaries(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, pl.DataFrame]:

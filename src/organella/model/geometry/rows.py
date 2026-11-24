@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import dask
 import numpy as np
 import polars as pl
 from dask.delayed import Delayed
@@ -15,6 +14,7 @@ from organella.model.core import Sample, Structure
 from organella.model.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.model.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline,
                                          instance_sigma)
+from organella.model.measure.chunks import windowed
 from organella.model.measure.windows import box
 
 CARRIED = ["aspect_ratio_major_minor", "branches", "length_um", "tortuosity", "distance_to_closest_same_type_um",
@@ -117,8 +117,8 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
             fill = float(stats["count"][r]) / voxels
             sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
             step = _step_for(voxels, settings, ndim)
-            drawing = dask.delayed(draw_surface)(box(structure.data, low, high, step=step), label, low, tuple(voxel),
-                                                 settings, sigma, step, surface if to_verify else b"")
+            drawing = windowed(box(structure.data, low, high, step=step), draw_surface, label, low, tuple(voxel),
+                               settings, sigma, step, surface if to_verify else b"")
             jobs.append(SurfaceJob(row, drawing, voxels))
     return rows, jobs
 
@@ -135,8 +135,8 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
            "entity_name": structure.name, "entity_kind": "mask", "row_type": "file", "label_id": None,
            "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"", "skeleton": b""}
     step = _step_for(float(np.prod(high - low + 1)), settings, ndim)
-    drawing = dask.delayed(draw_surface)(box(structure.foreground, low, high, step=step), None, low, tuple(sample.voxel_size.um),
-                                         settings, instance_sigma(settings.mesh_smooth_sigma, roundness, fill), step)
+    drawing = windowed(box(structure.foreground, low, high, step=step), draw_surface, None, low, tuple(sample.voxel_size.um),
+                       settings, instance_sigma(settings.mesh_smooth_sigma, roundness, fill), step)
     return [row], [SurfaceJob(row, drawing, float(np.prod(high - low + 1)))]
 
 

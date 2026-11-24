@@ -1,7 +1,6 @@
 """How deep inside the object a point sits, in µm."""
 from __future__ import annotations
 
-import dask
 import dask.array as da
 import numpy as np
 from dask.delayed import Delayed
@@ -16,7 +15,7 @@ def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:
     return ndimage.binary_dilation(chunk, structure=np.ones((3,) * chunk.ndim, bool)) & ~chunk
 
 
-def _coordinates(chunk: np.ndarray, origin: np.ndarray) -> np.ndarray:
+def _coordinates(origin: np.ndarray, chunk: np.ndarray) -> np.ndarray:
     """A named function, so the task has a name in dask's graph."""
     return np.argwhere(chunk) + origin
 

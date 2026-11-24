@@ -12,7 +12,7 @@ from organella.model.core.progress import Counter, phase
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Shared
 from organella.model.core import RowType, Sample, Structure, normalised
-from organella.model.measure.chunks import chunks_with_origin
+from organella.model.measure.chunks import over_chunks
 from organella.model.measure.distance_field import distance_to, reach_cap
 from organella.model.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
@@ -109,13 +109,18 @@ class _Plan:
         # for a reduction that dask would otherwise order after all the others.
         upper = float(reach_cap(settings.reach_um))
         instance_bins = settings.instance_histogram_bins if settings.distance_histograms else None
-        known_tips = dask.delayed(tips)
         slabs: dict[int, list] = {}
-        for origin, (f, r, *labels) in chunks_with_origin(field, region, *(s.data for s in sources)):
-            slabs.setdefault(int(origin[0]), []).append(
-                dask.delayed(ChunkReport.of_chunk)(origin, f, r, {s.name: c for s, c in zip(sources, labels)}, known_tips,
-                                                   instance_bins, upper, FINE_PER_STORED_BIN * settings.histogram_bins))
+        reports = over_chunks(_report_of_chunk, [field, region, *(s.data for s in sources)], tuple(s.name for s in sources), tips,
+                              instance_bins, upper, FINE_PER_STORED_BIN * settings.histogram_bins)
+        for origin, report in reports:
+            slabs.setdefault(int(origin[0]), []).append(report)
         return _Plan(target, sources, [slabs[start] for start in sorted(slabs)], tuple(s.name for s in named))
+
+
+def _report_of_chunk(origin: np.ndarray, field: np.ndarray, region: np.ndarray, *rest) -> ChunkReport:
+    """``rest`` is the chunk of each source, then what every chunk shares: the sources' names, the tips, the options."""
+    *labels, names, tips, instance_bins, upper, fine_bins = rest
+    return ChunkReport.of_chunk(origin, field, region, dict(zip(names, labels)), tips, instance_bins, upper, fine_bins)
 
 
 def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:

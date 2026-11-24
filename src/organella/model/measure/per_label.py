@@ -4,13 +4,12 @@ Each chunk reports the instances it holds; the reports are merged in a tree (``c
 """
 from __future__ import annotations
 
-import dask
 import dask.array as da
 import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.model.measure.chunks import chunks_with_origin, tree_merged
+from organella.model.measure.chunks import combined, merged_chunk_reports
 
 
 def _ids_as_int64(ids: np.ndarray) -> np.ndarray:
@@ -23,7 +22,7 @@ def _pairs(ndim: int) -> list[tuple[int, int]]:
     return [(i, j) for i in range(ndim) for j in range(i, ndim)]
 
 
-def _count_and_sums(chunk: np.ndarray, origin: np.ndarray) -> pl.DataFrame:
+def _count_and_sums(origin: np.ndarray, chunk: np.ndarray) -> pl.DataFrame:
     """Per instance in this chunk: voxel count, sums of each coordinate, sums of each coordinate product."""
     where = np.nonzero(chunk)
     present, inverse = np.unique(chunk[where], return_inverse=True)
@@ -65,8 +64,7 @@ def _counted(total: pl.DataFrame) -> pl.DataFrame:
 def counts_and_centroids(labels: da.Array) -> Delayed:
     """A frame of ``id``, ``count``, the centroid ``c0``, ``c1``..., the covariance ``v00``, ``v01``... of each
     instance's voxel coordinates, and its bounding box ``lo0``..``hi0``.. (inclusive), ids ascending."""
-    reports = [dask.delayed(_count_and_sums)(chunk, origin) for origin, (chunk,) in chunks_with_origin(labels)]
-    return dask.delayed(_counted)(tree_merged(reports, summed))
+    return combined(_counted, merged_chunk_reports(labels, _count_and_sums, summed))
 
 
 def minimum_in_chunk(chunk: np.ndarray, field: np.ndarray) -> pl.DataFrame:

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from itertools import product
 
-import dask
 import dask.array as da
 import numpy as np
 import polars as pl
@@ -16,6 +15,7 @@ from dask.delayed import Delayed
 from organella.model.core.settings import Settings
 from organella.model.core import Sample, VoxelSize
 from organella.model.measure.transform import distance_to_voxels
+from organella.model.measure.chunks import tree_merged, windowed
 from organella.model.measure.windows import box, over_instances
 
 _PAIRS = {"a": pl.Int64, "b": pl.Int64, "gap": pl.Float64}
@@ -55,11 +55,11 @@ def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, vox
     pad = np.array(voxel_size.voxels_within(max_gap_um))
     spacing = tuple(voxel_size.um)
     if np.prod(high - low + 1 + 2 * pad, dtype=np.float64) <= WHOLE_WINDOW_VOXELS:
-        return dask.delayed(_gaps_around)(box(data, low, high, pad=pad), label, spacing, max_gap_um)
-    tiles = [dask.delayed(_gaps_in_tile)(box(data, np.array(start), np.minimum(np.array(start) + TILE_EDGE - 1, high), pad=pad),
-                                         label, spacing, max_gap_um)
+        return windowed(box(data, low, high, pad=pad), _gaps_around, label, spacing, max_gap_um)
+    tiles = [windowed(box(data, np.array(start), np.minimum(np.array(start) + TILE_EDGE - 1, high), pad=pad),
+                      _gaps_in_tile, label, spacing, max_gap_um)
              for start in product(*(range(int(lo), int(hi) + 1, TILE_EDGE) for lo, hi in zip(low, high)))]
-    return dask.delayed(pl.concat)(tiles)
+    return tree_merged(tiles, pl.concat)
 
 
 def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:

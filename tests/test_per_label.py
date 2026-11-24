@@ -1,10 +1,9 @@
-import dask
 import dask.array as da
 import numpy as np
 import pytest
 from scipy import ndimage
 
-from organella.model.measure.chunks import chunks_with_origin, tree_merged
+from organella.model.measure.chunks import combined, over_chunks, tree_merged
 from organella.model.measure.per_label import counts_and_centroids, minimised, minimum_in_chunk, smallest
 
 
@@ -41,9 +40,8 @@ def test_plane_has_two_by_two_covariance():
 def test_minimum_equals_memory_across_chunks():
     labels = labels_across_chunks()
     field = np.random.default_rng(0).random(labels.shape)
-    chunks = chunks_with_origin(da.from_array(labels, chunks=8), da.from_array(field, chunks=8))
-    reports = [dask.delayed(minimum_in_chunk)(chunk, f) for _, (chunk, f) in chunks]
-    found = dask.delayed(minimised)(tree_merged(reports, smallest)).compute()
+    chunks = over_chunks(lambda origin, chunk, f: minimum_in_chunk(chunk, f), [da.from_array(labels, chunks=8), da.from_array(field, chunks=8)])
+    found = combined(minimised, tree_merged([report for _, report in chunks], smallest)).compute()
     ids = found["id"].to_numpy()
     np.testing.assert_allclose(found["min"].to_numpy(), ndimage.minimum(field, labels, ids))
 
@@ -80,7 +78,7 @@ def test_chunk_reports_merge_to_the_whole_and_build_fast():
     data = np.arange(14 ** 3).reshape(14, 14, 14)
     array = da.from_array(data, chunks=1)            # 2744 chunks, three levels of merging
     began = time.time()
-    lazy = merged_chunk_reports(array, lambda chunk, origin: (int(chunk.sum()), tuple(origin)), lambda reports: (sum(r[0] for r in reports), None))
+    lazy = merged_chunk_reports(array, lambda origin, chunk: (int(chunk.sum()), tuple(origin)), lambda reports: (sum(r[0] for r in reports), None))
     assert time.time() - began < 5                    # a delayed call per chunk took 25 s here
     assert isinstance(lazy, Delayed)
     assert lazy.compute()[0] == data.sum()

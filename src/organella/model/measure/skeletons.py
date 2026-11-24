@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import dask
 import dask.array as da
 import kimimaro
 import numpy as np
@@ -17,6 +16,7 @@ from skimage.morphology import skeletonize
 
 from organella.model.core.settings import Settings, SkeletonParams
 from organella.model.core import Sample
+from organella.model.measure.chunks import windowed
 from organella.model.measure.windows import box, over_instances
 
 # Below this many voxels there is nothing to trace.
@@ -247,7 +247,7 @@ def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int,
                   params: SkeletonParams, max_voxels: int | None, keep: bool = False) -> Delayed:
     pad = 1 if len(low) == 3 else 0
     origin = np.maximum(low - pad, 0)
-    return dask.delayed(_summarise)(box(data, low, high, pad=pad), label, origin, voxel_um, params, max_voxels, keep)
+    return windowed(box(data, low, high, pad=pad), _summarise, label, origin, voxel_um, params, max_voxels, keep)
 
 
 def trace_all(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, list[Traced]]:

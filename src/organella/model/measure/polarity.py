@@ -1,7 +1,6 @@
 """Direction and distance from the object centre to points, and how elongated an instance is."""
 from __future__ import annotations
 
-import dask
 import dask.array as da
 import numpy as np
 import polars as pl
@@ -9,6 +8,7 @@ from dask.delayed import Delayed
 
 from organella.model.core.settings import Settings
 from organella.model.core import Sample
+from organella.model.measure.chunks import over_chunks, tree_merged, windowed
 from organella.model.measure.windows import box, over_instances
 
 # Below this share of the longest axis' variance an axis is rounding noise, not a shape.
@@ -53,7 +53,7 @@ def direction_reach(offsets_um: np.ndarray) -> np.ndarray:
     return reach.reshape(shape)
 
 
-def _block_directions(block: np.ndarray, origin: np.ndarray, voxel_um: np.ndarray, centre_um: np.ndarray) -> np.ndarray:
+def _block_directions(origin: np.ndarray, block: np.ndarray, voxel_um: np.ndarray, centre_um: np.ndarray) -> np.ndarray:
     offsets = (np.argwhere(block) + origin) * voxel_um - centre_um
     return np.stack([direction_counts(offsets), direction_reach(offsets)])
 
@@ -67,10 +67,7 @@ def direction_profile(region: da.Array, voxel_um: np.ndarray, centre_um: np.ndar
 
     This is what a structure scattered anywhere in the object would be spread over.
     The two grids are stacked: the counts, then the reach in µm."""
-    starts = [np.concatenate([[0], np.cumsum(c)[:-1]]) for c in region.chunks]
-    parts = [dask.delayed(_block_directions)(block, np.array([starts[axis][i] for axis, i in enumerate(index)]), voxel_um, centre_um)
-             for index, block in np.ndenumerate(region.to_delayed())]
-    return dask.delayed(_merged_directions)(parts)
+    return tree_merged([part for _, part in over_chunks(_block_directions, [region], voxel_um, centre_um)], _merged_directions)
 
 
 def polarity(offsets_um: np.ndarray) -> dict[str, np.ndarray]:
@@ -122,7 +119,7 @@ def _spread_of(window: np.ndarray, label: int, low: np.ndarray, voxel_um: np.nda
 
 
 def lazy_spread(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_um: np.ndarray, centre_um: np.ndarray) -> Delayed:
-    return dask.delayed(_spread_of)(box(data, low, high), label, low, voxel_um, centre_um)
+    return windowed(box(data, low, high), _spread_of, label, low, voxel_um, centre_um)
 
 
 def spreads(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings, centre: np.ndarray | None) -> dict[str, np.ndarray]:
