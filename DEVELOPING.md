@@ -7,19 +7,18 @@ src/organella/
     measure/    one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
     sources/    folders of TIFFs, Zarr/N5 stores, and the cell masks `organella cells` writes -> Sample
     cells/      cutting the cells of a volume apart, and the object folders that describe them
-  view/       what a reader sees, made from finished findings
-    report/     the report: file.py (read, write, merge), footer.py (RunInfo, the footer), sink.py (ParquetSink), colours.py, column descriptions
-    geometry/   the geometry file (file.py, writer.py, rows.py), surfaces, levels of detail (levels.py, multires.py), tilesets, skeleton and tube payloads
+    report/     the form of a report: file.py (read, write, merge), footer.py (RunInfo, the footer), column descriptions
+    geometry/   the form of the geometry file (file.py, rows.py), surfaces, levels of detail, tilesets, skeleton and tube payloads, the meshing workers
   control/    what starts a run
-    run/        process() and the parts that let it resume
-  viewer/     the report page, see below
+    run/        process() and the parts that let it resume; sink.py writes the report, geometry.py and multires.py write the geometry
+  viewer/     the report page, the only view; see below
   cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, tools.py
 tools/viewer/ node checks the viewer tests run
 tools/import_graph.py   the import rule below, checked by tests/test_layers.py
 examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
 
-Dependencies point inward, layer by layer (the model, view and control folders hold these packages):
+Dependencies point inward, layer by layer (the model and control folders hold these packages):
 
 - `core` imports nothing of ours.
 - `measure`, `sources` and `report` import `core`.

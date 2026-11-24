@@ -16,7 +16,7 @@ from organella.model.core.progress import phase
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Findings, Shared
 from organella.model.core import Kind, Sample
-from organella.view.geometry import multires
+from organella.control.run import multires
 from organella.model.geometry.file import write_parquet
 from organella.model.geometry.rows import contact_rows, instance_rows, mask_rows
 from organella.model.geometry.surfaces import ELLIPSOID_MIN_FIT

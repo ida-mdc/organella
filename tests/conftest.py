@@ -80,7 +80,7 @@ def multires_report(synthetic_reports, tmp_path_factory) -> Path:
     from click.testing import CliRunner
 
     from organella.cli import main
-    from organella.view.geometry import multires
+    from organella.control.run import multires
 
     source = synthetic_reports["3d"]
     folder = tmp_path_factory.mktemp("multires3d")

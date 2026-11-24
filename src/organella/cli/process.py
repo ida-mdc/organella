@@ -17,7 +17,7 @@ from organella.cli.options import (
     check_structures, distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
-from organella.view.geometry.writer import GeometryWriter
+from organella.control.run.geometry import GeometryWriter
 from organella.model.measure import DEFAULT, Statistics
 from organella.model.report.file import STATS_KEY
 from organella.control.run.sink import ParquetSink

@@ -11,7 +11,7 @@ from organella.model.core.source import SampleRef
 from organella.model.core.settings import Settings, parse_geometry_as
 from organella.model.core import Kind, Sample, Structure, VoxelSize
 from organella.model.geometry.rows import ellipsoid_of
-from organella.view.geometry.writer import FILENAME, GeometryWriter
+from organella.control.run.geometry import FILENAME, GeometryWriter
 from organella.model.measure import DEFAULT
 from organella.model.measure.per_label import counts_and_centroids
 from organella.control.run.sink import ParquetSink
@@ -174,7 +174,7 @@ def test_instance_over_cap_is_meshed_coarser(tmp_path):
 
 
 def test_other_mesh_code_version_is_rewritten(tmp_path, monkeypatch):
-    from organella.view.geometry import writer
+    from organella.control.run import geometry as writer
 
     settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     destination = tmp_path / "m" / "cell_a" / FILENAME

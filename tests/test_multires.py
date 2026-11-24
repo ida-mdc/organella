@@ -12,7 +12,7 @@ import pytest
 from skimage.measure import marching_cubes
 
 from organella.model.geometry import levels as mesh_levels
-from organella.view.geometry import multires
+from organella.control.run import multires
 from organella.model.geometry.archive import INDEX_NAME, read_3tz, write_3tz
 from organella.model.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.model.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
@@ -190,7 +190,7 @@ def test_run_writes_levels_unless_off(tmp_path):
     from organella.control.run.process import process
     from organella.model.core.settings import Settings, parse_geometry_as
     from organella.model.core import Kind, Sample, Structure, VoxelSize
-    from organella.view.geometry.writer import FILENAME, GeometryWriter
+    from organella.control.run.geometry import FILENAME, GeometryWriter
     from organella.model.measure import DEFAULT
     from organella.control.run.sink import ParquetSink
 

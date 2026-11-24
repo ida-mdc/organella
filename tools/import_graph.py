@@ -73,8 +73,8 @@ def edges(source: Path = SOURCE) -> dict[str, set[str]]:
     return graph
 
 
-# Folders that group packages by role (model, view, control) and are not packages themselves.
-ROLE_FOLDERS = {"model", "view", "control"}
+# Folders that group packages by role (model, control) and are not packages themselves.
+ROLE_FOLDERS = {"model", "control"}
 
 
 def package_of(module: str) -> str:

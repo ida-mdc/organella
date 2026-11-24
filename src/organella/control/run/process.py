@@ -10,7 +10,7 @@ import polars as pl
 
 from organella.model.core import RowType, Sample
 from organella.model.core.source import SampleSource
-from organella.view.geometry.writer import GeometryWriter
+from organella.control.run.geometry import GeometryWriter
 from organella.model.measure.protocol import Measurement
 from organella.model.measure.prepare import prepared
 from organella.model.core.settings import Settings

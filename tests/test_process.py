@@ -67,7 +67,7 @@ def test_masks_alone_are_measured_with_geometry(tmp_path, object_folder):
     """No labelled structure means no instance, distance or contact rows: frames with columns and no rows."""
     import shutil
 
-    from organella.view.geometry.writer import GeometryWriter
+    from organella.control.run.geometry import GeometryWriter
     from organella.model.sources import FolderSource
     parent = tmp_path / "batch"
     shutil.copytree(object_folder, parent / "cell_m")
