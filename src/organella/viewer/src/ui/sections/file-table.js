@@ -1,7 +1,6 @@
 function renderFileTable() {
   var terms = extentTerms();
-  // The unit goes in a span of its own: this row is uppercased, and uppercasing "µm³"
-  // gives "ΜM³" - µ becomes a capital Mu, which reads as an M.
+  // The unit is in its own span: this row is uppercased and "µm³" would become "ΜM³" (capital Mu).
   var head = function(word, unit) {
     return escHtml(String(word).toLowerCase())
       + (unit ? ' <span class="unit">(' + unit + ')</span>' : '');
@@ -21,9 +20,7 @@ function renderFileTable() {
       var size = r.file_size_bytes ? (r.file_size_bytes / 1e6).toFixed(2) + ' MB' : '';
       var badge = '<span class="cs-chip cs-chip-' + escHtml(r.entity_kind || '') + '">'
         + escHtml(r.entity_kind) + '</span>';
-      // The dot goes in a span, not by making the cell a flex container: `display:flex`
-      // on a <td> takes it out of the table's own layout, so its row would stop sharing a
-      // height with its neighbours and the borders would wander.
+      // The dot is in a span; `display:flex` on a <td> breaks the table layout.
       var dot = r.group_id ? dotHtml(groupColor(r.group_id), 'lead') : '';
       return '<tr><td class="text-nowrap">' + dot + escHtml(r.object_id || '')
         + '</td><td>' + escHtml(r.entity_name) + '</td><td>' + badge + '</td>'
