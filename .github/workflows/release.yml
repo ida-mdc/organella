@@ -33,17 +33,13 @@ jobs:
           built=$(grep -m1 '^__version__ = ' src/organella/__init__.py | cut -d'"' -f2)
           tagged="${GITHUB_REF_NAME#v}"
           test "$built" = "$tagged" || {
-            echo "::error::tag $GITHUB_REF_NAME says $tagged, pyproject says $built"
+            echo "::error::tag $GITHUB_REF_NAME is version $tagged, but __version__ in src/organella/__init__.py is $built"
             exit 1
           }
           echo "releasing $built"
 
       # A release should not be the first place a failure turns up, so the suite runs here
       # too, and does not trust that CI ran on this commit.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
       - name: Node tools for the viewer tests
         run: npm ci
         working-directory: tools/viewer
