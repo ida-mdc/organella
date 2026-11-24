@@ -6,7 +6,7 @@ import pytest
 import SimpleITK as sitk
 import tifffile
 
-from organella.run.process import process
+from organella.control.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.core import Kind
 from organella.model.measure import DEFAULT

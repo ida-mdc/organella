@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 import dask
 
-from organella.run.process import process
+from organella.control.run.process import process
 from organella.cli.group import main
 from organella.view.geometry import workers
 from organella.cli.options import (
@@ -16,7 +16,7 @@ from organella.cli.options import (
 from organella.view.geometry.writer import GeometryWriter
 from organella.model.measure import DEFAULT, Statistics
 from organella.view.report.sink import ParquetSink
-from organella.run.parts import ParquetParts
+from organella.control.run.parts import ParquetParts
 
 
 def parts_for(output: Path, resume: bool) -> ParquetParts:

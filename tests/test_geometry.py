@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 import SimpleITK as sitk
 
-from organella.run.process import process
+from organella.control.run.process import process
 from organella.model.core.source import SampleRef
 from organella.model.core.settings import Settings, parse_geometry_as
 from organella.model.core import Kind, Sample, Structure, VoxelSize

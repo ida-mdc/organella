@@ -7,7 +7,7 @@ import tifffile
 from scipy import ndimage
 
 from conftest import VOXEL_UM
-from organella.run.process import process
+from organella.control.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.measure import DEFAULT
 from organella.view.report.sink import ParquetSink

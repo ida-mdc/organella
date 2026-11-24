@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 from scipy import ndimage
 
-from organella.run.process import _measure
+from organella.control.run.process import _measure
 from organella.model.core.settings import Settings
 from organella.model.core import Kind, Sample, Structure, VoxelSize
 from organella.model.measure import DEFAULT, Statistics

@@ -186,7 +186,7 @@ def test_the_instances_of_a_structure_share_one_tileset_and_their_vertices_say_w
 def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_path):
     import dask.array as da
     from test_geometry import OneSample
-    from organella.run.process import process
+    from organella.control.run.process import process
     from organella.model.core.settings import Settings, parse_geometry_as
     from organella.model.core import Kind, Sample, Structure, VoxelSize
     from organella.view.geometry.writer import FILENAME, GeometryWriter

@@ -44,7 +44,7 @@ def object_folder(tmp_path_factory, arrays) -> Path:
 
 @pytest.fixture(scope="module")
 def report_path(object_folder, tmp_path_factory) -> Path:
-    from organella.run.process import process
+    from organella.control.run.process import process
     from organella.model.core.settings import Settings
     from organella.model.measure import DEFAULT
     from organella.view.report.sink import ParquetSink

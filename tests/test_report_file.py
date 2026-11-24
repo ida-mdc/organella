@@ -4,7 +4,7 @@ import polars as pl
 import pyarrow.parquet as pq
 import pytest
 
-from organella.run.process import process
+from organella.control.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.measure import DEFAULT
 from organella.view.report.sink import ParquetSink
@@ -89,7 +89,7 @@ def test_a_palette_can_be_tried_on_a_report_that_exists_and_names_it_does_not_ha
 
 
 def _report_of(parent, out):
-    from organella.run.process import process
+    from organella.control.run.process import process
     assert process(FolderSource(parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4)) == {}
     return out
 
