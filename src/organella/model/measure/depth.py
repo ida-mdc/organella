@@ -9,7 +9,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from organella.model.core import Sample
-from organella.model.measure.chunks import chunks_with_origin, tree_merged
+from organella.model.measure.chunks import merged_chunk_reports
 
 
 def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:
@@ -27,7 +27,7 @@ def boundary_voxels(mask: da.Array) -> Delayed:
     Read chunk by chunk; dask's argwhere builds an index array of the whole volume.
     """
     touching = mask.map_overlap(_outside_and_touching, depth=1, boundary=0, dtype=bool)
-    return tree_merged([dask.delayed(_coordinates)(chunk, origin) for origin, (chunk,) in chunks_with_origin(touching)], np.concatenate)
+    return merged_chunk_reports(touching, _coordinates, np.concatenate)
 
 
 def depth_um(boundary: np.ndarray, voxel_um: np.ndarray, at_voxel: np.ndarray) -> np.ndarray:

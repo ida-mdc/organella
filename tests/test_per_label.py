@@ -71,3 +71,16 @@ def test_minimum_matches_scipy():
     assert found["id"].to_list() == present.tolist()
     assert np.array_equal(found["min"].to_numpy(), ndimage.minimum(field, labels, present).astype(np.float32))
     assert minimum_in_chunk(np.zeros_like(labels), field).height == 0
+
+
+def test_chunk_reports_merge_to_the_whole_and_build_fast():
+    import time
+    from organella.model.measure.chunks import merged_chunk_reports
+    from dask.delayed import Delayed
+    data = np.arange(14 ** 3).reshape(14, 14, 14)
+    array = da.from_array(data, chunks=1)            # 2744 chunks, three levels of merging
+    began = time.time()
+    lazy = merged_chunk_reports(array, lambda chunk, origin: (int(chunk.sum()), tuple(origin)), lambda reports: (sum(r[0] for r in reports), None))
+    assert time.time() - began < 5                    # a delayed call per chunk took 25 s here
+    assert isinstance(lazy, Delayed)
+    assert lazy.compute()[0] == data.sum()
