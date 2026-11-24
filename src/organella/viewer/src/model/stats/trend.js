@@ -1,7 +1,4 @@
-// A point per instance answers neither question these panels are asked: with
-// thousands of instances the cloud is opaque, and a cloud shows no trend. So x is
-// split into equal-count bins and each bin reports the median of y with its 25–75%
-// range. Every instance lands in a bin — nothing is sampled away.
+// Instances are binned by x into equal counts; each bin reports the median of y with its 25-75% range. Every instance lands in a bin.
 var TREND_MIN_N = 24;   // below this, bin medians are noise; show the points
 var TREND_MAX_BANDS = 4;   // more overlapping ribbons than this is mud
 
@@ -38,8 +35,7 @@ function finitePairs(xs, ys) {
 function binnedTrend(pts, maxBins) {
   if (pts.length < TREND_MIN_N) return null;
   pts = pts.slice().sort(function(a, b){ return a[0] - b[0]; });
-  // At least ~12 instances per bin: thinner bins make the median jump around, which
-  // reads as structure though it is only sampling noise.
+  // At least about 12 instances per bin: thinner bins make the median jump.
   var nBins = Math.max(3, Math.min(maxBins || 8, Math.floor(pts.length / 12)));
   var out = { x:[], med:[], lo:[], hi:[], n:[] }, per = pts.length / nBins;
   for (var b = 0; b < nBins; b++) {
@@ -56,16 +52,12 @@ function binnedTrend(pts, maxBins) {
   return out.x.length >= 3 ? out : null;
 }
 
-// Share of a population at or below each value, as a step curve. This has no minimum
-// sample size: one observation is one step, ten thousand is a smooth curve, and the
-// reading ("x% are within d") is the same either way — which is why the pair matrix
-// uses it instead of anything that needs enough points to bin.
+// Share of a population at or below each value, as a step curve. Works for one observation or ten thousand.
 function ecdfCurve(vals, maxVertices) {
   var v = vals.slice().sort(function(a, b){ return a - b; });
   var n = v.length;
   if (!n) return null;
-  // Quantiles stand in for every point: a monotone curve needs no more vertices than
-  // this to look identical, and 8k instances per series would otherwise be 8k nodes.
+  // Quantiles stand in for every point: a monotone curve needs no more vertices.
   var K = Math.min(n, maxVertices || 160);
   var xs = [0], ys = [0];
   for (var i = 1; i <= K; i++) {
@@ -75,8 +67,7 @@ function ecdfCurve(vals, maxVertices) {
   return { x:xs, y:ys, n:n, median:quantileSorted(v, 0.5) };
 }
 
-// Least-squares line — the honest trend when there are too few instances to bin. Not
-// a substitute for the binned median: it assumes the relationship is a straight one.
+// Least-squares line, for too few instances to bin. Assumes a straight relationship.
 function fitLine(pts) {
   var n = pts.length;
   if (n < 3) return null;

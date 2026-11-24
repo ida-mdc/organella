@@ -1,9 +1,6 @@
-// Each instance ships its own histogram over its own [min,max] range, as a JSON array of
-// fixed-width bins. Reading a population off them means re-binning onto one shared grid.
+// Each instance ships a histogram over its own [min,max] as a JSON array of fixed-width bins. A population is read by re-binning onto one grid.
 
-// This is the common [min,max] span of a target's per-voxel histograms across rows. Pass it to
-// aggregateHistograms so that every group is binned on the SAME grid. With one grid per group,
-// the curves would be misaligned and have gaps when overlaid.
+// The common [min,max] span of a target's per-voxel histograms across rows. Pass it to aggregateHistograms so every group is binned on the same grid.
 function histSpan(rows, target) {
   var col = distColumnsFor(target);
   var gmin = Infinity, gmax = -Infinity, widths = [];
@@ -12,8 +9,7 @@ function histSpan(rows, target) {
     if (!isFinite(r[col.histMin]) || !isFinite(r[col.histMax])) return;
     if (r[col.histMin] < gmin) gmin = r[col.histMin];
     if (r[col.histMax] > gmax) gmax = r[col.histMax];
-    // Bin width this instance's stored histogram was built at — the real resolution
-    // limit of everything downstream.
+    // Bin width of this instance's stored histogram: the resolution limit downstream.
     var n = 0; try { n = JSON.parse(r[col.hist]).length; } catch(e){ n = 0; }
     if (n > 0 && r[col.histMax] > r[col.histMin]) widths.push((r[col.histMax] - r[col.histMin]) / n);
   });
@@ -23,8 +19,7 @@ function histSpan(rows, target) {
            srcWidth: widths.length ? widths[Math.floor(widths.length/2)] : null };
 }
 
-// Aggregate per-instance histograms onto a grid. Pass `span` ({min,max}) to force a shared
-// grid across groups; otherwise it is derived from `rows`.
+// Aggregate per-instance histograms onto a grid. `span` ({min,max}) forces a shared grid; otherwise it comes from `rows`.
 function aggregateHistograms(rows, target, numBins, span) {
   numBins = numBins || 30;
   var col = distColumnsFor(target);
@@ -37,12 +32,8 @@ function aggregateHistograms(rows, target, numBins, span) {
   var gmax = span ? span.max : valid.reduce(function(m, r){ return Math.max(m, r[col.histMax]); }, -Infinity);
   if (!isFinite(gmin) || gmax <= gmin) return null;
 
-  // Never ask for a finer grid than the stored histograms carry. Each instance ships
-  // its bins over ITS OWN [min,max], so over the wider shared span those bins are
-  // coarser than they look: requesting 30 bins from 20-bin sources leaves output bins
-  // that no source bin can reach, and the curve combs into spikes-and-zeros that read
-  // as real oscillation. Cap at the median source bin width, on the shared grid so
-  // every facet stays aligned.
+  // No finer grid than the stored histograms carry: bins over a wider shared span are coarser than they look, and a finer request combs into spikes and zeros.
+  // Capped at the median source bin width, on the shared grid.
   var srcW = span && span.srcWidth ? span.srcWidth : null;
   if (!srcW) {
     var ws = [];
@@ -65,9 +56,7 @@ function aggregateHistograms(rows, target, numBins, span) {
     var sbw = (hmax - hmin) / n;
     hist.forEach(function(c, i) {
       if (!c) return;
-      // Spread each source bin across the output bins it overlaps, proportional to the
-      // overlap, instead of dumping it all into the bin holding its centre. Total count
-      // is preserved either way; only this way is the shape preserved too.
+      // Spread each source bin over the output bins it overlaps, in proportion; this keeps the shape.
       var lo = hmin + i * sbw, hi = lo + sbw;
       var b0 = Math.max(0, Math.floor((lo - gmin) / bw));
       var b1 = Math.min(numBins - 1, Math.floor((hi - gmin) / bw));
@@ -87,20 +76,12 @@ function aggregateHistograms(rows, target, numBins, span) {
   };
 }
 
-/**
- * One bin grid for every facet of a panel.
- *
- * Shared, because per-facet grids put the same value in differently placed bins and the
- * shapes stop being comparable - the same reason the per-voxel panels bin on a shared span.
- * Counts are turned into a percentage of the facet's own total, so a condition with three
- * times the instances does not simply draw three times as tall.
- */
+/** One bin grid for every facet of a panel, so the shapes compare. Counts are a percentage of the facet's own total. */
 function histogramOf(series, binTarget) {
   var span = seriesSpan(series);
   if (!(span.max > span.min)) return null;
   var total = series.reduce(function(n, f){ return n + f.values.length; }, 0);
-  // Square root of n, capped: enough bins to show a shape, few enough that each holds
-  // something. Below five the shape is the binning, above thirty it is the noise.
+  // Square root of n, capped: below five the shape is the binning, above thirty it is noise.
   var bins = Math.max(5, Math.min(binTarget || 24, Math.ceil(Math.sqrt(total))));
   var width = (span.max - span.min) / bins;
   var centers = [], edges = [];
@@ -117,10 +98,7 @@ function histogramOf(series, binTarget) {
       });
       var n = values.length || 1;
       var percent = counts.map(function(c){ return 100 * c / n; });
-      // The outline itself, ready to draw: bin *edges* with each bin's height held across
-      // it, which with an hv step traces the bars. Plotted against centres instead, every
-      // bar sat half a bin to the left of the data in it. Closed at zero on both sides, so
-      // a histogram reads as a whole shape and not a fragment of one.
+      // The outline: bin edges with each bin's height held across (hv step). Closed at zero on both sides.
       return {
         counts: counts, percent: percent,
         x: [edges[0]].concat(edges, [edges[bins]]),

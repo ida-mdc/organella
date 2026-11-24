@@ -1,20 +1,8 @@
-//
-// Both instances of a contact are of the same structure, so this section is about one structure at a time.
-// One `contact_entity` per pair is all a contact needs.
-//
-// A group is a chain of contacts at the slider's gap. Once it exists, a group has a position like an instance.
-// So the last two panels ask a group what the section above asks an instance: how far is it from each other
-// structure, and is it close to two at once.
-// The answer for a group is its *closest approach*, the nearest any of its members gets, because that is
-// what "this network reaches the membrane" means.
+// Both instances of a contact are of the same structure, so the section is about one structure at a time.
+// A group is a chain of contacts at the slider's gap and has a position like an instance.
+// Its distance to a structure is its closest approach, the nearest any member gets.
 
-/**
- * Structures this section can say anything about: ones with a recorded contact, and with
- * more than one instance to form a group from.
- *
- * A batch of whole-structure masks, or of structures segmented as a single instance each,
- * has no group to describe - the whole section is then an elaborate way of saying "one".
- */
+/** Structures with a recorded contact and more than one instance to form a group from. */
 function contactStructures() {
   var instances = {};
   report.instances.forEach(function(r) {
@@ -24,20 +12,14 @@ function contactStructures() {
     .filter(function(name){ return (instances[name] || 0) > 1; });
 }
 
-// Largest gap actually recorded - drives the slider range so it always fits the data
-// (--contact-max-um can be well below 0.5 µm, which is the range used when nothing is recorded).
+// Largest recorded gap; sizes the slider (0.5 µm when none is recorded).
 function contactMaxGap() {
   var m = 0;
   report.contacts.forEach(function(e){ if (e.gap_um != null && e.gap_um > m) m = e.gap_um; });
   return m > 0 ? m : 0.5;
 }
 
-/**
- * Union-find over one object's instances of one structure.
- *
- * Seeded with every instance, so an instance touching nothing is a group of one: that is
- * what makes "in contact" a share of the population and not a share of the pairs.
- */
+/** Union-find over one object's instances of one structure. An instance touching nothing is a group of one. */
 function contactClusters(objectId, entity, thr) {
   var parent = {};
   var find = function(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
@@ -68,18 +50,9 @@ function contactClusters(objectId, entity, thr) {
   };
 }
 
-/**
- * Every group in scope as a row of its own, positioned like an instance.
- *
- * One row per group, carrying its object and its object's experimental group - so the
- * facets work the same as anywhere else - its size, and one distance column per target
- * holding the group's closest approach to it. That is what lets the two panels below be
- * the same code the instance section draws through.
- */
+/** Every group in scope as a row, positioned like an instance: its object and group, its size, one closest-approach column per target. */
 function groupRows(scope, entity, thr) {
-  // Not the distance to the nearest instance of the same structure: for a group that is
-  // one of its own members, a voxel step away by construction, and the same tiny number
-  // for every group. It says something about an instance and nothing about a network.
+  // Not the distance to the same structure: for a group that is one of its own members.
   var targets = distCols(report.instances.filter(function(r){ return r.entity_name === entity; }))
     .filter(function(col){ return col !== 'distance_to_closest_same_type_um'; });
   var groupOf = groupOfObject();
@@ -107,14 +80,7 @@ function groupRows(scope, entity, thr) {
   return { rows: rows, targets: targets };
 }
 
-/**
- * Every group scored against the groups of its own size the same object could have formed.
- *
- * The pool is that object's own instances of the structure - a group is a chain of one
- * structure, so that is what a group of size k could have been - measured to the same
- * target. `<target>__reach` keeps the concrete distance beside the score, because the score
- * alone does not say how close "closer than chance" actually is.
- */
+/** Every group scored against groups of its own size from the same object's instances. `<target>__reach` keeps the distance beside the score. */
 function groupBaselineRows(scope, entity, thr) {
   var built = groupRows(scope, entity, thr);
   var pool = {};
@@ -147,11 +113,7 @@ function instanceKey(item) {
   return item.entity + '|' + item.label;
 }
 
-/**
- * Union-find over one object's contact edges: which instances chain together at this gap.
- * Every drawn instance is seeded as its own group, so something touching nothing is a
- * singleton and never absent — the same rule the contacts section counts by.
- */
+/** Union-find over one object's contact edges: which instances chain at this gap. Every drawn instance is seeded, so one touching nothing is a singleton. */
 function contactGroups(instances, edges) {
   var parent = new Map();
   var find = function(key) {
@@ -178,11 +140,7 @@ function contactGroups(instances, edges) {
            sizeOfRoot: function(root){ return members.get(root) || 1; } };
 }
 
-/**
- * Each group's closest approach to what a chart measures it against: the nearest any member gets to each of `columns`
- * structures (an item's `vals`), and - for two - the larger of the two. Null for an instance touching nothing, which is
- * not a group, and for a group with no value. Returns `{ values: Map(root -> reach), groups }`.
- */
+/** Each group's closest approach to each of `columns` (an item's `vals`), and for two the larger. Null for an instance touching nothing. Returns `{ values: Map(root -> reach), groups }`. */
 function groupReachOf(items, edges, columns) {
   var groups = contactGroups(items.map(instanceKey), edges), best = new Map();
   items.forEach(function(item) {
@@ -205,11 +163,7 @@ function typicalReach(pool, k) {
   return pool[pool.length - 1];
 }
 
-/**
- * For each group of `reach` (from groupReachOf): the share of same-size groups it beats, in percent, beside its own
- * closest approach and the one a group of that size typically has. `pool` is the distances of one object's
- * instances to the same target. Null for a group with no value.
- */
+/** For each group of `reach` (from groupReachOf): the share of same-size groups it beats in percent, its closest approach, and the typical one for its size. `pool` is one object's instance distances to the target. */
 function groupScoresOf(reach, pool) {
   var typical = {}, scores = new Map();
   pool = pool.slice().sort(function(a, b){ return a - b; });

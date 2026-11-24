@@ -1,13 +1,9 @@
-// ── which columns of the instance table are what ─────────────────────────────
-// The wide distance columns are built here (see distColumnsFor), so which column is
-// a distance is known directly and never sniffed out of its name: a structure called
-// "distance_to_x" would have fooled a regex.
+// Which columns of the instance table are what. The wide distance columns are built here (see distColumnsFor), so a distance is never sniffed from a name.
 var NEVER_A_METRIC = new Set(['object_id','group_id','entity_name','entity_kind','label_id',
   'spatial_dims','polar_nz','polar_ny','polar_nx','polar_az_deg','polar_el_deg','polar_angle_deg']);
 
 function distColSet() {
-  // The nearest instance of the same structure is a distance too, and belongs with the
-  // other distances and not among the shape metrics — otherwise it is drawn twice.
+  // The nearest of the same structure is a distance, so it is not a shape metric.
   var s = new Set(['distance_to_closest_same_type_um']);
   report.distTargets.forEach(function(t) {
     var c = distColumnsFor(t);
@@ -49,14 +45,7 @@ function scatterDistCols(rows) {
   return out;
 }
 
-/**
- * Metrics the report has per instance that a geometry file does not carry.
- *
- * Geometry is written with the instance's own measurements on it: volume, sphericity, the skeleton, where it sits.
- * A distance is different, because it belongs to a *pair*, and the pairs are rows of the report, not columns of a
- * surface. So the scene and the gallery read distances from the report and join them on by structure and label.
- * That also lets a report be coloured by them without meshing anything again.
- */
+/** Metrics the report has per instance that a geometry file does not: distances belong to a pair, so they are joined on by structure and label. */
 function reportOnlyMetrics(objectId) {
   var rows = report.instances.filter(function(r) {
     return objectId == null || String(r.object_id) === String(objectId);
@@ -67,14 +56,7 @@ function reportOnlyMetrics(objectId) {
   }).concat(endDistCols(rows));
 }
 
-/**
- * The range that a metric colouring spans, for one structure.
- *
- * Where the report has the structure's instances, their range is used. That is the whole population, not the
- * handful of cards on screen, so a card's colour means the same whichever end of the sort you are looking at.
- * A whole-structure mask has no instance rows. There, one card per object is the whole population, so the
- * cards themselves give the range.
- */
+/** The range a metric colouring spans for one structure: the report's instances if it has them, so a card's colour means the same at either end of the sort; for a mask, the cards. */
 function metricSpan(entity, objects, metric, shownRows) {
   var ids = new Set((objects || []).map(function(o){ return String(o.id); }));
   var values = report.instances.filter(function(r) {
@@ -129,15 +111,13 @@ function distColLabel(col) {
 function axisColLabel(col) {
   if (col.indexOf('distance_to_') === 0) {
     if (col === 'distance_to_closest_same_type_um') return 'distance to the nearest of the same kind';
-    // Said in full: on an axis "membrane (mean)" does not say that it is a distance.
+    // In full: "membrane (mean)" on an axis does not say it is a distance.
     var target = distColLabel(col).replace(/\s*\([^)]*\)$/, '');
     var how = /_end_far_um$/.test(col) ? 'far end' : /_end_um$/.test(col) ? 'nearest end'
       : /_mean_um$/.test(col) ? 'average over its whole body' : 'nearest point';
     return 'distance to ' + target + ', ' + how;
   }
-  // The curated name where the metric has one, with its unit taken off because every
-  // caller adds that itself. De-underscoring the column is the fallback, and on its own it
-  // titled a panel "aspect ratio major minor" and another "polar dist".
+  // The curated name where there is one, without its unit (callers add that). De-underscoring is the fallback.
   var known = labelFor(col);
   if (known && known !== col) return known.replace(/\s*\([^)]*\)\s*$/, '').toLowerCase();
   return col.replace(/_um3$|_um2$|_um$|_deg$/, '').replace(/_/g, ' ').trim();
@@ -157,9 +137,7 @@ function axisColTitle(col) {
 }
 
 function correlationAxisCols(rows) {
-  // The end distances are offered as axes but not as pair panels: "length against how far
-  // its tip sits from the centrioles" is a question worth an axis, where one panel per
-  // pair of them would be sixty panels for the same row of structures.
+  // End distances are offered as axes, not as pair panels, which would be dozens.
   return nonDistMetricCols(rows).concat(scatterDistCols(rows)).concat(endDistCols(rows));
 }
 
@@ -175,8 +153,7 @@ var METRIC_LABELS = {
   length_um: 'Skeleton length (µm)',
   tortuosity: 'Tortuosity',
   distance_to_closest_same_type_um: 'Distance to nearest same type (µm)',
-  // The polarity metrics name the centre they are measured from, which is the thing the
-  // run calls whatever it calls it, so they are built and not fixed.
+  // The polarity metrics name the centre, which the run names, so they are built.
   polar_dist_um: null,
   polar_az_deg: null,
   polar_el_deg: null,
@@ -192,8 +169,7 @@ var POLARITY_LABELS = {
 
 var METRIC_ORDER = Object.keys(METRIC_LABELS);
 
-// Metrics only one dimensionality has. A geometry file declares every column whether it was
-// filled or not, so the switch reads the report instead.
+// Metrics only one dimensionality has. A geometry file declares every column, so the switch reads the report.
 var METRICS_3D_ONLY = new Set(['volume_um3', 'surface_area_um2', 'sphericity',
                                'polar_az_deg', 'polar_el_deg']);
 

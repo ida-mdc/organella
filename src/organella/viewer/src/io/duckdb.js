@@ -1,5 +1,4 @@
-// One database for the whole page: the report is read through it, and the geometry
-// sidecars are registered into the same instance so the 3D sections can query them.
+// One database for the page: the report and the geometry files are registered in it.
 var _duckdbPromise = null;
 
 var _duckdbModule = null;
@@ -13,9 +12,7 @@ function getDuckDB() {
       var worker = await duckdb.createWorker(bundle.mainWorker);
       var db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING), worker);
       await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-      // Without these options DuckDB-wasm 1.32 downloads a whole file over HTTP, however little of it a query needs.
-      // With them it probes the host with `HEAD` + `Range: bytes=0-`. A 206 answer means ranges work, and it then
-      // reads by range. If the probe fails, it falls back to the whole file.
+      // Without these DuckDB-wasm 1.32 downloads a whole file however little a query needs. With them it probes with HEAD + Range: bytes=0-; a 206 means ranges work.
       await db.open({ filesystem: { reliableHeadRequests: true, allowFullHTTPReads: true, forceFullHTTPReads: false } });
       return db;
     })();
@@ -39,13 +36,7 @@ async function queryRows(sql) {
   }
 }
 
-/**
- * What each column means, from the footer of the report being opened.
- *
- * One key holding the whole map as JSON. The per-field metadata the file also
- * carries: DuckDB drops field metadata and `parquet_schema()` does not expose it, so the
- * footer is the only copy a browser can get at.
- */
+/** What each column means, from the footer of the report being opened: one key holding the map as JSON. DuckDB drops field metadata, so the footer is the only copy. */
 async function readFooter(file) {
   try {
     var rows = await queryRows(
@@ -76,17 +67,9 @@ async function registerReport(buffer) {
 }
 
 /**
- * The columns each kind of deep row is read for, so a query can ask for them by name.
- *
- * Most rows of a report are deep rows. One real batch has 677k contacts and 197k distances
- * against 49k instances. `SELECT *` would build an object for each of them, with a key for
- * every one of the report's seventy columns, but `adapt` reads only five or nine of them.
- * The other sixty-odd are null on those rows, because they belong to the rows above.
- * Building them was most of the minute a real report took to open, and most of the two
- * gigabytes it took to hold.
- *
- * Baseline rows are left out on purpose. There are only a handful per object, and they come
- * through the whole-row read with the object and entity rows.
+ * The columns each kind of deep row is read for.
+ * Most rows are deep (one batch: 677k contacts, 197k distances, 49k instances). SELECT * would build seventy keys per row, where `adapt` reads five or nine.
+ * Baseline rows are not here: there are few per object and they come with the object and entity rows.
  */
 var DEEP_COLUMNS = {
   distance: ['object_id', 'distance_entity', 'distance_label', 'distance_target',

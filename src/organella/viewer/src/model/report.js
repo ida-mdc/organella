@@ -1,32 +1,15 @@
-//
-// One table of typed rows becomes the four populations the sections ask about.
-// Two things happen on the way, and both are why the sections read from it and
-// do not query SQL directly:
-//
-//   * a deep row carries only `object_id` and what was measured, so the group,
-//     the provenance and the structure's kind are joined back on from the row
-//     above it — that join is also what makes a deep row honour the filter;
-//   * distances are long (one row per instance x target, because target names
-//     come from the data), and every question here is per instance: "how far is
-//     this mito from the nucleus AND from the membrane" reads two columns of one
-//     row, not two rows. So they are widened onto the instance they belong to.
-//
-// After this the sections read plain objects with the columns their charts name.
+// One table of typed rows becomes the four populations the sections ask about. Sections read from here, not from SQL:
+//   * a deep row has only `object_id` and what was measured; the group, provenance and structure kind are joined back on from the row above, which is also what makes it honour the filter;
+//   * distances are long (one row per instance x target) but every question is per instance, so they are widened onto the instance.
 
 var INSTANCE_PREFIX = 'instance_';
 
-/**
- * A name from the report, as a string, or '' where there is none.
- *
- * `String(undefined)` is the literal word "undefined", and a name is exactly where that
- * ends up on screen: as a structure in a selector, in the heading it fills, and in every
- * sentence built from it. A row with no name is dropped instead, and said so once.
- */
 /** 2 or 3, as the object row's spatial_dims column says; null when it holds none. */
 function dimsOfObject(row) {
   return row.spatial_dims != null ? Number(row.spatial_dims) : null;
 }
 
+/** A name from the report as a string, or '' for none; "undefined" must not reach the screen. */
 function nameOf(value) {
   return value === null || value === undefined ? '' : String(value);
 }
@@ -49,22 +32,13 @@ function distColumnsFor(target) {
     histMin: 'distance_to_' + target + '_hist_min_um',
     histMax: 'distance_to_' + target + '_hist_max_um',
     hist: 'distance_to_' + target + '_hist_um',
-    // The same distance read at the instance's skeleton tips: how close its *end* gets,
-    // where `min` is how close any part of it gets.
+    // The same distance read at the skeleton tips (its end); `min` is any part of it.
     end:  'distance_to_' + target + '_end_um',
     endFar: 'distance_to_' + target + '_end_far_um'
   };
 }
 
-/**
- * Refuse a parquet this page cannot read, and say which kind of unreadable it is.
- *
- * Three kinds, and each sends the reader somewhere different: a file that is not a report
- * at all, a report from before the rows were typed - instances and contacts were list
- * columns on the object row - and a report with nothing in it, which a run where every
- * object failed writes: a valid parquet with no columns, whose own error message
- * ("Need at least one non-root column") says nothing about the run.
- */
+/** Refuse a parquet this page cannot read: not a report, a report from before rows were typed, or one with no columns (a run where every object failed). */
 function checkReadable(rows, label) {
   var cols = rows.length ? Object.keys(rows[0]) : [];
   if (!rows.length) {
@@ -103,9 +77,7 @@ function adapt(rows) {
   var dims = uniq(objectRows.map(dimsOfObject).filter(function(d){ return d != null; }));
   report.planar = dims.length > 0 && dims.every(function(d){ return d === 2; });
   report.mixedDims = dims.length > 1;
-  // Whether a mask bounds the object decides what it is called and what can be said about it.
-  // With no mask it has no extent of its own, and that column is already absent. It still has a
-  // centre, the middle of everything segmented, so the polarity columns are there either way.
+  // A bounding mask decides the noun. Without one there is no extent column; the polarity columns exist either way (centre of everything segmented).
   settleNoun(report.givenNoun,
              objectRows.some(function(r){ return r.object_mask_name != null; }));
 
@@ -133,7 +105,7 @@ function adapt(rows) {
     });
   });
 
-  // ── instances, with instance_* read as the metric it is ──────────────────
+  // Instances, with instance_* read as the metric.
   var instanceCols = {};
   report.instances = instanceRows.map(function(r) {
     var out = {
@@ -155,7 +127,7 @@ function adapt(rows) {
     return out;
   });
 
-  // ── distances, widened onto the instance they were measured from ─────────
+  // Distances, widened onto their instance.
   var byInstance = {};
   report.instances.forEach(function(r) { byInstance[r.object_id + '|' + r.entity_name + '|' + r.label_id] = r; });
   var targets = {};
@@ -185,11 +157,7 @@ function adapt(rows) {
   report.distTargets = Object.keys(targets).sort();
   report.cols = Object.keys(instanceCols);
 
-  // ── the chance distributions, by the object and structure they are of ────
-  //
-  // Held as a map of its own, not widened onto anything: there is one per object x target,
-  // not one per instance, and every panel that reads it reads it for a whole facet at
-  // once.
+  // The chance distributions, by object and structure. One per object x target, so a map of their own.
   report.chance = {};
   // Per object x structure, and both change with the report.
   report.polarOffsets = {};
@@ -209,7 +177,7 @@ function adapt(rows) {
     };
   });
 
-  // ── contacts: both instances of a pair are of one structure ──────────────
+  // Contacts: both instances of a pair are of one structure.
   report.contacts = contactRows.map(function(r) {
     return {
       object_id: String(r.object_id),
@@ -233,13 +201,7 @@ function groupNames() { return uniq(report.objects.map(function(r){ return r.gro
 
 function kindOrder(kind) { return kind === 'mask' ? 0 : 1; }
 
-/**
- * The mask that bounds every object, where they all agree on one.
- *
- * The radius of a circular map can be read to it instead of from the centre, which is the
- * comparable way round: cells differ in size, so "0.4 µm inside the membrane" means the
- * same thing in all of them where "5 µm from the centre" does not.
- */
+/** The mask that bounds every object, where they agree on one. A map can be read to it: depth inside it compares between cells. */
 function boundingMaskName() {
   var names = uniq(report.objects.map(function(o){ return o.object_mask_name; }).filter(Boolean));
   return names.length === 1 ? names[0] : null;

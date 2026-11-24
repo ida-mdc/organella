@@ -21,13 +21,7 @@ function axisValue(object, prefix, axis) {
   return v != null ? v : object[prefix + '_' + axis.toLowerCase()];
 }
 
-/** The region a structure's share is measured against, and where that number came from.
- *
- * A bounded object has an extent of its own, and that is the denominator: the share *of the
- * cell*. Without a mask there is no cell, but there is still the region that was analysed,
- * so the denominator is that box and the chart says which it used, and does not quietly
- * normalise to the segmented total and call the result a share of something.
- */
+/** The region a structure's share is measured against. A bounded object's own extent is the denominator; without a mask it is the analysed box, and the chart says which. */
 function analysedExtent(object) {
   if (!object) return null;
   var own = object.object_volume_um3 != null ? object.object_volume_um3 : object.object_area_um2;
