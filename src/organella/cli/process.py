@@ -12,7 +12,7 @@ import dask
 
 from organella.control.run.process import process
 from organella.cli.group import UserError, main
-from organella.view.geometry import workers
+from organella.model.geometry import workers
 from organella.cli.options import (
     check_structures, distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
     source_options, statistics_options,

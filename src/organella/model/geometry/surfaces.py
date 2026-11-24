@@ -18,9 +18,9 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.measure import find_contours, marching_cubes
 
-from organella.view.geometry import levels
-from organella.view.geometry.levels import DECIMATION_AGGRESSION, decimated, pieces
-from organella.view.geometry.payloads import quantised_payload
+from organella.model.geometry import levels
+from organella.model.geometry.levels import DECIMATION_AGGRESSION, decimated, pieces
+from organella.model.geometry.payloads import quantised_payload
 
 log = logging.getLogger(__name__)
 

@@ -2,8 +2,9 @@ import numpy as np
 import pytest
 from skimage.measure import marching_cubes
 
-from organella.view.geometry import multires, workers
-from organella.view.geometry.payloads import quantised_payload
+from organella.view.geometry import multires
+from organella.model.geometry import workers
+from organella.model.geometry.payloads import quantised_payload
 
 
 def _double(value):

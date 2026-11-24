@@ -10,7 +10,7 @@ from organella.control.run.process import process
 from organella.model.core.source import SampleRef
 from organella.model.core.settings import Settings, parse_geometry_as
 from organella.model.core import Kind, Sample, Structure, VoxelSize
-from organella.view.geometry.rows import ellipsoid_of
+from organella.model.geometry.rows import ellipsoid_of
 from organella.view.geometry.writer import FILENAME, GeometryWriter
 from organella.model.measure import DEFAULT
 from organella.model.measure.per_label import counts_and_centroids

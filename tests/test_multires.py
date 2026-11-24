@@ -11,10 +11,11 @@ import polars as pl
 import pytest
 from skimage.measure import marching_cubes
 
-from organella.view.geometry import levels as mesh_levels, multires
-from organella.view.geometry.archive import INDEX_NAME, read_3tz, write_3tz
-from organella.view.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.view.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
+from organella.model.geometry import levels as mesh_levels
+from organella.view.geometry import multires
+from organella.model.geometry.archive import INDEX_NAME, read_3tz, write_3tz
+from organella.model.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.model.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
 
 
 def read_glb(data: bytes):
@@ -270,7 +271,7 @@ def sheet_mask():
 
 
 def test_thin_sheet_levels_come_from_field():
-    from organella.view.geometry.surfaces import generate_mesh_levels
+    from organella.model.geometry.surfaces import generate_mesh_levels
     payload, coarser = generate_mesh_levels(sheet_mask(), (0, 0, 0), (0.02,) * 3, coarser=4, coarsest_vertices=500, min_vertices=1000)
     xyz, faces = decode_quantised(payload)
     assert len(coarser) >= 2
@@ -292,7 +293,7 @@ def open_edges(faces):
 
 
 def test_full_box_mask_levels_are_closed():
-    from organella.view.geometry.surfaces import generate_mesh_levels
+    from organella.model.geometry.surfaces import generate_mesh_levels
     mask = sheet_mask()
     mask[:, :, 0] = True            # touching the box on every side, as a structure cut off by the volume does
     mask[0], mask[-1], mask[:, 0], mask[:, -1] = True, True, True, True
@@ -302,7 +303,7 @@ def test_full_box_mask_levels_are_closed():
 
 
 def test_a_small_mask_gets_no_coarser_meshes():
-    from organella.view.geometry.surfaces import generate_mesh_levels
+    from organella.model.geometry.surfaces import generate_mesh_levels
     ball = np.zeros((20, 20, 20), bool)
     ball[5:15, 5:15, 5:15] = True
     assert generate_mesh_levels(ball, (0, 0, 0), (0.1,) * 3, coarser=4)[1] == []

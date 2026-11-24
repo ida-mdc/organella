@@ -15,7 +15,7 @@ from pathlib import Path
 import DracoPy
 import numpy as np
 
-from organella.view.geometry import archive
+from organella.model.geometry import archive
 
 # Position bits of a tile's Draco stream, on the box of the fragment: at the sizes of a fragment this is well below a voxel.
 POSITION_BITS = 14
