@@ -47,7 +47,7 @@ def report_path(object_folder, tmp_path_factory) -> Path:
     from organella.run.process import process
     from organella.model.core.settings import Settings
     from organella.model.measure import DEFAULT
-    from organella.report.sink import ParquetSink
+    from organella.view.report.sink import ParquetSink
     from organella.model.sources import FolderSource
 
     out = tmp_path_factory.mktemp("report") / "report.parquet"
@@ -80,7 +80,7 @@ def multires_report(synthetic_reports, tmp_path_factory) -> Path:
     from click.testing import CliRunner
 
     from organella.cli import main
-    from organella.geometry import multires
+    from organella.view.geometry import multires
 
     source = synthetic_reports["3d"]
     folder = tmp_path_factory.mktemp("multires3d")

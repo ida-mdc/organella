@@ -14,10 +14,10 @@ from pathlib import Path
 
 import numpy as np
 
-from organella.geometry import archive, workers
-from organella.geometry.levels import COARSEST_VERTICES, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Level, cut_levels, level_meshes
-from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.geometry.tileset import write_tileset
+from organella.view.geometry import archive, workers
+from organella.view.geometry.levels import COARSEST_VERTICES, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Level, cut_levels, level_meshes
+from organella.view.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.view.geometry.tileset import write_tileset
 
 DIRNAME = "tiles"
 # Where a row carries the coarser meshes the writer made from the distance field, until its levels are built.

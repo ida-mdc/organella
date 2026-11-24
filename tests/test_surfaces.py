@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from organella.geometry.rows import ellipsoid_of
-from organella.geometry.surfaces import ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
+from organella.view.geometry.rows import ellipsoid_of
+from organella.view.geometry.surfaces import ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
 from test_payloads import decode
 
 

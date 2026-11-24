@@ -7,7 +7,7 @@ import pytest
 from organella.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.measure import DEFAULT
-from organella.report.sink import ParquetSink
+from organella.view.report.sink import ParquetSink
 from organella.model.sources import FolderSource
 
 
@@ -43,10 +43,10 @@ def test_every_column_that_has_a_meaning_carries_it_in_the_footer_and_on_the_fie
 
 def test_no_column_goes_undescribed_and_the_metrics_page_is_the_text_the_report_carries(written):
     from pathlib import Path
-    from organella.report.column_descriptions import description_of, metrics_markdown
+    from organella.view.report.column_descriptions import description_of, metrics_markdown
     assert [c for c in pl.read_parquet(written).columns if not description_of(c)] == []
     assert (Path(__file__).parent.parent / "docs" / "metrics.md").read_text() == metrics_markdown(), \
-        "regenerate it: python -m organella.report.column_descriptions docs/metrics.md"
+        "regenerate it: python -m organella.view.report.column_descriptions docs/metrics.md"
 
 
 def test_structures_named_in_the_colour_file_are_coloured_and_the_others_are_left_to_the_page(written):
@@ -55,7 +55,7 @@ def test_structures_named_in_the_colour_file_are_coloured_and_the_others_are_lef
 
 
 def test_a_colour_file_that_is_not_colours_is_refused_with_the_name_that_is_wrong(tmp_path):
-    from organella.report.colours import colours_from_file
+    from organella.view.report.colours import colours_from_file
 
     bad = tmp_path / "c.json"
     bad.write_text('{"mito": "red"}')
@@ -66,7 +66,7 @@ def test_a_colour_file_that_is_not_colours_is_refused_with_the_name_that_is_wron
 
 
 def test_a_description_can_be_added_afterwards_and_the_rest_of_the_report_is_untouched(written, tmp_path):
-    from organella.report.file import read_report, set_description
+    from organella.view.report.file import read_report, set_description
     copy = tmp_path / "copy.parquet"
     copy.write_bytes(written.read_bytes())
     rows_before, footer_before = read_report(copy)
@@ -78,7 +78,7 @@ def test_a_description_can_be_added_afterwards_and_the_rest_of_the_report_is_unt
 
 
 def test_a_palette_can_be_tried_on_a_report_that_exists_and_names_it_does_not_have_are_ignored(written, tmp_path):
-    from organella.report.file import read_report, recolour
+    from organella.view.report.file import read_report, recolour
     copy = tmp_path / "copy2.parquet"
     copy.write_bytes(written.read_bytes())
     assert recolour(copy, {"wall": "#112233", "mito": "#445566", "not-here": "#000000"}) == 2
@@ -96,7 +96,7 @@ def _report_of(parent, out):
 
 def test_reports_of_separate_runs_merge_into_the_report_one_run_over_all_of_them_would_write(object_folder, tmp_path):
     import shutil
-    from organella.report.file import merge_reports, read_report
+    from organella.view.report.file import merge_reports, read_report
     first, second, together = tmp_path / "one", tmp_path / "two", tmp_path / "both"
     for parent, name in ((first, "cell_a"), (second, "cell_b"), (together, "cell_a"), (together, "cell_b")):
         shutil.copytree(object_folder, parent / name)
@@ -113,7 +113,7 @@ def test_reports_of_separate_runs_merge_into_the_report_one_run_over_all_of_them
 
 
 def test_an_object_in_two_reports_is_refused_and_so_is_nothing_to_merge(written, tmp_path):
-    from organella.report.file import merge_reports
+    from organella.view.report.file import merge_reports
     with pytest.raises(ValueError, match="cell_a is in both"):
         merge_reports([written, written], tmp_path / "x.parquet")
     with pytest.raises(ValueError, match="no reports"):

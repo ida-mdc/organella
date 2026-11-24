@@ -6,8 +6,8 @@ from typing import Mapping, Sequence
 
 import polars as pl
 
-from organella.report.file import cast_null_columns, coloured, write_report
-from organella.report.footer import RunInfo, run_footer
+from organella.view.report.file import cast_null_columns, coloured, write_report
+from organella.view.report.footer import RunInfo, run_footer
 
 
 

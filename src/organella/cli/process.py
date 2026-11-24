@@ -8,14 +8,14 @@ import dask
 
 from organella.run.process import process
 from organella.cli.group import main
-from organella.geometry import workers
+from organella.view.geometry import workers
 from organella.cli.options import (
     distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
-from organella.geometry.writer import GeometryWriter
+from organella.view.geometry.writer import GeometryWriter
 from organella.model.measure import DEFAULT, Statistics
-from organella.report.sink import ParquetSink
+from organella.view.report.sink import ParquetSink
 from organella.run.parts import ParquetParts
 
 

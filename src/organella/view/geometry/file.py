@@ -6,8 +6,8 @@ from pathlib import Path
 
 import polars as pl
 
-from organella.geometry.payloads import payload_counts
-from organella.geometry.rows import CARRIED
+from organella.view.geometry.payloads import payload_counts
+from organella.view.geometry.rows import CARRIED
 
 _TEXT, _INT, _FLOAT, _BLOB = pl.Utf8, pl.Int64, pl.Float64, pl.Binary
 # The geometry file's columns in file order, with their types. The payload headers are columns of their own, so how big a

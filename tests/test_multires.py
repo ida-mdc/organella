@@ -11,10 +11,10 @@ import polars as pl
 import pytest
 from skimage.measure import marching_cubes
 
-from organella.geometry import levels as mesh_levels, multires
-from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
-from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
+from organella.view.geometry import levels as mesh_levels, multires
+from organella.view.geometry.archive import INDEX_NAME, read_3tz, write_3tz
+from organella.view.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.view.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
 
 
 def read_glb(data: bytes):
@@ -189,9 +189,9 @@ def test_a_run_writes_levels_for_its_big_meshes_and_none_when_asked_not_to(tmp_p
     from organella.run.process import process
     from organella.model.core.settings import Settings, parse_geometry_as
     from organella.model.core import Kind, Sample, Structure, VoxelSize
-    from organella.geometry.writer import FILENAME, GeometryWriter
+    from organella.view.geometry.writer import FILENAME, GeometryWriter
     from organella.model.measure import DEFAULT
-    from organella.report.sink import ParquetSink
+    from organella.view.report.sink import ParquetSink
 
     z, y, x = np.indices((70, 70, 70))
     ball = ((z - 35) ** 2 + (y - 35) ** 2 + (x - 35) ** 2 <= 30 ** 2) * (1 + 0.15 * np.sin(z / 2.0) * np.cos(y / 2.5) > 0)
@@ -270,7 +270,7 @@ def sheet_mask():
 
 
 def test_a_thin_sheet_mask_gets_coarse_levels_sampled_from_its_field_that_still_cover_it():
-    from organella.geometry.surfaces import generate_mesh_levels
+    from organella.view.geometry.surfaces import generate_mesh_levels
     payload, coarser = generate_mesh_levels(sheet_mask(), (0, 0, 0), (0.02,) * 3, coarser=4, coarsest_vertices=500, min_vertices=1000)
     xyz, faces = decode_quantised(payload)
     assert len(coarser) >= 2
@@ -292,7 +292,7 @@ def open_edges(faces):
 
 
 def test_every_coarse_level_of_a_mask_that_fills_its_box_is_a_closed_surface():
-    from organella.geometry.surfaces import generate_mesh_levels
+    from organella.view.geometry.surfaces import generate_mesh_levels
     mask = sheet_mask()
     mask[:, :, 0] = True            # touching the box on every side, as a structure cut off by the volume does
     mask[0], mask[-1], mask[:, 0], mask[:, -1] = True, True, True, True
@@ -302,7 +302,7 @@ def test_every_coarse_level_of_a_mask_that_fills_its_box_is_a_closed_surface():
 
 
 def test_a_small_mask_gets_no_coarser_meshes():
-    from organella.geometry.surfaces import generate_mesh_levels
+    from organella.view.geometry.surfaces import generate_mesh_levels
     ball = np.zeros((20, 20, 20), bool)
     ball[5:15, 5:15, 5:15] = True
     assert generate_mesh_levels(ball, (0, 0, 0), (0.1,) * 3, coarser=4)[1] == []

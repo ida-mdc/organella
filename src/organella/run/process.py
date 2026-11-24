@@ -10,13 +10,13 @@ import polars as pl
 
 from organella.model.core import RowType, Sample
 from organella.model.core.source import SampleSource
-from organella.geometry.writer import GeometryWriter
+from organella.view.geometry.writer import GeometryWriter
 from organella.model.measure.protocol import Measurement
 from organella.model.measure.prepare import prepared
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Shared
-from organella.report.footer import RunInfo
-from organella.report.sink import ParquetSink
+from organella.view.report.footer import RunInfo
+from organella.view.report.sink import ParquetSink
 from organella.run.parts import ParquetParts
 
 log = logging.getLogger(__name__)

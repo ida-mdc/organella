@@ -16,8 +16,8 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from organella.geometry import workers
-from organella.geometry.tileset import glb
+from organella.view.geometry import workers
+from organella.view.geometry.tileset import glb
 
 # A mesh with fewer vertices than this is not worth fragmenting: one payload in the geometry file is as cheap.
 MIN_VERTICES = 6_000

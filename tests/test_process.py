@@ -10,7 +10,7 @@ from conftest import VOXEL_UM
 from organella.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.measure import DEFAULT
-from organella.report.sink import ParquetSink
+from organella.view.report.sink import ParquetSink
 from organella.model.sources import FolderSource
 
 
@@ -67,7 +67,7 @@ def test_a_sample_of_masks_alone_is_measured_with_its_geometry(tmp_path, object_
     """No labelled structure means no instance, distance or contact rows: frames with columns and no rows."""
     import shutil
 
-    from organella.geometry.writer import GeometryWriter
+    from organella.view.geometry.writer import GeometryWriter
     from organella.model.sources import FolderSource
     parent = tmp_path / "batch"
     shutil.copytree(object_folder, parent / "cell_m")

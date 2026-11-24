@@ -192,7 +192,7 @@ def test_cells_run_as_separate_jobs_one_manifest_each_join_into_the_report_of_th
     merged = tmp_path / "merged.parquet"
     result = CliRunner().invoke(main, ["merge", str(tmp_path / "reports" / "cell_a.parquet"), str(tmp_path / "reports" / "cell_b.parquet"), "-o", str(merged)])
     assert result.exit_code == 0, result.output
-    from organella.report.file import read_report
+    from organella.view.report.file import read_report
     rows, _ = read_report(merged)
     assert sorted(rows["object_id"].unique().to_list()) == ["cell_a", "cell_b"]
     assert all((meshes / name / "geometry.parquet").is_file() for name in ("cell_a", "cell_b"))

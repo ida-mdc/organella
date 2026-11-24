@@ -34,7 +34,7 @@ def page_command(output: Path) -> None:
 @click.argument("palette", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def colours_command(report: Path, palette: Path) -> None:
     """Recolour the structures of an existing report from a JSON palette, without measuring anything again."""
-    from organella.report.file import recolour
+    from organella.view.report.file import recolour
 
     click.echo(f"{recolour(report, read_colours(palette))} structure(s) coloured in {report}")
 
@@ -44,7 +44,7 @@ def colours_command(report: Path, palette: Path) -> None:
 @click.option("-o", "--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="Where the merged report goes.")
 def merge_command(reports: tuple[Path, ...], output: Path) -> None:
     """Join reports of different objects, measured in separate runs, into one. An object may be in only one of them."""
-    from organella.report.file import merge_reports
+    from organella.view.report.file import merge_reports
 
     click.echo(f"{merge_reports(reports, output)} object(s) from {len(reports)} report(s) written to {output}")
 
@@ -54,7 +54,7 @@ def merge_command(reports: tuple[Path, ...], output: Path) -> None:
 @click.argument("text")
 def describe_command(report: Path, text: str) -> None:
     """Add a description to an existing report: what the data is and who it credits, shown above its first section."""
-    from organella.report.file import set_description
+    from organella.view.report.file import set_description
 
     set_description(report, text)
     click.echo(f"description written to {report}")

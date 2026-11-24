@@ -10,11 +10,11 @@ from organella.run.process import process
 from organella.model.core.source import SampleRef
 from organella.model.core.settings import Settings, parse_geometry_as
 from organella.model.core import Kind, Sample, Structure, VoxelSize
-from organella.geometry.rows import ellipsoid_of
-from organella.geometry.writer import FILENAME, GeometryWriter
+from organella.view.geometry.rows import ellipsoid_of
+from organella.view.geometry.writer import FILENAME, GeometryWriter
 from organella.model.measure import DEFAULT
 from organella.model.measure.per_label import counts_and_centroids
-from organella.report.sink import ParquetSink
+from organella.view.report.sink import ParquetSink
 
 
 class OneSample:
@@ -174,7 +174,7 @@ def test_an_instance_past_the_voxel_cap_is_meshed_from_every_nth_voxel_and_still
 
 
 def test_geometry_written_by_another_version_of_the_meshing_code_is_made_again_even_when_reuse_is_asked(tmp_path, monkeypatch):
-    from organella.geometry import writer
+    from organella.view.geometry import writer
 
     settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     destination = tmp_path / "m" / "cell_a" / FILENAME

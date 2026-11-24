@@ -5,7 +5,7 @@ import pytest
 from click.testing import CliRunner
 
 from organella.cli import main
-from organella.report.file import read_report
+from organella.view.report.file import read_report
 
 
 def run(*args):
