@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from organella.cli.group import main
-from organella.cli.options import parse_voxel_size
+from organella.cli.options import check_groups, parse_voxel_size
 from organella.model.core import Kind
 from organella.model.sources.survey import survey
 
@@ -24,6 +24,7 @@ def dry_run_command(input: Path, groups, object_mask: str | None, voxel_size_um)
 
     Exits 1 if any object cannot be analysed.
     """
+    check_groups(input, groups)
     objects = survey(input, groups, object_mask, voxel_size_um is not None)
     if not objects:
         click.echo(f"No object folders found under {input}.")

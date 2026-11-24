@@ -56,6 +56,23 @@ def survey(root: Path, groups: Sequence[str] = (), object_mask: str | None = Non
             entry.errors.append("structures differ in shape: " + ", ".join(f"{n} {s}" for n, (_, s, _) in sorted(entry.entities.items())))
         if object_mask and object_mask not in entry.entities:
             entry.errors.append(f"no object mask named '{object_mask}' (the structures are {', '.join(sorted(entry.entities)) or 'none'})")
-        if not voxel_size_given and not any(voxel_size_from_file(p) for p in [files.source_image, *(f.path for f in files.entities)] if p):
+        if not voxel_size_given and not _has_voxel_size(files, entry):
             entry.errors.append("no voxel size in the files: pass --voxel-size-um")
+    return found
+
+
+def _has_voxel_size(files, entry: ObjectSurvey) -> bool:
+    """Whether any file of the object records a voxel size. A file that cannot be read is an error on the object, once."""
+    found = False
+    for path in [files.source_image, *(f.path for f in files.entities)]:
+        if path is None:
+            continue
+        try:
+            found = found or bool(voxel_size_from_file(path))
+        except Exception as error:
+            message = f"{path.name}: cannot read its header ({type(error).__name__}: {error})"
+            if path == files.source_image:
+                message += ". If it is not the source image, rename it or move it out of the folder"
+            if message not in entry.errors and not any(e.startswith(f"{path.name}: cannot read") for e in entry.errors):
+                entry.errors.append(message)
     return found

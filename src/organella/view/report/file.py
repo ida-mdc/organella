@@ -80,7 +80,7 @@ def merge_reports(sources: Sequence[Path], output: Path) -> int:
     for path, (rows, _) in zip(sources, parts):
         for object_id in rows["object_id"].unique().to_list():
             if object_id in seen:
-                raise ValueError(f"object {object_id} is in both {seen[object_id]} and {path}")
+                raise ValueError(f"{object_id} is in both {seen[object_id]} and {path}: an object may be in only one report.")
             seen[object_id] = path
     rows = pl.concat([r for r, _ in parts], how="diagonal_relaxed").sort("object_id", "obs_level", maintain_order=True)
     rows = cast_null_columns(rows)

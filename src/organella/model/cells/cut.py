@@ -40,6 +40,8 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
     Each cell's folder holds a manifest and its mask. ``process`` reads the pixels it needs from the store itself.
     ``max_membrane_um`` is None for no limit. ``say`` is told what is being done, one line at a time.
     """
+    if "://" not in store and not Path(store).exists():
+        raise FileNotFoundError(f"No N5 or Zarr store at {store}.")
     # Array paths are given with or without slashes; from here on they are written the way a store lists them.
     source, membrane, seed = (_array_path(a) for a in (source, membrane, seed))
     outside = _array_path(outside) if outside else None

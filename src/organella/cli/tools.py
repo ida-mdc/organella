@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from organella.cli.group import main
+from organella.cli.group import UserError, main
 from organella.cli.options import read_colours
 
 
@@ -46,7 +46,13 @@ def merge_command(reports: tuple[Path, ...], output: Path) -> None:
     """Join reports of different objects, measured in separate runs, into one. An object may be in only one of them."""
     from organella.view.report.file import merge_reports
 
-    click.echo(f"{merge_reports(reports, output)} object(s) from {len(reports)} report(s) written to {output}")
+    if any(output.resolve() == report.resolve() for report in reports):
+        raise UserError(f"{output} is also an input: write the merged report to another file.")
+    try:
+        merged = merge_reports(reports, output)
+    except ValueError as error:
+        raise UserError(str(error)) from error
+    click.echo(f"{merged} object(s) from {len(reports)} report(s) written to {output}")
 
 
 @main.command("describe")

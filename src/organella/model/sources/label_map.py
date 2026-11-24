@@ -26,7 +26,7 @@ def split_label_map(structures: Mapping[str, Structure], label_map: Mapping[int,
     if target is None:
         if len(labelled) != 1:
             raise ValueError(f"--label-map needs to know which structure to split: there are {len(labelled)} labelled structures "
-                             f"({', '.join(sorted(structures)) or 'none'}). Name one with --label-map-entity.")
+                             f"({', '.join(sorted(s.name for s in labelled)) or 'none'}). Name one with --label-map-entity.")
         target = labelled[0]
     present = set(da.unique(target.data).compute().tolist())
     rest = {n: s for n, s in structures.items() if s is not target}

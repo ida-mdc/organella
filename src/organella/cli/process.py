@@ -11,10 +11,10 @@ import click
 import dask
 
 from organella.control.run.process import process
-from organella.cli.group import main
+from organella.cli.group import UserError, main
 from organella.view.geometry import workers
 from organella.cli.options import (
-    distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
+    check_structures, distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
 from organella.view.geometry.writer import GeometryWriter
@@ -52,7 +52,11 @@ def _scheduler(address: str | None):
         from distributed import Client
     except ImportError:
         raise click.UsageError("--scheduler needs the distributed package: uv sync --extra distributed") from None
-    with Client(address) as client:
+    try:
+        client = Client(address)
+    except (OSError, TimeoutError) as error:
+        raise UserError(f"--scheduler: cannot reach a scheduler at {address} ({error}). Start one with `dask scheduler`, or leave the option out.") from None
+    with client:
         click.echo(f"running on {len(client.scheduler_info()['workers'])} worker(s) of {address}")
         yield
 
@@ -105,12 +109,14 @@ def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path |
                     **options) -> None:
     """Measure a folder of objects, or a Zarr or N5 store described by a manifest, and write one report."""
     started = time.time()
+    check_structures(input, options["groups"], skeletons=options["skeletons"], baseline_exclude=options["baseline_exclude"])
+    samples = source_from(input, options)
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
     sink = ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
     measurements = (Statistics(),) if options["no_instances"] else DEFAULT
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
-        failures = process(source_from(input, options), measurements, sink,
+        failures = process(samples, measurements, sink,
                            settings_from(options, geometry=with_mesh), geometry, parts_for(output, resume))
     _finish(failures, _summary(output, started, meshes if with_mesh else None))
 
@@ -126,6 +132,7 @@ def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path |
 @geometry_options
 def mesh_command(input: Path, out_dir: Path, threads: int | None, mesh_workers: int | None, scheduler: str | None, **options) -> None:
     """Write the 3D geometry alone, for a report you already have: it measures only what the geometry carries and writes no report."""
+    check_structures(input, options["groups"], skeletons=options["skeletons"])
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(source_from(input, options), (Statistics(),), None, settings_from(options, geometry=True),
                            GeometryWriter(out_dir, options["reuse_geometry"]))

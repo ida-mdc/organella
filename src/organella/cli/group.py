@@ -7,6 +7,12 @@ import click
 from organella import __version__
 
 
+class UserError(click.ClickException):
+    """A mistake in what the user passed: one line, ``Error: ...``, exit code 2 like any usage error."""
+
+    exit_code = 2
+
+
 @click.group()
 @click.version_option(__version__, prog_name="organella")
 @click.option("-v", "--verbose", is_flag=True, envvar="ORGANELLA_VERBOSE", help="Print a traceback for every failed object.")

@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from organella.model.cells.cut import cut_cells
-from organella.cli.group import main
+from organella.cli.group import UserError, main
 
 
 @main.command("cells")
@@ -47,4 +47,4 @@ def cells_command(store, out_dir, source, entities, instances, mask_names, membr
                   min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,   # 0 on the command line is off
                   prefix=prefix, wall_voxels=wall_voxels, drop_edge=drop_edge, say=click.echo)
     except (ValueError, FileNotFoundError) as error:
-        raise click.ClickException(str(error)) from error
+        raise UserError(str(error)) from error

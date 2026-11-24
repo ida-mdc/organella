@@ -8,9 +8,11 @@ import click
 
 from organella.model.core.settings import Settings, SkeletonParams, parse_geometry_as
 from organella.model.core import normalised
+from organella.cli.group import UserError
 from organella.view.report.colours import colours_from_file
 from organella.model.sources import open_source
 from organella.model.sources.arrays import DEFAULT_CACHE_BYTES
+from organella.model.sources.survey import survey
 from organella.model.sources.label_map import read_label_map
 
 
@@ -21,13 +23,34 @@ def _names(_ctx, _param, value: str | None) -> frozenset[str]:
 
 def _sigma(_ctx, _param, value: str) -> float | tuple[float, ...]:
     """``0.7`` or ``Z,Y,X``."""
-    numbers = tuple(float(v) for v in value.split(","))
+    try:
+        numbers = tuple(float(v) for v in value.split(","))
+    except ValueError:
+        numbers = ()
+    if len(numbers) not in (1, 3) or any(n < 0 for n in numbers):
+        raise UserError(f"--mesh-smooth-sigma: expected a number like 0.7 or Z,Y,X like 1,0.7,0.7 (not negative), got {value!r}.")
     return numbers[0] if len(numbers) == 1 else numbers
 
 
 def parse_voxel_size(_ctx, _param, value: str | None) -> tuple[float, ...] | None:
     """``Z,Y,X`` (or ``Y,X``) in µm."""
-    return tuple(float(v) for v in value.split(",")) if value else None
+    if not value:
+        return None
+    try:
+        numbers = tuple(float(v) for v in value.split(","))
+    except ValueError:
+        numbers = ()
+    if len(numbers) not in (2, 3) or any(not n > 0 for n in numbers):
+        raise UserError(f"--voxel-size-um: expected positive numbers like 0.1,0.02,0.02 (Z,Y,X) or 0.02,0.02 (Y,X), got {value!r}.")
+    return numbers
+
+
+def check_groups(root: Path, groups: tuple[str, ...]) -> None:
+    """Every ``-p`` folder must exist under ``root``; the message lists the folders that do."""
+    for group in groups:
+        if not (root / group).is_dir():
+            found = sorted(c.name for c in root.iterdir() if c.is_dir()) if root.is_dir() else []
+            raise UserError(f"No folder '{group}' under {root}" + (f" (found: {', '.join(found)})." if found else "."))
 
 
 def _geometry_as(_ctx, _param, value: str) -> dict[str, str]:
@@ -35,6 +58,20 @@ def _geometry_as(_ctx, _param, value: str) -> dict[str, str]:
         return parse_geometry_as(value)
     except ValueError as error:
         raise click.BadParameter(str(error)) from error
+
+
+def check_structures(root: Path, groups: tuple[str, ...], **named: frozenset[str]) -> None:
+    """Each option in ``named`` (``skeletons``, ``baseline_exclude``) may only name a structure some object has.
+
+    Names are read from the file headers of a folder; a store or manifest is not checked here."""
+    if not root.is_dir() or not any(named.values()):
+        return
+    check_groups(root, groups)
+    known = {normalised(n) for entry in survey(root, groups) for n in entry.entities}
+    for option, names in named.items():
+        if names - known:
+            raise UserError(f"--{option.replace('_', '-')}: no object has a structure named {', '.join(sorted(names - known))}. "
+                            f"Structures: {', '.join(sorted(known)) or 'none'}.")
 
 
 def _group(*options: Callable) -> Callable:
@@ -89,7 +126,8 @@ geometry_options = _group(
     click.option("--mesh-smooth-sigma", default="0.7", show_default=True, callback=_sigma,
                  help="Smoothing before marching cubes: one number in voxels of the finest axis, or Z,Y,X; 0 is none."),
     click.option("--mesh-step-size", default=Settings.mesh_step_size, show_default=True, help="Marching-cubes step; 1 is full resolution."),
-    click.option("--mesh-target-reduction", default=Settings.mesh_target_reduction, show_default=True, help="Fraction of faces removed by decimation."),
+    click.option("--mesh-target-reduction", default=Settings.mesh_target_reduction, show_default=True,
+                 type=click.FloatRange(0, 1, max_open=True), help="Fraction of faces removed by decimation, from 0 up to but not including 1."),
     click.option("--mesh-level", type=float, help="Iso-surface level on the signed distance field (default 0)."),
     click.option("--mesh-max-vertices", default=Settings.mesh_max_vertices, show_default=True, help="Most vertices per surface; 0 is no cap."),
     click.option("--multires-min-vertices", default=Settings.multires_min_vertices, show_default=True,
@@ -117,6 +155,8 @@ def read_colours(path: Path | None) -> dict[str, str]:
 
 def source_from(path: Path, o: dict):
     """The samples a command reads, from its source options."""
+    if path.is_dir():
+        check_groups(path, o["groups"])
     return open_source(
         path, groups=o["groups"], object_mask=o["object_mask"], voxel_size_um=o["voxel_size_um"],
         cache_bytes=int(o["cache_gb"] * 2**30), entities=o["entities"],
