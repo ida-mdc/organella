@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
+import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
+
+import pyarrow.parquet as pq
 
 import click
 import dask
@@ -15,6 +19,7 @@ from organella.cli.options import (
 )
 from organella.view.geometry.writer import GeometryWriter
 from organella.model.measure import DEFAULT, Statistics
+from organella.view.report.file import STATS_KEY
 from organella.view.report.sink import ParquetSink
 from organella.control.run.parts import ParquetParts
 
@@ -62,10 +67,23 @@ def _mesh_workers(count: int | None, threads: int | None):
         workers.shutdown()
 
 
-def _finish(failures: dict[str, str]) -> None:
+def _finish(failures: dict[str, str], written: str | None = None) -> None:
+    """One line for what was written, one line per failed object, and exit code 1 if any object failed."""
+    if written:
+        click.echo(written)
     for sample_id, reason in failures.items():
         click.echo(f"failed {sample_id}: {reason}", err=True)
     raise SystemExit(1 if failures else 0)
+
+
+def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
+    """``Report written to X: 4 objects, 12.7 s``; none if this run wrote no report (every object failed)."""
+    if not output.is_file() or output.stat().st_mtime < started:
+        return None
+    raw = pq.read_metadata(output).metadata or {}
+    objects = json.loads(raw.get(STATS_KEY.encode(), b"{}")).get("n_objects", 0)
+    line = f"Report written to {output}: {objects} object{'' if objects == 1 else 's'}, {time.time() - started:.1f} s"
+    return line + (f"\nGeometry in {geometry}/" if geometry else "")
 
 
 @main.command("process")
@@ -86,13 +104,15 @@ def _finish(failures: dict[str, str]) -> None:
 def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path | None, resume: bool, threads: int | None, mesh_workers: int | None, scheduler: str | None,
                     **options) -> None:
     """Measure a folder of objects, or a Zarr or N5 store described by a manifest, and write one report."""
-    geometry = GeometryWriter(mesh_dir or output.with_name(output.stem + "_meshes"), options["reuse_geometry"]) if with_mesh else None
+    started = time.time()
+    meshes = mesh_dir or output.with_name(output.stem + "_meshes")
+    geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
     sink = ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
     measurements = (Statistics(),) if options["no_instances"] else DEFAULT
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(source_from(input, options), measurements, sink,
                            settings_from(options, geometry=with_mesh), geometry, parts_for(output, resume))
-    _finish(failures)
+    _finish(failures, _summary(output, started, meshes if with_mesh else None))
 
 
 @main.command("mesh")

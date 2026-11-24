@@ -36,13 +36,27 @@ def test_mesh_writes_the_geometry_alone(object_folder, tmp_path):
     assert (tmp_path / "g" / "cell_a" / "geometry.parquet").is_file() and not list(tmp_path.glob("*.parquet"))
 
 
-def test_process_exits_non_zero_and_says_which_object_failed(tmp_path, object_folder):
+def test_process_exits_non_zero_and_says_which_object_failed(tmp_path, object_folder, caplog):
     broken = tmp_path / "batch" / "x_broken"
     broken.mkdir(parents=True)
     import numpy as np, tifffile
     tifffile.imwrite(broken / "x_cell_mask.tif", np.ones((4, 4, 4), np.uint8))
     result = CliRunner().invoke(main, ["process", str(broken.parent), "-o", str(tmp_path / "r.parquet")])
-    assert result.exit_code == 1 and "failed x_broken" in result.output
+    assert result.exit_code == 1 and "failed x_broken" in result.output and "Traceback" not in result.output
+    assert "Traceback" not in caplog.text
+    CliRunner().invoke(main, ["-v", "process", str(broken.parent), "-o", str(tmp_path / "r.parquet")])
+    assert "Traceback" in caplog.text
+
+
+def test_process_prints_where_the_report_is_and_how_many_objects_it_holds(object_folder, tmp_path):
+    out = tmp_path / "s.parquet"
+    result = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach-um", "0.4")
+    assert f"Report written to {out}: 1 object, " in result.output
+
+
+def test_version_is_printed():
+    import organella
+    assert organella.__version__ in run("--version").output
 
 
 def test_page_writes_the_standalone_page_and_prints_where(tmp_path):
