@@ -24,6 +24,16 @@ def test_a_store_manifest_opens_a_cropped_sample(tmp_path):
     np.testing.assert_array_equal(sample.structures["mito"].data.compute(), data[2:6, :, :4])
 
 
+def test_manifest_group_is_the_samples_group(tmp_path):
+    root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
+    root.create_array("cell", data=np.ones((4, 4, 4), np.uint8), chunks=(4, 4, 4))
+    manifest = tmp_path / "cell_a.json"
+    manifest.write_text(json.dumps({"store": str(tmp_path / "cell.zarr"), "voxel_size_um": [0.1, 0.1, 0.1],
+                                    "entities": {"cell": "cell"}, "masks": ["cell"], "group": "lean"}))
+    (ref,) = StoreSource(manifest, object_mask="cell").samples()
+    assert ref.open().group == "lean"
+
+
 def test_older_manifest_form_opens(tmp_path):
     import tifffile
     root = zarr.open_group(tmp_path / "cell.zarr", mode="w")

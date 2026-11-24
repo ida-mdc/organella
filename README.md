@@ -172,6 +172,8 @@ my_cell/
 }
 ```
 
+An optional `"group": "lean"` puts the object in that group, as `-p` does for image folders.
+
 **Cells cut out of a published volume**
 
 Public segmentations rarely ship a filled cell. `organella cells` derives one mask per cell and writes one object folder

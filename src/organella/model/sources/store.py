@@ -87,7 +87,7 @@ class StoreSource:
         mask_name = self.object_mask or spec.get("object_mask")
         return Sample(
             id=sample_id,
-            group=None,
+            group=spec.get("group"),
             voxel_size=self._voxel_size(spec, arrays),
             structures=selected(structures, self.entities, mask_name),
             object_mask=mask_name,
