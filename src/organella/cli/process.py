@@ -14,7 +14,7 @@ from organella.cli.options import (
     source_options, statistics_options,
 )
 from organella.geometry.writer import GeometryWriter
-from organella.measure import DEFAULT, Statistics
+from organella.model.measure import DEFAULT, Statistics
 from organella.report.sink import ParquetSink
 from organella.run.parts import ParquetParts
 

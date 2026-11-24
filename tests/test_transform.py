@@ -2,7 +2,7 @@ import edt
 import numpy as np
 import pytest
 
-from organella.measure.transform import distance_to_voxels
+from organella.model.measure.transform import distance_to_voxels
 
 
 def shapes(rng):

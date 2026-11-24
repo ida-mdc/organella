@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from organella.cells.cut import cut_cells
+from organella.model.cells.cut import cut_cells
 from organella.cli.group import main
 
 

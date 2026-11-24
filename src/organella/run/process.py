@@ -8,13 +8,13 @@ from typing import Sequence
 
 import polars as pl
 
-from organella.core import RowType, Sample
-from organella.core.source import SampleSource
+from organella.model.core import RowType, Sample
+from organella.model.core.source import SampleSource
 from organella.geometry.writer import GeometryWriter
-from organella.measure.protocol import Measurement
-from organella.measure.prepare import prepared
-from organella.core.settings import Settings
-from organella.core.findings import Shared
+from organella.model.measure.protocol import Measurement
+from organella.model.measure.prepare import prepared
+from organella.model.core.settings import Settings
+from organella.model.core.findings import Shared
 from organella.report.footer import RunInfo
 from organella.report.sink import ParquetSink
 from organella.run.parts import ParquetParts

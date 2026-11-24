@@ -8,8 +8,8 @@ from dask.delayed import Delayed
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from organella.core import Sample
-from organella.measure.chunks import chunks_with_origin, tree_merged
+from organella.model.core import Sample
+from organella.model.measure.chunks import chunks_with_origin, tree_merged
 
 
 def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:

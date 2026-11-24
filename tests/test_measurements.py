@@ -9,9 +9,9 @@ import pytest
 from scipy import ndimage
 
 from organella.run.process import _measure
-from organella.core.settings import Settings
-from organella.core import Kind, Sample, Structure, VoxelSize
-from organella.measure import DEFAULT, Statistics
+from organella.model.core.settings import Settings
+from organella.model.core import Kind, Sample, Structure, VoxelSize
+from organella.model.measure import DEFAULT, Statistics
 
 
 def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_um, mask=None) -> Sample:
@@ -247,7 +247,7 @@ def test_polarity_spread_is_small_for_a_compact_instance_and_large_for_one_that_
 
 
 def test_the_object_row_says_which_directions_its_voxels_lie_in_from_its_centre():
-    from organella.measure.polarity import direction_counts
+    from organella.model.measure.polarity import direction_counts
     long_box = np.zeros((9, 9, 61), dtype=bool)
     long_box[:, :, :] = True
     sample = sample_of({"cell": long_box}, {"cell": Kind.MASK}, (1.0, 1.0, 1.0), mask="cell")
@@ -257,7 +257,7 @@ def test_the_object_row_says_which_directions_its_voxels_lie_in_from_its_centre(
     assert along_x > counts.sum() / 2                                            # most of a long box lies along its length
     plane = direction_counts(np.array([[0.0, 1.0], [0.0, -1.0], [1.0, 0.0], [0.0, 0.0]]))
     assert plane.shape == (360,) and plane.sum() == 3
-    from organella.measure.polarity import direction_reach
+    from organella.model.measure.polarity import direction_reach
     reach = np.array(json.loads(measure_all(sample, Settings(contacts=False)).filter(pl.col("row_type") == "object")["polar_shape_reach"][0]))
     assert reach.shape == (32, 32) and np.isclose(reach.max(), np.sqrt(30 ** 2 + 4 ** 2 + 4 ** 2), atol=1.0)   # the corner of the long box
     assert np.allclose(direction_reach(np.array([[0.0, 3.0], [0.0, 1.0], [-2.0, 0.0]])).max(), 3.0)

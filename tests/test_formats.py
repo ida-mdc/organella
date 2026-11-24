@@ -7,12 +7,12 @@ import SimpleITK as sitk
 import tifffile
 
 from organella.run.process import process
-from organella.core.settings import Settings
-from organella.core import Kind
-from organella.measure import DEFAULT
+from organella.model.core.settings import Settings
+from organella.model.core import Kind
+from organella.model.measure import DEFAULT
 from organella.report.sink import ParquetSink
-from organella.sources import FolderSource
-from organella.sources.label_map import read_label_map
+from organella.model.sources import FolderSource
+from organella.model.sources.label_map import read_label_map
 
 
 def write_nifti(path, array, spacing_mm=(2.0, 0.5, 0.5)):
@@ -109,7 +109,7 @@ def test_prefixes_are_matched_longest_first_and_duplicates_are_refused(tmp_path)
     folder.mkdir()
     for name in ("a.tif", "a_b.tif", "a_b_m_label.tif"):
         tifffile.imwrite(folder / name, np.zeros((4, 4, 4), np.uint8))
-    from organella.sources.folder import object_files
+    from organella.model.sources.folder import object_files
     assert [e.name for e in object_files(folder).entities] == ["m"]
     tifffile.imwrite(folder / "a_m_label.tif", np.zeros((4, 4, 4), np.uint8))
     with pytest.raises(ValueError, match="'m'"):
@@ -117,7 +117,7 @@ def test_prefixes_are_matched_longest_first_and_duplicates_are_refused(tmp_path)
 
 
 def test_a_compressed_and_an_uncompressed_tiff_both_open_and_slice(tmp_path):
-    from organella.sources.arrays import open_tiff
+    from organella.model.sources.arrays import open_tiff
 
     volume = np.random.default_rng(4).integers(0, 9, (6, 20, 24)).astype(np.uint16)
     for name, kwargs in (("plain.tif", {}), ("packed.tif", {"compression": "zlib"})):
@@ -126,7 +126,7 @@ def test_a_compressed_and_an_uncompressed_tiff_both_open_and_slice(tmp_path):
 
 
 def test_only_the_named_structures_are_measured_and_the_object_mask_is_kept(object_folder):
-    from organella.sources import FolderSource
+    from organella.model.sources import FolderSource
     (ref,) = FolderSource(object_folder.parent, object_mask="cell", entities=frozenset({"mito"})).samples()
     assert sorted(ref.open().structures) == ["cell", "mito"]
     with pytest.raises(ValueError, match="nothing.*does not have|--entities names nothing"):

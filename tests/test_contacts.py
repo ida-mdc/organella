@@ -2,9 +2,9 @@ import dask.array as da
 import numpy as np
 from scipy import ndimage
 
-from organella.core import VoxelSize
-from organella.measure.contacts import lazy_gaps, merged
-from organella.measure.windows import compute_in_batches
+from organella.model.core import VoxelSize
+from organella.model.measure.contacts import lazy_gaps, merged
+from organella.model.measure.windows import compute_in_batches
 
 
 def brute_force(labels, spacing, max_gap):
@@ -50,7 +50,7 @@ def test_the_gaps_between_instances_equal_a_transform_per_instance_across_chunk_
 
 def test_an_instance_searched_in_tiles_finds_the_same_gaps(monkeypatch):
     """Tiles of 7 voxels, far smaller than the instances, so every pair is found across a tile border or two."""
-    from organella.measure import contacts
+    from organella.model.measure import contacts
     monkeypatch.setattr(contacts, "WHOLE_WINDOW_VOXELS", 1)
     monkeypatch.setattr(contacts, "TILE_EDGE", 7)
     _checked_against_a_transform_per_instance()
@@ -61,7 +61,7 @@ def test_no_pairs_gives_an_empty_table_with_its_columns():
 
 
 def test_a_gap_exactly_as_wide_as_the_limit_is_a_contact():
-    from organella.measure.contacts import _gaps_around
+    from organella.model.measure.contacts import _gaps_around
     for voxel, steps, limit in ((0.1, 3, 0.3), (0.04, 7, 0.28), (0.01, 3, 0.03)):
         window = np.zeros((3, 3, 20), np.uint8)
         window[:, :, 2], window[:, :, 2 + steps] = 1, 2

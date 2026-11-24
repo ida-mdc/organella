@@ -4,7 +4,7 @@ import numpy as np
 import zarr
 
 import pytest
-from organella.sources import StoreSource, open_source
+from organella.model.sources import StoreSource, open_source
 
 
 def test_a_store_manifest_opens_a_cropped_sample(tmp_path):
@@ -59,7 +59,7 @@ def write_n5(root, array_path, zyx):
 
 
 def test_an_n5_array_comes_back_in_z_y_x_order(tmp_path):
-    from organella.sources.arrays import open_store_array
+    from organella.model.sources.arrays import open_store_array
     zyx = np.arange(4 * 6 * 8, dtype=np.uint16).reshape(4, 6, 8)
     write_n5(tmp_path / "cell.n5", "labels/mito", zyx)
     got = open_store_array(str(tmp_path / "cell.n5"), "labels/mito")
@@ -70,8 +70,8 @@ def test_an_n5_array_comes_back_in_z_y_x_order(tmp_path):
 def test_a_manifest_over_an_n5_store_clips_in_the_right_axes(tmp_path):
     """The mask and the crop are z, y, x. With the store's axes swapped the clip keeps the wrong voxels."""
     import tifffile
-    from organella.measure.prepare import prepared
-    from organella.core.settings import Settings
+    from organella.model.measure.prepare import prepared
+    from organella.model.core.settings import Settings
 
     z, y, x = 4, 6, 8
     labels = np.zeros((z, y, x), np.uint16)
@@ -98,7 +98,7 @@ def test_an_array_whose_metadata_tensorstore_refuses_is_read_by_zarr_python(tmp_
     import numpy as np
     import zarr
 
-    from organella.sources.arrays import open_store_array
+    from organella.model.sources.arrays import open_store_array
 
     data = np.arange(6 * 8 * 10, dtype=np.uint16).reshape(6, 8, 10)
     zarr.create_array(str(tmp_path), name="labels/mito", data=data, chunks=(4, 4, 4), zarr_format=2)
@@ -140,7 +140,7 @@ def test_a_read_the_network_drops_is_asked_for_again_and_a_dead_store_still_fail
     import numpy as np
     from obstore.exceptions import GenericError
 
-    from organella.sources.arrays import _Retried
+    from organella.model.sources.arrays import _Retried
 
     class Flaky:
         shape, ndim, dtype, chunks = (4, 4), 2, np.dtype("uint8"), (2, 2)

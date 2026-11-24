@@ -5,10 +5,10 @@ import pyarrow.parquet as pq
 import pytest
 
 from organella.run.process import process
-from organella.core.settings import Settings
-from organella.measure import DEFAULT
+from organella.model.core.settings import Settings
+from organella.model.measure import DEFAULT
 from organella.report.sink import ParquetSink
-from organella.sources import FolderSource
+from organella.model.sources import FolderSource
 
 
 @pytest.fixture(scope="module")

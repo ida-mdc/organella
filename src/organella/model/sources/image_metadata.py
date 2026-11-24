@@ -5,9 +5,9 @@ from pathlib import Path
 
 import SimpleITK as sitk
 
-from organella.core import VoxelSize
-from organella.sources.arrays import TIFF_SUFFIXES, image_suffix
-from organella.sources.tiff_metadata import voxel_size_from_tiff
+from organella.model.core import VoxelSize
+from organella.model.sources.arrays import TIFF_SUFFIXES, image_suffix
+from organella.model.sources.tiff_metadata import voxel_size_from_tiff
 
 # NIfTI spacing is millimetres unless it says otherwise, and its unit field is very often 0 ("unknown"), as in
 # TotalSegmentator. Assuming mm is what every reader of these does; --voxel-size-um overrides it.

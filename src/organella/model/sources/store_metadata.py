@@ -4,8 +4,8 @@ import json
 
 import tensorstore as ts
 
-from organella.core import VoxelSize
-from organella.sources.arrays import kvstore_spec
+from organella.model.core import VoxelSize
+from organella.model.sources.arrays import kvstore_spec
 
 _TO_UM = {"nm": 1e-3, "nanometer": 1e-3, "um": 1.0, "µm": 1.0, "micrometer": 1.0, "mm": 1e3, "millimeter": 1e3}
 # Where each format keeps an array's attributes, and the key they sit under in that file.

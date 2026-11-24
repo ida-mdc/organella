@@ -6,8 +6,8 @@ import click
 
 from organella.cli.group import main
 from organella.cli.options import parse_voxel_size
-from organella.core import Kind
-from organella.sources.survey import survey
+from organella.model.core import Kind
+from organella.model.sources.survey import survey
 
 
 def _list(names: list[str], mask: str | None) -> str:

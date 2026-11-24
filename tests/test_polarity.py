@@ -2,8 +2,8 @@ import dask.array as da
 import numpy as np
 from scipy import ndimage
 
-from organella.measure.depth import boundary_voxels, depth_um
-from organella.measure.polarity import aspect_ratio, polarity
+from organella.model.measure.depth import boundary_voxels, depth_um
+from organella.model.measure.polarity import aspect_ratio, polarity
 
 
 def test_a_point_straight_up_in_z_has_elevation_ninety_and_a_point_at_the_centre_has_no_direction():

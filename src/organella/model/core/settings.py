@@ -5,8 +5,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Mapping
 
-from organella.core import normalised
-from organella.core.chunks import DEFAULT_CHUNK_EDGE
+from organella.model.core import normalised
+from organella.model.core.chunks import DEFAULT_CHUNK_EDGE
 
 SURFACES = ("mesh", "ellipsoid", "tube")
 EVERYTHING = "*"

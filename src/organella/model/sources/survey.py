@@ -6,10 +6,10 @@ from math import prod
 from pathlib import Path
 from typing import Sequence
 
-from organella.core import Kind
-from organella.sources.arrays import image_header
-from organella.sources.folder import object_files, object_folders
-from organella.sources.image_metadata import voxel_size_from_file
+from organella.model.core import Kind
+from organella.model.sources.arrays import image_header
+from organella.model.sources.folder import object_files, object_folders
+from organella.model.sources.image_metadata import voxel_size_from_file
 
 
 @dataclass

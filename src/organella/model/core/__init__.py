@@ -11,10 +11,10 @@
 - cell: only a name for the object when the data is cells; ``organella cells`` cuts a volume into one object folder per
   cell.
 """
-from organella.core.names import normalised
-from organella.core.rows import RowType
-from organella.core.sample import Sample
-from organella.core.structure import Kind, Structure
-from organella.core.voxel import VoxelSize
+from organella.model.core.names import normalised
+from organella.model.core.rows import RowType
+from organella.model.core.sample import Sample
+from organella.model.core.structure import Kind, Structure
+from organella.model.core.voxel import VoxelSize
 
 __all__ = ["Kind", "RowType", "Sample", "Structure", "VoxelSize", "normalised"]

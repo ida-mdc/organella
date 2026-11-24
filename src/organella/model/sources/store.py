@@ -16,13 +16,13 @@ from functools import partial
 from pathlib import Path
 from typing import Iterator
 
-from organella.core.source import SampleRef
-from organella.core.chunks import DEFAULT_CHUNK_EDGE
-from organella.core import Kind, Sample, Structure, VoxelSize
-from organella.sources.selection import selected
-from organella.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
-from organella.sources.cell_mask import open_cell_mask
-from organella.sources.store_metadata import voxel_size_from_store
+from organella.model.core.source import SampleRef
+from organella.model.core.chunks import DEFAULT_CHUNK_EDGE
+from organella.model.core import Kind, Sample, Structure, VoxelSize
+from organella.model.sources.selection import selected
+from organella.model.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
+from organella.model.sources.cell_mask import open_cell_mask
+from organella.model.sources.store_metadata import voxel_size_from_store
 
 MANIFEST = "source.json"
 

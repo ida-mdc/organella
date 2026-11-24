@@ -11,7 +11,7 @@ import SimpleITK as sitk
 import tensorstore as ts
 import tifffile
 
-from organella.core.chunks import DEFAULT_CHUNK_EDGE
+from organella.model.core.chunks import DEFAULT_CHUNK_EDGE
 
 log = logging.getLogger(__name__)
 

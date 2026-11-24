@@ -4,8 +4,8 @@ from __future__ import annotations
 import dask.array as da
 import numpy as np
 
-from organella.core import VoxelSize
-from organella.measure.transform import distance_to_voxels
+from organella.model.core import VoxelSize
+from organella.model.measure.transform import distance_to_voxels
 
 
 def reach_cap(reach_um: float) -> np.float32:

@@ -3,7 +3,7 @@ import dask.array as da
 import numpy as np
 import pytest
 
-from organella.measure.skeletons import SkeletonParams, lazy_skeleton
+from organella.model.measure.skeletons import SkeletonParams, lazy_skeleton
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -56,7 +56,7 @@ class Hand:
 
 
 def test_a_stub_shorter_than_the_pruning_reach_is_cut_and_a_longer_branch_is_kept():
-    from organella.measure.skeletons import prune_spurs
+    from organella.model.measure.skeletons import prune_spurs
     short, long = prune_spurs(Hand(0.5), 2.0), prune_spurs(Hand(3.0), 2.0)
     assert len(short.vertices) == 5 and len(long.vertices) == 6
     assert len(prune_spurs(Hand(0.5), 0.0).vertices) == 6      # 0 keeps everything

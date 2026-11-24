@@ -5,9 +5,9 @@ from typing import Mapping, Protocol
 
 import polars as pl
 
-from organella.core import RowType, Sample
-from organella.core.findings import Shared
-from organella.core.settings import Settings
+from organella.model.core import RowType, Sample
+from organella.model.core.findings import Shared
+from organella.model.core.settings import Settings
 
 
 class Measurement(Protocol):

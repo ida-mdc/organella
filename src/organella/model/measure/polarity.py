@@ -7,9 +7,9 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.core.settings import Settings
-from organella.core import Sample
-from organella.measure.windows import box, over_instances
+from organella.model.core.settings import Settings
+from organella.model.core import Sample
+from organella.model.measure.windows import box, over_instances
 
 # Below this share of the longest axis' variance an axis is rounding noise, not a shape.
 DEGENERATE = 1e-9

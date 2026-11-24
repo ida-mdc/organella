@@ -6,12 +6,12 @@ from typing import Callable
 
 import click
 
-from organella.core.settings import Settings, SkeletonParams, parse_geometry_as
-from organella.core import normalised
+from organella.model.core.settings import Settings, SkeletonParams, parse_geometry_as
+from organella.model.core import normalised
 from organella.report.colours import colours_from_file
-from organella.sources import open_source
-from organella.sources.arrays import DEFAULT_CACHE_BYTES
-from organella.sources.label_map import read_label_map
+from organella.model.sources import open_source
+from organella.model.sources.arrays import DEFAULT_CACHE_BYTES
+from organella.model.sources.label_map import read_label_map
 
 
 def _names(_ctx, _param, value: str | None) -> frozenset[str]:

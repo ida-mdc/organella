@@ -8,9 +8,9 @@ import polars as pl
 import SimpleITK as sitk
 from dask.delayed import Delayed
 
-from organella.core.settings import Settings
-from organella.core import Kind, Sample
-from organella.measure.windows import box, over_instances
+from organella.model.core.settings import Settings
+from organella.model.core import Kind, Sample
+from organella.model.measure.windows import box, over_instances
 
 
 def _crofton(window: np.ndarray, label: int | None, spacing_um: tuple[float, ...]) -> pl.DataFrame:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Iterable, Protocol
 
-from organella.core.sample import Sample
+from organella.model.core.sample import Sample
 
 
 @dataclass(frozen=True)

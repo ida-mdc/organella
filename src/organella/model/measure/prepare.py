@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import dask.array as da
 
-from organella.core.settings import Settings
-from organella.core import Sample
+from organella.model.core.settings import Settings
+from organella.model.core import Sample
 
 
 def prepared(sample: Sample, settings: Settings) -> Sample:

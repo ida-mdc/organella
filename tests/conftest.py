@@ -45,10 +45,10 @@ def object_folder(tmp_path_factory, arrays) -> Path:
 @pytest.fixture(scope="module")
 def report_path(object_folder, tmp_path_factory) -> Path:
     from organella.run.process import process
-    from organella.core.settings import Settings
-    from organella.measure import DEFAULT
+    from organella.model.core.settings import Settings
+    from organella.model.measure import DEFAULT
     from organella.report.sink import ParquetSink
-    from organella.sources import FolderSource
+    from organella.model.sources import FolderSource
 
     out = tmp_path_factory.mktemp("report") / "report.parquet"
     assert process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4)) == {}

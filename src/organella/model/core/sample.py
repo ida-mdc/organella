@@ -5,8 +5,8 @@ from typing import Mapping
 
 import dask.array as da
 
-from organella.core.structure import Kind, Structure
-from organella.core.voxel import VoxelSize
+from organella.model.core.structure import Kind, Structure
+from organella.model.core.voxel import VoxelSize
 
 
 @dataclass(frozen=True)

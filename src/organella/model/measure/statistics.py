@@ -9,16 +9,16 @@ import numpy as np
 import polars as pl
 from scipy.spatial import cKDTree
 
-from organella.core.settings import Settings
-from organella.core.findings import Findings, Shared
-from organella.core import Kind, RowType, Sample, Structure
-import organella.measure.columns as columns
-from organella.measure.contacts import contacts_of
-from organella.measure.depth import boundary_voxels, centroid_depths
-from organella.measure.per_label import counts_and_centroids
-from organella.measure.polarity import aspect_ratio, direction_profile, polarity, spreads
-from organella.measure.skeletons import trace_all
-from organella.measure.boundary import boundaries
+from organella.model.core.settings import Settings
+from organella.model.core.findings import Findings, Shared
+from organella.model.core import Kind, RowType, Sample, Structure
+import organella.model.measure.columns as columns
+from organella.model.measure.contacts import contacts_of
+from organella.model.measure.depth import boundary_voxels, centroid_depths
+from organella.model.measure.per_label import counts_and_centroids
+from organella.model.measure.polarity import aspect_ratio, direction_profile, polarity, spreads
+from organella.model.measure.skeletons import trace_all
+from organella.model.measure.boundary import boundaries
 
 
 class Statistics:

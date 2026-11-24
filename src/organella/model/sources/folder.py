@@ -11,12 +11,12 @@ from typing import Iterator, Mapping, Sequence
 
 import dask.array as da
 
-from organella.core.source import SampleRef
-from organella.core import Kind, Sample, Structure, VoxelSize
-from organella.sources.arrays import image_stem, image_suffix, open_image
-from organella.sources.image_metadata import voxel_size_from_file
-from organella.sources.label_map import split_label_map
-from organella.sources.selection import selected
+from organella.model.core.source import SampleRef
+from organella.model.core import Kind, Sample, Structure, VoxelSize
+from organella.model.sources.arrays import image_stem, image_suffix, open_image
+from organella.model.sources.image_metadata import voxel_size_from_file
+from organella.model.sources.label_map import split_label_map
+from organella.model.sources.selection import selected
 
 _ENTITY_FILE = re.compile(r"^(?P<body>.+)_(?P<kind>labels?|mask)$", re.IGNORECASE)
 SEGMENTATION_DIRS = ("segmentations", "segmentation", "masks", "labels")

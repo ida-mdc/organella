@@ -7,13 +7,13 @@ import pytest
 import SimpleITK as sitk
 
 from organella.run.process import process
-from organella.core.source import SampleRef
-from organella.core.settings import Settings, parse_geometry_as
-from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.model.core.source import SampleRef
+from organella.model.core.settings import Settings, parse_geometry_as
+from organella.model.core import Kind, Sample, Structure, VoxelSize
 from organella.geometry.rows import ellipsoid_of
 from organella.geometry.writer import FILENAME, GeometryWriter
-from organella.measure import DEFAULT
-from organella.measure.per_label import counts_and_centroids
+from organella.model.measure import DEFAULT
+from organella.model.measure.per_label import counts_and_centroids
 from organella.report.sink import ParquetSink
 
 

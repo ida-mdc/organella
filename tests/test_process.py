@@ -8,10 +8,10 @@ from scipy import ndimage
 
 from conftest import VOXEL_UM
 from organella.run.process import process
-from organella.core.settings import Settings
-from organella.measure import DEFAULT
+from organella.model.core.settings import Settings
+from organella.model.measure import DEFAULT
 from organella.report.sink import ParquetSink
-from organella.sources import FolderSource
+from organella.model.sources import FolderSource
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +68,7 @@ def test_a_sample_of_masks_alone_is_measured_with_its_geometry(tmp_path, object_
     import shutil
 
     from organella.geometry.writer import GeometryWriter
-    from organella.sources import FolderSource
+    from organella.model.sources import FolderSource
     parent = tmp_path / "batch"
     shutil.copytree(object_folder, parent / "cell_m")
     (parent / "cell_m" / "sample_mito_label.tif").unlink()

@@ -13,14 +13,14 @@ from pathlib import Path
 
 import polars as pl
 
-from organella.core.settings import Settings
-from organella.core.findings import Findings, Shared
-from organella.core import Kind, Sample
+from organella.model.core.settings import Settings
+from organella.model.core.findings import Findings, Shared
+from organella.model.core import Kind, Sample
 from organella.geometry import multires
 from organella.geometry.file import write_parquet
 from organella.geometry.rows import contact_rows, instance_rows, mask_rows
 from organella.geometry.surfaces import ELLIPSOID_MIN_FIT
-from organella.measure.windows import compute_in_batches
+from organella.model.measure.windows import compute_in_batches
 
 log = logging.getLogger(__name__)
 

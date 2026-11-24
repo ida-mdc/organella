@@ -3,10 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from organella.core.source import SampleSource
-from organella.sources.arrays import DEFAULT_CACHE_BYTES
-from organella.sources.folder import FolderSource
-from organella.sources.store import MANIFEST, StoreSource
+from organella.model.core.source import SampleSource
+from organella.model.sources.arrays import DEFAULT_CACHE_BYTES
+from organella.model.sources.folder import FolderSource
+from organella.model.sources.store import MANIFEST, StoreSource
 
 __all__ = ["FolderSource", "StoreSource", "open_source"]
 

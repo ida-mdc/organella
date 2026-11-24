@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from organella.core import Structure, normalised
+from organella.model.core import Structure, normalised
 
 
 def selected(structures: Mapping[str, Structure], wanted: frozenset[str], object_mask: str | None) -> dict[str, Structure]:

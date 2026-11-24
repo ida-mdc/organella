@@ -3,10 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Mapping
 
-from organella.cells.derive import Cell, cells_at_scale, derive_cell_labels
-from organella.cells.folders import box_string, write_cell_folder
-from organella.sources.arrays import open_store_array
-from organella.sources.store_metadata import voxel_size_from_store
+from organella.model.cells.derive import Cell, cells_at_scale, derive_cell_labels
+from organella.model.cells.folders import box_string, write_cell_folder
+from organella.model.sources.arrays import open_store_array
+from organella.model.sources.store_metadata import voxel_size_from_store
 
 
 def _array_path(path: str) -> str:
@@ -59,7 +59,7 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
         raise ValueError(f"No cell found: no {seed} blob of at least {min_seed_um3:g} µm³ with a wall around it. "
                          "Lower --min-seed-um3, or check the three arrays are the same crop.")
     derived = {"membrane": membrane, "outside": outside, "seed": seed, "mask_scale": coarse, "min_seed_um3": min_seed_um3,
-               "wall_voxels": wall_voxels, "max_membrane_um": max_membrane_um, "method": "organella.cells.derive_cell_labels"}
+               "wall_voxels": wall_voxels, "max_membrane_um": max_membrane_um, "method": "organella.model.cells.derive_cell_labels"}
     for cell in found:
         folder = write_cell_folder(out_dir / f"{prefix}_{cell.number:02d}", cell, store=store, scale=scale, source=source,
                                    entities=declared, object_name=object_name, derived_from=derived)

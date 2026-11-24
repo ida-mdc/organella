@@ -7,12 +7,12 @@ import dask
 import numpy as np
 import polars as pl
 
-from organella.core.settings import Settings
-from organella.core.findings import Shared
-from organella.core import RowType, Sample, Structure, normalised
-from organella.measure.chunks import chunks_with_origin
-from organella.measure.distance_field import distance_to, reach_cap
-from organella.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
+from organella.model.core.settings import Settings
+from organella.model.core.findings import Shared
+from organella.model.core import RowType, Sample, Structure, normalised
+from organella.model.measure.chunks import chunks_with_origin
+from organella.model.measure.distance_field import distance_to, reach_cap
+from organella.model.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
 
 # The baseline is binned this much finer than it is stored, so its median is exact to a small fraction of the reach.

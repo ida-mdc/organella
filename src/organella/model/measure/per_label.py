@@ -11,7 +11,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.measure.chunks import chunks_with_origin, tree_merged
+from organella.model.measure.chunks import chunks_with_origin, tree_merged
 
 
 def _ids_as_int64(ids: np.ndarray) -> np.ndarray:
