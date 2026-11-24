@@ -39,7 +39,7 @@ mesh_workers_option = click.option("--mesh-workers", type=click.IntRange(min=0),
 
 scheduler_option = click.option("--scheduler", metavar="ADDRESS", help="Run the work on a dask.distributed cluster whose scheduler is at "
                                 "ADDRESS (tcp://host:8786) instead of on this machine's threads. Needs the 'distributed' extra: "
-                                "uv sync --extra distributed.")
+                                "pip install 'organella[distributed]'.")
 
 
 @contextmanager
@@ -51,7 +51,7 @@ def _scheduler(address: str | None):
     try:
         from distributed import Client
     except ImportError:
-        raise click.UsageError("--scheduler needs the distributed package: uv sync --extra distributed") from None
+        raise UserError("--scheduler needs the distributed extra: pip install 'organella[distributed]'") from None
     try:
         client = Client(address)
     except (OSError, TimeoutError) as error:
@@ -94,8 +94,8 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @click.argument("input", type=click.Path(exists=True, path_type=Path))
 @click.option("-o", "--output", required=True, type=click.Path(path_type=Path), help="Where the report goes.")
 @click.option("--with-mesh", is_flag=True, help="Write the 3D geometry the viewer draws, beside the report.")
-@click.option("--mesh-dir", type=click.Path(path_type=Path), help="Where the geometry goes. Default: <output>_meshes.")
-@click.option("--resume", is_flag=True, help="Skip objects an interrupted run already measured under the same settings; each object's rows are kept in <output>_parts/ as it finishes.")
+@click.option("--mesh-dir", type=click.Path(path_type=Path), help="Where the geometry goes. Default: <output without .parquet>_meshes.")
+@click.option("--resume", is_flag=True, help="Skip objects an interrupted run already measured under the same settings; each object's rows are kept in <output without .parquet>_parts/ as it finishes.")
 @threads_option
 @mesh_workers_option
 @scheduler_option
@@ -107,7 +107,10 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @report_options
 def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path | None, resume: bool, threads: int | None, mesh_workers: int | None, scheduler: str | None,
                     **options) -> None:
-    """Measure a folder of objects, or a Zarr or N5 store described by a manifest, and write one report."""
+    """Measure a batch and write the report.
+
+    INPUT is a folder of objects, or a folder with a source.json that names a Zarr or N5 store.
+    """
     started = time.time()
     check_structures(input, options["groups"], skeletons=options["skeletons"], baseline_exclude=options["baseline_exclude"])
     samples = source_from(input, options)
@@ -131,7 +134,10 @@ def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path |
 @measure_options
 @geometry_options
 def mesh_command(input: Path, out_dir: Path, threads: int | None, mesh_workers: int | None, scheduler: str | None, **options) -> None:
-    """Write the 3D geometry alone, for a report you already have: it measures only what the geometry carries and writes no report."""
+    """Write only the geometry of a batch.
+
+    For a report you already have. It measures only what the geometry carries and writes no report.
+    """
     check_structures(input, options["groups"], skeletons=options["skeletons"])
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(source_from(input, options), (Statistics(),), None, settings_from(options, geometry=True),

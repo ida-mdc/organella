@@ -14,8 +14,8 @@ from organella.cli.group import UserError, main
 @click.option("--source", required=True, metavar="ARRAY", help="The image array, without a scale level, e.g. em/fibsem-uint16.")
 @click.option("--entity", "entities", multiple=True, required=True, metavar="NAME=ARRAY",
               help="A structure to measure in every cell, e.g. mito=labels/mito_seg (repeatable), without a scale level.")
-@click.option("--instances", metavar="NAMES", help="Entities that are sets of instances, comma separated; labels in every cell.")
-@click.option("--masks", "mask_names", metavar="NAMES", help="Entities that are one region each, comma separated.")
+@click.option("--instances", metavar="NAMES", help="Structures that are sets of instances, comma separated; labels in every cell.")
+@click.option("--masks", "mask_names", metavar="NAMES", help="Structures that are one region each, comma separated.")
 @click.option("--membrane", required=True, metavar="ARRAY", help="The plasma membrane, e.g. labels/pm_seg. A thin surface is enough.")
 @click.option("--seed", required=True, metavar="ARRAY", help="One blob per cell, e.g. labels/nucleus_seg.")
 @click.option("--outside", metavar="ARRAY", help="The space around the cells, e.g. labels/ecs_seg. Optional.")

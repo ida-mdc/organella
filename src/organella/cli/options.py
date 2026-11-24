@@ -85,11 +85,11 @@ def _group(*options: Callable) -> Callable:
 source_options = _group(
     click.option("-p", "--paths", "groups", multiple=True, help="Subfolder to import as a group, repeatable."),
     click.option("--object-mask", help="Mask that bounds each object; everything else is clipped to it."),
-    click.option("--voxel-size-um", callback=parse_voxel_size, help="Z,Y,X in µm (Y,X for a plane); read from the files when omitted."),
-    click.option("--entities", callback=_names, help="Measure only these structures, plus the object mask: NAME,NAME."),
+    click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm: Z,Y,X, or Y,X for a plane. Read from the files when left out."),
+    click.option("--entities", callback=_names, help="Structures (entities) to measure: NAME,NAME. The object mask is always included."),
     click.option("--label-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                  help='JSON of {"1": "liver"}: split one volume whose ids each mean a different structure; only named ids become structures.'),
-    click.option("--label-map-entity", help="Which structure --label-map splits; needed only when there is more than one labelled."),
+    click.option("--label-map-entity", help="Which structure --label-map splits; needed only when more than one structure is labelled."),
     click.option("--cache-gb", default=DEFAULT_CACHE_BYTES / 2**30, show_default=True,
                  help="Memory for decoded chunks of a Zarr or N5 store, shared by the sample's arrays."),
 )
@@ -102,7 +102,7 @@ measure_options = _group(
     click.option("--chunk-edge", default=Settings.chunk_edge, show_default=True,
                  help="Voxels along an edge of the cubes the volume is read in; must exceed the reach in voxels."),
     click.option("--no-clip", is_flag=True, help="Measure outside the object mask too. Clipped to it by default."),
-    click.option("--no-contacts", is_flag=True, help="Skip which instances of a structure touch."),
+    click.option("--no-contacts", is_flag=True, help="Do not look for instances of one structure that touch."),
     click.option("--contact-max-um", default=Settings.contact_max_um, show_default=True,
                  help="The largest gap between two instances of one structure that still counts as a contact."),
     click.option("--skeletons", callback=_names, help="Structures to trace a skeleton of, for branches, length and tortuosity: NAME,NAME. The costliest option."),
@@ -114,7 +114,7 @@ measure_options = _group(
 
 statistics_options = _group(
     click.option("--no-instances", is_flag=True, help="Per-structure rows only: no instance, distance or baseline rows."),
-    click.option("--polarity-spread", is_flag=True, help="Measure each instance's angular spread as seen from the object centre."),
+    click.option("--polarity-spread", is_flag=True, help="Measure how widely each instance's voxels spread around its direction from the object centre."),
     click.option("--distance-histograms", is_flag=True, help="Per instance and target, a histogram of its voxels' distances, not only the nearest."),
     click.option("--baseline-exclude", callback=_names, help="Structures left out of the region every distance is read against, e.g. nucleus: NAME,NAME."),
 )
@@ -128,13 +128,13 @@ geometry_options = _group(
     click.option("--mesh-step-size", default=Settings.mesh_step_size, show_default=True, help="Marching-cubes step; 1 is full resolution."),
     click.option("--mesh-target-reduction", default=Settings.mesh_target_reduction, show_default=True,
                  type=click.FloatRange(0, 1, max_open=True), help="Fraction of faces removed by decimation, from 0 up to but not including 1."),
-    click.option("--mesh-level", type=float, help="Iso-surface level on the signed distance field (default 0)."),
+    click.option("--mesh-level", type=float, help="Iso-surface level on the signed distance field. [default: 0]"),
     click.option("--mesh-max-vertices", default=Settings.mesh_max_vertices, show_default=True, help="Most vertices per surface; 0 is no cap."),
     click.option("--multires-min-vertices", default=Settings.multires_min_vertices, show_default=True,
                  help="Meshes with this many vertices or more are also written as levels of detail the viewer loads by range; 0 writes none."),
     click.option("--multires-fragment-vertices", default=Settings.multires_fragment_vertices, show_default=True,
                  help="Vertices a fragment of those levels aims at."),
-    click.option("--reuse-geometry", is_flag=True, help="Keep a geometry file an earlier run wrote under the same settings."),
+    click.option("--reuse-geometry", is_flag=True, help="Keep a geometry file from an earlier run if it was made with the same settings."),
 )
 
 report_options = _group(

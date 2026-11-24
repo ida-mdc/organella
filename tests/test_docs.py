@@ -19,3 +19,8 @@ def test_the_commands_the_readme_lists_exist_and_every_command_is_listed():
     readme = (ROOT / "README.md").read_text()
     listed = {line.split("`organella ")[1].split("`")[0].split()[0] for line in readme.splitlines() if line.startswith("| `organella ")}
     assert listed == set(main.commands), (listed ^ set(main.commands))
+
+
+def test_every_command_has_a_first_line_that_fits_the_command_list():
+    long = {name: command.help.split("\n\n")[0] for name, command in main.commands.items() if len(command.help.split("\n\n")[0]) > 66}
+    assert not long, f"the first paragraph of these helps is cut in `organella --help`: {long}"

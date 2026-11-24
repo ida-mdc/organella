@@ -10,8 +10,8 @@ from organella.cli.options import read_colours
 
 @main.command("view")
 @click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("--port", default=8052, show_default=True)
-@click.option("--no-browser", is_flag=True)
+@click.option("--port", default=8052, show_default=True, help="Port for the local server.")
+@click.option("--no-browser", is_flag=True, help="Print the address, do not open it.")
 def view_command(report: Path, port: int, no_browser: bool) -> None:
     """Serve a report, its geometry and the page, and open it."""
     from organella.viewer.server import serve
@@ -22,7 +22,10 @@ def view_command(report: Path, port: int, no_browser: bool) -> None:
 @main.command("page")
 @click.argument("output", type=click.Path(dir_okay=False, path_type=Path), default="organella_report.html")
 def page_command(output: Path) -> None:
-    """Write the standalone report page, one file that opens a report dropped on it, and say where it is."""
+    """Write the standalone report page and print where.
+
+    The page is one file that opens a report dropped on it. OUTPUT is the file to write (default organella_report.html).
+    """
     from organella.viewer.build import build
 
     output.write_text(build())
@@ -33,7 +36,10 @@ def page_command(output: Path) -> None:
 @click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.argument("palette", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def colours_command(report: Path, palette: Path) -> None:
-    """Recolour the structures of an existing report from a JSON palette, without measuring anything again."""
+    """Recolour the structures of a report.
+
+    PALETTE is a JSON file of {"mito": "#d62728"}. Nothing is measured again.
+    """
     from organella.view.report.file import recolour
 
     click.echo(f"{recolour(report, read_colours(palette))} structure(s) coloured in {report}")
@@ -43,7 +49,10 @@ def colours_command(report: Path, palette: Path) -> None:
 @click.argument("reports", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("-o", "--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="Where the merged report goes.")
 def merge_command(reports: tuple[Path, ...], output: Path) -> None:
-    """Join reports of different objects, measured in separate runs, into one. An object may be in only one of them."""
+    """Join reports of objects measured in separate runs.
+
+    An object may be in only one of the reports. The output may not be one of them.
+    """
     from organella.view.report.file import merge_reports
 
     if any(output.resolve() == report.resolve() for report in reports):
@@ -59,7 +68,10 @@ def merge_command(reports: tuple[Path, ...], output: Path) -> None:
 @click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.argument("text")
 def describe_command(report: Path, text: str) -> None:
-    """Add a description to an existing report: what the data is and who it credits, shown above its first section."""
+    """Add a description to a report.
+
+    TEXT is what the data is and who it credits; the page shows it above the first section.
+    """
     from organella.view.report.file import set_description
 
     set_description(report, text)
