@@ -10,7 +10,7 @@ from organella.control.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.core import Kind
 from organella.model.measure import DEFAULT
-from organella.view.report.sink import ParquetSink
+from organella.control.run.sink import ParquetSink
 from organella.model.sources import FolderSource
 from organella.model.sources.label_map import read_label_map
 

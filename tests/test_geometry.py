@@ -14,7 +14,7 @@ from organella.view.geometry.rows import ellipsoid_of
 from organella.view.geometry.writer import FILENAME, GeometryWriter
 from organella.model.measure import DEFAULT
 from organella.model.measure.per_label import counts_and_centroids
-from organella.view.report.sink import ParquetSink
+from organella.control.run.sink import ParquetSink
 
 
 class OneSample:

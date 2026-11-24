@@ -16,7 +16,7 @@ from organella.model.measure.prepare import prepared
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Shared
 from organella.model.report.footer import RunInfo
-from organella.view.report.sink import ParquetSink
+from organella.control.run.sink import ParquetSink
 from organella.control.run.parts import ParquetParts
 
 log = logging.getLogger(__name__)

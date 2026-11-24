@@ -9,7 +9,7 @@ import click
 from organella.model.core.settings import Settings, SkeletonParams, parse_geometry_as
 from organella.model.core import normalised
 from organella.cli.group import UserError
-from organella.view.report.colours import colours_from_file
+from organella.cli.colours import colours_from_file
 from organella.model.sources import open_source
 from organella.model.sources.arrays import DEFAULT_CACHE_BYTES
 from organella.model.sources.survey import survey

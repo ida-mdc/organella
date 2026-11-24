@@ -191,7 +191,7 @@ def test_run_writes_levels_unless_off(tmp_path):
     from organella.model.core import Kind, Sample, Structure, VoxelSize
     from organella.view.geometry.writer import FILENAME, GeometryWriter
     from organella.model.measure import DEFAULT
-    from organella.view.report.sink import ParquetSink
+    from organella.control.run.sink import ParquetSink
 
     z, y, x = np.indices((70, 70, 70))
     ball = ((z - 35) ** 2 + (y - 35) ** 2 + (x - 35) ** 2 <= 30 ** 2) * (1 + 0.15 * np.sin(z / 2.0) * np.cos(y / 2.5) > 0)

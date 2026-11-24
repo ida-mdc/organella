@@ -6,7 +6,7 @@ from organella.model.core.source import SampleRef
 from organella.control.run.process import process
 from organella.model.core.settings import Settings
 from organella.model.core import Kind, RowType, Sample, Structure, VoxelSize
-from organella.view.report.sink import ParquetSink
+from organella.control.run.sink import ParquetSink
 from organella.control.run.parts import ParquetParts
 
 

@@ -47,7 +47,7 @@ def report_path(object_folder, tmp_path_factory) -> Path:
     from organella.control.run.process import process
     from organella.model.core.settings import Settings
     from organella.model.measure import DEFAULT
-    from organella.view.report.sink import ParquetSink
+    from organella.control.run.sink import ParquetSink
     from organella.model.sources import FolderSource
 
     out = tmp_path_factory.mktemp("report") / "report.parquet"
