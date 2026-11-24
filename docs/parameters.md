@@ -68,7 +68,7 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 |  |  |
 | --- | --- |
 | `--threads N` | Most threads the run uses. Default: one per core. |
-| `--scheduler ADDRESS` | Run the work on a dask.distributed cluster whose scheduler is at `ADDRESS` (`tcp://host:8786`), not on this machine's threads. Needs the `distributed` extra: `pip install 'organella[distributed]'`. |
+| `--scheduler ADDRESS` | Run the work on a dask.distributed cluster whose scheduler is at `ADDRESS` (`tcp://host:8786`), not on this machine's threads. Needs the `distributed` extra: `pip install 'organella[distributed]'`, or `uv sync --extra distributed` in a clone. |
 | `--resume` | Skip objects an interrupted run already measured. Each object's rows go to `<output without .parquet>_parts/` as it finishes and are removed once the report is written. |
 
 

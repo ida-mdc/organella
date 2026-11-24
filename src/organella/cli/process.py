@@ -39,7 +39,7 @@ mesh_workers_option = click.option("--mesh-workers", type=click.IntRange(min=0),
 
 scheduler_option = click.option("--scheduler", metavar="ADDRESS", help="Run the work on a dask.distributed cluster whose scheduler is at "
                                 "ADDRESS (tcp://host:8786) instead of on this machine's threads. Needs the 'distributed' extra: "
-                                "pip install 'organella[distributed]'.")
+                                "pip install 'organella[distributed]', or uv sync --extra distributed in a clone.")
 
 
 @contextmanager
@@ -51,7 +51,7 @@ def _scheduler(address: str | None):
     try:
         from distributed import Client
     except ImportError:
-        raise UserError("--scheduler needs the distributed extra: pip install 'organella[distributed]'") from None
+        raise UserError("--scheduler needs the distributed extra: pip install 'organella[distributed]', or uv sync --extra distributed in a clone") from None
     try:
         client = Client(address)
     except (OSError, TimeoutError) as error:
