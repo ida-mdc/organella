@@ -324,7 +324,7 @@ DESCRIPTIONS.update({f"instance_{name}": PER_INSTANCE_WORDING.get(name, DESCRIPT
 # Columns named by a pattern: one entry covers every axis.
 PATTERNS: list[tuple[str, str]] = [
     ('^pixel_size_[zyx]$',
-     'Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it, and voxel_size_source says which.'),
+     'Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it.'),
     ('^size_[zyx]$',
      'Extent of the analysed region along this axis, in samples.'),
 ]

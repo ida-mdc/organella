@@ -1,7 +1,6 @@
 """Per-instance statistics of chunked label arrays.
 
-Each chunk reports only the instances it holds, and the reports are merged a few at a
-time in a tree (``chunks.tree_merged``). An instance that spans chunks gets the in-memory answer.
+Each chunk reports the instances it holds; the reports are merged in a tree (``chunks.tree_merged``).
 """
 from __future__ import annotations
 
@@ -73,8 +72,7 @@ def counts_and_centroids(labels: da.Array) -> Delayed:
 def minimum_in_chunk(chunk: np.ndarray, field: np.ndarray) -> pl.DataFrame:
     """Per instance in this chunk: the smallest value of ``field`` over its voxels.
 
-    Only the instance voxels are sorted, by label. ``scipy.ndimage.minimum`` sorts every voxel of the chunk, background
-    included. That costs 25 to 100 times as much, for the share of a chunk that instances usually fill.
+    Only instance voxels are sorted; ``scipy.ndimage.minimum`` sorts the background too, at 25 to 100 times the cost.
     """
     foreground = chunk > 0
     ids, values = chunk[foreground], field[foreground]

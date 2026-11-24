@@ -15,8 +15,7 @@ from organella.view.report.footer import RunInfo, run_footer
 class ParquetSink:
     """The report as one parquet file: the rows, a description on every column, and a footer saying how it was made.
 
-    The footer carries the descriptions as well as the fields do: a browser's parquet reader drops field metadata, so the
-    page reads the footer copy to explain a metric under its chart.
+    The footer repeats the descriptions, because a browser's parquet reader drops field metadata.
     """
 
     path: Path

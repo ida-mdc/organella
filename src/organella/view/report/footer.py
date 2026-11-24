@@ -1,4 +1,4 @@
-"""The footer a report carries: how it was made, how the run went, and what the page needs to read it."""
+"""The footer of a report: how it was made, how the run went, and what the page needs to read it."""
 from __future__ import annotations
 
 import json

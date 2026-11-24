@@ -15,8 +15,7 @@ EVERYTHING = "*"
 def parse_geometry_as(raw: str | None) -> dict[str, str]:
     """``"mito=mesh+skeleton,vesicle=ellipsoid"`` as ``{name: choice}``; ``*`` stands for every structure not named.
 
-    An unknown kind is an error naming the ones there are, because a typo silently meaning "decide for me" is how a run
-    quietly stops doing what was asked.
+    An unknown kind is an error that lists the valid kinds.
     """
     chosen: dict[str, str] = {}
     for part in (raw or "").split(","):
@@ -37,9 +36,9 @@ def parse_geometry_as(raw: str | None) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class SkeletonParams:
-    """TEASAR traces a path, rules out everything within ``scale`` radii plus ``const_voxels`` of it as covered,
-    and traces again from what is left. Too small a reach and one tube is traced again and again from its own
-    wall. ``prune`` cuts terminal branches shorter than that many radii at the junction they leave."""
+    """TEASAR traces a path, marks everything within ``scale`` radii plus ``const_voxels`` of it as covered, and traces again.
+
+    ``prune`` cuts terminal branches shorter than that many radii."""
 
     scale: float = 3.0           # reach around a traced path, in local radii
     const_voxels: float = 6.0    # reach added to it, in voxels of the coarsest axis

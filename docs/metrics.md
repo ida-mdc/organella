@@ -90,5 +90,5 @@ Generated from `src/organella/view/report/column_descriptions.py`; the report pa
 | `total_area_um2` | How much of this structure there is altogether, in µm²: every instance added together, or the whole thing where it was segmented as one. |
 | `total_volume_um3` | How much of this structure there is altogether, in µm³: every instance added together, or the whole thing where it was segmented as one. |
 | `volume_um3` | Volume of the whole structure in µm³, where it was segmented as one thing. |
-| `pixel_size_[zyx]` | Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it, and voxel_size_source says which. |
+| `pixel_size_[zyx]` | Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it. |
 | `size_[zyx]` | Extent of the analysed region along this axis, in samples. |

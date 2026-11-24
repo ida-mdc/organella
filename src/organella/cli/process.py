@@ -27,14 +27,13 @@ from organella.control.run.parts import ParquetParts
 def parts_for(output: Path, resume: bool) -> ParquetParts:
     """Where each object's rows are saved as it finishes.
 
-    Rows are saved on every run, because a run that dies cannot know it will be resumed.
-    ``--resume`` makes the next run read them back."""
+    Rows are saved on every run; ``--resume`` reads them back."""
     return ParquetParts(output.with_name(output.stem + "_parts"), reuse=resume)
 
 
 threads_option = click.option("--threads", type=click.IntRange(min=1), help="Most threads the run uses. Default: one per core.")
-mesh_workers_option = click.option("--mesh-workers", type=click.IntRange(min=0), help="Worker processes that mesh and simplify surfaces, which threads "
-                                   "cannot do in parallel. Default: one per thread; 0 does it all in this process.")
+mesh_workers_option = click.option("--mesh-workers", type=click.IntRange(min=0), help="Processes for meshing and simplifying. "
+                                   "Default: one per thread; 0 meshes in the main process.")
 
 
 scheduler_option = click.option("--scheduler", metavar="ADDRESS", help="Run the work on a dask.distributed cluster whose scheduler is at "
@@ -95,7 +94,7 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @click.option("-o", "--output", required=True, type=click.Path(path_type=Path), help="Where the report goes.")
 @click.option("--with-mesh", is_flag=True, help="Write the 3D geometry the viewer draws, beside the report.")
 @click.option("--mesh-dir", type=click.Path(path_type=Path), help="Where the geometry goes. Default: <output without .parquet>_meshes.")
-@click.option("--resume", is_flag=True, help="Skip objects an interrupted run already measured under the same settings; each object's rows are kept in <output without .parquet>_parts/ as it finishes.")
+@click.option("--resume", is_flag=True, help="Skip objects an earlier run already measured with the same settings. Rows are kept in <output without .parquet>_parts/.")
 @threads_option
 @mesh_workers_option
 @scheduler_option
@@ -136,7 +135,7 @@ def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path |
 def mesh_command(input: Path, out_dir: Path, threads: int | None, mesh_workers: int | None, scheduler: str | None, **options) -> None:
     """Write only the geometry of a batch.
 
-    For a report you already have. It measures only what the geometry carries and writes no report.
+    For an existing report. Nothing else is measured and no report is written.
     """
     check_structures(input, options["groups"], skeletons=options["skeletons"])
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):

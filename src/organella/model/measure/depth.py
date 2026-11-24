@@ -17,15 +17,14 @@ def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:
 
 
 def _coordinates(chunk: np.ndarray, origin: np.ndarray) -> np.ndarray:
-    """A function of its own, not a lambda, so the task has a name in dask's graph and dashboard."""
+    """A named function, so the task has a name in dask's graph."""
     return np.argwhere(chunk) + origin
 
 
 def boundary_voxels(mask: da.Array) -> Delayed:
     """Voxel coordinates ``(n, ndim)`` of every voxel outside the mask that touches it.
 
-    The nearest voxel outside the object is always one of these, so they are all a depth needs. Read off chunk by
-    chunk: dask's own argwhere builds an index array of the whole volume.
+    Read chunk by chunk; dask's argwhere builds an index array of the whole volume.
     """
     touching = mask.map_overlap(_outside_and_touching, depth=1, boundary=0, dtype=bool)
     return tree_merged([dask.delayed(_coordinates)(chunk, origin) for origin, (chunk,) in chunks_with_origin(touching)], np.concatenate)

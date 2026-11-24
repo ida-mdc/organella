@@ -31,8 +31,7 @@ class ObjectSurvey:
 def survey(root: Path, groups: Sequence[str] = (), object_mask: str | None = None, voxel_size_given: bool = False) -> list[ObjectSurvey]:
     """One entry per object folder.
 
-    `object_mask` names the structure that outlines each object. If it is given, an object without it is an error;
-    if not, the survey only lists what each folder holds."""
+    With ``object_mask``, an object without that structure is an error; without it, the survey only lists what each folder holds."""
     found = []
     for folder, group in object_folders(root, groups):
         entry = ObjectSurvey(str(folder.relative_to(root)) if folder != root else folder.name)

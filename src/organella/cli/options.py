@@ -95,7 +95,7 @@ source_options = _group(
 )
 
 distance_options = _group(
-    click.option("--reach-um", default=Settings.reach_um, show_default=True, help="Distances are exact up to this far."),
+    click.option("--reach-um", default=Settings.reach_um, show_default=True, help="Distances are exact up to this many µm."),
 )
 
 measure_options = _group(
@@ -168,9 +168,7 @@ def source_from(path: Path, o: dict):
 def settings_from(o: dict, *, geometry: bool) -> Settings:
     """The run's ``Settings`` from the parsed options.
 
-    Every setting is passed by name here. Renaming a setting or an option is therefore an error at this line, and not a
-    default quietly taking over. The ``mesh`` command has no distance or statistics options, because it measures only what
-    the geometry needs. Those settings keep their defaults there."""
+    Every setting is passed by name. ``mesh`` has no distance or statistics options; those settings keep their defaults."""
     defaults = Settings()
     return Settings(
         reach_um=o.get("reach_um", defaults.reach_um),

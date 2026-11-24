@@ -30,9 +30,9 @@ def process(
     geometry: GeometryWriter | None = None,
     parts: ParquetParts | None = None,
 ) -> dict[str, str]:
-    """Measure every sample and write one report to ``sink``, and the geometry beside it if asked. Without a sink only
-    the geometry is written. ``parts`` keeps each sample's rows as it finishes, so a run that dies can be resumed.
-    Returns the failures by sample id."""
+    """Measure every sample and write one report to ``sink``, and the geometry beside it if asked.
+
+    Without a sink only the geometry is written. ``parts`` keeps each sample's rows as it finishes. Returns the failures by sample id."""
     frames: list[pl.DataFrame] = []
     failures: dict[str, str] = {}
     seconds: dict[str, float] = {}
@@ -52,15 +52,15 @@ def process(
                     parts.save(ref.id, fingerprint, kept)
             frames.extend(kept)
             seconds[ref.id] = time.time() - began
-        except Exception as error:  # one bad sample must not lose the report of the others
-            log.debug("%s failed", ref.id, exc_info=True)   # the caller prints one line per failure; `-v` shows this traceback
+        except Exception as error:  # a failed sample is listed; the others are kept
+            log.debug("%s failed", ref.id, exc_info=True)   # `-v` shows this traceback
             failures[ref.id] = f"{type(error).__name__}: {error}"
     if not frames and not failures:
         failures["input"] = "no samples found"
     if frames and sink is not None:
         sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach_um))
         if parts and not failures:
-            parts.discard()   # the report the parts were insurance for exists. With a failure, they are kept for the next attempt
+            parts.discard()   # kept after a failure, for the next attempt
     return failures
 
 
@@ -68,9 +68,7 @@ def _measure(sample: Sample, measurements: Sequence[Measurement], settings: Sett
              geometry: GeometryWriter | None = None) -> list[pl.DataFrame]:
     sample, shared = prepared(sample, settings), Shared()
     frames, written = [], None
-    # The geometry draws from what the statistics found, and nothing else reads it.
-    # So it is written while the later measurements run (the distances, which keep the cores busy).
-    # Its few big meshes use one core each.
+    # The geometry is written while the later measurements run; it needs only the statistics.
     with ThreadPoolExecutor(1) as writing:
         for measurement in measurements:
             frames += [(row_type, _stamped(rows, row_type, sample))
@@ -79,7 +77,7 @@ def _measure(sample: Sample, measurements: Sequence[Measurement], settings: Sett
                 written = writing.submit(geometry.write, sample, shared, settings)
         if geometry is not None and written is None:
             written = writing.submit(geometry.write, sample, shared, settings)
-        where = pl.lit(str(written.result())) if written is not None else None   # the object row says where its geometry went
+        where = pl.lit(str(written.result())) if written is not None else None   # the object row names its geometry file
     if geometry is None:
         return [frame for _, frame in frames]
     return [frame.with_columns(mesh_geometry_file=where) if row_type is RowType.OBJECT else frame for row_type, frame in frames]

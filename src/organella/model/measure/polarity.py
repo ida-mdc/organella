@@ -66,7 +66,6 @@ def direction_profile(region: da.Array, voxel_um: np.ndarray, centre_um: np.ndar
     """The directions the object's own voxels lie in as seen from its centre, and how far out they reach in each.
 
     This is what a structure scattered anywhere in the object would be spread over.
-    An elongated object has more of it along its long axis than across.
     The two grids are stacked: the counts, then the reach in µm."""
     starts = [np.concatenate([[0], np.cumsum(c)[:-1]]) for c in region.chunks]
     parts = [dask.delayed(_block_directions)(block, np.array([starts[axis][i] for axis, i in enumerate(index)]), voxel_um, centre_um)
@@ -77,7 +76,7 @@ def direction_profile(region: da.Array, voxel_um: np.ndarray, centre_um: np.ndar
 def polarity(offsets_um: np.ndarray) -> dict[str, np.ndarray]:
     """From offsets ``(n, ndim)`` in array order: distance, unit vector, and azimuth and elevation (a plane: one angle).
 
-    A point at the centre has a distance of 0 and no direction, so its direction columns are NaN, not 0°.
+    A point at the centre has distance 0 and NaN direction.
     """
     dist = np.linalg.norm(offsets_um, axis=1)
     with np.errstate(invalid="ignore", divide="ignore"):

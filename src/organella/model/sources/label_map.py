@@ -18,8 +18,7 @@ def read_label_map(path: Path) -> dict[int, str]:
 def split_label_map(structures: Mapping[str, Structure], label_map: Mapping[int, str], entity: str | None) -> dict[str, Structure]:
     """One volume whose ids each mean a different structure, as a mask per named id that is present.
 
-    Only the ids named become structures. ``entity`` names the volume to split, needed only when there is more than one
-    labelled structure.
+    Only the ids named become structures. ``entity`` names the volume to split; it is needed with more than one labelled structure.
     """
     labelled = [s for s in structures.values() if s.kind is Kind.LABEL]
     target = next((s for s in structures.values() if entity and normalised(s.name) == normalised(entity)), None)

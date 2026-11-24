@@ -9,19 +9,16 @@ import polars as pl
 
 log = logging.getLogger(__name__)
 
-# The settings a part was measured under, carried in the part itself so no bookkeeping file can go missing or disagree
-# with it. Dropped again before the rows reach the report.
+# Column holding the settings a part was measured under. Dropped before the rows reach the report.
 FINGERPRINT = "_organella_settings"
 
 
 @dataclass(frozen=True)
 class ParquetParts:
-    """A part is reused only when it is readable, has rows, and records the same settings this run would measure under.
-    One written under other settings is worse than none: change the voxel size or --no-clip and the old rows answer a
-    different question, with nothing in the report to say so."""
+    """A part is reused only when it is readable, has rows, and records the same settings as this run."""
 
     folder: Path
-    reuse: bool = False   # kept as each sample finishes either way; read back only when resuming
+    reuse: bool = False   # parts are always saved; read back only when resuming
 
     def load(self, sample_id: str, fingerprint: str) -> list[pl.DataFrame] | None:
         path = self._path(sample_id)
@@ -29,7 +26,7 @@ class ParquetParts:
             return None
         try:
             rows = pl.read_parquet(path)
-        except Exception as error:  # a run killed mid-write leaves a file that does not open
+        except Exception as error:  # a killed run can leave a file that does not open
             log.warning("%s is not readable (%s); measuring again", path, type(error).__name__)
             return None
         if not rows.height or FINGERPRINT not in rows.columns or rows[FINGERPRINT][0] != fingerprint:

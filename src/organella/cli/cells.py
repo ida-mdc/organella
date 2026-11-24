@@ -32,8 +32,8 @@ def cells_command(store, out_dir, source, entities, instances, mask_names, membr
                   min_seed_um3, max_membrane_um, prefix, wall_voxels, drop_edge) -> None:
     """Cut the cells of a chunked volume apart, one object folder each.
 
-    STORE is an N5 or Zarr store, local or on S3. The mask is derived, not published: the membrane and the extracellular
-    space bound it, a nucleus seeds it, and touching cells are cut apart by a watershed.
+    STORE is an N5 or Zarr store, local or on S3. The membrane and extracellular space bound each cell,
+    a nucleus seeds it, and touching cells are cut by a watershed.
     """
     named = {}
     for item in entities:
@@ -42,9 +42,10 @@ def cells_command(store, out_dir, source, entities, instances, mask_names, membr
             raise click.ClickException(f"--entity needs NAME=ARRAY, got {item!r}")
         named[key.strip()] = array.strip()
     try:
+        # --max-membrane-um 0 is off.
         cut_cells(store, out_dir, source=source, entities=named, instances=instances, mask_names=mask_names, membrane=membrane,
                   seed=seed, outside=outside, scale=scale, mask_scale=mask_scale, object_name=object_name,
-                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,   # 0 on the command line is off
+                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,
                   prefix=prefix, wall_voxels=wall_voxels, drop_edge=drop_edge, say=click.echo)
     except (ValueError, FileNotFoundError) as error:
         raise UserError(str(error)) from error

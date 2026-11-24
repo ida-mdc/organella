@@ -16,8 +16,7 @@ def reach_cap(reach_um: float) -> np.float32:
 def distance_to(target: da.Array, voxel_size: VoxelSize, reach_um: float) -> da.Array:
     """µm from every voxel to the nearest ``target`` voxel, capped at the reach, in float32.
 
-    Each chunk is read with a halo covering the reach, so a distance below the cap is exact
-    and anything farther reads as the cap.
+    Each chunk is read with a halo of the reach; anything farther reads as the cap.
     """
     cap = reach_cap(reach_um)
 

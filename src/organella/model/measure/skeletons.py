@@ -1,8 +1,7 @@
 """Curve skeletons of instances: how many branches, how long, how straight, and where they end.
 
-Traced one instance at a time in its own box: kimimaro's TEASAR in a volume, a thinning in a plane. Every number
-is relative to the data, so a thick mitochondrion and a thin ER tube each get a reach in proportion to their own
-width.
+Traced one instance at a time in its own box: kimimaro's TEASAR in a volume, a thinning in a plane.
+Reach is relative to each instance's own width.
 """
 from __future__ import annotations
 
@@ -61,10 +60,8 @@ class _Polyline:
 def prune_spurs(skeleton, factor: float):
     """Cut the terminal branches shorter than ``factor`` radii, in place; the skeleton back.
 
-    A terminal branch runs from a tip to the junction it leaves, and its length is judged against the radius at that
-    junction. Short ones go first. A junction left with two branches is no longer a junction,
-    so the longest of the remaining branches are never cut.
-    A skeleton that is one unbranched path has no junction and is left alone.
+    A terminal branch runs from a tip to its junction; its length is compared with the radius there. Short ones go first.
+    The longest branches at a junction are never cut, and an unbranched path is left alone.
     """
     vertices, edges = np.asarray(skeleton.vertices), np.asarray(skeleton.edges)
     radii = skeleton.radii
@@ -161,8 +158,7 @@ def _smoothed(points: np.ndarray, window: int = 2, passes: int = 2) -> np.ndarra
 def graph_metrics(skeleton) -> tuple[float, float, float]:
     """``(branches, cable length in µm, tortuosity)`` of a skeleton.
 
-    Branches are chains between tips and junctions. Tortuosity is the length-weighted mean of arc over chord per
-    branch on the smoothed path (1 is straight).
+    Branches are chains between tips and junctions. Tortuosity is the length-weighted mean of arc over chord per branch (1 is straight).
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
         return 0, 0.0, np.nan

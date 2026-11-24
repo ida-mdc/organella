@@ -16,9 +16,7 @@ def _array_path(path: str) -> str:
 def declared_entities(named: Mapping[str, str], instances: str | None, mask_names: str | None) -> dict:
     """Entities as a manifest declares them: a bare array, or ``{array, kind}``.
 
-    ``kind`` says whether the structure is a set of instances (``label``) or one region (``mask``). It is declared once here,
-    so it is the same in every cell. If it were read off each cell's pixels, a structure with a single instance in one cell
-    would be a mask there and a label in the next, and a group would split it in two."""
+    ``kind`` is ``label`` (instances) or ``mask`` (one region), declared once so it is the same in every cell."""
     kinds: dict[str, str] = {}
     for given, kind, flag in ((instances, "label", "--instances"), (mask_names, "mask", "--masks")):
         for name in (n.strip() for n in (given or "").split(",") if n.strip()):
@@ -34,15 +32,14 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
               mask_scale: str | None = None, object_name: str = "cell", min_seed_um3: float = 40.0,
               max_membrane_um: float | None = None, prefix: str = "cell", wall_voxels: int = 3, drop_edge: bool = False,
               say: Callable[[str], None] = lambda _: None) -> list[Cell]:
-    """Cut the cells of a chunked volume apart, one object folder each.
+    """Cut the cells of a chunked volume apart, one object folder each (a manifest and a mask).
 
-    Only the three label arrays are downloaded, at ``mask_scale``. That scale has to fit in memory.
-    Each cell's folder holds a manifest and its mask. ``process`` reads the pixels it needs from the store itself.
-    ``max_membrane_um`` is None for no limit. ``say`` is told what is being done, one line at a time.
+    The three label arrays are downloaded at ``mask_scale``, which has to fit in memory.
+    ``max_membrane_um`` is None for no limit. ``say`` gets one progress line at a time.
     """
     if "://" not in store and not Path(store).exists():
         raise FileNotFoundError(f"No N5 or Zarr store at {store}.")
-    # Array paths are given with or without slashes; from here on they are written the way a store lists them.
+    # Array paths without surrounding slashes, as a store lists them.
     source, membrane, seed = (_array_path(a) for a in (source, membrane, seed))
     outside = _array_path(outside) if outside else None
     declared = declared_entities({name: _array_path(array) for name, array in entities.items()}, instances, mask_names)
@@ -58,8 +55,8 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
                                 coarse_um.um, min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um)
     found = cells_at_scale(labels, coarse_um.um, work_um.um, work_shape, drop_edge=drop_edge)
     if not found:
-        raise ValueError(f"No cell found: no {seed} blob of at least {min_seed_um3:g} µm³ with a wall around it. "
-                         "Lower --min-seed-um3, or check the three arrays are the same crop.")
+        raise ValueError(f"No cell found: no {seed} blob of at least {min_seed_um3:g} µm³. "
+                         "Lower --min-seed-um3 or check the three arrays have the same crop.")
     derived = {"membrane": membrane, "outside": outside, "seed": seed, "mask_scale": coarse, "min_seed_um3": min_seed_um3,
                "wall_voxels": wall_voxels, "max_membrane_um": max_membrane_um, "method": "organella.model.cells.derive_cell_labels"}
     for cell in found:

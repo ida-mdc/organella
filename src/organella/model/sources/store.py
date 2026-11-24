@@ -4,9 +4,8 @@
      "entities": {"mito": "labels/mito_seg", "er": {"array": "labels/er_seg", "kind": "label"}},
      "masks": {"cell": "cell_mask.tif"}, "object_mask": "cell"}
 
-``scale`` names the resolution level under every array. ``masks`` are files beside the manifest, already cut to
-the crop. A list of names instead marks entities of the store as masks.
-``voxel_size_um`` is read from the arrays' ``transform`` when omitted.
+``scale`` names the resolution level under every array. ``masks`` are files beside the manifest, already cut to the crop.
+A list of names instead marks entities of the store as masks. ``voxel_size_um`` is read from the arrays' ``transform`` if omitted.
 """
 from __future__ import annotations
 

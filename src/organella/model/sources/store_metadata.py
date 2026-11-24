@@ -25,8 +25,7 @@ def _attributes(url: str, array_path: str) -> dict:
 def _multiscale_voxel_size(url: str, array_path: str) -> VoxelSize | None:
     """Voxel size of one level of an OME-Zarr multiscale image.
 
-    The group above the array lists its levels, each with a scale per axis (in the units its axes name).
-    That scale is the level's size when the array has no ``transform`` of its own."""
+    The group above the array lists the scale of each level per axis. It is used when the array has no ``transform``."""
     group, _, level = array_path.strip("/").rpartition("/")
     for multiscale in _attributes(url, group).get("multiscales", []):
         units = [axis.get("unit") for axis in multiscale.get("axes", [])]

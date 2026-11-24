@@ -1,9 +1,7 @@
 """Which instances of one structure touch, and how closely.
 
-Contacts are only between instances of the same structure, and only for labelled structures.
-Two mitochondria touching are a network of mitochondria.
-A mitochondrion touching the nucleus is instead a distance to the nucleus, which the distance rows carry.
-The gap is the smallest voxel-to-voxel distance, so instances sharing a face are one voxel step apart, not zero.
+Contacts are between instances of the same labelled structure. Distances to other structures are in the distance rows.
+The gap is the smallest voxel-to-voxel distance, so instances sharing a face are one voxel step apart.
 """
 from __future__ import annotations
 
@@ -34,8 +32,7 @@ def _gaps_around(window: np.ndarray, label: int, spacing_um: tuple[float, ...], 
         return pl.DataFrame(schema=_PAIRS)
     to_this_one = distance_to_voxels(window == label, spacing_um)
     nearest = pl.DataFrame({"b": window[others], "gap": to_this_one[others].astype(np.float64)}).group_by("b").min()
-    # The gaps come from a float32 distance transform, so a gap exactly as wide as the limit can read a rounding step above
-    # it (three 0.1 µm voxels give 0.30000001, not 0.3). The limit is rounded the same way before the comparison.
+    # The limit is rounded to float32 like the distances (three 0.1 µm voxels give 0.30000001).
     return nearest.filter(pl.col("gap") <= float(np.float32(max_gap_um)) * (1 + 1e-6)).select(
         pl.min_horizontal(pl.lit(label), pl.col("b")).cast(pl.Int64).alias("a"),
         pl.max_horizontal(pl.lit(label), pl.col("b")).cast(pl.Int64).alias("b"),
@@ -53,9 +50,7 @@ def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, vox
               max_gap_um: float) -> Delayed:
     """The pairs instance ``label`` is in contact with, as a frame of ``a``, ``b`` and ``gap``.
 
-    A big instance is searched in tiles, each widened by the contact distance. A tile gives only distances between real
-    voxels, so none is smaller than the truth. The tile that holds the nearer voxel of a pair finds its exact gap.
-    The closest gap is kept when the frames are merged.
+    A big instance is searched in tiles, each widened by the contact distance. The closest gap is kept when the frames are merged.
     """
     pad = np.array(voxel_size.voxels_within(max_gap_um))
     spacing = tuple(voxel_size.um)

@@ -90,10 +90,9 @@ def _is_n5(url: str) -> bool:
 
 def open_store_array(url: str, array_path: str, context: ts.Context | None = None, window: tuple[slice, ...] | None = None,
                      chunks: int | None = None) -> da.Array:
-    """Always in C order (z, y, x): N5 lists dimensions fastest-varying first, and tensorstore passes that order on.
+    """The array in C order (z, y, x); N5 lists dimensions fastest-varying first.
 
-    ``window`` crops it, and ``chunks`` is the edge in voxels of the blocks dask reads, counted from the crop's corner;
-    the store's own chunks otherwise. The blocks are read at the edge a run will use, so nothing regroups them afterwards."""
+    ``window`` crops it. ``chunks`` is the edge in voxels of the blocks dask reads, from the crop's corner; the store's chunks if None."""
     drivers = ["n5"] if _is_n5(url) else ["zarr3", "zarr"]
     for driver in drivers:
         try:
@@ -120,10 +119,9 @@ def open_store_array(url: str, array_path: str, context: ts.Context | None = Non
 
 
 def _open_with_zarr(url: str, array_path: str) -> da.Array:
-    """Arrays that tensorstore's zarr driver refuses are read by zarr-python instead.
+    """Read by zarr-python the arrays that tensorstore's zarr driver refuses.
 
-    The driver checks array metadata strictly, and some published stores carry members it does not know,
-    such as a ``checksum`` on a zstd compressor."""
+    The driver rejects metadata it does not know, such as a ``checksum`` on a zstd compressor."""
     import zarr
     from zarr.errors import GroupNotFoundError
 
@@ -142,11 +140,7 @@ def _open_with_zarr(url: str, array_path: str) -> da.Array:
 
 
 class _Retried:
-    """An array whose reads are tried again, with growing pauses, when the network drops them.
-
-    A long run reads thousands of chunks from a public bucket, and one that times out halfway through its body ends the
-    whole run unless it is asked for again.
-    """
+    """An array whose reads are retried, with growing pauses, when the network drops them."""
 
     def __init__(self, array, attempts: int = 6, pause: float = 1.0) -> None:
         self._array, self._attempts, self._pause = array, attempts, pause

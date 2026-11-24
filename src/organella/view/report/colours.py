@@ -8,9 +8,9 @@ _HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
 def colours_from_file(path: Path) -> dict[str, str]:
-    """Structure colours from a JSON file ``{"mito": "#d62728"}``. Names the batch does not have are ignored, so one file
-    can cover a project; structures the file does not name keep the page's own palette. Raises ``ValueError`` for a
-    file that is not JSON, not an object, or holds a value that is not a hex colour."""
+    """Structure colours from a JSON file ``{"mito": "#d62728"}``. Names the batch does not have are ignored.
+
+    Structures the file does not name keep the page's palette. Raises ``ValueError`` for a bad file or a value that is not a hex colour."""
     try:
         chosen = json.loads(path.read_text())
     except json.JSONDecodeError as error:

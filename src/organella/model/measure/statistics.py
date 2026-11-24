@@ -24,10 +24,9 @@ from organella.model.measure.boundary import boundaries
 class Statistics:
     """The object row, a row per structure, and a row per instance of the labelled ones.
 
-    One pass reads each structure for counts, centroids, moments and boxes together, which matters when its
-    chunks come from a remote store. Each metric that needs an instance whole (surface, skeleton, contacts, polarity
-    spread) then reads that instance's own box, in its own module. The object's centre, which every polarity column is
-    measured from, comes out of the first pass.
+    One pass reads each structure for counts, centroids, moments and boxes. Metrics that need an instance whole
+    (surface, skeleton, contacts, polarity spread) then read its own box, in their own modules.
+    The object's centre, the origin of the polarity columns, comes from the first pass.
     """
 
     def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:

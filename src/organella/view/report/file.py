@@ -21,7 +21,7 @@ REACH_KEY = FOOTER + "reach_um"
 
 
 def read_report(path: Path) -> tuple[pl.DataFrame, dict[str, str]]:
-    """The rows and the footer a report carries."""
+    """The rows and the footer of a report."""
     if not path.is_file():
         raise FileNotFoundError(f"no report at {path}")
     raw = pq.read_metadata(path).metadata or {}
@@ -43,8 +43,7 @@ def write_report(rows: pl.DataFrame, path: Path, footer: dict[str, str]) -> None
 
 
 def set_description(path: Path, text: str) -> None:
-    """Put ``text`` in an existing report's footer without measuring anything again: Credits are what nobody has ready when
-    a run starts, and everybody wants once the report is about to be sent to someone."""
+    """Put ``text`` in an existing report's footer without measuring again."""
     rows, footer = read_report(path)
     write_report(rows, path, {**footer, DESCRIPTION_KEY: text})
 
