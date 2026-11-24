@@ -1,4 +1,4 @@
-// ── small controls, in the report's own type ──────────────────────────────────
+// Small controls in the report's type.
 function selector(labelText, values, current, onChange, labels) {
   var wrap = document.createElement('label');
   wrap.append(labelText);
@@ -54,21 +54,15 @@ function busy(holder, text) {
   return function(){ overlay.remove(); };
 }
 
-/**
- * What to say when there is no geometry to draw, and how to get some.
- *
- * `clause` is the whole "and X is drawn here" ending, not just a noun: the two callers are
- * about one object and about many instances, and one shared verb was wrong for one of them.
- */
+/** What to say when there is no geometry to draw, and how to get some. `clause` is the whole "and X is drawn here" ending. */
 function geometryHint(container, clause) {
   var claiming = objectsClaimingGeometry().length;
   var hint = document.createElement('p');
   hint.className = 'geometry-hint';
   hint.innerHTML = claiming
     ? 'Geometry for ' + claiming + ' ' + noun(claiming !== 1)
-      + ' was written beside this report, but a browser '
-      + 'cannot reach a path on your disk. Drop the <code>report_meshes</code> folder in, or '
-      + 'press <b>Add geometry</b> above, and ' + clause + '.'
+      + ' sits beside this report, but a browser cannot read local paths. Drop the '
+      + '<code>report_meshes</code> folder here or press <b>Add geometry</b>, and ' + clause + '.'
     : 'This report was written without geometry, so there is nothing to draw. Re-run with '
       + '<code>--with-mesh</code>, or mesh an existing run with '
       + '<code>organella mesh</code>, and ' + clause + '.';

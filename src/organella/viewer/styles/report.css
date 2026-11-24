@@ -1,6 +1,4 @@
-/* ══════════════════════════════════════════════════════════════════════
-   Organella report — editorial stylesheet.
-   ══════════════════════════════════════════════════════════════════════ */
+/* Organella report stylesheet. */
 :root {
   --logo: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGEAAABgCAMAAAA6hOw0AAAAkFBMVEUAAAAHCgnatugGCAiq2njsxfoCAwN31NlYnaFYXmcvVleD6O2njLKLdJRyk1GMs2O47IJLYDUzSCgrWFW6m8ZYZWlGO0tcpKdxbIPSr9+Ms2J20tdNYzYzN0BxkVBqvcG6m8YmSiqOd5ikia+m1XWE6/Dtx/kA+aBGOkrD+okzWlwAklxUZXFfcYBhq7FqvcIN6Po8AAAAMHRSTlMC8P6h+fhd+Pb29vH59u/v8fX1nu6i8qf3qKimqPuj9aKpp6SqqbDgnOVx6HCYYqf8tXqVAAAIy0lEQVR42rVah3bjOAw0DYsiqeLeYjuOd9O23N3//92hsEiWXJKXcN/byInDITDAAKAzGHxmaUUL9OC7FuDuwCD62wCeB+O6rveI9D0AMJmM1GymZmTJNyAoeB7JqqfqO6wA9egBRpPRaAxfD6FUBBgrNd1/Pd1qL/uPLbpoOp3OvpoKLU6qlSyk+6upAPWA5yeG9/g8Ho2J7q9GmEyQ3ofBr72aIVg93n/eCA24dI8Nj/vJaFIz51Ny0+fI1uBd3T4hIzDTyj+Nx/Un/MTbg0Yj+LHL9Gik1OPEI30871g65+uXl7XAtCDUlAGm6jSK64NGAG+f54WTha+aR/QZh+qHJtR2akd2Zk8fgKDzL/OiKHLjlAB4JkF8AYIA6hSIOtXT+5OC9l/z9hsTdvcA4cETsZfNlw/4gIGFiPpOB813eW6MUXF3fzpQ85M8ejc9PD6Q9k0m/BqTQt0lavBfTu6J26d0wA3egrceEsejySMj2Hv8hB76/VIU5P6eMiyl2ReINoAHvOknVIJ/8fzGXSjyOh6yYcQEnbP0saVu+AkBiIFO+mhaHayAAKrhsulVPzUA4Mwz7aaC4BRqqs80oKwYPWA1mtbja0YgwEsuCLq5PcB83oSQE6hgxAzTbkzFWqGIXy3aCID7u8ZbWJf+7opcYtf7WPok+moZ4cTCypVoguuyEXhc3ikCEKtz3j5n9fAImBNyCgg5Qa8en3/h18lUTeuLMs4AebKAhOlFdi/yjc8O/v7bH3mXimn3LJViP6q52sEFgHXBHEA0YCfHN85idlgTheNtJghoxGNLWTG365ps6vcRFCa5CDlZe//kNmqTlqPMZycIKtUE+DUaz9T0UkootStsSthowLkyxej1j76rwVx7+MVlaEz50d8lCpcBABk4Gh9AZ/mtoZHYPiksQhEBy+mlbhzUOrcNPxTp+NBJ55bpp1HsnEAq6uixj2qlCuNivC+Jc359c/4IHTJas3zmFnOGCgs9PM85ExoWdCq79vMIibluRkhDxXGeGNe2L1zRSYUJ9XHOtbMlQ6A6CxqDROqSZ9TF9nXiSr3QplwegVMgbeHHNVj+3G5fX7dwjgFqPxmPkfCJnaHwoRl9NYKSIWQsFjjTjk3aPPNrWJWL0toqRTb+Sk1Ez6zFpoNs6MuHeCjMbLTANqVDb19p57Ay/GctvqN6T1pbs1xgutlLE1EIYiKhyA9N6dg2dk8wlVKH5CnW1WnNLfisP6VB3swkJA4Q4Eff/rjKBf3/CjFFRcGnNY6O/dIq7QT7CGVOBYCn/v1lWXZWSFI04rwSDnqzgnM52H4VoES6rV0mCDT9VndM6uca6je4BoBk8HoKFsPtO4iQ2MFHcB0A3YTvtateZjX0B9SuoRUURTcQkO6yqjLd9bzu5YNqkI0CDurvLQD0U6lWK9uaLHRiRfVqU5A/fM/rbYRhiQlO6a1T0It6gjp0SUcTcuf8u7Va3gEQ2E7hLfZojPqNPTcCeS6O9hhNGN6FMFwQ2/7kWD3fToIgkwF0qlzMBbjTBKYb2Qbf8b+9SY1WzleAZoEM7ZJn6vVOAFLCLHv1zvkjJ6TmrkgDCDQQTOgh7jaBvLSymzSDeb4BhxArWR5V3iUEUNt7EYYl5gSLR4hV7dXj95qLfeqDGcGFUj38wOJwSj0ScF/OhzeFsTYlwJxNEBpEMO6OppWtzgcCESq2wUVy8yIEmHqnzavVfb6ipEN5glAGdNQ/tsIYG3y/DuVZiMY8igjZTUcNg3/blxOKHO9C/MSch4Dg60O2hUV2NZrUKvQR0MozTjLjUiWMDvtJCD/UyiOAqvzTQpXZsGtYWZUrjtNlCkfguFrK2Jz6imZxw40tx4mNsYUIKgvNgG1p00rF3jQdV2OEGteVWU8AOocasXfVKBWJnCxIV4mRVJXMJreLtDON5TLrpdmpjTD00cp9l3pPDkHXQcZCsQyGLaoNhhI2BSSphbSOUQ6VNYd+hBgiWAGGrY4GW7HX7fYn/pZnPyutdB148p3PKco2lmm1Mc5dQfAorbh8Ch8KDCMhFVqBKSfS5rw0cSqjjPOYAJ1yei30nzAyD3YRkcuSyfYIXiPw8SgIpqdk6+ttDG3dbGSZqoPcEsiFgp94vA150XGSxl7yY8I3XCyW5H2HSue8jh/ROegt4xpE6ygaPz+CUNlNVZYSOIVXZ40x5Jj75iiiQ8p/EMFHkrjEBQRDnCPC0SYTqC4xTR9EYE4s33NwJMmoxpMtiWsjVnFIL6wgXOah84MqzFwcP9aFcipBpWCtGt3Ub+4ECGGTXW7yqqyNyIPED1GIPA7MTu6KcB4xDSftQp1GwWvtGxEzTOWy+bMFcbCh7lhLdsmBmQbJ8mVSc55BrQ/mrD1RAXeYrEVtB5a4Pa6B5HFIBnJ/9FwjVLETOIrTzhsBkGmOXN4XA2U4FxGtfVdhnNyTp4GCDfOhcEZ1NowT9DnTVNqU9ZdNJnWXtmfcEoRwDQZndNLx4f1sLM1EP6IJRW59I4FqdDSdOyBl/TUl9Exw51oUkxlpOHjPrpMJ5kLZ8bcN6q4JCxeTzLcDMt7kSy86QDdTrjs+EEJhQut5U/wyX58r76N/XGwYd6536pXuHs0AMfrpOkR5UAcsnZIKFPfGzMNlKZ3U9MyPnBC5N+LGtM7ltaw2Gxs+jQh9F7nLXRjcOampSM0lYq/13xu74fqdhThS/poTAXb+erB3nOYLVxc+h7loBdf+VVQ8HhhcqG273LlLdw98q5HHThYh/um9N8HCLFdNiygSBxvUYG0aN+T999LuEAZSzR1L1ncTgFtamt4a/agALGUkv3S5jk7EX3dx5CXzV+Wwx5BS7sigMUbL7ZSR2+uL9zPpDq/5HVuG3pTqA1uwOrS2AV/YoPCfrsHVTxLPrkH9t7A5LRd0j4FBWlGQdnZBDyAFR2uu/9GAhr4G6splaCva/RX8Jz+o1po/qL54i6SQhLzI59/2JyiD7sdRX7z0hUnhy22A7wOIPWn/+h/Ru2/rxRgLfgAAAABJRU5ErkJggg==");
   --paper:      #ffffff;   /* page surface */
@@ -22,8 +20,7 @@
   --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; --series-4:#eda100;
   --series-5:#e87ba4; --series-6:#008300; --series-7:#4a3aa7; --series-8:#e34948;
 }
-/* Units never take the uppercase transform a heading has: uppercasing "µm³" gives "ΜM³",
-   because µ uppercases to capital Mu, and it reads as an M. */
+/* Units are not uppercased: "µm³" would become "ΜM³" (capital Mu). */
 .unit { text-transform: none !important; letter-spacing: 0; }
 *, *::before, *::after { box-sizing: border-box; }
 body { font-family: var(--sans); font-size: .9rem; line-height: 1.55;
@@ -34,7 +31,7 @@ a { color: var(--accent); }
 code { font-size: .85em; color: var(--ink); background: var(--surface-2);
   padding: .05em .3em; border-radius: 2px; }
 
-/* ── Top bar ─────────────────────────────────────────────────────── */
+/* Top bar */
 .topbar { background: var(--surface); color: var(--ink); padding: .55rem 1.6rem;
   display: flex; flex-wrap: wrap; gap: .7rem; align-items: center;
   position: sticky; top: 0; z-index: 300; border-bottom: 1px solid var(--rule-2); }
@@ -69,7 +66,7 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
 .main { max-width: 1500px; margin: 0 auto; padding: 2rem 1.6rem 4rem; flex: 1;
   counter-reset: section; width: 100%; }
 
-/* ── Sections: rules, not cards ──────────────────────────────────── */
+/* Sections: rules, not cards */
 .section { background: none; border: 0; border-top: 1px solid var(--rule-2);
   padding: 1.7rem 0 2.4rem; margin: 0; }
 .main > .section:first-of-type { border-top: 0; padding-top: .6rem; }
@@ -83,14 +80,14 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
 .section-subtitle { font-size: .895rem; line-height: 1.62; color: var(--ink-2);
   max-width: 80ch; margin: .55rem 0 1.5rem; }
 
-/* The question-led headings. These ARE the story of the report. */
+/* The question headings. */
 .subsection-label { font-family: var(--serif); font-size: 1.18rem; font-weight: 600;
   text-transform: none; letter-spacing: -.01em; color: var(--ink);
   margin: 2.1rem 0 .3rem; line-height: 1.3; }
 .subsection-desc { font-size: .855rem; line-height: 1.6; color: var(--ink-2);
   max-width: 82ch; margin: 0 0 .9rem; }
 
-/* ── What the report holds: one label and one list per row, set alike ─────────── */
+/* What the report holds: one label and one list per row, set alike */
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .6rem 1.6rem;
   align-items: baseline; margin: 0 0 1.6rem; }
 .fact { display: contents; }
@@ -102,7 +99,7 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
 .facts .item i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; align-self: center; }
 .facts .muted { color: var(--ink-3); }
 
-/* ── Structure chips (mask / label) ──────────────────────────────── */
+/* Structure chips (mask / label) */
 .cs-chip { display: inline-flex; align-items: center; gap: .32rem; padding: .12rem .5rem;
   font-family: var(--sans); font-size: .72rem; line-height: 1.5; white-space: nowrap;
   border: 1px solid var(--rule-2); border-radius: 999px; color: var(--ink-2);
@@ -118,7 +115,7 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
 h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .entity-title .data-name { font-size: .92em; }
 
-/* ── Landing ─────────────────────────────────────────────────────── */
+/* Landing */
 #drop-zone { border: 1px dashed var(--rule-2); border-radius: 3px; padding: 2rem 1.25rem;
   cursor: pointer; transition: .18s; text-align: center; background: var(--surface); }
 #drop-zone:hover, #drop-zone.drag-over { background: var(--surface-2); border-color: var(--accent); }
@@ -141,9 +138,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .totals-row .unit { text-transform: none; letter-spacing: 0; font-size: .8rem; }
 .charts-row, .pair-panels { display: grid; gap: 20px;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
-/* A chart is a card: its title, its plot and what it is made of stay together, and the next
-   chart's title cannot be mistaken for this one's caption. The width is the grid's: a plot
-   asks for what it needs by saying `wide`, not in pixels. */
+/* A chart is a card: title, plot and notes together. Width is the grid's; `wide` spans two columns. */
 .chart-cell { width: auto !important; min-width: 0; background: var(--paper);
   border: 1px solid var(--rule); border-radius: 8px; padding: .7rem .8rem .65rem;
   transition: background .2s, border-color .2s; }
@@ -184,9 +179,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .sig-note-eff { color: var(--ink-3); font-size: .72rem; }
 .sig-note { font-size: .74rem; line-height: 1.5; color: var(--ink-2); margin-top: .35rem;
   font-variant-numeric: tabular-nums; }
-/* One flowing sentence per comparison. A three-column grid would line the stars and the p-values
-   up neatly, but it would break a pair of long object names across all three, so the parts would
-   read as unrelated fragments. Text that wraps like text does not do that. */
+/* One flowing sentence per comparison; a grid would break long object names across its columns. */
 .sig-note-row { padding: .1rem 0; overflow-wrap: anywhere; }
 .sig-note-row + .sig-note-row { border-top: 1px dotted var(--rule); }
 .sig-note-stars { font-weight: 600; }
@@ -199,7 +192,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
   padding: .7rem 1rem; font-size: .9rem; color: var(--ink); margin: .2rem 0 1.4rem; }
 .callout-warn { background: var(--warn-bg); border-left-color: var(--warn); color: var(--warn); }
 
-/* ── Tables: hairlines, tabular figures, quiet heads ─────────────── */
+/* Tables: hairlines, tabular figures, quiet heads */
 .table { --bs-table-bg: transparent; --bs-table-hover-bg: var(--surface-2);
   --bs-table-color: var(--ink-2); font-size: .84rem; margin: 0; }
 .table > :not(caption) > * > * { padding: .42rem .6rem; border-bottom-color: var(--rule);
@@ -215,7 +208,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .table-wrap { overflow-x: auto; background: var(--surface);
   border: 1px solid var(--rule); border-radius: 3px; }
 
-/* ── Controls ────────────────────────────────────────────────────── */
+/* Controls */
 .form-select, .form-control { font-family: var(--sans); font-size: .84rem;
   color: var(--ink-2); background-color: var(--surface); border-color: var(--rule-2);
   border-radius: 3px; }
@@ -232,7 +225,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .ctrl-bar label { display: inline-flex; align-items: center; gap: .35rem;
   margin: 0; color: var(--ink-2); }
 
-/* ── The 3D stage and the instance gallery ───────────────────────── */
+/* The 3D stage and the instance gallery */
 .stage-holder { position: relative; width: 100%; background: var(--surface);
   border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 .stage-holder canvas { width: 100%; height: 100%; display: block; }
@@ -255,10 +248,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .geometry-hint { background: var(--surface-2); border-left: 2px solid var(--rule-2);
   padding: .7rem 1rem; font-size: .82rem; color: var(--ink-2); margin: .2rem 0 1rem; }
 
-/* ── The viewer, docked beside the charts ────────────────────────────
-   With geometry loaded the 3D section stops being a section and becomes a second column that
-   stays in view while the charts scroll past, so a chart and the thing it measures are on
-   screen together. Without geometry nothing here applies. */
+/* The viewer, docked beside the charts. With geometry the 3D section is a second column that stays in view while the charts scroll. */
 .chart-cell.pinnable { position: relative; }
 .pin-3d { display: none; position: absolute; top: .6rem; right: .7rem; z-index: 3; align-items: center; gap: .35rem;
   font: inherit; font-size: .72rem; font-weight: 600; letter-spacing: .04em; line-height: 1; padding: .3rem .7rem .3rem .6rem;
@@ -267,14 +257,12 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
 .pin-3d:hover { color: var(--ink); border-color: var(--ink-3); }
 .pin-3d svg { flex-shrink: 0; }
 .main.docked .pin-3d { display: inline-flex; }
-/* The chart the viewer is for: the card itself takes the accent. Nothing frames or lifts
-   it - it is one of many charts, not a window onto the viewer. */
+/* The chart the viewer is for: the card takes the accent. */
 .main.docked { display: grid; max-width: 2100px;
   grid-template-columns: minmax(0, 1fr) clamp(420px, 42vw, 960px);
   column-gap: 2.2rem; align-items: start; }
 .main.docked > * { grid-column: 1; }
-/* A side panel, not a window over the page: the charts on the left are the report, and this
-   is what they are looked at with. Flat, a shade off the page, no shadow to lift it. */
+/* A flat side panel, a shade off the page. */
 .main.docked > #s-3d { grid-column: 2; grid-row: 1 / span 60; position: sticky;
   top: calc(var(--topbar-h, 3.4rem) + .8rem); margin-top: .5rem;
   max-height: calc(100vh - var(--topbar-h, 3.4rem) - 1.6rem); overflow-y: auto;
@@ -360,7 +348,7 @@ details.per-object > .per-object-body { padding-top: .5rem; }
 .explain-key i { box-shadow: 0 0 0 1px rgba(20, 24, 29, .25); display: inline-block; width: 16px; height: 3px; vertical-align: middle;
   margin-right: .3rem; border-radius: 2px; }
 
-/* ── Orientation: the section nav, and the top of the report ─────────── */
+/* Orientation: the section nav, and the top of the report */
 .topbar { row-gap: .3rem; }
 .subnav { order: 10; flex: 0 0 100%; display: flex; gap: .15rem; margin: .1rem -1.6rem -.55rem;
   padding: 0 1.6rem; border-top: 1px solid var(--rule); overflow-x: auto; }
@@ -372,7 +360,7 @@ details.per-object > .per-object-body { padding-top: .5rem; }
   font-weight: 400; }
 .section, .report-description { scroll-margin-top: calc(var(--topbar-h, 3.4rem) + .8rem); }
 
-/* ── The viewer's status line: what it is showing, and why ─────────────── */
+/* The viewer's status line: what it is showing, and why */
 .main.docked > #s-3d .section-title { font-size: 0; margin: 0; line-height: 1; }
 .main.docked > #s-3d .section-title::before { font-size: .68rem; margin-bottom: .45rem; }
 .dock-status { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem;
@@ -430,7 +418,7 @@ details.cc-source[open] > summary::before { content: "\25BE"; }
 details.cc-source p { margin: .3rem 0 0; line-height: 1.5; }
 details.cc-source code { font-size: .95em; }
 
-/* ── Life: small motions that say what is connected to what ──────────── */
+/* Life: small motions that say what is connected to what */
 html { scroll-behavior: smooth; }
 .chart-cell { box-shadow: 0 0 0 rgba(20, 30, 40, 0);
   transition: background .2s, border-color .2s, box-shadow .2s, transform .2s; }
@@ -450,11 +438,7 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; }
   .chart-cell.flash, #s-3d.flash { animation: none; } }
 
-/* ═══ The look: a fluorescence microscope ═══════════════════════════════
-   A warm paper page with a faint graticule behind it, and the cell on a dark stage where it
-   glows. Stain colours (DAPI blue, FITC green, a magenta) are the accents; everything else
-   stays quiet so the data is the brightest thing on the page. Last in the sheet, so it is
-   the one place to change the look. */
+/* The look: a fluorescence microscope. Warm paper, a faint graticule, the cell on a dark stage. Last in the sheet, so the one place to change the look. */
 :root {
   --paper: #fcfbf7; --surface: #ffffff; --surface-2: #f2f0e9; --rule: #e8e5db; --rule-2: #d3cfc2;
   --ink: #14181d; --ink-2: #3e4650; --ink-3: #6a727c;
@@ -519,8 +503,7 @@ body { background-color: var(--paper); }
 
 
 
-/* Which structure the section is about stays in view while its charts scroll past: pinned under
-   the top bar, larger than the other pills, and the chosen one ringed in its own colour. */
+/* The structure pills stay pinned under the top bar while the charts scroll; the chosen one is ringed in its colour. */
 #entity-pills, #ct-pills { position: sticky; top: var(--topbar-h, 7.4rem); z-index: 40; margin: 0 0 .6rem; padding: .5rem 0;
   background: var(--paper);
   border-bottom: 1px solid var(--rule); }
@@ -534,17 +517,14 @@ body { background-color: var(--paper); }
 .pill.active { box-shadow: none; }
 .entity-block { border-left: 0; padding-left: 0; }
 
-/* ═══ The charts lead; the viewer is a quiet side panel ═══
-   The chart the viewer is explaining is marked by a firm outline and a filled 3D button. The panel
-   itself has no frame or tint: only the stage inside it is dark, since a mesh needs a dark ground. */
+/* The chart the viewer explains has a firm outline and a filled 3D button. The panel has no frame or tint; only the stage is dark. */
 .chart-cell.pinned { background: var(--surface); border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), var(--lift); }
 .chart-cell.pinned .pin-3d { background: var(--ink); color: #fff; border-color: var(--ink); }
 .main.docked > #s-3d::before { display: none; }
 .main.docked > #s-3d { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0 0 0 .2rem; }
 .main.docked > #s-3d .stage-holder { border: 0; box-shadow: none; }
 
-/* ═══ The viewer side is dark, the whole column to the edge of the window, and the report is a
-   sheet laid over it: the sheet's shadow falls on the dark, so the charts sit in front. ═══ */
+/* The viewer side is dark to the edge of the window; the report is a sheet laid over it. */
 .main.docked { max-width: none; isolation: isolate; position: relative; }
 .main.docked::after { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
   /* The landing page's own backdrop: faint colour in the corners over a cream wash, and a dot grid. */
@@ -604,7 +584,7 @@ body:has(.main.docked) .topbar { position: relative; z-index: 1; background: tra
   background: var(--surface); border: 1px solid var(--rule-2); border-radius: 999px; padding: .15rem .9rem; cursor: pointer; }
 .table-fold-toggle:hover { background: var(--surface-2); }
 
-/* ═══ The landing page: bright, the same paper and stain colours as the report ═══ */
+/* The landing page: the same paper and stain colours as the report. */
 .landing { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; color: var(--ink-2);
   background: radial-gradient(1200px 700px at 50% -10%, #ffffff 0%, #fcfbf7 60%, #f4f2ea 100%); }
 .landing::after { content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -715,7 +695,7 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 .wedge-bar:hover i { background: var(--ink-3); }
 .wedge-bar.on i { background: var(--ink); }
 
-/* ── Footer ──────────────────────────────────────────────────────── */
+/* Footer */
 .cs-footer { background: #1b2128; color: #a8b2bd; font-size: .8rem; margin-top: auto; }
 .cs-footer-inner { max-width: 1500px; margin: 0 auto; padding: 1.2rem 1.6rem;
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }

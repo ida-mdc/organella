@@ -1,15 +1,4 @@
-/**
- * Every row of the report, deep ones carrying only the columns they are read for.
- *
- * The rows come back in one array, in the shape `adapt` reads: which depth a row is at is
- * still its own `row_type`, and a deep row still finds its object by `object_id`.
- */
-/**
- * Say what is being read, and let the browser paint it before reading it.
- *
- * Every step below holds the main thread for seconds, so without the yield the line would
- * only appear once there was nothing left to say.
- */
+/** Say what is being read, and let the browser paint it first. Each step holds the main thread for seconds. */
 function loadingStep(text) {
   setText('loading-step', text);
   return new Promise(function(resolve) {
@@ -21,20 +10,17 @@ function loadingStep(text) {
   });
 }
 
+/** Every row of the report, deep rows with only the columns they are read for. */
 async function readReportRows(file, label) {
   var source = ' FROM read_parquet(' + esc(file) + ')';
-  // One row is read first, and the readability check runs on it. A file this page cannot read must be named
-  // as what it is, and not reported as a binder error about the `row_type` column that the queries below name.
-  // This row also gives the column list, so a report written without histograms is not asked for columns it
-  // does not have.
+  // One row is read first for the readability check, so an unreadable file is named as such and not as a binder error. It also gives the column list.
   await loadingStep('opening…');
   var probe = await queryRows('SELECT *' + source + ' LIMIT 1');
   checkReadable(probe, label);
   var present = Object.keys(probe[0]);
   var deep = Object.keys(DEEP_COLUMNS);
 
-  // How many rows of each depth there are, which is both what the reader is told and how a
-  // depth this report has none of is skipped without being scanned for.
+  // How many rows of each depth there are: shown to the reader, and a depth with none is skipped.
   var counts = {};
   (await queryRows('SELECT "row_type" AS type, COUNT(*) AS n' + source + ' GROUP BY 1'))
     .forEach(function(r) { counts[r.type] = Number(r.n); });
@@ -42,8 +28,7 @@ async function readReportRows(file, label) {
     return deep.indexOf(type) < 0;
   }).reduce(function(n, type) { return n + counts[type]; }, 0);
 
-  // Everything but the deep rows, whole: an object and an entity row are read across, and
-  // an instance row carries whichever `instance_*` columns this report has.
+  // Everything but the deep rows, whole.
   await loadingStep('reading ' + fmtCount(shallow) + ' object, structure and instance rows…');
   var rows = await queryRows('SELECT *' + source + ' WHERE "row_type" IS NULL'
     + ' OR "row_type" NOT IN (' + deep.map(esc).join(', ') + ')');
@@ -96,14 +81,7 @@ function showLoadError(err) {
   setText('landing-error-msg', msg);
 }
 
-/**
- * Show or hide how a report is made at all.
- *
- * It is the first thing somebody with no report needs and the last thing somebody opening
- * one wants: a link with `?data=`, or `organella view`, says a report is already on its way,
- * and a column of install instructions beside the spinner is answering a question nobody
- * asked. It comes back if the load fails, because then the question is live again.
- */
+/** Show or hide how a report is made. Hidden when `?data=` or `organella view` is opening one; shown again if the load fails. */
 function showMakeAReport(show) {
   var commands = document.getElementById('landing-commands');
   if (!commands) return;
@@ -111,7 +89,7 @@ function showMakeAReport(show) {
   else commands.classList.add('d-none');
 }
 
-/** The "Copy" on the commands card: the page cannot make a report, so what to run is the first thing to take away. */
+/** The "Copy" on the commands card. */
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', function() {
   var button = document.getElementById('copy-cmd');
   if (!button) return;
@@ -122,7 +100,7 @@ if (typeof document !== 'undefined' && document.addEventListener) document.addEv
   });
 });
 
-/** Whether a report is on screen, so that opening another should float over it, not replace it. */
+/** Whether a report is on screen, so opening another floats over it. */
 function reportIsOpen() {
   return !document.getElementById('main-content').classList.contains('d-none');
 }
@@ -189,8 +167,7 @@ function loadFromUrl(url) {
       var params = new URLSearchParams(window.location.search);
       params.set('data', url);
       history.replaceState(null, '', '?' + params);
-      // Said only when it came from somewhere else: `organella view` serves the page and the
-      // report from one origin, and that is a local file.
+      // Said only when it came from elsewhere: `organella view` serves page and report from one origin.
       var from = new URL(url, window.location.href);
       return loadParquetBuffer(data, url.split('/').pop()
         + (from.origin === window.location.origin ? '' : ' (' + from.host + ')'));
@@ -232,9 +209,7 @@ function onLoaded() {
   if (objectsClaimingGeometry().length) geomBtn.classList.remove('d-none');
   initFilters();
   renderAll();
-  // With a base URL the geometry can be read without anyone choosing a folder, which is what `organella view`
-  // sets up. A report read from a URL looks beside itself for the folder that `--with-mesh` writes, so sharing
-  // the two together needs no parameter at all.
+  // With a base URL the geometry is read without choosing a folder (`organella view`). A report read from a URL looks beside itself for the `--with-mesh` folder.
   var base = new URLSearchParams(window.location.search).get('geometry')
     || (report.url ? defaultGeometryBase(report.url) : null);
   if (base && objectsClaimingGeometry().length) {

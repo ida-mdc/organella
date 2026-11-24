@@ -19,12 +19,8 @@ function goToChart(ent, col) {
 }
 
 /**
- * Where the groups differ most, one structure at a time.
- * For every measurement it draws how far apart the two groups' cells are (Cliff's delta over one median per cell,
- * from -1 to +1) as a bar from the middle, largest first.
- * It answers "where should I look" before the reader has gone through two hundred charts. It also says how many
- * comparisons that is, because a handful picked out of dozens is not what it looks like on its own.
- * It works for two groups only: with more, there is no single direction for a bar to point.
+ * Where the groups differ most, one structure at a time: for every measurement a bar from the middle for how far apart the two groups' cells are
+ * (Cliff's delta over one median per cell, -1 to +1), largest first. Two groups only: with more, no single direction for a bar.
  */
 function renderDifferences() {
   var host = document.getElementById('glance-diff');
@@ -89,16 +85,11 @@ function renderDifferences() {
           + (rest ? '<details class="per-object diff-more"><summary>Show the other '
               + (block.items.length - 6) + '</summary>' + rest + '</details>' : '') + '</div>';
       }).join('') + '</div>'
-    + '<p class="diff-note">Press a row to go to its chart and show it in the viewer. Bar: Cliff’s delta, the effect size of the'
-    + ' difference between two groups, from −1 to +1. 0 means the groups overlap completely; ±1 means every'
-    + ' value in one group is higher than every value in the other.</p>';
+    + '<p class="diff-note">Press a row to go to its chart and show it in the viewer.'
+    + ' The bar is Cliff’s delta between the two groups, from −1 to +1.</p>';
 }
 
-/**
- * The top of the report: which groups there are (in the colours every chart uses), what the
- * batch's size allows a test to say, how to read what follows, and which part of the file
- * each section is made of. A reader should know all four before the first chart.
- */
+/** The top of the report: the groups in the charts' colours, what the batch's size allows a test to say, how to read what follows, and which part of the file each section is made of. */
 function renderGlance() {
   var host = document.getElementById('glance-groups');
   if (!host) return;

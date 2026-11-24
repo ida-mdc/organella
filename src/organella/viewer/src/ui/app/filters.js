@@ -1,9 +1,4 @@
-/**
- * Fill the "Showing" filter with whatever the charts are currently grouped by.
- *
- * A choice that is not on offer under the current grouping - one object, after switching to
- * grouping by group - falls back to all of them, so the filter never empties the report.
- */
+/** Fill the "Showing" filter from the current grouping. A choice not on offer falls back to all. */
 function fillFacetFilter() {
   var choices = facetChoices();
   if (choices.indexOf(view.only) < 0) view.only = '';
@@ -15,13 +10,7 @@ function fillFacetFilter() {
   document.getElementById('flt-only').value = view.only;
 }
 
-/**
- * What a bracket is comparing, or why there is none.
- *
- * A test is run on the objects behind a facet (see pairwiseSignificance), so grouping the
- * charts by object leaves one object per box and nothing to compare. That is a property of
- * the grouping, not of any panel, so it is said here, once, beside the switch.
- */
+/** Say what a bracket compares, or why there is none: grouping by object leaves one object per box. */
 function sayWhatIsTested() {
   var hint = document.getElementById('sig-hint');
   if (!hint) return;
@@ -30,12 +19,7 @@ function sayWhatIsTested() {
     : (view.groupBy === 'object' && objects > 1 ? 'one ' + noun() + ' per box: nothing to test' : '');
 }
 
-/**
- * Redraw the whole report after a control changed, with a notice up while it happens.
- *
- * The redraw is one synchronous stretch that freezes the page, so the notice has to be on
- * screen before it starts: wait a frame, or it is only ever seen afterwards.
- */
+/** Redraw the whole report after a control changed, with a notice up. The redraw freezes the page, so the notice waits a frame to be seen. */
 function renderAllWithNotice(text) {
   var notice = document.createElement('div');
   notice.className = 'render-busy';
@@ -51,14 +35,11 @@ function renderAllWithNotice(text) {
 
 function initFilters() {
   var gs = groupNames();
-  // Group by group wherever a batch has groups. That is the comparison the run was set up to make, because an
-  // object is one sample of a condition and not a thing to compare against another condition's. So the report
-  // opens on it. A reader who wants the objects can still ask for them.
-  // With one group there is nothing to compare. The facets are the objects, and the control is not offered at all.
+  // Group by group wherever a batch has groups; the run was set up to compare conditions.
+  // With one group the facets are the objects and the control is not offered.
   view.groupBy = gs.length > 1 ? 'group' : 'object';
   document.getElementById('plot-groupby-wrap').style.display = gs.length > 1 ? 'flex' : 'none';
-  // The select is markup, so it opens on its first option unless told otherwise. A control reading "object"
-  // over charts grouped by group would be worse than either option.
+  // The select opens on its first option unless set.
   document.getElementById('plot-groupby').value = view.groupBy;
   fillFacetFilter();
   document.getElementById('flt-only').onchange = function(){
@@ -91,16 +72,9 @@ function initFilters() {
   sayWhatIsTested();
 }
 
-/**
- * Draw every section, and say so on the page if one of them cannot be drawn.
- *
- * Each section is drawn on its own, so one that throws does not take the others with it, and
- * what went wrong is said where it happened and not as a failure to load (the parquet was
- * read fine).
- */
+/** Draw every section. One that throws is reported where it happened; the others still draw. */
 function renderAll() {
-  // Kept in step with the grouping, and set here and not when the control changes: every path
-  // that redraws the report - a load, a filter, the switch itself - comes through here.
+  // Set here: every path that redraws comes through here.
   sayWhatIsTested();
   var sections = [
     ['overview', renderOverview], ['3d', renderScene], ['entities', renderEntityStats],

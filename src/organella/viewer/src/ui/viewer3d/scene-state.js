@@ -1,19 +1,12 @@
-// ── what the 3D view keeps between renders ─────────────────────────────────────
-/**
- * One object holds all of it, so pinning a chart, letting go of it, or moving a slider recolours what is already loaded
- * instead of reading and decoding it again, and a re-render hands the same WebGL context on (a new one is one the browser
- * will later drop).
- */
+/** The 3D state in one object, so a pin or slider recolours what is loaded instead of decoding it again, and re-renders reuse one WebGL context. */
 var scene = {
-  // What the reader last chose, kept across re-renders so changing a filter does not reset the view to the first object
-  // with structure colouring.
+  // What the reader last chose, kept across re-renders.
   state: { objectId: null, colourBy: 'entity', metric: null, entities: null,
            explode: 0, gap: null, maxGap: null,
-           // The chart the viewer is explaining, if any (see pinToViewer), and the two things a reader can slide to see
-           // how the 3D feeds that chart.
+           // The chart the viewer explains (see pinToViewer) and the two sliders that show how the 3D feeds it.
            explain: null, wedgePaused: null, pinnedIndex: 0, threshold: null, wedge: null, t: 0,
            groupAt: null },
-  // The tab of the viewer beside the charts, and the structure whose instances are browsed.
+  // The viewer tab beside the charts, and the structure whose instances are browsed.
   dock: { tab: 'scene', entity: null, followed: null, drawn: null },
   holder: null,                  // the stage and its canvas
   cache: blankGeometryCache(),   // one object's decoded structures by name

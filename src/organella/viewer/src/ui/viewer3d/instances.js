@@ -1,15 +1,6 @@
-//
-// The gallery is not a section of its own: it sits inside the structure block, right under
-// the distributions it explains. A sphericity outlier in the box above is a thumbnail here,
-// and clicking it shows two granules the segmentation merged.
+// The gallery sits inside the structure block under the distributions it explains: a sphericity outlier in the box is a thumbnail here.
 
-/**
- * How many thumbnails to ask for: whole rows of however many the grid fits.
- *
- * The grid is auto-fill, so its column count is a property of the width, not of the
- * gallery. Asking for a round number instead left the last row part empty at every width
- * that did not happen to divide it.
- */
+/** How many thumbnails to ask for: whole rows of however many the grid fits. The grid is auto-fill, so its column count follows the width. */
 function thumbsWanted(columns, rows) {
   columns = Math.max(1, columns);
   return Math.min(MAX_THUMBS - (MAX_THUMBS % columns), columns * rows);
@@ -29,12 +20,7 @@ async function thumbStage() {
   return _thumbStage;
 }
 
-/**
- * The material for an instance's own geometry.
- *
- * A mesh with a skeleton inside it is drawn see-through: an opaque surface hides the very
- * thing the skeleton metrics are about. Outlines need no such help.
- */
+/** The material for an instance's geometry. A mesh with a skeleton is see-through, so the skeleton shows. */
 function instanceMaterial(THREE, item) {
   return new THREE.MeshPhongMaterial(Object.assign({
     vertexColors: true, side: THREE.DoubleSide, shininess: 26, specular: 0x0d0d10
@@ -100,7 +86,7 @@ async function openInstance(item, title) {
   overlay.addEventListener('click', function(event){ if (event.target === overlay) dismiss(); });
 
   var THREE = await loadThree();
-  // The modal keeps its own stage across openings, for the same reason the gallery does.
+  // The modal keeps its stage across openings, as the gallery does.
   if (!_modalStage || _modalStage.renderer.domElement !== canvas) {
     if (_modalStage) _modalStage.dispose();
     _modalStage = makeStage(THREE, canvas, { shadows: false });
@@ -122,11 +108,7 @@ async function openInstance(item, title) {
   stage.fit();
 }
 
-// ── the instances, in the viewer ────────────────────────────────────────────
-//
-// The gallery is a tab of the viewer beside the charts, so the shapes sit next to the numbers
-// they explain: cards of one structure at a time, and the structure follows the one the charts
-// are on until the reader picks another.
+// The instances in the viewer: a tab beside the charts, cards of one structure at a time. The structure follows the one the charts are on until the reader picks another.
 
 /** Structures with geometry to browse: labelled ones card by card, masks one per object. */
 function galleryChoices() {
@@ -176,8 +158,7 @@ function renderDockGallery() {
     scene.dock.entity = all.indexOf(view.statsEntity) >= 0 ? view.statsEntity : all[0];
   }
   var kind = choices.labels.indexOf(scene.dock.entity) >= 0 ? 'label' : 'file';
-  // Redrawn when what it shows changes, not on every repaint of the page around it: reading
-  // and drawing a strip of shapes is the one slow thing here.
+  // Redrawn when what it shows changes; reading and drawing a strip of shapes is slow.
   var key = [scene.dock.entity, view.only, view.groupBy, report.geometry.length, kind].join('|');
   if (scene.dock.drawn === key && host.childNodes.length) return;
   scene.dock.drawn = key;
@@ -193,15 +174,12 @@ function renderDockGallery() {
   }, labelOf));
   var strip = document.createElement('div');
   host.append(bar, strip);
-  // Two rows to begin with: the column is wide, and one row of it is a lot of empty card.
+  // Two rows to begin with: one row of a wide column is a lot of empty card.
   renderGallery(strip, scene.dock.entity, kind === 'file' ? 'file' : undefined,
                 { rows: GALLERY_ROWS[1] });
 }
 
-/**
- * Where a structure's gallery goes: with geometry, in the viewer, and here only a way to
- * open it there; without, the gallery's own explanation of how to get some.
- */
+/** Where a structure's gallery goes: in the viewer if there is geometry (here only a pointer to it), else the gallery's explanation of how to get some. */
 function galleryOrPointer(container, entity, rowType) {
   if (!hasGeometry()) { renderGallery(container, entity, rowType); return; }
   container.replaceChildren();
@@ -217,11 +195,7 @@ function galleryOrPointer(container, entity, rowType) {
 
 /**
  * The gallery strip for one structure, inside its block.
- *
- * `rowType` says what a card is. For a structure segmented instance by instance, a card is one instance.
- * For a structure segmented as a single piece, a card is that piece, one card per object. Such a strip, for example
- * six livers side by side, is the only place in the report where the shapes themselves can be compared, and
- * not only their numbers.
+ * `rowType` says what a card is: one instance, or, for a structure segmented as one piece, that piece (one card per object).
  */
 function renderGallery(container, entity, rowType, opts) {
   container.replaceChildren();
@@ -281,13 +255,8 @@ function renderGallery(container, entity, rowType, opts) {
           + labelFor(state.metric) + '.';
         return;
       }
-      // Two encodings. The shape takes the colour that the sort metric gives it, on the same scale and with the same
-      // colours as the 3D scene. The border says which object (or group) it came from, in the colour the charts
-      // above use for it.
-      //
-      // The scale spans the whole population of that structure, not the cards on screen. The ten largest granules of
-      // thirteen thousand are all "large", and scaled to each other they would be drawn as the full range of the
-      // colour map.
+      // Two encodings: the shape's colour is the sort metric on the 3D scene's scale; the border is the object or group, in the charts' colour.
+      // The scale spans the whole population of the structure, not the cards on screen; scaled to each other the largest cards would span the full range.
       var scale = metricSpan(entity, objects, state.metric, rows);
       var colourFor = function(value) {
         return isFinite(value) ? viridisHexAt((value - scale.low) / (scale.high - scale.low))
@@ -296,9 +265,7 @@ function renderGallery(container, entity, rowType, opts) {
       rampHost.replaceChildren();
       rampHost.appendChild(colourRamp({ label: labelFor(state.metric),
                                         low: scale.low, high: scale.high }));
-      // A mask card is named after its object, and object names are folder paths that
-      // differ in the middle: trimming to a fixed width leaves them all reading the same.
-      // The shared prefix and suffix come off instead, as they do on the chart ticks.
+      // A mask card is named after its object. Object names are paths that differ in the middle, so the shared prefix and suffix come off, as on the chart ticks.
       var owners = uniq(rows.map(function(r){ return String(r.object_id); }));
       var shortOwner = {};
       shortFacetLabels(owners).forEach(function(short, i){ shortOwner[owners[i]] = short; });
@@ -319,9 +286,7 @@ function renderGallery(container, entity, rowType, opts) {
         var caption = document.createElement('figcaption');
         var value = numOrNull(row.value);
         var meshHex = colourFor(value);
-        // A mask is one per object, so the object names the card; an instance is one of
-        // thousands in an object, so its label number does.
-        // The full name is the hover.
+        // A mask card is named by its object, an instance by its label number. The full name is the hover.
         var name = masks ? shortOwner[owner] : '#' + row.label;
         caption.textContent = name + ' · ' + (isFinite(value) ? value.toPrecision(3) : '-');
         caption.title = owner + ': ' + labelFor(state.metric) + ' ' + value;
@@ -344,7 +309,7 @@ function renderGallery(container, entity, rowType, opts) {
             + '<span style="display:inline-block;width:11px;height:11px;border-radius:3px;border:2px solid '
             + gColor(borderOwner) + '"></span>' + escHtml(view.groupBy === 'group' ? String(borderOwner) : shortOwner[owner]) + '</span>');
         }
-        // Sequential: one WebGL stage draws them all, and each needs the canvas to itself.
+        // Sequential: one WebGL stage draws them all.
         await paintThumb(thumb, item, meshHex);
       }
       footer.textContent = rows.length + ' of '

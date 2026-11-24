@@ -4,9 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Organella Report</title>
-<!-- Every image here is inlined, favicon included: the page has to keep working as the one
-     file somebody copied out of an install, with no server and nothing beside it. -->
-<!-- Where the modules the viewer imports come from. three is imported by name so that the viewer and the tile renderer share one copy of it. -->
+<!-- Images are inlined, favicon included: the page works as one file. -->
+<!-- Where the viewer's modules come from. three is imported by name so the viewer and the tile renderer share one copy. -->
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
@@ -29,7 +28,7 @@
 </head>
 <body>
 
-<!-- ── Top bar ──────────────────────────────────────────────── -->
+<!-- Top bar -->
 <div class="topbar d-none" id="topbar">
   <span class="brand"><i class="brand-mark" aria-hidden="true"></i>Organella Report</span>
   <button class="btn btn-sm btn-outline-dark d-none" id="load-btn">&#128194; Open Report</button>
@@ -43,12 +42,9 @@
       <li><button type="button" class="dropdown-item" id="geom-pick-files">Pick
         <code>.parquet</code> files</button></li>
       <li><hr class="dropdown-divider"></li>
-      <!-- A browser's own word for handing a folder to a page is "upload", and its
-           confirmation dialogue says so - which reads alarmingly two inches from a note
-           promising that nothing is uploaded. Said here, where that dialogue appears. -->
+      <!-- The browser's folder dialogue says "upload"; this note sits where it appears. -->
       <li><div class="dropdown-item-text geom-note">Your browser may ask to
-        &ldquo;upload&rdquo; the folder. That is its word for handing the files to this page:
-        they are read here, in your browser, and nothing is sent anywhere.</div></li>
+        &ldquo;upload&rdquo; the folder. The files are read in your browser and nothing is sent anywhere.</div></li>
     </ul>
   </div>
   <input type="file" id="geom-input" webkitdirectory directory multiple class="d-none">
@@ -62,9 +58,7 @@
         <option value="object" data-noun-label>Object</option><option value="group">Group</option>
       </select>
     </div>
-    <!-- Whichever the charts are grouped by, this narrows them to one of it. Two separate
-         "all groups" and "all objects" filters could disagree with the grouping and with
-         each other; one that follows it cannot. -->
+    <!-- Narrows the charts to one of whatever they are grouped by. -->
     <div class="d-flex align-items-center" style="gap:.35rem">
       <span class="small" style="color:var(--ink-3);white-space:nowrap">Showing</span>
       <select id="flt-only" class="form-select form-select-sm" style="width:auto"></select>
@@ -84,12 +78,12 @@
   </div>
 </div>
 
-<!-- ── Landing ─────────────────────────────────────────────── -->
+<!-- Landing -->
 <div id="landing" class="landing">
   <div class="landing-bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="landing-inner">
 
-  <!-- The masthead. It stays up while a report loads, so the page never goes blank. -->
+  <!-- The masthead stays up while a report loads. -->
   <div class="masthead">
     <img class="masthead-figure" src="data:image/png;base64,@masthead.png"
          alt="A figure drawn entirely out of organelles, holding a measuring tape">
@@ -104,8 +98,7 @@
 
   <div class="row justify-content-center g-4 landing-cards">
 
-    <!-- Left: how a report is made at all, since the page cannot make one. Right: opening
-         the one you have. The loading and error panels take the place of the right column. -->
+    <!-- Left: how a report is made. Right: opening one. The loading and error panels replace the right column. -->
     <div class="col-md-6 col-lg-5" id="landing-commands">
      <div class="glass">
       <div class="landing-head"><span class="step">2</span>Make a report
@@ -156,8 +149,7 @@ organella process experiment/ \
       <div class="loading-cell" role="status" aria-label="Loading"><i></i><i></i><i></i></div>
       <div class="card-title">Reading your report…</div>
       <div id="loading-url" class="card-detail" style="word-break:break-all"></div>
-      <!-- What it is reading right now. A real report is a million rows and takes tens of
-           seconds; without this the spinner is indistinguishable from a page that has hung. -->
+      <!-- What is being read now. A real report takes tens of seconds to open. -->
       <div id="loading-step" class="card-detail"></div>
      </div>
     </div>
@@ -176,7 +168,7 @@ organella process experiment/ \
   </div>
 </div>
 
-<!-- ── Main ────────────────────────────────────────────────── -->
+<!-- Main -->
 <div id="main-content" class="d-none main">
 
   <!-- 01 Overview -->
@@ -203,9 +195,8 @@ organella process experiment/ \
   <div class="section" id="s-3d">
     <div class="section-title">Looking at a single <span data-noun></span></div>
     <p class="section-subtitle"><span data-howto></span> Colour
-      by structure to read the layout, by a metric to see where the extremes sit,
-      or by contact group to see which instances chain together at a given gap.
-      Explode pushes every instance out along its own direction from the
+      by structure, by a metric, or by contact group (instances that chain at a given gap).
+      Explode moves every instance out along its direction from the
       <span data-noun></span> centre.</p>
     <div id="dock-status" class="dock-status"></div>
     <div id="dock-tabs" class="dock-tabs" role="tablist"></div>
@@ -334,7 +325,7 @@ organella process experiment/ \
 
 </div><!-- /main -->
 
-<!-- ── Footer ── -->
+<!-- Footer -->
 <footer class="cs-footer">
   <div class="cs-footer-inner">
     <div class="cs-footer-left">

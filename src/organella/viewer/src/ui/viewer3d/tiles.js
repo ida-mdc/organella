@@ -1,12 +1,6 @@
-// Levels of detail through the library 3d-tiles-renderer (three.js).
-//
-// A structure with levels is one 3D Tiles tileset on disk. The geometry step writes it as tiles/<structure>.3tz,
-// an archive of its tileset.json and a Draco glb per tile. The tileset holds every big instance of the structure,
-// and each vertex carries the id of its instance (_FEATURE_ID_0).
-// The library picks, loads, caches and drops tiles by how large each one's error looks on screen.
-// A structure has one renderer and one material. A small texture with a row per instance says what each instance
-// looks like: its colour, how far the explode moves it, and whether it is drawn at all.
-// Colouring, hiding or moving an instance is a write into that texture.
+// Levels of detail through 3d-tiles-renderer (three.js).
+// A structure with levels is a 3D Tiles tileset, tiles/<structure>.3tz: tileset.json and a Draco glb per tile. Each vertex has the id of its instance (_FEATURE_ID_0).
+// A structure has one renderer and one material. A small texture with a row per instance holds its colour, explode offset and visibility.
 
 // How wide the error of a tile may look on screen before the next finer one is wanted.
 var TILES_ERROR_PX = 1.5;
@@ -192,8 +186,7 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.depthMaterial = patchedWithLookup(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), entry.lookup, false);
         // A dropped folder has no URL: tiles are asked for under a made-up one, and answered from the Files.
         var base = meshes.files ? 'https://dropped.invalid/' + encodeURIComponent(objectId) + '/' : meshes.url;
-        // A tileset in a .3tz is asked for as <archive>/tileset.json, so the tiles it names come as <archive>/<tile>.glb and the plugin
-        // answers each from the archive.
+        // A tileset in a .3tz is asked for as <archive>/tileset.json; the plugin answers each tile from the archive.
         var archive = tilesArchive(meshes, path);
         if (!archive) { console.warn('the dropped folder has no ' + path); return; }
         entry.tiles = new library.TilesRenderer(base + path + '/tileset.json');
@@ -202,8 +195,7 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.tiles.errorTarget = TILES_ERROR_PX;
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
-        // Every tile asked for has come: the tiles cover the surface now, so the coarse copies can go (not at the first tile, which
-        // covers its own corner and no more).
+        // Every tile asked for has come: the coarse copies can go (not at the first tile, which covers its own corner).
         entry.tiles.addEventListener('tiles-load-end', function() { entry.ready = true; if (entry.attached) tilesHideCoarse(entry); tilesRedraw(); });
         entry.tiles.addEventListener('needs-update', tilesRedraw);
         entry.tiles.addEventListener('load-error', function(event) { console.warn('a mesh tile would not load:', event.url, event.error); });
@@ -287,12 +279,7 @@ function tilesRedraw() {
   });
 }
 
-/**
- * The finest level of one instance whole, for the look at a single instance.
- * It reads and decodes the leaves of the instance's structure's tileset that lie where the instance does (each is
- * the finest tile of its place). The triangles with the instance's id are joined into one geometry, in the (x, y, z)
- * that the 3D code draws.
- */
+/** The finest level of one instance whole, for the single-instance view: the leaves of its structure's tileset where the instance lies, with its triangles joined into one geometry in x, y, z. */
 async function tilesFinest(meshes, levels) {
   var archive = tilesArchive(meshes, levels.tileset);
   if (!archive) throw new Error('the dropped folder has no ' + levels.tileset);

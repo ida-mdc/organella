@@ -1,5 +1,4 @@
-// More rungs than this on one panel and the brackets are taller than the data; past it the
-// same comparisons go under the panel as text, which stays readable at any number.
+// More rungs than this and the brackets are taller than the data; the comparisons go under the panel as text.
 var MAX_BRACKETS = 6;
 
 /** How many rows of annotation a panel needs above its data: a bracket each, and room for the untested lines. */
@@ -8,19 +7,12 @@ function bracketRungs(comparisons) {
   return tested + Math.ceil(untestedLines(comparisons).length * 0.75);
 }
 
-/**
- * Draw the brackets onto a Plotly layout, above everything already in the panel.
- *
- * The rungs are stacked: one per tested comparison and, last, one line for the comparisons that could not be tested.
- * The y range is extended to make room, because a bracket drawn at the top of the data would land on the
- * whiskers it is about.
- */
+/** Draw the brackets onto a Plotly layout above the panel: a rung per tested comparison and a last line for the untested. The y range grows to make room. */
 function bracketLayout(layout, comparisons, span) {
   if (!comparisons.length || !(span.max > -Infinity)) return layout;
   var range = (span.max - span.min) || Math.abs(span.max) || 1;
   var step = range * 0.13;
-  // A rung has to be as tall as its label in pixels, whatever the panel's height: the overview's small panels
-  // would otherwise stack two labels on top of one another. The axis grows with the rungs, so this solves for it.
+  // A rung is as tall as its label in pixels, so small panels do not stack two labels. The axis grows with the rungs.
   var m = layout.margin || {}, plotPx = (layout.height || 300) - (m.t || 28) - (m.b || 22);
   var drawn = comparisons.filter(function(c){ return c.test; }).length;
   if (drawn && plotPx > 0) {
@@ -44,8 +36,7 @@ function bracketLayout(layout, comparisons, span) {
     layout.annotations.push({
       xref: 'x', yref: 'y', x: (c.a + c.b) / 2, y: y, yanchor: 'bottom',
       showarrow: false,
-      // The stars and the p, for every comparison that was made, however many cells it had:
-      // "ns" alone reads as "no difference" when it can as well be "too few cells to say".
+      // Stars and p for every comparison made: "ns" alone would read as "no difference".
       text: significanceLabel(t),
       hovertext: c.aName + ' vs ' + c.bName + ': ' + formatP(t.p)
         + ' (Mann-Whitney U = ' + t.u + ', n = ' + t.n1 + ' vs ' + t.n2
@@ -67,19 +58,13 @@ function bracketLayout(layout, comparisons, span) {
     });
   }
   layout.yaxis = layout.yaxis || {};
-  // A little room under the lowest value, even at zero: a diamond or box edge sitting on the
-  // axis floor is drawn half off the plot.
+  // Room under the lowest value: a diamond or box edge on the axis floor is half off the plot.
   var low = span.min - range * 0.08;
   layout.yaxis.range = [low, base + step * bracketRungs(comparisons)];
   return layout;
 }
 
-/**
- * The pairwise results as a line of text, for a chart a bracket does not suit.
- *
- * No "Mann-Whitney U, two-sided" heading on each one: a block of a dozen panels would
- * repeat it a dozen times, and the section says it once already.
- */
+/** The pairwise results as a line of text, for a chart a bracket does not suit. */
 function significanceNote(container, comparisons, unit) {
   if (!comparisons.length) return;
   var note = document.createElement('div');
@@ -88,8 +73,7 @@ function significanceNote(container, comparisons, unit) {
   comparisons = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
   if (!comparisons.length) return;
   note.innerHTML = comparisons.map(function(c) {
-    // The short labels, not the full names. Object ids are long shared paths, and set inline they break across
-    // the stars and the p-value until the three parts read as unrelated fragments. The full names are on the row's title.
+    // Short labels: object ids are long paths and break across the stars and p. The full names are in the title.
     var a = escHtml(c.aLabel || c.aName), b = escHtml(c.bLabel || c.bName);
     var t = c.test;
     if (!t) return '';
@@ -105,8 +89,7 @@ function significanceNote(container, comparisons, unit) {
           : '')
       + '</div>';
   }).join('');
-  // The pairs that could not be tested are one line, not a row each: a group of one cell
-  // against ten others would otherwise be ten rows saying the same thing.
+  // The untested pairs are one line, not a row each.
   var untested = untestedLines(comparisons);
   if (untested.length) {
     note.innerHTML += '<div class="sig-note-row"><span class="sig-note-stars">n/a</span> '
@@ -115,8 +98,7 @@ function significanceNote(container, comparisons, unit) {
   container.appendChild(note);
 }
 
-// Traces for one series in one panel: median line, optional IQR ribbon. `opts` carries
-// the subplot axes (matrix panels) and the axis labels used in the tooltip.
+// Traces for one series in one panel: median line and an optional IQR ribbon. `opts` has the subplot axes and the tooltip's axis labels.
 function trendTraces(t, name, color, opts) {
   var o = opts || {}, tr = [];
   if (o.band) {
@@ -142,8 +124,7 @@ function fitTrace(fit, color, opts) {
     name:o.pooled ? 'trend (all instances)' : 'trend' };
 }
 
-// Fallback for a series with too few instances to bin: the instances themselves.
-// Honest, and at this count there is nothing to overplot.
+// A series with too few instances to bin: the instances themselves.
 function pointTrace(pts, name, color, opts) {
   var o = opts || {};
   return { type:'scatter', mode:'markers', name:name, showlegend:!!o.showlegend,

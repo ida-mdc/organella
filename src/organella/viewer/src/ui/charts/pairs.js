@@ -1,11 +1,8 @@
 var _pairChoice = {};
 
 /**
- * The order the pairs are offered in:
- * 1. The object's own bounding mask first. It is the canonical "how deep inside" axis. The report says which
- *    mask that is, so no regex has to guess.
- * 2. The rest alphabetically.
- * 3. The same-structure distance last. It answers a different question: how clustered a structure is with itself.
+ * The order the pairs are offered in: the object's bounding mask first (the "how deep" axis), then the rest alphabetically,
+ * then the same-structure distance (how clustered a structure is with itself).
  */
 function orderDistDims(cols) {
   var maskName = boundingMaskName();
@@ -33,28 +30,17 @@ function dimPairs(dims) {
 }
 
 /**
- * One panel per structure pair, side by side.
- *
- * Each panel asks the question directly: for every member take the LARGER of its two
- * distances - the distance at which it is close to BOTH structures - and plot the share at
- * or below each value. A curve that climbs early and steeply means most of them sit against
- * both. Every panel has the same two axes, so they are comparable across the row, and there
- * is no sample size at which the encoding stops working.
- *
- * A row of panels, not a lower-triangle subplot matrix: in a matrix the pair a panel is about
- * has to be worked out from its position, and the panels get narrow with no axis of their own.
+ * One panel per structure pair, side by side. The curve is the share of members at or below the larger of their two distances.
+ * Every panel has the same axes, so they compare across the row. A row, not a triangle matrix: the pair is not read off a position.
  */
 function pairPanels(host, opts) {
   var dims = opts.dims;
   if (dims.length < 2) return;
   var pairs = dimPairs(dims);
-  // What one member is called - "mito", or "group" for the group panels. Not the same
-  // thing as noun(), which is what one measured dataset is called.
+  // What one member is called ("mito", or "group"); noun() is the dataset's name.
   var member = opts.noun;
 
-  // A curve needs a few observations to be worth reading. A facet may hold only one or two members
-  // (single-copy structures: one ER, one nucleus). The split by facet is what fails there, not the encoding.
-  // So those members are pooled into one curve, and the chart says so. This avoids drawing eight single-step lines.
+  // A facet may hold only one or two members (single-copy structures). Those are pooled into one curve and the chart says so.
   var ECDF_MIN_PER_SERIES = 4;
   var thinnest = opts.series.reduce(function(m, f){ return Math.min(m, f.rows.length); }, Infinity);
   var pooling = opts.series.length > 1 && thinnest < ECDF_MIN_PER_SERIES;
@@ -64,8 +50,7 @@ function pairPanels(host, opts) {
          rows:opts.series.reduce(function(all, f){ return all.concat(f.rows); }, []) }]
     : opts.series;
 
-  // One legend for the whole row, not one per panel: Plotly's own sits inside each panel on
-  // its title, and the same two names repeated across every pair are noise.
+  // One legend for the whole row; Plotly's would repeat in every panel.
   if (series.length > 1) {
     var legend = document.createElement('div');
     legend.className = 'chart-legend';
@@ -87,14 +72,13 @@ function pairPanels(host, opts) {
       .map(function(q){ return Math.max(q[0], q[1]); });
   };
 
-  // One pair at a time: the reader picks the two structures they are asking about.
+  // One pair at a time.
   var pairLabel = function(pair){ return dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]); };
   var drawPair = function(pair) {
     row.innerHTML = '';
     var panel = chartCell(row);
     panel.style.maxWidth = '520px';
-    // A pair of distances is for instances of one structure; a group's pair is for groups,
-    // which the viewer draws as the groups themselves.
+    // A pair of distances is for instances of one structure; a group's pair is for groups.
     if (opts.noun === 'group' && opts.entity) explainButton(panel, groupSpec(opts.entity, 'both', [pair[0], pair[1]]));
     else if (opts.entity) explainButton(panel, bothSpec(opts.entity, pair[0], pair[1]));
     var plotEl = document.createElement('div');
@@ -108,8 +92,7 @@ function pairPanels(host, opts) {
       traces.push({ type:'scatter', name:f.label + ' (n=' + curve.n + ')',
         x:curve.x, y:curve.y,
         line:{ color:f.color, width: series.length > 4 ? 1.5 : 2, shape:'hv' },
-        // Markers only while the steps are countable: they mark where each one sits, and
-        // drop away once the curve is dense enough to read on its own.
+        // Markers only while the steps are countable.
         mode: curve.n <= 20 ? 'lines+markers' : 'lines',
         marker:{ color:f.color, size:5 }, showlegend:false,
         hovertemplate:'within %{x:.3g} µm of both<br>%{y:.0f}% of ' + pluralise(member)
@@ -143,9 +126,8 @@ function pairPanels(host, opts) {
 
   var notes = [];
   if (pooling) {
-    notes.push('Each ' + (view.groupBy === 'group' ? 'group' : noun()) + ' holds fewer than '
-      + ECDF_MIN_PER_SERIES + ' of them, so all ' + series[0].rows.length + ' are pooled '
-      + 'into one curve - one step each.');
+    notes.push('Groups are too small for a curve each, so all ' + series[0].rows.length
+      + ' are drawn as one curve.');
   }
   if (opts.allMean) {
     notes.push('Distances are each ' + member + '’s mean to that structure.');
@@ -166,11 +148,7 @@ function facetLegendHtml(facets) {
   }).join('') + '</div>';
 }
 
-/**
- * The facets a population is split into, ready for the panels above.
- *
- * One entry per object or per group, in one place because three sections split the same way.
- */
+/** The facets a population is split into, one per object or group, for the panels above. */
 function facetsOf(rows) {
   var key = view.groupBy === 'group' ? 'group_id' : 'object_id';
   var values = uniq(rows.map(function(r){ return r[key]; }).filter(Boolean));
@@ -196,13 +174,8 @@ function facetsOf(rows) {
       }).filter(function(f){ return f.rows.length; });
     },
     /**
-     * The same, with one metric read off each row: what distributionPanel wants.
-     *
-     * Two populations come back per facet. `values` is every row, which is what the boxes
-     * and the histograms draw. `units` is one number per object - the median of that
-     * object's rows - which is what a test between facets has to use: eight thousand
-     * granules inside one cell are eight thousand readings of one cell, not eight thousand
-     * samples, and a rank test handed them answers a question nobody asked.
+     * The same, with one metric read off each row. `values` is every row, for boxes and histograms.
+     * `units` is one number per object, the median of its rows: the unit a test between facets uses.
      */
     valuesOf: function(subset, column, fallback) {
       return this.split(subset, fallback).map(function(f) {

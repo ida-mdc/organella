@@ -1,22 +1,12 @@
-// ── what a chart asks of the viewer ───────────────────────────────────────────────────────────────────
-//
-// The button on a chart that shows it in the viewer, the diamond that opens one cell, and the contacts slider that moves
-// the viewer's gap.
+// The "Show in 3D" button on a chart, the diamond that opens one cell, and the contacts slider that moves the viewer's gap.
 
-/**
- * Put a "Show in 3D" (or 2D) button on a chart cell. Pressing it again lets go.
- *
- * Always built, shown only when the report has geometry (the stylesheet decides): geometry
- * can be added after the charts are drawn, and nothing then has to redraw them.
- */
+/** Put a "Show in 3D" (or 2D) button on a chart cell; pressing it again lets go. Always built, shown by the stylesheet when the report has geometry. */
 function explainButton(cell, spec) {
   if (!cell || !spec) return;
   var button = document.createElement('button');
   button.type = 'button';
   button.className = 'pin-3d';
-  // The same small cube and the same word on every chart; pressed or not is the fill, never the
-  // wording, so the button does not change size under the pointer. The cube is drawn here
-  // because an icon font needs the network.
+  // The same cube and word on every chart; pressed is the fill. Drawn here because an icon font needs the network.
   var shape = report.planar ? '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/>'
     : '<path d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8z"/><path d="M2 4.8 8 8l6-3.2M8 8v6.5"/>';
   button.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"'

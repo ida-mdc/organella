@@ -1,4 +1,4 @@
-// Whatever the width, this many thumbnails is enough: each is its own WebGL render.
+// Most thumbnails drawn; each is its own WebGL render.
 var MAX_THUMBS = 60;
 
 var THUMB_PX = 104;
@@ -24,10 +24,7 @@ var STAGE = {
   key: 2.15, fill: 0.34, rim: 0.28
 };
 
-// How far the key light stands off the camera. A light fixed in the world would leave whole sides unlit, so
-// turning the back to the front would show a dark shape. A light that rides with the camera at an offset always
-// lights the surface being looked at, and still moves relative to the object, so the shadows travel across it
-// as you orbit. A light head-on would flatten the shape.
+// How far the key light stands off the camera. The light rides with the camera, so the side being looked at is lit and shadows still travel as you orbit.
 var LIGHT_OFFSET = (35 * Math.PI) / 180;
 
 /**
@@ -38,9 +35,7 @@ function makeStage(THREE, canvas, opts) {
   var shadows = !opts || opts.shadows !== false;
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  // Self-shadowing is what makes a pile of blobs read as a pile: nothing else tells you which
-  // granule is in front of which. It is one extra pass over the same merged geometry, so the
-  // gallery, which draws one instance per thumbnail dozens of times, leaves it off.
+  // Self-shadowing shows which blob is in front. One extra pass; the gallery leaves it off.
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   var world = new THREE.Scene();
@@ -50,9 +45,7 @@ function makeStage(THREE, canvas, opts) {
   var framed = null;                 // { centre, size } of what is drawn
   var planar = false;                // a plane has no side to look from: the camera is fixed square on to it
 
-  // Depth comes from the light falling off, so the ambient term stays low and the rest is
-  // directional: a key from above front, a weak fill so the shadow side is not black, and a
-  // rim from behind to lift each surface off the one behind it.
+  // Low ambient; a key from above front, a weak fill, and a rim from behind.
   var ambient = new THREE.AmbientLight(0xffffff, STAGE.ambient);
   var hemisphere = new THREE.HemisphereLight(STAGE.sky, STAGE.ground, STAGE.hemisphere);
   var key = new THREE.DirectionalLight(0xffffff, STAGE.key);
@@ -65,8 +58,7 @@ function makeStage(THREE, canvas, opts) {
   var rim = new THREE.DirectionalLight(0xffffff, STAGE.rim);
   rim.position.set(-0.6, 0.4, -1.6);
   world.add(ambient, hemisphere, key, keyAt, fill, rim);
-  // Transparent, so the stage's own vignette (CSS) is what the cell sits on; the fog is the
-  // stage's edge colour, which is what the far side of the cell fades into.
+  // Transparent, so the CSS vignette shows; the fog is the stage's edge colour.
   renderer.setClearColor(0x000000, 0);
 
   var placeKey = function() {
@@ -83,11 +75,7 @@ function makeStage(THREE, canvas, opts) {
     keyAt.position.copy(centre);
   };
 
-  /**
-   * Measure what is drawn and fit the key light's shadow frustum to it. Called on every
-   * repaint, not only when the camera reframes: turning a structure on grows the scene, and
-   * a stale frustum clips the shadow off it.
-   */
+  /** Fit the key light's shadow frustum to what is drawn. Called on every repaint: a stale frustum clips the shadow. */
   var frameShadow = function() {
     var box = new THREE.Box3();
     world.children.forEach(function(child) {
@@ -106,8 +94,7 @@ function makeStage(THREE, canvas, opts) {
     if ('normalBias' in key.shadow) key.shadow.normalBias = size * 0.003;
   };
 
-  // A turn laid over everything drawn: the cell rotated about its centre, which is how the
-  // viewer lays a chart's plane flat to the camera without moving a single vertex.
+  // A turn laid over everything drawn: the cell rotated about its centre, no vertex moved.
   var pose = null;
   var applyPose = function() {
     world.children.forEach(function(child) {
@@ -150,11 +137,7 @@ function makeStage(THREE, canvas, opts) {
   var stage = {
     THREE: THREE, scene: world, camera: camera, renderer: renderer,
     draw: apply, frameShadow: frameShadow,
-    /**
-     * Turn slowly while nobody is touching it, so a still cell reads as a solid and not a
-     * picture. Only where a frame is cheap: on a machine that takes a long time over each,
-     * a spinning scene is a frozen page.
-     */
+    /** Turn slowly while the reader is not touching it, only where a frame is cheap. */
     spin: function(on) {
       spinning = on;
       if (!on || stage.spinLoop) return;
@@ -177,10 +160,7 @@ function makeStage(THREE, canvas, opts) {
       }
       return { theta: spherical.theta, phi: spherical.phi };
     },
-    /**
-     * A plane is looked at square on, from the side its rows read downwards, and never turned: left-drag pans and the wheel
-     * zooms. Putting it back to 3D restores the orbit the camera had.
-     */
+    /** A plane is looked at square on and only panned and zoomed. Back to 3D restores the orbit. */
     setPlanar: function(on) {
       if (on === planar) return;
       planar = on;
@@ -193,10 +173,7 @@ function makeStage(THREE, canvas, opts) {
     /** Turn what is drawn (a Matrix4), or put it back (null). Drawn by the next draw. */
     setPose: function(matrix) { pose = matrix; },
     hasPose: function() { return !!pose; },
-    /**
-     * Make what is drawn more or less see-through, remembering what each thing was to begin
-     * with: the cell fades out as the points that stand for it fade in.
-     */
+    /** Fade what is drawn, remembering each thing's opacity. */
     fade: function(amount) {
       world.children.forEach(function(child) {
         var material = child.material;
@@ -222,14 +199,13 @@ function makeStage(THREE, canvas, opts) {
       camera.near = framed.size / 1000;
       camera.far = framed.size * 100;
       camera.updateProjectionMatrix();
-      // Fog over the depth of the object itself, so the far side fades into the paper. It
-      // starts behind the near face, so nothing in front of the middle is dulled.
+      // Fog over the object's depth, starting behind the near face.
       world.fog = planar ? null : new THREE.Fog(STAGE.background, spherical.radius * 0.85, spherical.radius * 2.8);
       apply();
     },
     resize: function(width, height) {
       if (!width || !height) return;
-      // A frame costs what the scene costs, so a resize to the size it already is is no frame.
+      // No redraw for a resize to the same size.
       if (stage.width === width && stage.height === height) return;
       stage.width = width; stage.height = height;
       renderer.setSize(width, height, false);
@@ -253,8 +229,7 @@ function makeStage(THREE, canvas, opts) {
     }
   };
 
-  // Orbit, dolly and pan by hand: three's OrbitControls is a separate module that imports
-  // three by bare specifier, which needs an import map this page does not have.
+  // Orbit, dolly and pan by hand: three's OrbitControls imports three by bare specifier, which needs an import map this page lacks.
   var dragging = null;
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', function(event) {
@@ -286,7 +261,7 @@ function makeStage(THREE, canvas, opts) {
   };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
-  // Zooming a plane keeps the point under the pointer where it is, as a map does.
+  // Zooming a plane keeps the point under the pointer fixed.
   var zoomAbout = function(event, factor) {
     var box = canvas.getBoundingClientRect();
     var x = ((event.clientX - box.left) / box.width) * 2 - 1, y = -(((event.clientY - box.top) / box.height) * 2 - 1);

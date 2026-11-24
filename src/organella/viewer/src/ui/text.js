@@ -1,12 +1,6 @@
 function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
 
-/**
- * A name that came out of the segmentation, marked as one.
- *
- * "How far is each mito from other structures?" reads like a typo until you know that
- * `mito` is a folder's own word for a structure and not this page's. Every heading and
- * sentence that names one puts it through here.
- */
+/** A name that came out of the segmentation, marked as one: `mito` is a folder's word for a structure, not the page's. */
 function dataName(value) {
   return '<span class="data-name">' + escHtml(value) + '</span>';
 }
@@ -23,7 +17,7 @@ function legendItem(colour, html, extra) {
 
 function setHtml(id, html) { var el = document.getElementById(id); if (el) el.innerHTML = html; }
 
-// Percentage with graceful precision: never collapse a real fraction to "0%".
+// Percentage that never collapses a real fraction to "0%".
 function fmtPct(part, whole) {
   if (!whole) return '0%';
   var p = 100 * part / whole;
@@ -33,7 +27,7 @@ function fmtPct(part, whole) {
   return Math.round(p) + '%';
 }
 
-// Gap value with precision matched to how small the recorded gaps are.
+// Gap value with precision matched to the recorded gaps.
 function fmtGap(v) {
   if (v == null) return '–';
   if (v >= 0.1) return (+v).toFixed(2);
@@ -53,7 +47,7 @@ function escHtml(v) {
   });
 }
 
-// Middle-ellipsis truncation for over-long strings.
+// Middle-ellipsis truncation.
 function truncMid(s, n) {
   s = String(s);
   if (s.length <= n) return s;
@@ -61,10 +55,7 @@ function truncMid(s, n) {
   return s.slice(0, h) + '…' + s.slice(s.length - (n - 1 - h));
 }
 
-// Shorten a set of facet labels for axis ticks by stripping the prefix and suffix they ALL
-// share (trimmed to a separator boundary), so only the distinguishing part shows — e.g.
-// "…_27-10-25_1_segmentations" → "1". Full names are kept for hover. Returns an array
-// parallel to `labels`.
+// Shorten facet labels for axis ticks by stripping the prefix and suffix they all share, e.g. "…_27-10-25_1_segmentations" to "1". Full names stay in the hover.
 function shortFacetLabels(labels) {
   var strs = labels.map(String);
   if (strs.length < 2) return strs.map(function(s){ return truncMid(s, 22); });
@@ -76,32 +67,24 @@ function shortFacetLabels(labels) {
   var trimmed = strs.map(function(s){
     return s.slice(pre.length, s.length - suf.length).replace(/^[_\- ]+|[_\- ]+$/g, '') || s;
   });
-  // Widen the tick budget until truncation stops mapping two distinct names onto the same
-  // label: identical labels become ONE Plotly category, silently summing/merging their bars.
+  // Widen the tick budget until two different names stop truncating to one label; identical labels become one Plotly category and merge their bars.
   for (var n = 22; n <= 64; n += 6) {
     var out = trimmed.map(function(s){ return truncMid(s, n); });
     if (uniq(out).length === out.length) return out;
   }
-  return trimmed;   // names differ only past 64 chars (or are truly identical) — show them raw
+  return trimmed;   // names differ only past 64 chars, or are identical: show them raw
 }
 
 /**
- * What a measurement means, in the report's own words, for the caption under its chart.
- *
- * `prefer` says which column the panel is really about, and it matters: `volume_um3` is a
- * whole structure's volume on an entity row and one instance's on an instance row, and the
- * report describes both. A panel about instances that took the first match got told about
- * the mask.
- *
- * Then two more lookups, because the page reshapes the report on the way in: an instance
- * metric loses its `instance_` prefix, and the long distance rows become one wide column
- * per target. Both are answered by the description of the column they came from.
+ * What a measurement means, in the report's words, for the caption under its chart.
+ * `prefer` says which column the panel is about: `volume_um3` is a whole structure's volume on an entity row and one instance's on an instance row.
+ * An instance metric loses its `instance_` prefix and the distance rows are widened per target; both are answered by the column they came from.
  */
 function metricHelp(col, prefer) {
   var text = prefer && report.columnHelp[prefer + col] ? report.columnHelp[prefer + col]
     : report.columnHelp[col] ? report.columnHelp[col]
     : report.columnHelp['instance_' + col] ? report.columnHelp['instance_' + col] : '';
-  // Reports written before the worked examples were dropped still carry them in their own footer.
+  // Older reports append examples to the description; cut them.
   if (text) return escHtml(text.replace(/\s*Flat or faceted shapes read well below[^]*$/, ''));
   var mean = /^distance_to_(.+)_mean_um$/.exec(col);
   if (mean && report.columnHelp.distance_mean_um) {
@@ -122,14 +105,7 @@ function metricHelp(col, prefer) {
   return '';
 }
 
-/**
- * What the reader has to know before believing any distribution below.
- *
- * Objects are segmented by hand, so one is often missing a structure, or was measured
- * without contacts, or is a plane in a batch of volumes. Pooled into a violin all three
- * disappear, so they are read off here and said out loud - and separately from the drawing,
- * so they can be checked.
- */
+/** What the reader has to know before believing a distribution: an object may lack a structure or contacts, or be a plane in a batch of volumes. Read off here, apart from the drawing. */
 function overviewSummary() {
   var cols = structureColumns();
   var objects = scopedObjectNames();
@@ -170,11 +146,7 @@ function overviewSummary() {
   };
 }
 
-/**
- * "Not every liver has contacts", for the section that gap is about. Said next to the
- * charts and not at the top of the report: at the top it qualifies nothing the reader
- * has been shown yet; here it qualifies what is on the screen.
- */
+/** "Not every liver has contacts", beside the charts it qualifies. */
 function coverageNote(label) {
   var c = overviewSummary().coverage.find(function(e){ return e.label === label; });
   if (!c || !c.of || c.present >= c.of) return '';
@@ -182,10 +154,7 @@ function coverageNote(label) {
     + ', so this section is about those that do, not the whole batch.</p>';
 }
 
-/**
- * What the run's distance cap means for every distance in the report, or '' for a report that does not say.
- * A structure further away than the cap is not measured: its distance reads as the cap itself.
- */
+/** What the run's distance cap means for every distance, or '' if the report does not say. A structure beyond the cap reads as the cap. */
 function reachSentence() {
   if (report.reachUm === null) return '';
   return 'Distances are measured exactly up to ' + fmtValue(report.reachUm) + ' µm; anything further away reads as '
@@ -200,12 +169,8 @@ function fmtValue(v) {
 }
 
 /**
- * The report's description, as text, with any URL in it made clickable.
- *
- * Built from text nodes and anchors, never from a string of HTML: the description comes out
- * of a file the reader was handed, and nothing in it is markup this page will run. Only
- * http and https match, so an href can only ever be a URL the text also shows - a
- * `javascript:` credit line stays the inert words it looks like.
+ * The report's description as text, with http and https URLs made clickable.
+ * Built from text nodes and anchors, never HTML: the description comes from a file the reader was handed.
  */
 function renderDescription(into, description) {
   into.textContent = '';
