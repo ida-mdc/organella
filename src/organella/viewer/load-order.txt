@@ -33,6 +33,7 @@ ui/theme
 ui/navigation
 
 # ui/viewer3d: the stage, the meshes, and the viewer docked beside the charts
+ui/viewer3d/scene-state
 ui/viewer3d/instances
 ui/viewer3d/scene-controls
 ui/viewer3d/stage

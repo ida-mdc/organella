@@ -40,7 +40,7 @@ function scenePolarityReadout(ctx, live) {
   var indices = 'R <b>' + (frame.R === null ? '–' : fmtIndex(frame.R)) + '</b>, V <b>'
     + (frame.V === null ? '–' : fmtIndex(frame.V)) + '</b> for this ' + noun();
   if (ctx.explain.aspect === 'angle') {
-    var wedge = live === undefined ? sceneState.wedge : live;
+    var wedge = live === undefined ? scene.state.wedge : live;
     var width = 180 / POLAR_ANGLE_BINS;
     var here = frame.units.filter(function(u){ return polarBinOf(u.angle) === wedge; });
     var whole = frame.units.reduce(function(n, u){ return n + u.weight; }, 0);
@@ -65,7 +65,7 @@ function scenePolarityReadout(ctx, live) {
 /** The readout of a contact-group chart: how many instances are in a group, and how close the groups get. */
 function sceneGroupReadout(ctx, live) {
   var named = dataName(ctx.subject || '');
-  var gap = live === undefined ? sceneState.gap : live;
+  var gap = live === undefined ? scene.state.gap : live;
   var found = sceneCurrentGroups(ctx);
   var grouped = found.sizes.reduce(function(n, v){ return n + v; }, 0);
   var largest = found.sizes[0] || 0;
@@ -79,7 +79,7 @@ function sceneGroupReadout(ctx, live) {
     var reach = sceneGroupReach(ctx), values = [];
     reach.values.forEach(function(v){ if (v !== null) values.push(v); });
     if (!values.length) return 'No group of ' + named + ' has a measured distance here.';
-    var at = live !== undefined && ctx.explain.__sliding ? live : (sceneState.threshold === null ? Math.max.apply(null, values) : sceneState.threshold);
+    var at = live !== undefined && ctx.explain.__sliding ? live : (scene.state.threshold === null ? Math.max.apply(null, values) : scene.state.threshold);
     var close = values.filter(function(v){ return v <= at; }).length;
     return '<b>' + fmtCount(close) + '</b> of <b>' + fmtCount(values.length) + '</b> groups come within <b>'
       + fmtValue(at) + ' µm</b><br>groups formed at ' + within + '; the nearest gets to <b>' + fmtValue(Math.min.apply(null, values))
@@ -102,7 +102,7 @@ function sceneReadoutHtml(ctx, live) {
   var values = sceneSubjectValues(ctx);
   if (!values.length) return 'None of the ' + named + ' here has this measurement.';
   var top = Math.max.apply(null, values);
-  var at = live !== undefined ? live : (sceneState.threshold === null ? top : sceneState.threshold);
+  var at = live !== undefined ? live : (scene.state.threshold === null ? top : scene.state.threshold);
   var under = values.filter(function(v){ return v <= at; }).length;
   return '<b>' + fmtCount(under) + '</b> of <b>' + fmtCount(values.length)
     + '</b> ' + named + ' at or below <b>' + fmtValue(at) + (ctx.explain.unit ? ' ' + ctx.explain.unit : '')
@@ -240,42 +240,42 @@ function sceneWedgeRail(ctx) {
     return bar;
   });
   var show = function() {
-    var w2 = sceneState.wedge || 0;
+    var w2 = scene.state.wedge || 0;
     buttons.forEach(function(bar, i){ bar.classList.toggle('on', i === w2); });
-    play.textContent = sceneState.wedgePaused ? '▶' : '❚❚';
-    play.title = sceneState.wedgePaused ? 'Play: step through the wedges' : 'Pause';
+    play.textContent = scene.state.wedgePaused ? '▶' : '❚❚';
+    play.title = scene.state.wedgePaused ? 'Play: step through the wedges' : 'Pause';
     play.setAttribute('aria-label', play.title);
   };
   var goToWedge = function(i) {
-    sceneState.wedge = i;
+    scene.state.wedge = i;
     show();
     scenePaint(ctx);
     sceneWriteExplain(ctx);
     syncRoseMarkers();
   };
-  var pauseWedge = function(on) { sceneState.wedgePaused = on; stopWedge(); if (!on) startWedge(); show(); };
+  var pauseWedge = function(on) { scene.state.wedgePaused = on; stopWedge(); if (!on) startWedge(); show(); };
   // One step at a time. The next step is scheduled when this one has finished, never on a clock that can run
   // ahead of it. If a step is slow, because the machine cannot draw the cell several times a second, the walk
   // stops itself and the page never freezes. The bars still work.
   var startWedge = function() {
     stopWedge();
-    if (sceneState.wedgePaused) return;
+    if (scene.state.wedgePaused) return;
     var step = function() {
       _wedgeTimer = null;
       if (!document.body.contains(rail)) return;
       if (!document.hidden) {
         var began = performance.now();
-        goToWedge(((sceneState.wedge || 0) + 1) % POLAR_ANGLE_BINS);
-        if (performance.now() - began > 1200) { sceneState.wedgePaused = true; show(); return; }
+        goToWedge(((scene.state.wedge || 0) + 1) % POLAR_ANGLE_BINS);
+        if (performance.now() - began > 1200) { scene.state.wedgePaused = true; show(); return; }
       }
       _wedgeTimer = setTimeout(step, 1400);
     };
     _wedgeTimer = setTimeout(step, 1400);
   };
-  play.addEventListener('click', function(){ pauseWedge(!sceneState.wedgePaused); });
+  play.addEventListener('click', function(){ pauseWedge(!scene.state.wedgePaused); });
   // Motion is the explanation here, but it is never forced on someone who has asked for less of it.
-  if (sceneState.wedgePaused === undefined || sceneState.wedgePaused === null) {
-    sceneState.wedgePaused = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (scene.state.wedgePaused === undefined || scene.state.wedgePaused === null) {
+    scene.state.wedgePaused = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
   rail.append(play, bars);
   ctx.explainEl.appendChild(rail);
@@ -286,7 +286,7 @@ function sceneWedgeRail(ctx) {
 /** The slider that turns the cell into the chart. */
 function sceneTurnSlider(ctx, aspect) {
   ctx.explainEl.appendChild(slider('Showing', {
-    min: 0, max: 1, step: 0.01, value: sceneState.t,
+    min: 0, max: 1, step: 0.01, value: scene.state.t,
     format: function(v) {
       if (aspect === 'map') {
         return v < 0.005 ? 'the ' + noun() : v > 0.995 ? 'the plot, one diamond per structure'
@@ -296,8 +296,8 @@ function sceneTurnSlider(ctx, aspect) {
       return v < 0.005 ? 'the ' + noun() : v > 0.995 ? 'the chart'
         : Math.round(100 * v) + '% of the way to the chart';
     },
-    onInput: function(v){ sceneState.t = v; sceneRefreshPolar(ctx); }
-  }, function(v){ sceneState.t = v; sceneRefreshPolar(ctx); }));
+    onInput: function(v){ scene.state.t = v; sceneRefreshPolar(ctx); }
+  }, function(v){ scene.state.t = v; sceneRefreshPolar(ctx); }));
 }
 
 /** The key to what is drawn over the cell, and what moves it: the wedge rail, or a slider. */
@@ -330,7 +330,7 @@ function scenePolarityExplain(ctx) {
 /** In words, what the baseline chart's number is for the group on show, or for all of them. */
 function sceneBaselineNote(ctx, order, scores) {
   var target = dataName(ctx.explain.targets[0] || 'the structure'), named = dataName(ctx.subject);
-  if (sceneState.groupAt === null) {
+  if (scene.state.groupAt === null) {
     var closer = 0, valued = 0;
     order.forEach(function(root) {
       var s = scores.get(root);
@@ -339,7 +339,7 @@ function sceneBaselineNote(ctx, order, scores) {
     return closer + ' of ' + valued + ' groups reach ' + target + ' closer than a random group of their size: cyan groups beat'
       + ' many random groups of their size, magenta ones few. Pick a group to see its numbers.';
   }
-  var s2 = scores.get(order[sceneState.groupAt]);
+  var s2 = scores.get(order[scene.state.groupAt]);
   if (!s2) return 'This group has no measured distance to ' + target + '.';
   return 'Its nearest ' + dataName(ctx.subject) + ' is ' + fmtValue(s2.reach) + ' µm from ' + target + '. Half of the random groups of '
     + s2.size + ', drawn from this ' + noun() + '’s ' + named + ', get as near as ' + fmtValue(s2.typical) + ' µm; this one is nearer than '
@@ -356,7 +356,7 @@ function sceneGroupRail(ctx) {
   ctx.groupMenuEl = document.createElement('select');
   ctx.groupMenuEl.className = 'form-select form-select-sm';
   ctx.groupMenuEl.addEventListener('change', function() {
-    sceneState.groupAt = ctx.groupMenuEl.value === '' ? null : +ctx.groupMenuEl.value;
+    scene.state.groupAt = ctx.groupMenuEl.value === '' ? null : +ctx.groupMenuEl.value;
     scenePaint(ctx);
   });
   label.appendChild(ctx.groupMenuEl);
@@ -386,7 +386,7 @@ function sceneFillGroupMenu(ctx) {
       option.textContent = pair[1];
       menu.appendChild(option);
     });
-  menu.value = sceneState.groupAt === null ? '' : String(sceneState.groupAt);
+  menu.value = scene.state.groupAt === null ? '' : String(scene.state.groupAt);
 }
 
 /**

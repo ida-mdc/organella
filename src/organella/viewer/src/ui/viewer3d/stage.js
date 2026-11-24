@@ -43,7 +43,7 @@ function makeStage(THREE, canvas, opts) {
   // gallery, which draws one instance per thumbnail dozens of times, leaves it off.
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  var scene = new THREE.Scene();
+  var world = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(45, 1, 0.001, 1e6);
   var target = new THREE.Vector3();
   var spherical = { radius: 5, theta: Math.PI * 0.25, phi: Math.PI * 0.35 };
@@ -64,7 +64,7 @@ function makeStage(THREE, canvas, opts) {
   fill.position.set(-1, -0.5, 0.5);
   var rim = new THREE.DirectionalLight(0xffffff, STAGE.rim);
   rim.position.set(-0.6, 0.4, -1.6);
-  scene.add(ambient, hemisphere, key, keyAt, fill, rim);
+  world.add(ambient, hemisphere, key, keyAt, fill, rim);
   // Transparent, so the stage's own vignette (CSS) is what the cell sits on; the fog is the
   // stage's edge colour, which is what the far side of the cell fades into.
   renderer.setClearColor(0x000000, 0);
@@ -90,7 +90,7 @@ function makeStage(THREE, canvas, opts) {
    */
   var frameShadow = function() {
     var box = new THREE.Box3();
-    scene.children.forEach(function(child) {
+    world.children.forEach(function(child) {
       if (child.isMesh || child.isLineSegments) box.expandByObject(child);
     });
     if (box.isEmpty()) return;
@@ -110,7 +110,7 @@ function makeStage(THREE, canvas, opts) {
   // viewer lays a chart's plane flat to the camera without moving a single vertex.
   var pose = null;
   var applyPose = function() {
-    scene.children.forEach(function(child) {
+    world.children.forEach(function(child) {
       if (!(child.isMesh || child.isLineSegments || child.isGroup || child.isPoints)) return;
       if (pose) {
         child.matrixAutoUpdate = false;
@@ -143,12 +143,12 @@ function makeStage(THREE, canvas, opts) {
     camera.lookAt(target);
     placeKey();                              // the light rides with the camera
     if (stage.beforeRender) stage.beforeRender();   // whatever draws by what the camera sees looks before the frame is made
-    renderer.render(scene, camera);
+    renderer.render(world, camera);
     if (stage.onCamera) stage.onCamera();    // whatever draws by what the camera sees (levels of detail) looks again
   };
 
   var stage = {
-    THREE: THREE, scene: scene, camera: camera, renderer: renderer,
+    THREE: THREE, scene: world, camera: camera, renderer: renderer,
     draw: apply, frameShadow: frameShadow,
     /**
      * Turn slowly while nobody is touching it, so a still cell reads as a solid and not a
@@ -187,7 +187,7 @@ function makeStage(THREE, canvas, opts) {
       spinning = false;
       if (on) { spherical.theta = Math.PI; spherical.phi = Math.PI / 2; }
       else { spherical.theta = Math.PI * 0.25; spherical.phi = Math.PI * 0.35; }
-      scene.fog = null;
+      world.fog = null;
     },
     isPlanar: function() { return planar; },
     /** Turn what is drawn (a Matrix4), or put it back (null). Drawn by the next draw. */
@@ -198,7 +198,7 @@ function makeStage(THREE, canvas, opts) {
      * with: the cell fades out as the points that stand for it fade in.
      */
     fade: function(amount) {
-      scene.children.forEach(function(child) {
+      world.children.forEach(function(child) {
         var material = child.material;
         if (!material || !(child.isMesh || child.isLineSegments)) return;
         if (!material.userData.base) {
@@ -224,7 +224,7 @@ function makeStage(THREE, canvas, opts) {
       camera.updateProjectionMatrix();
       // Fog over the depth of the object itself, so the far side fades into the paper. It
       // starts behind the near face, so nothing in front of the middle is dulled.
-      scene.fog = planar ? null : new THREE.Fog(STAGE.background, spherical.radius * 0.85, spherical.radius * 2.8);
+      world.fog = planar ? null : new THREE.Fog(STAGE.background, spherical.radius * 0.85, spherical.radius * 2.8);
       apply();
     },
     resize: function(width, height) {
@@ -239,11 +239,11 @@ function makeStage(THREE, canvas, opts) {
     },
     /** Drop every object drawn so far, freeing its GPU buffers. */
     clear: function() {
-      scene.children.slice().forEach(function(child) {
+      world.children.slice().forEach(function(child) {
         if (!child.isMesh && !child.isLineSegments) return;
         if (child.geometry) child.geometry.dispose();
         if (child.material) child.material.dispose();
-        scene.remove(child);
+        world.remove(child);
       });
     },
     dispose: function() {

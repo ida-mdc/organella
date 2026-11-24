@@ -127,7 +127,6 @@ async function openInstance(item, title) {
 // The gallery is a tab of the viewer beside the charts, so the shapes sit next to the numbers
 // they explain: cards of one structure at a time, and the structure follows the one the charts
 // are on until the reader picks another.
-var dockState = { tab: 'scene', entity: null, followed: null, drawn: null };
 
 /** Structures with geometry to browse: labelled ones card by card, masks one per object. */
 function galleryChoices() {
@@ -140,19 +139,19 @@ function galleryChoices() {
 
 function showDockTab(tab, entity) {
   if (!hasGeometry()) return;
-  dockState.tab = tab;
-  if (entity) dockState.entity = entity;
+  scene.dock.tab = tab;
+  if (entity) scene.dock.entity = entity;
   syncDock();
 }
 
 /** Which of the viewer's two tabs is up; the gallery is only (re)drawn when it is. */
 function syncDock() {
-  var scene = document.getElementById('dock-scene');
+  var dockScene = document.getElementById('dock-scene');
   var gallery = document.getElementById('dock-gallery');
   var tabs = document.getElementById('dock-tabs');
-  if (!scene || !gallery || !tabs) return;
-  var browsing = hasGeometry() && dockState.tab === 'gallery';
-  scene.classList.toggle('d-none', browsing);
+  if (!dockScene || !gallery || !tabs) return;
+  var browsing = hasGeometry() && scene.dock.tab === 'gallery';
+  dockScene.classList.toggle('d-none', browsing);
   gallery.classList.toggle('d-none', !browsing);
   var status = document.getElementById('dock-status');
   if (status) status.classList.toggle('d-none', browsing);
@@ -173,29 +172,29 @@ function renderDockGallery() {
   var choices = galleryChoices();
   var all = choices.labels.concat(choices.masks);
   if (!all.length) { host.replaceChildren(); return; }
-  if (all.indexOf(dockState.entity) < 0) {
-    dockState.entity = all.indexOf(view.statsEntity) >= 0 ? view.statsEntity : all[0];
+  if (all.indexOf(scene.dock.entity) < 0) {
+    scene.dock.entity = all.indexOf(view.statsEntity) >= 0 ? view.statsEntity : all[0];
   }
-  var kind = choices.labels.indexOf(dockState.entity) >= 0 ? 'label' : 'file';
+  var kind = choices.labels.indexOf(scene.dock.entity) >= 0 ? 'label' : 'file';
   // Redrawn when what it shows changes, not on every repaint of the page around it: reading
   // and drawing a strip of shapes is the one slow thing here.
-  var key = [dockState.entity, view.only, view.groupBy, report.geometry.length, kind].join('|');
-  if (dockState.drawn === key && host.childNodes.length) return;
-  dockState.drawn = key;
+  var key = [scene.dock.entity, view.only, view.groupBy, report.geometry.length, kind].join('|');
+  if (scene.dock.drawn === key && host.childNodes.length) return;
+  scene.dock.drawn = key;
   host.replaceChildren();
   var bar = document.createElement('div');
   bar.className = 'ctrl-bar';
   var labelOf = new Map(all.map(function(name) {
     return [name, name + (choices.masks.indexOf(name) >= 0 ? ' (one per ' + noun() + ')' : '')];
   }));
-  bar.appendChild(selector('Structure', all, dockState.entity, function(value) {
-    dockState.entity = value;
+  bar.appendChild(selector('Structure', all, scene.dock.entity, function(value) {
+    scene.dock.entity = value;
     renderDockGallery();
   }, labelOf));
   var strip = document.createElement('div');
   host.append(bar, strip);
   // Two rows to begin with: the column is wide, and one row of it is a lot of empty card.
-  renderGallery(strip, dockState.entity, kind === 'file' ? 'file' : undefined,
+  renderGallery(strip, scene.dock.entity, kind === 'file' ? 'file' : undefined,
                 { rows: GALLERY_ROWS[1] });
 }
 

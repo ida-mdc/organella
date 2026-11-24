@@ -8,7 +8,7 @@
  * stage, which outlasts a render, so one left by the last render is still in the scene.
  */
 function sceneClearOverlay() {
-  var stage = _objectStage;
+  var stage = scene.stage;
   if (!stage || !stage.overlay) return;
   stage.scene.remove(stage.overlay);
   stage.overlay.traverse(function(node) {
@@ -51,7 +51,7 @@ function sceneApplyThreshold(ctx) {
     var counted = new Set();
     ctx.loaded.frame.units.forEach(function(u) {
       if (!u.item) return;
-      u.item.dim = polarBinOf(u.angle) !== sceneState.wedge;
+      u.item.dim = polarBinOf(u.angle) !== scene.state.wedge;
       counted.add(u.item);
     });
     // Without a direction there is nothing to be inside the wedge.
@@ -62,28 +62,28 @@ function sceneApplyThreshold(ctx) {
     var reach = sceneGroupReach(ctx);
     subjects.forEach(function(item) {
       var v = reach.values.get(reach.groups.rootOf(instanceKey(item)));
-      item.dim = v === null || v === undefined || (sceneState.threshold !== null && v > sceneState.threshold);
+      item.dim = v === null || v === undefined || (scene.state.threshold !== null && v > scene.state.threshold);
     });
-  } else if (sceneState.colourBy === 'metric') {
+  } else if (scene.state.colourBy === 'metric') {
     // An instance with no value is faint, never painted a colour of the scale; and past the
     // slider's value it is faint too.
     subjects.forEach(function(item) {
       item.dim = item.metric === null || !isFinite(item.metric)
-        || (sceneState.threshold !== null && item.metric > sceneState.threshold);
+        || (scene.state.threshold !== null && item.metric > scene.state.threshold);
     });
   }
 }
 
 /** Draw the polarity arrows and cone over the meshes. Cheap, so a slider can call it live. */
 function scenePaintOverlay(ctx, andDraw) {
-  var stage = _objectStage;
+  var stage = scene.stage;
   if (!stage || !ctx.loaded || !ctx.isLatest()) return;
   sceneClearOverlay();
   if (ctx.explain && ctx.explain.kind === 'polarity' && ctx.loaded.frame) {
     var colours = {};
     polarSubjects(ctx.explain.ref).concat([ctx.explain.ref]).forEach(function(n){ colours[n] = litEntColour(n); });
     stage.overlay = polarityOverlay(stage.THREE, ctx.loaded.frame, {
-      aspect: ctx.explain.aspect, wedge: sceneState.wedge || 0, t: sceneState.t,
+      aspect: ctx.explain.aspect, wedge: scene.state.wedge || 0, t: scene.state.t,
       planar: report.planar, radiusMode: ctx.explain.radius, colour: litEntColour(ctx.explain.structure),
       colours: colours, refName: ctx.explain.ref });
     stage.scene.add(stage.overlay);
@@ -98,7 +98,7 @@ function scenePaintOverlay(ctx, andDraw) {
  * included, when the slider is.
  */
 function sceneApplyMorph(ctx) {
-  var stage = _objectStage;
+  var stage = scene.stage;
   if (!stage) return;
   var morph = ctx.explain && ctx.explain.kind === 'polarity' && POLAR_FLATTENS[ctx.explain.aspect]
     && ctx.loaded && ctx.loaded.frame;
@@ -108,7 +108,7 @@ function sceneApplyMorph(ctx) {
     if (stage.morphFrom) { stage.view(stage.morphFrom, false); stage.morphFrom = null; }
     return;
   }
-  var t = sceneState.t;
+  var t = scene.state.t;
   stage.setPose(polarMorphPose(stage.THREE, ctx.loaded.frame, t));
   stage.fade(1 - Math.min(1, t * 2));
   if (t > 0 && !stage.morphFrom) stage.morphFrom = stage.view();
@@ -127,7 +127,7 @@ function sceneApplyMorph(ctx) {
 
 /** A slider moved a polarity view: redraw what is over the cell and turn it, no more. */
 function sceneRefreshPolar(ctx) {
-  var stage = _objectStage;
+  var stage = scene.stage;
   if (!stage || !ctx.loaded || !ctx.isLatest()) return;
   scenePaintOverlay(ctx, false);
   sceneApplyMorph(ctx);
@@ -156,7 +156,7 @@ function sceneColourByMetric(ctx, inSubject) {
   // Which colour was which value, from the instances actually on screen.
   if (values.length) {
     ctx.rampHost.appendChild(colourRamp({
-      label: explain && explain.valueLabel ? explain.valueLabel : labelFor(sceneState.metric),
+      label: explain && explain.valueLabel ? explain.valueLabel : labelFor(scene.state.metric),
       low: low, high: high, ramp: byDistance ? 'distance' : 'viridis' }));
   }
   return colourOf;
@@ -228,9 +228,9 @@ function sceneColourByGroup(ctx, inSubject) {
     };
     order.sort(function(a, b){ return rank(a) - rank(b); });
     // The groups change with the contact gap: a pick that no longer exists falls back to all.
-    if (sceneState.groupAt !== null && sceneState.groupAt >= order.length) sceneState.groupAt = null;
-    if (sceneState.groupAt !== null) {
-      var focus = order[sceneState.groupAt];
+    if (scene.state.groupAt !== null && scene.state.groupAt >= order.length) scene.state.groupAt = null;
+    if (scene.state.groupAt !== null) {
+      var focus = order[scene.state.groupAt];
       offFocus = function(item) { return item.entity === ctx.subject && rootOfItem(item) !== focus; };
     }
     // What the group menu under the viewer lists (see sceneFillGroupMenu): the groups in order, their sizes, their scores.
@@ -250,9 +250,9 @@ function sceneColouring(ctx) {
   var inSubject = ctx.loaded.instances.filter(function(item){
     return !ctx.explain || item.entity === ctx.subject;
   });
-  if (sceneState.colourBy === 'metric') {
+  if (scene.state.colourBy === 'metric') {
     colourOf = sceneColourByMetric(ctx, inSubject);
-  } else if (sceneState.colourBy === 'group') {
+  } else if (scene.state.colourBy === 'group') {
     var byGroup = sceneColourByGroup(ctx, inSubject);
     colourOf = byGroup.colourOf;
     offFocus = byGroup.offFocus;
@@ -276,7 +276,7 @@ function sceneStyle(ctx, colouring) {
   };
   var asItem = function(item) {
     return { geometry: item.geometry, kind: item.kind, flat: item.flat, rgb: colourOf(item),
-             offset: explodeOffset(item.polar, sceneState.explode), levels: item.levels, key: instanceKey(item) };
+             offset: explodeOffset(item.polar, scene.state.explode), levels: item.levels, key: instanceKey(item) };
   };
   // Put out of play by a slider: grey. Only measured against: its own colour, faint.
   var asGhost = function(item) {
@@ -357,7 +357,7 @@ function boxCentre(geometry) {
  * The mask that bounds the object stays where it is.
  */
 function maskOffsets(ctx) {
-  var factor = sceneState.explode, out = new Map();
+  var factor = scene.state.explode, out = new Map();
   var bounding = boundingMaskName();
   var masks = ctx.loaded.masks.filter(function(m){ return !m.flat; });
   if (!factor || !masks.length) return out;
@@ -420,7 +420,7 @@ function sceneAddMasks(ctx, stage, style) {
 
 /** Paint what is loaded, with the current colouring and explode factor. */
 function scenePaint(ctx) {
-  var stage = _objectStage;
+  var stage = scene.stage;
   if (!stage || !ctx.loaded || !ctx.isLatest()) return;
   tilesReset(stage);
   stage.clear();

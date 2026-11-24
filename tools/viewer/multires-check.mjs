@@ -88,7 +88,7 @@ const pinned = await evaluate(`(async () => {
   const entity = entry.key.split('|')[1].split('/')[1], col = Object.keys(report.instances[0]).find((k) => /volume/.test(k) && typeof report.instances[0][k] === 'number');
   pinToViewer(metricSpec(entity, col));
   await new Promise((r) => setTimeout(r, 6000));
-  return JSON.stringify({ explain: !!sceneState.explain, records: _tiles.entries.size,
+  return JSON.stringify({ explain: !!scene.state.explain, records: _tiles.entries.size,
     refined: [..._tiles.entries.values()].filter((e) => e.ready).length });
 })()`);
 // A tile is a range of a .3tz: the directory at its end, then each tile where it lies.

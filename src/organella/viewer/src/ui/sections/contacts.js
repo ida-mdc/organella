@@ -2,6 +2,9 @@
 
 var _ctInited = false;
 
+/** A report was opened: its controls are filled again. */
+function contactsReset() { _ctInited = false; }
+
 /**
  * Fill the structure selector and the gap slider, and say which structure was chosen.
  *

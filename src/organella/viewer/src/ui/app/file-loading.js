@@ -76,11 +76,10 @@ async function loadParquetBuffer(buffer, label) {
 }
 
 function resetLoadState() {
-  _geomCache = { key: null, summary: null, byEntity: new Map() };
-  _framedFor = null;
-  _objPal = null; _entPal = null; _grpPal = null;
+  sceneReset();
+  paletteReset();
+  contactsReset();
   view.only = ''; view.statsEntity = null;
-  _ctInited = false;
 }
 
 function isParquetName(name) {

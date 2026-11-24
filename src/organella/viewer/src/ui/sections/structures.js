@@ -33,9 +33,9 @@ function renderEntityStats() {
     });
   // The viewer's instance gallery goes where the charts go, once: after that it is the
   // reader's, and a filter changing under them does not take their choice away.
-  if (view.statsEntity !== '__all__' && view.statsEntity !== dockState.followed) {
-    dockState.followed = view.statsEntity;
-    dockState.entity = view.statsEntity;
+  if (view.statsEntity !== '__all__' && view.statsEntity !== scene.dock.followed) {
+    scene.dock.followed = view.statsEntity;
+    scene.dock.entity = view.statsEntity;
   }
   var showLabels = view.statsEntity === '__all__' ? presentLabels
     : presentLabels.filter(function(e){ return e === view.statsEntity; });

@@ -238,8 +238,8 @@ function tilesIdsOf(geometry) {
 }
 
 /** A tile arrived: it takes the structure's material and the lookup shader. */
-function tilesModel(entry, scene) {
-  scene.traverse(function(child) {
+function tilesModel(entry, modelScene) {
+  modelScene.traverse(function(child) {
     if (!child.isMesh) return;
     child.geometry.computeVertexNormals();       // the tiles carry triangles only
     // A tile without ids is all instance 0 (id 0 of 1, which is what its row says).

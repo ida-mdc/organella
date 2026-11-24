@@ -75,29 +75,3 @@ function geometryHint(container, clause) {
   container.appendChild(hint);
 }
 
-// What is on screen for the object view, kept at module scope. Pinning a chart, letting go of it, or changing a
-// slider then recolours what is already loaded instead of reading and decoding it again. It holds:
-//   the stage and its canvas,
-//   one object's decoded structures by name,
-//   the object the camera was last framed on,
-//   which call of renderScene is the current one.
-var _sceneHolder = null;
-
-var _geomCache = { key: null, summary: null, byEntity: new Map() };
-
-var _framedFor = null;
-
-var _sceneRun = 0;
-
-// The object view's stage, kept at module scope so a re-render hands the same WebGL context
-// on, which avoids opening another one the browser will later drop.
-var _objectStage = null;
-
-// What the reader last chose, kept across re-renders so changing a filter does not reset the
-// view to the first object with structure colouring.
-var sceneState = { objectId: null, colourBy: 'entity', metric: null, entities: null,
-                   explode: 0, gap: null, maxGap: null,
-                   // The chart the viewer is explaining, if any (see pinToViewer), and the
-                   // two things a reader can slide to see how the 3D feeds that chart.
-                   explain: null, wedgePaused: null, pinnedIndex: 0, threshold: null, wedge: null, t: 0,
-                   groupAt: null };

@@ -4,7 +4,7 @@
 
 /** Mark the chart cells whose spec is the one the viewer is showing. */
 function markPinned() {
-  var current = sceneState.explain ? explainKey(sceneState.explain) : null;
+  var current = scene.state.explain ? explainKey(scene.state.explain) : null;
   // Charts of one view are told apart by where they are: two plots that explain the same
   // thing are not both the one pressed.
   var seen = {};
@@ -12,7 +12,7 @@ function markPinned() {
     var key = button.dataset.explain;
     seen[key] = seen[key] === undefined ? 0 : seen[key] + 1;
     button.parentNode.classList.toggle('pinned',
-      current !== null && key === current && seen[key] === (sceneState.pinnedIndex || 0));
+      current !== null && key === current && seen[key] === (scene.state.pinnedIndex || 0));
   });
   syncRoseMarkers();
   syncMapMarkers();
@@ -36,35 +36,35 @@ function pinIndexOf(button) {
  * because a chart about a structure an object lacks has nothing to draw there.
  */
 function pinSpec(spec, index) {
-  var sameView = spec && sceneState.explain && explainKey(sceneState.explain) === explainKey(spec);
-  if (sameView && index !== undefined && index !== (sceneState.pinnedIndex || 0)) {
-    sceneState.pinnedIndex = index;
+  var sameView = spec && scene.state.explain && explainKey(scene.state.explain) === explainKey(spec);
+  if (sameView && index !== undefined && index !== (scene.state.pinnedIndex || 0)) {
+    scene.state.pinnedIndex = index;
     return false;
   }
-  sceneState.threshold = null;
-  sceneState.wedge = null;
-  sceneState.t = 0;
+  scene.state.threshold = null;
+  scene.state.wedge = null;
+  scene.state.t = 0;
   if (!spec || sameView) {
-    sceneState.explain = null;
-    sceneState.entities = null;
-    sceneState.colourBy = 'entity';
+    scene.state.explain = null;
+    scene.state.entities = null;
+    scene.state.colourBy = 'entity';
     return true;
   }
-  sceneState.explain = spec;
-  sceneState.pinnedIndex = index || 0;
-  dockState.tab = 'scene';
-  sceneState.entities = new Set(explainEntities(spec));
-  sceneState.groupAt = null;
-  sceneState.explode = 0;
-  sceneState.colourBy = spec.kind === 'group' ? 'group'
+  scene.state.explain = spec;
+  scene.state.pinnedIndex = index || 0;
+  scene.dock.tab = 'scene';
+  scene.state.entities = new Set(explainEntities(spec));
+  scene.state.groupAt = null;
+  scene.state.explode = 0;
+  scene.state.colourBy = spec.kind === 'group' ? 'group'
     : (spec.kind === 'metric' || spec.kind === 'distance' || spec.kind === 'both')
       ? 'metric' : 'entity';
   var subject = spec.kind === 'polarity' ? spec.structure : spec.entity;
-  var wanted = spec.objectId || sceneState.objectId;
+  var wanted = spec.objectId || scene.state.objectId;
   var here = report.geometry.filter(function(o){ return objectHasStructure(o.id, subject); });
   var keep = here.find(function(o){ return String(o.id) === String(wanted); }) || here[0];
-  if (keep) sceneState.objectId = keep.id;
-  sceneState.maxGap = null;
+  if (keep) scene.state.objectId = keep.id;
+  scene.state.maxGap = null;
   return true;
 }
 
@@ -103,10 +103,10 @@ function isPinnedPlot(plot) {
  * per structure - are the viewer's picture, so the two should be findable against each other.
  */
 function syncMapMarkers() {
-  var spec = sceneState.explain;
+  var spec = scene.state.explain;
   document.querySelectorAll('[data-map]').forEach(function(plot) {
     var mine = spec && spec.kind === 'polarity' && spec.aspect === 'map' && isPinnedPlot(plot)
-      ? (plot._cells || {})[String(sceneState.objectId)] : null;
+      ? (plot._cells || {})[String(scene.state.objectId)] : null;
     if (!mine || !mine.length) return upsertOverlayTrace(plot, '__cell', null);
     var r = mine.map(function(q){ return q.r; }), theta = mine.map(function(q){ return q.theta; });
     upsertOverlayTrace(plot, '__cell', { update: { r: [r], theta: [theta] },
@@ -121,12 +121,12 @@ function syncMapMarkers() {
  * thing. Only the pinned chart's, and gone with it.
  */
 function syncRoseMarkers() {
-  var spec = sceneState.explain;
+  var spec = scene.state.explain;
   document.querySelectorAll('[data-rose]').forEach(function(plot) {
     var live = spec && spec.kind === 'polarity' && spec.aspect === 'angle'
-      && isPinnedPlot(plot) && sceneState.wedge !== null;
+      && isPinnedPlot(plot) && scene.state.wedge !== null;
     if (!live) return upsertOverlayTrace(plot, '__wedge', null);
-    var width = 180 / POLAR_ANGLE_BINS, centre = (sceneState.wedge + 0.5) * width;
+    var width = 180 / POLAR_ANGLE_BINS, centre = (scene.state.wedge + 0.5) * width;
     upsertOverlayTrace(plot, '__wedge', { update: { theta: [[centre]] },
       add: { type: 'barpolar', r: [1.02], theta: [centre], width: [width],
              marker: { color: withAlpha(CS.accent, 0.14), line: { color: CS.accent, width: 1.5 } } } });

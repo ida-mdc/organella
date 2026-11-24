@@ -37,26 +37,14 @@ const environment = new Set([
   'Plotly', 'bootstrap', 'THREE', 'duckdb',
 ]);
 
+// Exceptions to "a global is written only by its declaring file", as `name <- writer file`. Empty: the shared state
+// is the objects `report`, `view` and `scene`, and a reset goes through a function in the file that owns the state.
+const WRITTEN_ELSEWHERE = new Set([]);
 // What the model layer must not touch: the page, the plotting library and the 3D library belong to the views.
-// Writes still to be replaced by a function in the declaring file (`name <- writer`); each step of the view / scene work
-// removes some, and the list is meant to reach empty.
-const WRITTEN_ELSEWHERE = new Set([
-  '_geomCache <- ui/viewer3d/scene-data',
-  '_sceneRun <- ui/viewer3d/dock',
-  '_sceneHolder <- ui/viewer3d/dock',
-  '_objectStage <- ui/viewer3d/dock',
-  '_framedFor <- ui/viewer3d/dock',
-  '_geomCache <- ui/app/file-loading',
-  '_framedFor <- ui/app/file-loading',
-  '_objPal <- ui/app/file-loading',
-  '_entPal <- ui/app/file-loading',
-  '_grpPal <- ui/app/file-loading',
-  '_ctInited <- ui/app/file-loading',
-]);
 const BROWSER_ONLY = new Set(['document', 'window', 'Plotly', 'THREE', 'requestAnimationFrame']);
 
 // The shared objects and who may write into them (`report.x = ...`): a file whose name starts with one of the prefixes.
-const OBJECT_WRITERS = { report: ['model/', 'io/'], view: ['ui/'] };
+const OBJECT_WRITERS = { report: ['model/', 'io/'], view: ['ui/'], scene: ['ui/'] };
 
 function memberWrites(node, found = new Set()) {
   if (!node || typeof node.type !== 'string') return found;

@@ -34,9 +34,9 @@ function explainButton(cell, spec) {
 function showCellInViewer(id) {
   var object = hasGeometry() && report.geometry.find(function(o){ return String(o.id) === String(id); });
   if (!object) return;
-  sceneState.objectId = object.id;
-  if (sceneState.explain) sceneState.entities = new Set(explainEntities(sceneState.explain));
-  sceneState.maxGap = null;
+  scene.state.objectId = object.id;
+  if (scene.state.explain) scene.state.entities = new Set(explainEntities(scene.state.explain));
+  scene.state.maxGap = null;
   var dock = document.getElementById('s-3d');
   if (dock) {
     dock.classList.remove('flash');
@@ -48,7 +48,7 @@ function showCellInViewer(id) {
 
 /** The contacts slider moved: if the viewer is showing groups, it follows. */
 function syncViewerGap(gap) {
-  if (_sceneCtx && sceneState.explain && sceneState.explain.kind === 'group') {
-    sceneSetGap(_sceneCtx, gap);
+  if (scene.ctx && scene.state.explain && scene.state.explain.kind === 'group') {
+    sceneSetGap(scene.ctx, gap);
   }
 }

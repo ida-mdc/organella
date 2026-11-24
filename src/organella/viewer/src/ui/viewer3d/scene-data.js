@@ -11,8 +11,8 @@
 async function sceneReadSummary(ctx) {
   // Keyed on the file: another object, or geometry added since, starts the cache over.
   var key = sourceOf([ctx.current]);
-  if (_geomCache.key !== key) _geomCache = { key: key, summary: null, byEntity: new Map() };
-  if (_geomCache.summary) return _geomCache.summary;
+  if (scene.cache.key !== key) scene.cache = { key: key, summary: null, byEntity: new Map() };
+  if (scene.cache.summary) return scene.cache.summary;
   var rows = await queryRows(sceneSummarySql(sourceOf([ctx.current])));
   var gaps = await queryRows(sceneGapSql(sourceOf([ctx.current])));
   var byName = new Map();
@@ -24,9 +24,9 @@ async function sceneReadSummary(ctx) {
     entry.faces += Number(row.faces || 0);
     byName.set(name, entry);
   });
-  _geomCache.summary = { entities: [...byName.values()],
+  scene.cache.summary = { entities: [...byName.values()],
                          widestGap: numOrNull((gaps[0] || {}).widest) };
-  return _geomCache.summary;
+  return scene.cache.summary;
 }
 
 /** Read the structures not yet in the cache for this object, decoded, with the metrics the file carries. False if a newer
@@ -39,15 +39,15 @@ async function sceneReadMissing(ctx, summary, missing, metricCols) {
   // Every instance of every structure that is switched on, so nothing is silently
   // missing; what gives instead is how finely each one is tessellated.
   setSurfaceDetail(summary.entities
-    .filter(function(e){ return sceneState.entities.has(e.name); })
+    .filter(function(e){ return scene.state.entities.has(e.name); })
     .reduce(function(n, e){ return n + e.instances + e.masks; }, 0) || rows.length);
-  missing.forEach(function(name){ _geomCache.byEntity.set(name, { instances: [], masks: [] }); });
+  missing.forEach(function(name){ scene.cache.byEntity.set(name, { instances: [], masks: [] }); });
   rows.forEach(function(row) {
     var drawable = decodeDrawable(row);
     if (!drawable) return;
     var vals = {};
     metricCols.forEach(function(col){ vals[col] = numOrNull(row[col]); });
-    var entry = _geomCache.byEntity.get(String(row.entity));
+    var entry = scene.cache.byEntity.get(String(row.entity));
     (row.row_type === 'file' ? entry.masks : entry.instances).push({
       entity: String(row.entity),
       label: row.label === null || row.label === undefined ? null : String(row.label),
@@ -74,10 +74,10 @@ function scenePolarFrame(ctx, instances, masks) {
                         subjectsHere[0] || ctx.explain.structure, ctx.explain.radius,
                         subjectsHere.slice(1));
   // The wedge to begin on is the fullest: the tallest bar of the chart it explains.
-  if (frame && sceneState.wedge === null) {
+  if (frame && scene.state.wedge === null) {
     var counts = new Array(POLAR_ANGLE_BINS).fill(0);
     frame.units.forEach(function(u){ counts[polarBinOf(u.angle)]++; });
-    sceneState.wedge = counts.indexOf(Math.max.apply(null, counts));
+    scene.state.wedge = counts.indexOf(Math.max.apply(null, counts));
   }
   return frame;
 }
@@ -86,7 +86,7 @@ function scenePolarFrame(ctx, instances, masks) {
  *  polarity frame a chart needs. Null if a newer render took over while it was reading. */
 async function sceneReadGeometry(ctx, summary) {
   var wanted = summary.entities
-    .filter(function(e){ return sceneState.entities.has(e.name); })
+    .filter(function(e){ return scene.state.entities.has(e.name); })
     .map(function(e){ return e.name; });
   if (!wanted.length) return { instances: [], masks: [], edges: [] };
 
@@ -98,13 +98,13 @@ async function sceneReadGeometry(ctx, summary) {
   // A report-only metric is joined on by structure and label instead of selected. A chart
   // being explained always is: it plots a column of the report's own rows, which the
   // geometry file may not carry, and the join works for any of them.
-  var joined = ctx.explain ? null : ctx.fromReport.indexOf(sceneState.metric) >= 0
-    ? reportMetricValues(ctx.current.id, sceneState.metric) : null;
+  var joined = ctx.explain ? null : ctx.fromReport.indexOf(scene.state.metric) >= 0
+    ? reportMetricValues(ctx.current.id, scene.state.metric) : null;
   var explained = ctx.explain ? explainValueCols(ctx.explain)
     .map(function(col){ return reportMetricValues(ctx.current.id, col); }) : null;
 
   // Only the structures not already read for this object.
-  var missing = wanted.filter(function(name){ return !_geomCache.byEntity.has(name); });
+  var missing = wanted.filter(function(name){ return !scene.cache.byEntity.has(name); });
   if (missing.length && !(await sceneReadMissing(ctx, summary, missing, metricCols))) return null;
 
   // What is drawn is a thin copy of what was read: the surfaces are shared, while the
@@ -114,7 +114,7 @@ async function sceneReadGeometry(ctx, summary) {
     var key = read.entity + '|' + (read.label === null ? '' : read.label);
     var value = explained ? explainedValue(explained, key)
       : joined ? (key in joined ? joined[key] : null)
-      : (read.vals[sceneState.metric] === undefined ? null : read.vals[sceneState.metric]);
+      : (read.vals[scene.state.metric] === undefined ? null : read.vals[scene.state.metric]);
     return { entity: read.entity, label: read.label, metric: value, polar: read.polar,
              // One value per column the chart reads, for a chart that reads several (a group's
              // closest approach to each of two structures).
@@ -122,7 +122,7 @@ async function sceneReadGeometry(ctx, summary) {
              geometry: read.geometry, flat: read.flat, kind: read.kind, levels: read.levels };
   };
   wanted.forEach(function(name) {
-    var read = _geomCache.byEntity.get(name);
+    var read = scene.cache.byEntity.get(name);
     if (!read) return;
     read.instances.forEach(function(item){ instances.push(copy(item)); });
     read.masks.forEach(function(item){ masks.push(copy(item)); });
@@ -135,8 +135,8 @@ async function sceneReadGeometry(ctx, summary) {
 }
 
 async function sceneReadEdges(ctx) {
-  if (sceneState.colourBy !== 'group' || sceneState.gap === null) return [];
-  return (await queryRows(sceneEdgesSql(sourceOf([ctx.current]), sceneState.gap)))
+  if (scene.state.colourBy !== 'group' || scene.state.gap === null) return [];
+  return (await queryRows(sceneEdgesSql(sourceOf([ctx.current]), scene.state.gap)))
     .map(function(e){
       return { a: instanceKey({ entity: e.ea, label: e.la }), b: instanceKey({ entity: e.eb, label: e.lb }) };
     });

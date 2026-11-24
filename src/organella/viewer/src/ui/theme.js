@@ -44,6 +44,9 @@ if (typeof Plotly !== 'undefined') {
 // its rank, so filtering a series out never repaints the survivors.
 var _objPal = null, _entPal = null, _grpPal = null;
 
+/** A report was opened: the colours were dealt for the one before. */
+function paletteReset() { _objPal = null; _entPal = null; _grpPal = null; }
+
 // Past the hand-picked series the colours are generated, and never repeated or greyed out.
 // The hue walks the wheel by the golden angle, so however many are wanted, successive ones land far apart.
 // Going round the wheel, a generated hue eventually lands near a hand-picked one anyway. So the generated colours

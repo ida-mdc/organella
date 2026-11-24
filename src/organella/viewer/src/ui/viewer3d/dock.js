@@ -23,7 +23,6 @@ function pinToViewer(spec, index) {
 var dockChangeListeners = [];
 
 /** The context of the scene on show, which the contacts slider reaches (see `syncViewerGap`). */
-var _sceneCtx = null;
 
 /** The line above the viewer: what it shows, why, and the way to change that. */
 function renderDockStatus() {
@@ -47,7 +46,7 @@ function renderDockStatus() {
     b.addEventListener('click', onClick);
     host.appendChild(b);
   };
-  var spec = sceneState.explain;
+  var spec = scene.state.explain;
   if (spec) {
     add('span', 'dot pinned');
     add('span', '', '<b>Explaining</b> ' + escHtml(spec.title));
@@ -72,7 +71,7 @@ async function renderScene() {
   var explain = ctx.explain;
   ctx.subject = explain ? (explain.kind === 'polarity' ? explain.structure : explain.entity) : null;
   ctx.shown = explain ? explainShown(explain) : null;
-  _sceneCtx = ctx;
+  scene.ctx = ctx;
   await sceneDraw(ctx, true);
 }
 
@@ -84,7 +83,7 @@ function sceneBegin() {
     noteEl: document.getElementById('scene-note'),
     explainEl: document.getElementById('scene-explain'),
     rampHost: document.getElementById('scene-scale'),
-    explain: sceneState.explain,
+    explain: scene.state.explain,
     loaded: null,        // what was read for the object on show, and is drawn
     readoutEl: null,     // the readout under the explanation, kept so a slider can rewrite it as it moves
     stripEl: null,
@@ -104,8 +103,8 @@ function sceneBegin() {
   syncDock();
   // Two renders can overlap - a second pin before the first has read anything - and the
   // older must not paint over the newer.
-  var run = ++_sceneRun;
-  ctx.isLatest = function() { return run === _sceneRun; };
+  var run = ++scene.run;
+  ctx.isLatest = function() { return run === scene.run; };
   // What a finished paint tells the panel under the viewer: the group menu and the readout follow the colours.
   ctx.onPainted = function() { sceneFillGroupMenu(ctx); sceneWriteExplain(ctx); };
   return ctx;
@@ -140,12 +139,12 @@ function sceneChooseObject(ctx) {
     geometryHint(ctx.holderWrap, 'the ' + noun() + ' is drawn here');
     return false;
   }
-  ctx.current = ctx.objects.find(function(o){ return o.id === sceneState.objectId; }) || ctx.objects[0];
-  sceneState.objectId = ctx.current.id;
+  ctx.current = ctx.objects.find(function(o){ return o.id === scene.state.objectId; }) || ctx.objects[0];
+  scene.state.objectId = ctx.current.id;
   // Both kinds: what the geometry file carries, and what only the report does.
   ctx.fromReport = reportOnlyMetrics(ctx.current.id);
   ctx.metrics = geometryMetrics().concat(ctx.fromReport);
-  if (!sceneState.metric || ctx.metrics.indexOf(sceneState.metric) < 0) sceneState.metric = ctx.metrics[0];
+  if (!scene.state.metric || ctx.metrics.indexOf(scene.state.metric) < 0) scene.state.metric = ctx.metrics[0];
   return true;
 }
 
@@ -153,13 +152,13 @@ function sceneChooseObject(ctx) {
 function sceneAcquireStage(ctx) {
   // The same canvas every time: a new one would need a new WebGL context, and a browser
   // gives up the oldest of those after a handful.
-  var stageParts = _sceneHolder;
+  var stageParts = scene.holder;
   if (stageParts) {
     ctx.holderWrap.replaceChildren(stageParts.holder);
     stageParts.holder.querySelectorAll('.stage-busy').forEach(function(el){ el.remove(); });
     stageParts.holder.style.display = '';
   } else {
-    stageParts = _sceneHolder = stageCanvas(ctx.holderWrap, 430);
+    stageParts = scene.holder = stageCanvas(ctx.holderWrap, 430);
   }
   ctx.holder = stageParts.holder;
   ctx.canvas = stageParts.canvas;
@@ -172,7 +171,7 @@ function sceneAcquireStage(ctx) {
 async function sceneSetGap(ctx, gap) {
   var mine = ++ctx.gapAsked;
   if (!ctx.loaded || !ctx.explain || ctx.explain.kind !== 'group') return;
-  sceneState.gap = gap;
+  scene.state.gap = gap;
   var track = ctx.explainEl.querySelector('input[type=range]');
   if (track) {
     track.value = gap;
@@ -189,39 +188,39 @@ async function sceneSetGap(ctx, gap) {
  * camera where it is (see below); it is what a colour, a gap or a structure switched on asks for.
  */
 async function sceneDraw(ctx, refit) {
-  var done = busy(ctx.holder, _geomCache.summary ? 'Drawing…' : 'Reading geometry…');
+  var done = busy(ctx.holder, scene.cache.summary ? 'Drawing…' : 'Reading geometry…');
   try {
     var summary = await sceneReadSummary(ctx);
     if (!ctx.isLatest()) return;
-    if (sceneState.entities === null) {
+    if (scene.state.entities === null) {
       // Every structure the report holds is on to begin with.
-      sceneState.entities = new Set(summary.entities.map(function(e){ return e.name; }));
+      scene.state.entities = new Set(summary.entities.map(function(e){ return e.name; }));
     }
-    if (sceneState.maxGap === null) {
-      sceneState.maxGap = summary.widestGap;
-      sceneState.gap = summary.widestGap === null ? null : summary.widestGap * 0.25;
+    if (scene.state.maxGap === null) {
+      scene.state.maxGap = summary.widestGap;
+      scene.state.gap = summary.widestGap === null ? null : summary.widestGap * 0.25;
     }
     // A chart of contact groups has a gap of its own; the viewer takes it from there.
     if (ctx.explain && ctx.explain.kind === 'group' && contactGapUm() !== null) {
-      sceneState.gap = contactGapUm();
+      scene.state.gap = contactGapUm();
     }
     var read = await sceneReadGeometry(ctx, summary);
     if (!read || !ctx.isLatest()) return;
     ctx.loaded = read;
-    if (!_objectStage) {
-      _objectStage = makeStage(await loadThree(), ctx.canvas);
+    if (!scene.stage) {
+      scene.stage = makeStage(await loadThree(), ctx.canvas);
       new ResizeObserver(function() {
-        if (_objectStage) _objectStage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
+        if (scene.stage) scene.stage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
       }).observe(ctx.holder);
     }
-    _objectStage.setPlanar(report.planar);
+    scene.stage.setPlanar(report.planar);
     scenePaint(ctx);
-    _objectStage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
+    scene.stage.resize(ctx.holder.clientWidth, ctx.holder.clientHeight);
     // Framed once per object: pinning a chart changes what is drawn and how, not where the
     // reader was looking, and turning the camera back each time would undo their work.
-    if (refit !== false && _framedFor !== ctx.current.id) {
-      _objectStage.fit();
-      _framedFor = ctx.current.id;
+    if (refit !== false && scene.framedFor !== ctx.current.id) {
+      scene.stage.fit();
+      scene.framedFor = ctx.current.id;
     }
 
     sceneBuildControls(ctx, summary);
@@ -251,9 +250,9 @@ function sceneBuildControls(ctx, summary) {
     }));
     ctx.controls.appendChild(selector(Noun(), ctx.objects.map(function(o){ return o.id; }),
       ctx.current.id, function(value) {
-        sceneState.objectId = value;
-        sceneState.entities = ctx.explain ? new Set(explainEntities(ctx.explain)) : null;
-        sceneState.maxGap = null;
+        scene.state.objectId = value;
+        scene.state.entities = ctx.explain ? new Set(explainEntities(ctx.explain)) : null;
+        scene.state.maxGap = null;
         renderScene();
       }, shortOf));
   }
@@ -271,25 +270,25 @@ function sceneBuildControls(ctx, summary) {
   if (ctx.explain) return;
   var colourings = ['entity', 'metric'];
   if (summary.widestGap !== null) colourings.push('group');
-  ctx.controls.appendChild(selector('Colour by', colourings, sceneState.colourBy, function(value) {
-    sceneState.colourBy = value;
+  ctx.controls.appendChild(selector('Colour by', colourings, scene.state.colourBy, function(value) {
+    scene.state.colourBy = value;
     sceneBuildControls(ctx, summary);
     if (value === 'group') sceneDraw(ctx, false);
     else scenePaint(ctx);
   }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group']])));
 
-  if (sceneState.colourBy === 'metric') {
-    ctx.controls.appendChild(selector('Metric', ctx.metrics, sceneState.metric, function(value) {
-      sceneState.metric = value;
+  if (scene.state.colourBy === 'metric') {
+    ctx.controls.appendChild(selector('Metric', ctx.metrics, scene.state.metric, function(value) {
+      scene.state.metric = value;
       sceneDraw(ctx, false);
     }, new Map(ctx.metrics.map(function(m){ return [m, labelFor(m)]; }))));
   }
-  if (sceneState.colourBy === 'group' && sceneState.maxGap) {
+  if (scene.state.colourBy === 'group' && scene.state.maxGap) {
     ctx.controls.appendChild(slider('Gap ≤', {
-      min: 0, max: sceneState.maxGap, step: sceneState.maxGap / 100, value: sceneState.gap,
+      min: 0, max: scene.state.maxGap, step: scene.state.maxGap / 100, value: scene.state.gap,
       format: function(v){ return v.toFixed(3) + ' µm'; }
     }, function(value) {
-      sceneState.gap = value;
+      scene.state.gap = value;
       sceneDraw(ctx, false);
     }));
   }
@@ -300,12 +299,12 @@ function sceneBuildControls(ctx, summary) {
   if (!report.planar && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
       || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
     ctx.controls.appendChild(slider('Explode', {
-      min: 0, max: 2, step: 0.1, value: sceneState.explode,
+      min: 0, max: 2, step: 0.1, value: scene.state.explode,
       format: function(v){ return v.toFixed(1) + '×'; }
     }, function(value) {
-      sceneState.explode = value;
+      scene.state.explode = value;
       scenePaint(ctx);
-      if (_objectStage) _objectStage.fit();
+      if (scene.stage) scene.stage.fit();
     }));
   }
 
@@ -321,10 +320,10 @@ function sceneBuildControls(ctx, summary) {
     ].filter(Boolean).join(', ');
     var box = document.createElement('input');
     box.type = 'checkbox';
-    box.checked = sceneState.entities.has(entity.name);
+    box.checked = scene.state.entities.has(entity.name);
     box.addEventListener('change', function() {
-      if (box.checked) sceneState.entities.add(entity.name);
-      else sceneState.entities.delete(entity.name);
+      if (box.checked) scene.state.entities.add(entity.name);
+      else scene.state.entities.delete(entity.name);
       sceneDraw(ctx, false);
     });
     var swatch = document.createElement('span');
