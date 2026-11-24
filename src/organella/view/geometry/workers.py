@@ -1,12 +1,10 @@
 """Worker processes for the heavy, single-threaded steps of meshing.
 
-Meshing one instance is mostly numpy and C code. That code holds the interpreter or fights over memory bandwidth.
-Mesh decimation is also not safe in two threads at once (see ``levels._DECIMATION_LOCK``).
-So threads do not make meshing faster.
-Separate processes have neither limit. A step handed to ``run`` is executed in one of a few worker processes while the
-calling thread waits, and the lock only ever has one holder per process.
+Threads do not speed meshing up: the numpy and C code holds the interpreter or waits on memory bandwidth,
+and decimation takes a lock (``levels._DECIMATION_LOCK``). A step handed to ``run`` runs in a worker process
+while the calling thread waits.
 
-Off (``workers`` of 0) everything runs in the calling thread. A worker never starts workers of its own.
+With ``workers`` of 0 everything runs in the calling thread. A worker never starts workers.
 """
 from __future__ import annotations
 
@@ -71,5 +69,5 @@ def run(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 
 
 def pool_size() -> int:
-    """How many worker processes there are (0: none), which is how many steps are worth having in flight."""
+    """How many worker processes there are (0: none)."""
     return _size

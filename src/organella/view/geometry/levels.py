@@ -1,10 +1,9 @@
-"""Levels of detail of a big mesh, and each level cut into spatial fragments (the tiles of a 3D Tiles tileset, see tileset.py).
+"""Levels of detail of a big mesh, each cut into spatial fragments (the tiles of a tileset, see tileset.py).
 
-Level 0 is the mesh as meshed. Every further level is the one before it, decimated to about a quarter of the vertices,
-down to a few thousand. A level is cut on a regular grid, and each triangle goes to the cell holding its centroid.
-So a fragment is a small mesh of its own, and the fragments of one level together are the whole surface.
-The grids are nested (one origin, a cell twice as wide per level), which makes the fragments a tree.
-Neighbouring fragments of different levels do not meet exactly. These cracks are the price of loading only what is close.
+Level 0 is the mesh as meshed. Each further level has about a quarter of the vertices of the one before.
+A level is cut on a regular grid; each triangle goes to the cell holding its centroid.
+The grids are nested (one origin, a cell twice as wide per level), so the fragments form a tree.
+Fragments of different levels do not meet exactly; there are cracks between them.
 """
 from __future__ import annotations
 
@@ -21,43 +20,35 @@ from organella.view.geometry.tileset import glb
 
 # A mesh with fewer vertices than this is not worth fragmenting: one payload in the geometry file is as cheap.
 MIN_VERTICES = 6_000
-# What a fragment aims at, and where the levels stop. Fragments with 8-16k vertices are a few tens of kB deflated.
+# Vertices a fragment aims at, and where the levels stop. A fragment of 8-16k vertices is a few tens of kB deflated.
 FRAGMENT_VERTICES = 12_000
 COARSEST_VERTICES = 2_000
-# A whole-structure mask is one mesh for the whole cell. Its stored surface is what is drawn before any fragment arrives.
-# That surface is the finest level with at most this many vertices. A few thousand vertices is a handful of triangles
-# across the cell. An instance keeps its coarsest level instead.
+# Stored surface of a whole-structure mask: the finest level with at most this many vertices. Drawn until the fragments load.
+# An instance keeps its coarsest level.
 MASK_STORED_VERTICES = 200_000
-# A level is cut only if its error is at most this share of the structure's extent. A coarser level would be drawn only
-# while the whole structure is under about 150 px across (a 1.5 px error target over a hundredth). At that size the surface
-# kept in the geometry file does as well, and tiles would be the most expensive way to show almost nothing.
-# The two finest levels are always cut, so there is always a choice.
+# A level is cut only if its error is at most this share of the structure's extent.
+# Coarser levels would show below about 150 px, which the stored surface covers. The two finest levels are always cut.
 LEVEL_ERROR_SHARE = 0.01
 # Each level keeps about this share of the vertices of the one before.
 LEVEL_KEEP = 0.25
 MAX_LEVELS = 8
-# How much of the way to the next level's edge length counts as "the error" of a level: the 95th percentile of its edge
-# lengths, because a few long slivers say nothing about how coarse the surface looks.
+# The error of a level is this percentile of its edge lengths.
 ERROR_PERCENTILE = 95
-# A level is kept only if it still looks like the one before it: it keeps this share of its surface area, and it is not in
-# more pieces. Simplifying a thin double-sided sheet (an ER network) past the point where its two sides meet loses both.
+# A level keeps at least this share of the previous level's surface area, and has at most this growth in pieces.
+# A thin double-sided sheet (ER) simplified until its two sides meet loses both.
 MIN_AREA_KEPT = 0.85
 MAX_PIECES_GROWTH = 1.1
-# A level is worth having only if it is clearly smaller than the one before: a simplifier that stalls leaves 24k, 18k, 16k
-# vertices of nearly the same mesh, which are three levels to fetch and none to choose between.
+# A level has at most this share of the previous level's vertices. A stalled simplifier would give 24k, 18k, 16k.
 MAX_LEVEL_SIZE = 0.6
-# A level sampled from the volume must keep this share of the finest level's surface area: a sheet thinner than the grid step
-# loses most of it, and the ladder ends there.
+# A level sampled from the volume keeps at least this share of the finest level's area. A sheet thinner than the grid step loses most of it.
 MIN_COARSE_AREA = 0.3
-# And a level is not kept if more than this share of its edges are folded over (see _folded): the finest levels have next to none.
+# A level is dropped if more than this share of its edges are folded over (see _folded).
 MAX_FOLDED = 0.01
-# Under this many faces the share of folded edges is a handful of edges and says nothing, so the gate leaves such a level alone.
+# Under this many faces the fold check is skipped.
 MIN_FACES_FOR_FOLD_GATE = 1000
-# How hard fast_simplification may collapse an edge (0 to 10; its own default is 7). On thin convoluted networks, ER
-# sheets one to three voxels thick, 7 cracked the sheets into shards at the 80% reduction every mesh gets.
+# fast_simplification aggressiveness (0 to 10, default 7). At 7, ER sheets one to three voxels thick crack into shards.
 DECIMATION_AGGRESSION = 3
-# Mesh decimation is not safe to run in two threads at once: some meshes came back as the wrong surface. It is the last and
-# cheapest stage of a mesh, so the rest still runs in parallel.
+# Decimation in two threads at once returned wrong surfaces for some meshes.
 _DECIMATION_LOCK = threading.Lock()
 
 
@@ -109,9 +100,7 @@ def pieces(xyz: np.ndarray, faces: np.ndarray) -> int:
 
 
 def _folded(xyz: np.ndarray, faces: np.ndarray) -> float:
-    """The share of edges (those with two faces) where the surface turns back on itself by more than 140 degrees.
-
-    A smooth surface has none. A mesh wrecked by collapsing or merging vertices has a great many."""
+    """The share of edges with two faces where the surface turns back by more than 140 degrees."""
     faces = np.asarray(faces, dtype=np.int64)
     faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
     if len(faces) < 2:
@@ -143,24 +132,23 @@ def _still_the_same_surface(xyz: np.ndarray, faces: np.ndarray, smaller_xyz: np.
 
 
 def _level_size_limit(vertices: int) -> float:
-    """The largest share of the vertices the next level may still have. A small mesh is allowed 0.9, because it may stop short of
-    a quarter without that meaning anything."""
+    """The largest share of the vertices the next level may have. A small mesh is allowed 0.9."""
     return MAX_LEVEL_SIZE if vertices >= 2 * MIN_FACES_FOR_FOLD_GATE else 0.9
 
 
 def _grid(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int) -> tuple[np.ndarray, float]:
     """Where the grid starts, and the side of a cell on the finest level.
 
-    The side is chosen so that a cell the surface passes through holds about ``fragment_vertices`` of the mesh's vertices.
-    Such a cell is taken to hold 1.5 side² of surface."""
+    A cell the surface passes through holds about ``fragment_vertices``, taking 1.5 side² of surface per cell."""
     low, high = xyz.min(axis=0).astype(np.float64), xyz.max(axis=0).astype(np.float64)
     side = float(np.sqrt(fragment_vertices * max(area(xyz, faces), 1e-12) / (1.5 * len(xyz))))
-    return low, max(side, float((high - low).max()) / 256.0)     # never a grid of millions of cells for a thin, long mesh
+    # At most 256 cells along the longest side.
+    return low, max(side, float((high - low).max()) / 256.0)
 
 
 def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float, ids: np.ndarray | None = None,
                error_um: float | None = None) -> Level:
-    """One level cut on the grid that starts at ``origin``; each triangle goes to the cell holding its centroid. ``ids`` is the instance of each vertex."""
+    """One level cut on the grid at ``origin``. ``ids`` is the instance of each vertex."""
     centroids = xyz[faces].astype(np.float64).mean(axis=1)
     cells = np.clip(np.floor((centroids - origin) / side), 0, 2 ** 20 - 1).astype(np.int64)
     keys = (cells[:, 0] << 40) | (cells[:, 1] << 20) | cells[:, 2]
@@ -178,15 +166,11 @@ def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: flo
 def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = COARSEST_VERTICES,
                  coarser: list[tuple[np.ndarray, np.ndarray]] | None = None,
                  stored_vertices: int = 0) -> tuple[list[tuple[np.ndarray, np.ndarray]], tuple[np.ndarray, np.ndarray]]:
-    """The mesh at each level of detail, finest first, and the mesh the geometry file keeps as the instance's surface.
+    """The mesh at each level, finest first, and the mesh the geometry file keeps as the instance's surface.
 
-    The kept surface is the finest level with at most ``stored_vertices`` vertices. If none is that small, it is the coarsest
-    level. With 0 it is always the coarsest.
-
-    A level has about a quarter of the vertices of the one before. ``coarser`` are meshes of the same surface made from the
-    volume (the distance field sampled on wider grids), finest first. They are the levels after the first, as far as they go.
-    A sheet or a tube survives being sampled coarsely, where it does not survive collapsing its edges.
-    Once they run out, or when there are none, the last level is decimated further.
+    The kept surface is the finest level with at most ``stored_vertices`` vertices, else the coarsest. 0 means the coarsest.
+    ``coarser`` are meshes from the distance field on wider grids, finest first; they are the levels after the first.
+    When they run out, or there are none, the last level is decimated.
     """
     xyz, faces = np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64)
     levels = [(xyz, faces)]
@@ -197,11 +181,8 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
             break
         if len(next_xyz) >= len(xyz) * 0.7:
             continue
-        # A field sampled too coarsely for the structure gives a blob with a fraction of its surface.
-        # An example is an ER network at a step wider than the gaps between its sheets.
-        # That grid and every wider one are not levels of this surface.
-        # The exception is while the last level is still too big to start from. A whole cell's ER has to get small somehow,
-        # and a coarse blob of it is better than a root of millions of vertices.
+        # A field sampled too coarsely (ER at a step wider than its sheets) gives a blob; it and every wider grid are dropped.
+        # Exception: while the last level is still too big to start from.
         if area(next_xyz, np.asarray(next_faces, dtype=np.int64)) < MIN_COARSE_AREA * finest_area and len(xyz) <= MASK_STORED_VERTICES:
             break
         if len(next_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(np.asarray(next_xyz, dtype=np.float32), next_faces) > MAX_FOLDED:
@@ -209,12 +190,11 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
         xyz, faces = np.asarray(next_xyz, dtype=np.float32), np.asarray(next_faces, dtype=np.int64)
         levels.append((xyz, faces))
         stored = stored or ((xyz, faces) if len(xyz) <= stored_vertices else None)
-    # With meshes from the volume the ladder is theirs: they run to the widest grid that still holds the surface, and
-    # simplifying the last of them would only add the folds that sampling does not have.
+    # With meshes from the volume the ladder is theirs; decimating the last one would add folds.
     while not coarser and len(xyz) > coarsest_vertices and len(levels) < MAX_LEVELS and len(faces) > 100:
         smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - LEVEL_KEEP, agg=DECIMATION_AGGRESSION)
         if len(smaller_xyz) >= len(xyz) * _level_size_limit(len(xyz)) or not _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
-            break      # simplifying stalls, or wrecks the surface (folds, lost area, pieces): this is the coarsest level it can have
+            break      # the simplifier stalls or wrecks the surface: this is the coarsest level
         xyz, faces = smaller_xyz, smaller_faces.astype(np.int64)
         levels.append((xyz, faces))
         stored = stored or ((xyz, faces) if len(xyz) <= stored_vertices else None)
@@ -225,17 +205,10 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
                error_share: float | None = LEVEL_ERROR_SHARE) -> list[Level]:
     """The levels of a structure as fragments.
 
-    ``instances`` holds the ``level_meshes`` of each instance. A level is all of the instances together.
-    An instance with no coarser mesh than it has keeps its coarsest one.
-    Every vertex carries the position of its instance in the list, so a viewer can tell the instances apart inside one tile.
-
-    The ladder ends before the first level whose error is more than ``error_share`` of the structure's extent,
-    but never before the two finest levels. ``None`` cuts every level.
-
-    The grids are nested: one origin, a cell twice the side of the level below it, so a coarse fragment is the union
-    of at most eight finer ones and the viewer can swap one for the others anywhere on the surface without a gap or an
-    overlap. A level has a quarter of the vertices of the one before and a cell of four times the area, so fragments stay
-    about the same size all the way up.
+    ``instances`` holds the ``level_meshes`` of each instance; a level is all of them together.
+    An instance with no coarser mesh keeps its coarsest. Each vertex has its instance's position in the list.
+    The ladder ends before the first level whose error is over ``error_share`` of the extent, but keeps two. ``None`` cuts all.
+    The grids are nested: a coarse fragment is the union of at most eight finer ones.
     """
     levels, origin, side, extent = [], None, 0.0, 0.0
     for k in range(max(len(ladder) for ladder in instances)):

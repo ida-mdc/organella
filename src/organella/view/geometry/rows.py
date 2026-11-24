@@ -1,5 +1,6 @@
-"""The rows of one object's geometry file: an instance per row with the surface it is drawn as, whole-structure masks,
-and the touching pairs. Each carries the measurements the report has, so a row can be sorted and coloured on its own."""
+"""The rows of one object's geometry file: instances with their surface, whole-structure masks, and touching pairs.
+
+Each row has the report's measurements, so it can be sorted and coloured alone."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,15 +17,12 @@ from organella.view.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface,
                                          instance_sigma)
 from organella.model.measure.windows import box
 
-# Measurements carried onto each row beside its size and shape, so a row sorts and colours on its own.
 CARRIED = ["aspect_ratio_major_minor", "branches", "length_um", "tortuosity", "distance_to_closest_same_type_um",
            "polar_dist_um", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
            "polar_spread_deg"]
 # How many coarser meshes of a distance field a big mask or instance gets: grids of 2, 4 ... 64 times the first step.
 MAX_COARSER = 6
-# The viewer draws a whole structure first, from its coarsest level, so that level has to still look like the structure.
-# Its ladder stops at this many vertices. An instance is one of hundreds, and its coarsest level is stored in every row,
-# so an instance's ladder stops at a smaller count.
+# The ladder of a whole-structure mask stops at this many vertices. An instance's coarsest level is stored in every row, so its ladder stops sooner.
 MASK_COARSEST_VERTICES = 12_000
 SHAPE = {3: ["volume_um3", "surface_area_um2", "sphericity"], 2: ["area_um2", "perimeter_um", "circularity"]}
 
@@ -39,15 +37,9 @@ class SurfaceJob:
 
 
 def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_um: np.ndarray, voxels: int) -> bytes:
-    """The ellipsoid with the instance's own second moments and its own volume: its centre, diameters and principal axes
-    in x, y, z.
+    """Ellipsoid payload: centre, diameters, axes (x, y, z; rows, ascending diameter).
 
-    A solid ellipsoid with semi-axis r has variance r squared over five along that axis.
-    So each diameter is twice the square root of five times the variance.
-    The ellipsoid is then scaled to the volume the instance really has, as ITK's equivalent ellipsoid is,
-    because a few voxels cannot fill the volume their moments imply.
-    The axes are the rows, ordered by ascending diameter.
-    """
+    Diameters come from the second moments (variance r²/5 per axis), scaled to the instance's volume."""
     if len(voxel_um) != 3:
         return b""
     values, vectors = np.linalg.eigh(covariance_voxels * np.outer(voxel_um, voxel_um))
@@ -60,12 +52,9 @@ def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, vox
 
 def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxel_um: tuple[float, ...], settings: Settings,
                  sigma, step: int, ellipsoid: bytes = b"") -> tuple[str, bytes, list]:
-    """One instance's (or one mask's) surface as (kind, payload, coarser meshes): a mesh in a volume, an outline in a plane.
+    """One instance's (or mask's) surface as (kind, payload, coarser meshes): a mesh in a volume, an outline in a plane.
 
-    A given ellipsoid is kept if it covers the instance's voxels well enough.
-    Otherwise the instance is meshed, unless it is too small to mesh, in which case it keeps the ellipsoid.
-    The coarser meshes of a volume's distance field are the coarse levels of
-    detail (none for an outline or an ellipsoid).
+    A given ellipsoid is kept if it fits the voxels, else the instance is meshed. A speck too small to mesh keeps the ellipsoid.
     """
     binary = window > 0 if label is None else window == label
     spacing = tuple(v * step for v in voxel_um)
@@ -83,7 +72,7 @@ def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxe
 
 
 def _step_for(voxels: float, settings: Settings, ndim: int) -> int:
-    """Every n-th voxel along each axis of a box past ``coarse_voxels``, so a nucleus is never read whole to be meshed."""
+    """The stride along each axis for a box past ``coarse_voxels``."""
     return max(1, int(np.ceil((voxels / settings.coarse_voxels) ** (1 / ndim))))
 
 
@@ -115,8 +104,8 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         elif kind == "tube" and has_skeleton and skeleton.radii is not None:
             surface = tube_payload(skeleton.vertices, skeleton.edges, skeleton.radii)
         if kind != "mesh" and not surface:
-            kind = "mesh"   # a primitive needs finite moments or a centre line; an instance with neither is still a shape
-        # An ellipsoid the measurements chose is verified against the voxels when its box is read; one asked for by name is taken as it is.
+            kind = "mesh"   # no finite moments or centre line
+        # A chosen ellipsoid is checked against the voxels; one asked for by name is not.
         to_verify = kind == "ellipsoid" and forced is None
         row = {**{k: v for k, v in found.items() if k in CARRIED or k in SHAPE[ndim]},
                "entity_name": structure.name, "entity_kind": "label", "row_type": "instance", "label_id": label,
@@ -152,7 +141,7 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
 
 
 def contact_rows(contacts: pl.DataFrame | None) -> list[dict]:
-    """The touching pairs, in the row shape the viewer splits out on load. Both sides are one structure."""
+    """The touching pairs, as rows. Both sides are one structure."""
     if contacts is None:
         return []
     return [{"row_type": "contact", "entity_a": c["contact_entity"], "label_a": c["contact_label_a"],

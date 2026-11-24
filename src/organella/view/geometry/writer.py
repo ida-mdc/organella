@@ -1,7 +1,6 @@
 """One geometry file per object, beside the report: the 3D views read it for the handful of instances they draw.
 
-Meshes are never columns of the report, because they would multiply the size of what every stats query loads.
-Parquet keeps the payloads queryable, which a blob file would not. So opening one structure costs only its own few MB.
+Meshes are not columns of the report: they would multiply the size of what every stats query loads.
 """
 from __future__ import annotations
 
@@ -26,10 +25,7 @@ log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
 SETTINGS_FILENAME = "settings.json"
-# Part of the geometry fingerprint. The settings alone cannot tell that the meshing code changed, and without this number
-# a rerun with --reuse-geometry keeps geometry the current code would no longer write.
-# Bump it when a change to surfaces.py or multires.py alters the surfaces written under the same settings (how a level is
-# sampled, closed or cut).
+# Part of the geometry fingerprint. Bump it when a change to surfaces.py or multires.py alters surfaces under the same settings.
 MESH_CODE_VERSION = 3
 
 
@@ -47,7 +43,7 @@ class GeometryWriter:
             log.info("%s: reusing the geometry already at %s", sample.id, destination)
             return destination.resolve()
         rows, jobs = self._rows(sample, shared.findings, settings)
-        # Biggest boxes first. A few of them take most of the time, and one that starts last would be the whole run's tail.
+        # Biggest boxes first.
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done = [None] * len(jobs)
         for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch)):
@@ -102,14 +98,12 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
 
 
 def _usable(path: Path, fingerprint: str) -> bool:
-    """An existing file is kept only if it was written under the same settings and holds rows.
-
-    A run killed mid-write can leave a file that opens but holds nothing. Geometry from other settings is worse than none."""
+    """Whether an existing file was written under the same settings and holds rows."""
     try:
         recorded = json.loads((path.parent / SETTINGS_FILENAME).read_text())["fingerprint"]
         return recorded == fingerprint and pl.scan_parquet(path).select(pl.len()).collect().item() > 0
     except FileNotFoundError:
         return False
-    except (OSError, ValueError, KeyError, TypeError, pl.exceptions.PolarsError) as error:   # unreadable json, or a parquet that does not open
+    except (OSError, ValueError, KeyError, TypeError, pl.exceptions.PolarsError) as error:   # unreadable json or parquet
         log.warning("not reusing the geometry at %s: %s", path, error)
         return False

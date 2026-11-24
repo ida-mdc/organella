@@ -11,23 +11,20 @@ from typing import Sequence
 
 import numpy as np
 
-# Where an index stops fitting in 2 bytes. Indices are three quarters of a payload, so below this the whole thing is
-# 40% smaller for nothing.
+# Vertex count up to which indices are stored in 2 bytes.
 NARROW_INDEX_LIMIT = 65536
 
-# A radius collapsed to nothing, or one standing out from the equal-volume sphere by more than this, is a moment that
-# failed (a few voxels in a line), not a thin ellipsoid: across 47,414 real ellipsoids the legitimate ones reached 1.95
-# and the collapsed ones 338 to 1182.
+# Longest radius allowed relative to the equal-volume sphere; more is a failed moment, not a thin ellipsoid.
+# Across 47,414 real ellipsoids the legitimate ones reached 1.95 and the collapsed ones 338 to 1182.
 MAX_ELLIPSOID_STRETCH = 100.0
 
-# Laplacian passes over a centre line, and how far each moves a node toward its neighbours' average. Ten at 0.5 takes
-# the voxel lattice out without pulling the curve straight.
+# Laplacian passes over a centre line, and how far each moves a node toward its neighbours' average.
 CENTRE_LINE_PASSES = 10
 CENTRE_LINE_STRENGTH = 0.5
 
 
 def index_dtype(n_vertices: int) -> np.dtype:
-    """The integer type a surface's indices are stored in, derived from the vertex count and not recorded."""
+    """The integer type a surface's indices are stored in, from the vertex count."""
     return np.dtype(np.uint16 if n_vertices < NARROW_INDEX_LIMIT else np.uint32)
 
 
@@ -77,10 +74,7 @@ def skeleton_payload(vertices: np.ndarray, edges: np.ndarray) -> bytes:
 
 
 def ellipsoid_payload(centre_xyz: Sequence[float], diameters: Sequence[float], axes: Sequence[float]) -> bytes:
-    """An instance as the ellipsoid of its own second moments: centre, three radii, and the principal axes as rows.
-
-    Empty when a moment collapsed, which hands the instance to the mesher.
-    """
+    """An ellipsoid: centre, three radii, principal axes as rows. Empty when a moment collapsed."""
     if len(centre_xyz) != 3 or len(diameters) != 3 or len(axes) != 9:
         return b""
     values = [float(v) for v in centre_xyz] + [float(d) / 2.0 for d in diameters] + [float(v) for v in axes]
@@ -93,11 +87,7 @@ def ellipsoid_payload(centre_xyz: Sequence[float], diameters: Sequence[float], a
 
 
 def smooth_centre_line(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Take the voxel lattice out of a skeleton without moving where it branches or ends.
-
-    Only nodes with exactly two neighbours move. Junctions and tips stay put, because smoothing them would pull a junction
-    off the arms that share it and shorten every filament by half a step.
-    """
+    """Take the voxel lattice out of a skeleton. Only nodes with two neighbours move; junctions and tips stay."""
     if len(vertices) < 3 or len(edges) == 0:
         return vertices, radii
     left, right = edges[:, 0].astype(np.intp), edges[:, 1].astype(np.intp)

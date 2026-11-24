@@ -1,9 +1,8 @@
-"""The tilesets of a structure's big meshes, built from their levels of detail (see levels.py).
+"""The tilesets of a structure's big meshes, built from their levels (see levels.py).
 
-A structure is one tileset. It lives in ``tiles/<structure>.3tz`` under the object's folder, a 3D Tiles archive holding a
-``tileset.json`` and a glb per fragment. The fragments of a level cover every big instance of the structure, and each vertex
-carries the id of its instance (EXT_mesh_features). So a viewer draws a whole structure from one set of tiles, and colours,
-hides or moves instances by id. A whole-structure mask is a tileset of its own.
+A structure is one tileset, in ``tiles/<structure>.3tz`` under the object's folder: a 3D Tiles archive with a
+``tileset.json`` and a glb per fragment. Each vertex has the id of its instance (EXT_mesh_features).
+A whole-structure mask is a tileset of its own.
 The geometry file's ``multires`` column holds, per instance, the tileset's path, the instance's id and its bounding sphere.
 """
 from __future__ import annotations
@@ -20,7 +19,7 @@ from organella.view.geometry.payloads import decode_quantised, payload_counts, q
 from organella.view.geometry.tileset import write_tileset
 
 DIRNAME = "tiles"
-# Where a row carries the coarser meshes the writer made from the distance field, until its levels are built.
+# Row key for the coarser meshes made from the distance field, until the levels are built.
 COARSER = "_coarser"
 
 def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
@@ -41,7 +40,7 @@ def is_mask(row: dict) -> bool:
 
 
 def _tile_name(row: dict) -> str:
-    """The folder of a structure's tiles: its name, and ``_mask`` for the whole-structure mask, which is a mesh of its own beside the instances."""
+    """The name of a structure's tileset, with ``_mask`` for the whole-structure mask."""
     return f"{row['entity_name']}{'_mask' if is_mask(row) else ''}".replace("/", "_")
 
 
@@ -52,11 +51,10 @@ def sphere(xyz: np.ndarray) -> dict:
 
 
 def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: list[Level]) -> None:
-    """Write the tileset that holds ``rows`` under ``folder``, and point each row's ``multires`` at it.
+    """Write the tileset of ``rows`` under ``folder`` and set each row's ``multires``.
 
-    ``rows`` are the instances of one structure, in the order the levels were cut. A row's ``multires`` cell holds the tileset,
-    the row's id (the feature id its vertices carry in the tiles), and how many ids there are. It also holds the row's own
-    bounding sphere as ``centre`` and ``radius``, and the tileset's as ``tileset_centre`` and ``tileset_radius``."""
+    ``rows`` are the instances of one structure, in the order the levels were cut. ``multires`` has the tileset path, the row's
+    feature id, the id count, the row's sphere (``centre``, ``radius``) and the tileset's (``tileset_centre``, ``tileset_radius``)."""
     name = f"{DIRNAME}/{_tile_name(rows[0])}{archive.EXTENSION}"
     whole = write_tileset(folder / name, levels)
     for position, (row, sphere) in enumerate(zip(rows, spheres)):
@@ -66,13 +64,10 @@ def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: li
 
 def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
                 coarsest_vertices: int = COARSEST_VERTICES) -> int:
-    """Give every big mesh row levels of detail.
+    """Give every big mesh row levels of detail; return how many rows got them.
 
-    The big instances of a structure share one tileset in ``folder/tiles/<name>.3tz``. A structure's whole-cell mask has a
-    tileset of its own. The tileset's path goes to the row's ``multires`` and its coarsest level to ``surface``.
-    Returns how many rows got them.
-
-    ``min_vertices`` of 0 turns it off. Rows are changed in place.
+    The big instances of a structure share one tileset; its mask has its own. Rows are changed in place:
+    ``multires`` gets the tileset path and ``surface`` the coarsest level. ``min_vertices`` of 0 turns it off.
     """
     done = 0
     if min_vertices > 0:
@@ -80,8 +75,8 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
         for row in rows:
             if _is_big(row, min_vertices):
                 groups.setdefault((row["entity_name"], is_mask(row)), []).append(row)
-        # Several meshes at a time: each one's decimation runs in a worker process, so the threads only wait on them.
-        # A window of them, not all, so decoded meshes are not all alive together (only their levels are, until the structure is cut).
+        # Several meshes at a time; each decimation runs in a worker process.
+        # A window of meshes at a time, to bound memory.
         width = max(1, workers.pool_size())
         with ThreadPoolExecutor(width) as threads:
             for members in groups.values():
@@ -91,7 +86,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                     stored_limit = MASK_STORED_VERTICES if is_mask(window[0]) else 0
                     made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
                                                                              row.pop(COARSER, None), stored_limit), window))
-                # A mesh that decimation gave nothing coarser has nothing to choose between: it stays one payload in the geometry file.
+                # A mesh with no coarser level stays one payload in the geometry file.
                 kept = [(row, ladder, stored) for row, (ladder, stored) in made if len(ladder) >= 2]
                 if not kept:
                     continue
@@ -101,5 +96,5 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                     row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
                     done += 1
     for row in rows:
-        row.pop(COARSER, None)     # the meshes of rows that were not big enough, or when levels are off, are not kept
+        row.pop(COARSER, None)     # dropped for rows that are not big, or when levels are off
     return done

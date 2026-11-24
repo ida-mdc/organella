@@ -29,7 +29,7 @@ _COUNTED = {"surface_vertices": ("surface", 0), "surface_elements": ("surface", 
 
 def _counts(row: dict, field: str) -> tuple[int | None, int | None]:
     if field == "surface" and row.get("surface_kind") == "ellipsoid":
-        return None, None   # an ellipsoid's counts would describe how the viewer tessellated it, which is not data
+        return None, None   # no counts for an ellipsoid
     return payload_counts(row.get(field) or b"")
 
 
@@ -45,9 +45,7 @@ def _column(rows: list[dict], name: str, dtype) -> list:
 
 
 def write_parquet(path: Path, rows: list[dict]) -> Path:
-    """An explicit schema, so every object writes the same columns whether or not it has anything in them.
-
-    Without it, an object whose instances all failed to mesh would leave polars a column of nothing to guess a type from."""
+    """Write ``rows`` with an explicit schema, so every object has the same columns even when some are empty."""
     columns = {name: _column(rows, name, dtype) for name, dtype in GEOMETRY_SCHEMA.items()}
     path.parent.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(columns, schema=GEOMETRY_SCHEMA).write_parquet(path, compression="zstd")
