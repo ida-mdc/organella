@@ -19,8 +19,13 @@ tools/import_graph.py   the import rule below, checked by tests/test_layers.py
 examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
 
-Dependencies point inward, layer by layer: `core` <- `measure`, `sources`, `report` <- `cells`, `geometry` <- `run` <- `cli`, `viewer`
-(the model, view and control folders hold these packages; the order of the layers keeps the model from importing a view or control).
+Dependencies point inward, layer by layer (the model, view and control folders hold these packages):
+
+- `core` imports nothing of ours.
+- `measure`, `sources` and `report` import `core`.
+- `cells` and `geometry` import those.
+- `run` imports all of the above; `cli` and `viewer` come last.
+
 A package imports only packages of an earlier layer, never a sibling in its own layer, and there are no import cycles.
 `tests/test_layers.py` fails on an import that breaks this (`python tools/import_graph.py --graph` prints the edges).
 
@@ -53,18 +58,22 @@ What each column means for a reader is in `report/column_descriptions.py`; `docs
 4. If it takes an option, add a field to `Settings` and a click option of the same name in `cli/options.py`; nothing
    else maps one to the other. The report page lists every numeric instance column by itself.
 5. Test the function on a tiny array with a known answer, next to the module's other tests.
+6. Add the option to `docs/parameters.md`; `tests/test_docs.py` fails without it.
 
 A measurement that needs its own pass over the volume, as `Distances` does, is a `Measurement` added to
 `measure.DEFAULT` instead.
 
+## Setup
+
 ```bash
-uv venv && uv pip install -e '.[test]'
-(cd tools/viewer && npm ci)                   # node checks for the viewer tests
-organella process cells/ -o report.parquet --object-mask cell
-organella view report.parquet
-python -m organella.viewer.build page.html   # the standalone page
+uv venv --python 3.12 .venv && source .venv/bin/activate
+uv pip install -e '.[test]'
+(cd tools/viewer && npm ci)     # the viewer tests need node
 pytest
 ```
+
+Then `organella process cells/ -o report.parquet --object-mask cell` and `organella view report.parquet`.
+`python -m organella.viewer.build page.html` writes the standalone page.
 
 ## Tests
 
@@ -72,11 +81,15 @@ pytest
 | --- | --- |
 | `test_measurements.py` | Every measurement on small arrays with a known answer, against scipy where one exists |
 | `test_per_label.py`, `test_contacts.py`, `test_boundary.py`, `test_skeletons.py`, `test_polarity.py`, `test_transform.py` | The chunked primitives against the in-memory answer, across chunk borders |
-| `test_process.py`, `test_resume.py`, `test_report_file.py`, `test_commands.py` | A run end to end: the report, its footer, resuming, the commands |
+| `test_process.py`, `test_resume.py`, `test_report_file.py`, `test_commands.py` | A run end to end: the report, its footer, resuming, the commands and their errors |
 | `test_formats.py`, `test_store_source.py`, `test_cells.py` | Reading input: TIFF, NIfTI, label maps, N5 and Zarr, cells cut from a volume |
-| `test_geometry.py`, `test_surfaces.py`, `test_payloads.py` | The geometry file and the surfaces in it |
+| `test_geometry.py`, `test_surfaces.py`, `test_payloads.py`, `test_multires.py`, `test_workers.py` | The geometry file, the surfaces and payloads in it, the tile files and the mesh worker processes |
+| `test_settings.py`, `test_distributed.py` | The options parsed into `Settings`; a run on a dask cluster |
+| `test_docs.py` | Every option and command is in the docs, and every command has a first line that fits `--help` |
+| `test_layers.py` | The import rule above |
 | `test_end_to_end.py` | The command line on a synthetic 2D and 3D batch (`tests/synthetic.py`): every number in the report against the arrays |
-| `test_viewer.py` | The page builds, its files respect their layers, and a report draws in headless Chrome |
+| `test_real_data.py` | A crop of the public platelet data against stored reports (`tests/data/README.md`); `real_compare.py` holds the comparison |
+| `test_viewer.py`, `test_server_ranges.py` | The page builds, its files respect their layers, a report draws in headless Chrome; the server answers byte ranges |
 
 `conftest.py` makes one small object folder, the report measured from it, and the two synthetic reports.
 
@@ -104,3 +117,18 @@ The files are plain scripts joined in the order of `load-order.txt`. `build.py` 
 - `dependencies.mjs --check` fails on an undeclared name, a duplicate, a read of a higher layer, a cycle between
   files, or a read before initialisation.
 - `load-check.mjs` runs the built script with no DOM.
+- `model-check.mjs` calls the model functions on small inputs and compares them with numbers from numpy and scipy.
+- `browser-check.mjs` opens a served report in headless Chrome and prints what a reader would see (exit 77: no Chrome;
+  set `CHROME` to point at one).
+- `multires-check.mjs` does the same for a report with tilesets and zooms in to see them refine.
+
+## Releasing
+
+1. Set `__version__` in `src/organella/__init__.py`. Every report footer carries it.
+2. `rm -rf dist && uv build`. The wheel is under 1 MB and holds `organella/viewer/index.html`; the sdist is a few MB, not
+   tens (`ls -la dist`). `node_modules` in it means `exclude` in `pyproject.toml` is broken.
+3. Smoke test the wheel: `uvx --isolated --from dist/organella-X.Y.Z-py3-none-any.whl organella --help`.
+4. Commit and tag `vX.Y.Z`. The maintainer pushes the tag.
+5. `release.yml` runs on the tag: it checks the tag equals `__version__`, runs the suite on Python 3.12, builds, checks
+   the wheel holds the page, and publishes to PyPI by trusted publishing.
+6. `deploy-pages.yml` republishes the page and the synthetic example reports from `main`.
