@@ -1,26 +1,14 @@
-// Every polarity column in a report is measured from one origin - the object mask's own
-// centroid - but it points wherever the volume happened to be oriented, so an azimuth of
-// 40° means nothing from one object to the next. What does carry across is an angle
-// measured against something *inside* the object: pick a structure, take the direction from
-// the centre to its centre, call that 0°, and "towards it" and "away from it" then mean the
-// same thing in every object and can be pooled.
+// Polarity columns are measured from the object mask's centroid.
+// An azimuth means nothing across objects; an angle to a structure inside the object does.
+// 0° is the direction from the object centre to that structure's centre.
+// Rotating needs a direction: an instance has its centroid, a whole-structure mask one centre, so a mask is a point.
 //
-// That is a rotation of what was already measured, so nothing has to be measured again.
-// Only what has a direction can be rotated. An instance has its centroid. A whole-structure mask has one
-// centre and nothing more, so here a mask is one point and not a shape. Giving a mask an angular extent
-// would mean measuring it per voxel, which is a re-run.
-//
-// R and V are Polarity-JaM's two collective measures (Giese et al., Nat Commun 2025,
-// polarityjam.com), which this is deliberately comparable with: R is the length of the mean
-// unit vector - 0 when directions cancel, 1 when they all agree - and V = R·cos(mean
-// direction − reference) is the same strength signed by whether it leans towards the
-// reference or away, so -1 is straight away from it and +1 straight at it. Their point about
-// the statistics is worth keeping too: instances inside one object are not independent of
-// each other, so the comparable unit is one R and one V *per object*, which is what the
-// panels plot.
+// R and V as in Polarity-JaM (Giese et al., Nat Commun 2025).
+// R is the length of the mean unit vector: 0 when directions cancel, 1 when they agree.
+// V = R * cos(mean direction - reference): -1 away from the reference, +1 towards it.
+// One R and one V per object; instances inside an object are not independent.
 
-// A drawing budget for the circular plots, not a rule about the data: 14,000 dots in one
-// polar panel is a disc, and eight of them is a minute of scripting time.
+// Most dots drawn per polar panel.
 var POLAR_DOT_BUDGET = 300;
 
 function polDot(a, b) {
@@ -35,21 +23,13 @@ function polScaled(a, k) { return a.map(function(v){ return v * k; }); }
 
 function polAdded(a, b) { return a.map(function(v, i){ return v + b[i]; }); }
 
-/**
- * How much of a structure an instance is: its volume, or its area in a plane. The weight an
- * average over instances gives it, so that three labels of one nucleus - one real, two a few
- * voxels - average to the nucleus and not to a third of it each.
- */
+/** The weight an average gives an instance: its volume, or its area in a plane. */
 function polarWeight(row) {
   var size = row.volume_um3 != null ? row.volume_um3 : row.area_um2;
   return size != null && isFinite(size) && size > 0 ? Number(size) : null;
 }
 
-/**
- * The weights for one population of rows (or entries carrying a `weight`), or all equal where
- * any of them has no size. Half of them sized and half not would give the sized ones all of
- * the say, which is a different average, not a more careful one.
- */
+/** Weights for a population of rows, or all equal if any row has no size. */
 function polarWeights(rows) {
   var sizes = rows.map(function(r) {
     return r.weight !== undefined ? r.weight : polarWeight(r);
@@ -59,10 +39,8 @@ function polarWeights(rows) {
 }
 
 /**
- * The share of an object's own volume (area, in a plane) that lies in each wedge of the rose, for one axis.
- * It is what a structure scattered anywhere in the object would put in each wedge, so it carries the shape of the
- * object. It is computed from the report's count of the object's voxels per direction.
- * Null for an object without that count (a report from before it was measured).
+ * The share of an object's own volume (area, in a plane) in each wedge of the rose, for one axis.
+ * Null for a report without the voxel counts per direction.
  */
 function polarShapeShare(objectId, axis) {
   var counts = report.shapeCounts[objectId];
@@ -83,7 +61,7 @@ function polarShapeShare(objectId, axis) {
       total += n;
     });
   } else {
-    // A volume: a bin is a patch of the sphere, so it is placed at a few points in it and not at its middle.
+    // A volume: each bin is sampled at several points, not at its middle.
     var nz = counts.length, naz = counts[0].length, SUB = 3;
     counts.forEach(function(rowOf, zi) {
       rowOf.forEach(function(n, ai) {
@@ -106,11 +84,8 @@ function polarShapeShare(objectId, axis) {
 
 /**
  * The outline of an object seen from its centre, folded onto the half plane through an axis.
- * For each angle to the axis (in `bins` steps over 0..180°) it gives the furthest any of the object's voxels
- * reaches, from the report's reach per direction. A volume is folded about the axis as well, so this is the
- * outline of the cut through it.
- * The result is a list of [angle in degrees, µm], in order. An angle that no voxel lies at is left out.
- * Null for an object with no reach (a report from before it was measured).
+ * A list of [angle in degrees, µm]: the furthest reach of the object's voxels per angle to the axis.
+ * Null for a report without the reach per direction.
  */
 function polarOutline(objectId, axis, bins) {
   var reach = report.shapeReach[objectId];
@@ -154,12 +129,9 @@ function polarOutline(objectId, axis, bins) {
   return out.length ? out : null;
 }
 
-/**
- * A plane's angle to the axis with its side, in degrees on the circle a rose is drawn on: 0 along the axis, counted the way the
- * viewer shows the plane (above the axis on screen is positive, since an array's y runs downward).
- */
+/** A plane's angle to the axis in degrees: 0 along the axis, positive above it on screen. */
 function polarSignedDeg(unit, axis) {
-  // axis x unit with x = nx and y = ny; y runs down the screen, so a turn that is positive there is clockwise on it.
+  // y runs down the screen, so a positive turn there is clockwise.
   var cross = axis[1] * unit[0] - axis[0] * unit[1];
   var deg = Math.atan2(-cross, polDot(unit, axis)) * 180 / Math.PI;
   return (deg + 360) % 360;
@@ -208,12 +180,9 @@ function polarUnit(row) {
 }
 
 /**
- * Where a structure's centre sits, seen from the object centre: direction and how far.
- *
- * A label structure answers with the mean of its instances' offsets - its centre of
- * instances - and a mask with the one centre it has. Null where the structure sits *on* the
- * centre, which is no direction at all: the object mask itself always does, and a structure
- * spread evenly around the object can too.
+ * Where a structure's centre sits from the object centre: direction and distance.
+ * A label structure uses the mean offset of its instances, a mask its one centre.
+ * Null where the structure sits on the centre.
  */
 function polarOffset(objectId, structure) {
   var key = objectId + '|' + structure;
@@ -229,8 +198,7 @@ function polarOffset(objectId, structure) {
   var n = rows.length;
   var found = null;
   if (n) {
-    // Centred on the instances by size: a stray fragment of a few voxels beside the real
-    // thing is a fragment, and moves the centre of the structure by what it weighs.
+    // Weighted by size, so a stray fragment barely moves the centre.
     var weights = polarWeights(rows), total = 0, sum = null;
     offsets.forEach(function(offset, i) {
       var scaled = polScaled(offset, weights[i]);
@@ -254,18 +222,8 @@ function polarOffset(objectId, structure) {
 }
 
 /**
- * The structures that can serve as the reference: the ones every object has first, and
- * within those, the most off-centre.
- *
- * Off-centre because that is what makes an axis: a structure whose centre sits almost on
- * the object's centre points nowhere in particular, and every angle measured against it is
- * noise. But coverage comes first, because a reference only some objects have silently
- * takes the rest of the batch out of the section - on a batch of seven cells the most
- * off-centre structure of all sat in one of them, and choosing it by distance alone answered
- * the question for one cell and called it the answer.
- *
- * Ordered, and never filtered: both numbers stand beside every choice, so a one-object
- * reference is available and is visible as one.
+ * The structures that can be the reference: those every object has, most off-centre first.
+ * A structure on the object's centre has no direction. Both counts are shown next to each choice.
  */
 function polarReferences() {
   var objects = scopedObjectNames();
@@ -288,13 +246,9 @@ function polarReferences() {
 }
 
 /**
- * The plane a circular plot is drawn in: the reference axis, and one direction across it.
- *
- * In a plane there is nothing to choose - the axis and its perpendicular are the whole of
- * it - and the angles are the real thing. In a volume the rotation about the axis is *not*
- * determined by anything in the data: this picks the axis of the volume that lies furthest
- * from the reference, which is reproducible but arbitrary, and why the circular plots are
- * one per object, never pooled.
+ * The plane a circular plot is drawn in: the reference axis and one direction across it.
+ * In a volume the rotation about the axis is arbitrary; this takes the volume axis furthest from the reference.
+ * So circular plots are per object.
  */
 function polarFrame(axis) {
   if (axis.length === 2) return { a: axis, u: [axis[1], -axis[0]] };
@@ -308,9 +262,8 @@ function polarFrame(axis) {
 }
 
 /**
- * What a facet's rows would put in each of `bins` angle wedges if their structure ignored the axis and lay anywhere in
- * its objects: each object's own share of shape per wedge, weighted by how much of the structure it has. Null where
- * the report did not measure an object's shape.
+ * What a facet's rows would put in each of `bins` wedges if their structure ignored the axis.
+ * Each object's shape share, weighted by the structure's size in it. Null without shape counts.
  */
 function polarChanceShare(rows, ref, bins) {
   var sum = new Array(bins).fill(0), whole = 0, byObject = {};
@@ -332,14 +285,8 @@ function polarAngleDeg(unit, frame) {
 }
 
 /**
- * Where the dots of a circle plot are centred, in degrees: the weighted circular mean of the
- * angles they are drawn at.
- *
- * The plot shows each direction by the angle of its projection into the plane, and the
- * middle of those is what a diamond should mark. Averaging the 3D directions first and
- * projecting after is a different number: a direction that points mostly out of the plane
- * projects to something short, so it barely moves the 3D mean and yet is drawn as far round
- * the circle as any other. Null when the angles cancel and there is no middle.
+ * The centre of a circle plot's dots in degrees: the weighted circular mean of the angles they are drawn at.
+ * Not the angle of the 3D mean: a direction mostly out of the plane barely moves that. Null when the angles cancel.
  */
 function polarCentreAngleDeg(units, frame, weights) {
   var x = 0, y = 0;
@@ -353,10 +300,8 @@ function polarCentreAngleDeg(units, frame, weights) {
 }
 
 /**
- * Where the dots of a half plot are centred: the weighted mean of the points as they are drawn, each at its angle to
- * the axis (degrees) and its radius.
- * Folding puts the instances of both sides of the axis into one half. So this is not the angle of the average
- * vector, in which the two sides cancel. It is the middle of what the plot shows. Null without a point.
+ * The centre of a half plot's dots: the weighted mean of the points as drawn, at angle to the axis (degrees) and radius.
+ * Null without a point.
  */
 function polarHalfCentre(angles, radii, weights) {
   var x = 0, y = 0, total = 0;
@@ -372,20 +317,11 @@ function polarHalfCentre(angles, radii, weights) {
 }
 
 /**
- * Where a structure lies in the half plane through the reference axis, pooled over cells.
- * The result is a smoothed density on a grid, along the axis (x, towards the reference positive) and across it
- * (y, never negative).
- *
- * Every instance is a point at its distance from the centre and its angle to the axis.
- * A cell counts once, however many instances it has: its own points sum to 1 by size. The density is the average
- * over the cells.
- * Each point is a Gaussian of width `sigma`, mirrored at y = 0 because the two sides of the axis are folded onto one.
- * In a volume, the half plane is the rotation about the axis cut open, so a ring further from the axis covers
- * more space. The density is divided by that ring's circumference, so that an even spread of instances through space
- * is an even colour.
- *
- * `cells` is a list of { angles (degrees), dists, weights }, one per cell; `extent` the largest distance drawn; the grid is
- * `nx` columns across -extent..extent and `ny` rows up 0..extent. Null without a point.
+ * Density of a structure in the half plane through the reference axis, averaged over objects.
+ * Each instance is a Gaussian of width `sigma` at its distance and angle, mirrored at y = 0. Each object's points sum to 1 by size.
+ * In a volume the density is divided by the ring circumference.
+ * `cells` is [{ angles (degrees), dists, weights }] per object. The grid is `nx` columns over -extent..extent and `ny` rows over 0..extent.
+ * Null without a point.
  */
 function polarPooledDensity(cells, extent, nx, ny, sigma, planar) {
   var z = [], xs = [], ys = [], used = 0;
@@ -422,7 +358,7 @@ function polarPooledDensity(cells, extent, nx, ny, sigma, planar) {
   return { x: xs, y: ys, z: z, cells: used };
 }
 
-/** The circle plot's diamond angle, falling back on the 3D mean where the angles cancel. */
+/** The circle plot's diamond angle; the 3D mean where the angles cancel. */
 function centreAngle(units, frame, weights, mean) {
   var angle = polarCentreAngleDeg(units, frame, weights);
   return angle === null ? polarAngleDeg(mean, frame) : angle;
@@ -434,16 +370,12 @@ function polarConeDeg(unit, axis) {
 }
 
 /**
- * Polarity-JaM's R and V for one population of directions against one axis.
- *
- * V is the mean of cos(angle to the axis), which is the same number as R·cos(mean
- * direction − axis) and needs no mean direction to state. `weights` - one per direction, the
- * size of the instance it is of - makes both means weighted ones.
+ * Polarity-JaM's R and V for directions against an axis.
+ * V is the mean cosine to the axis. `weights` (instance sizes) make both means weighted.
  */
 function polarityIndices(units, axis, weights) {
   if (!units.length) return null;
-  // Each direction counts by the weight it is given - its instance's size, where the caller
-  // has it - and by one where it does not.
+  // Weighted by instance size where given, else by one.
   var w = weights && weights.length === units.length ? weights : units.map(function(){ return 1; });
   var sum = null, cosines = 0, total = 0;
   units.forEach(function(unit, i) {
@@ -457,9 +389,7 @@ function polarityIndices(units, axis, weights) {
            mean: R > 0 ? polScaled(mean, 1 / R) : null };
 }
 
-// ── polarity, on the meshes ─────────────────────────────────────────────────
-
-/** The mean of a mesh's vertices: where it sits, for working out where the centre is. */
+/** The mean of a mesh's vertices. */
 function meshCentroid(geometry) {
   var p = geometry.positions, n = p.length / 3;
   if (!n) return null;
@@ -475,10 +405,8 @@ function medianOf(values) {
 }
 
 /**
- * How deep inside the bounding mask a reading sits, where there is one: its distance row to
- * that mask for an instance, and the depth of its centre for a whole-structure mask, which
- * has no instance to carry a distance. The charts and the viewer ask the same question, so
- * it is asked here, once.
+ * How deep a reading sits inside the bounding mask: its distance row for an instance,
+ * the depth of its centre for a whole-structure mask.
  */
 function polarDepth(row, maskName) {
   var col = maskName ? distColumnsFor(maskName).min : null;
@@ -493,25 +421,13 @@ function polCross(a, b) {
 }
 
 /**
- * Where the object's centre is among the meshes, which way the reference lies from it, and
- * the direction of every instance of the structure being read.
- *
- * The directions and distances are the report's own rows, the very numbers the charts are drawn from, so what the
- * viewer counts is what a chart counts. They are turned from array order into the x, y, z that the meshes are in.
- *
- * A geometry file does not carry the centre that the directions are measured from, and the viewer needs one to draw
- * from. Every instance says where it is (its mesh) and where it is from the centre (direction x distance), so each
- * one implies a centre. The median of those implied centres is where the arrows start. A mesh's mean vertex is not
- * the measured centroid, so each implied centre is slightly off, which is why the result is a median and not any
- * one of them.
- *
- * The axis is the reference's offset from the centre, the same axis the charts use. `u` is the direction across it
- * that the circular charts are drawn in, so a chart's angle is an angle in the plane of `axis` and `u`.
- * `w` completes the three. Per instance:
- *   `angle`  to the axis. The rose and the half-circle plots use it, however the instance is turned about the axis.
- *   `phi`    how far round the axis it is.
- *   `theta`  its signed angle once projected onto that plane. The full circles use it.
- *
+ * The object's centre among the meshes, the axis towards the reference, and the direction of every instance of the structure.
+ * Directions and distances are the report's rows, turned from array order into the meshes' x, y, z.
+ * A geometry file has no centre, so each instance implies one (its mesh centroid minus direction x distance); the median is where arrows start.
+ * `u` is the direction across the axis the circular charts are drawn in, `w` completes the three. Per instance:
+ *   `angle`  to the axis
+ *   `phi`    round the axis
+ *   `theta`  signed angle once projected onto the plane of `axis` and `u`
  * Null when there is nothing to measure towards.
  */
 function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
@@ -527,7 +443,7 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
     byKey.set(item.entity + '|' + (item.label === null ? '' : item.label), item);
   });
 
-  // A structure with instances reads as them; one measured whole has the one row.
+  // A structure with instances reads as them; a whole one has one row.
   var readings = function(name) {
     var rows = report.instances.filter(function(r) {
       return String(r.object_id) === String(objectId) && r.entity_name === name;
@@ -562,7 +478,7 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
   if (votes[0].length) {
     centre = votes.map(medianOf);
   } else {
-    // Nothing placed on a mesh: the middle of what is drawn is the next best thing.
+    // No mesh placed: use the middle of what is drawn.
     var sum = [0, 0, 0], n = 0;
     items.forEach(function(item) {
       var at = meshCentroid(item.geometry);
@@ -586,7 +502,7 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
     var diamond = null;
     if (found && found.mean) {
       var withDepth = units.filter(function(u){ return u.depth !== null; });
-      // The circle plot puts the diamond in the middle of the angles its dots are drawn at.
+      // The circle plot puts the diamond at the middle of its dots' angles.
       var cx = 0, cy = 0;
       units.forEach(function(u, i) { cx += sizes[i] * Math.cos(u.theta); cy += sizes[i] * Math.sin(u.theta); });
       diamond = { n: found.mean,
@@ -605,7 +521,7 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
     d.whole = !!units.whole;
     return d;
   });
-  // Where the reference itself sits, for the star: its distance, and how deep inside the mask.
+  // The star: where the reference sits, and its depth in the mask.
   var refUnits = readings(ref);
   var refDepth = null;
   refUnits.forEach(function(u) {
@@ -616,16 +532,15 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
   return { centre: centre, axis: axis, u: across, w: third, refDist: axisAt.dist, refDepth: refDepth,
            reach: reach, depthReach: depthReach, units: first.units, diamond: first.diamond,
            groups: groups,
-           // How far out the chart's own radius goes: what its grid is drawn to.
+           // Radius the chart's grid is drawn to.
            plotReach: radiusMode === 'membrane' && depthReach ? depthReach : reach,
            R: first.found ? first.found.R : null, V: first.found ? first.found.V : null,
            mean: first.found && first.found.mean ? first.found.mean : null };
 }
 
 /**
- * The structures a map of the whole cell shows, in the chart's order: the ones with instances
- * first, then the ones measured whole. Everything with a direction from the centre, except the
- * reference (which is the axis) and the mask that bounds the cell.
+ * The structures a whole-cell map shows: instances first, then whole masks.
+ * Excludes the reference and the bounding mask.
  */
 function polarSubjects(ref) {
   var bounding = boundingMaskName();
@@ -638,28 +553,18 @@ function polarSubjects(ref) {
   return labels.concat(masks);
 }
 
-/** The angular bins of the rose: the wedges a reader counts. */
+/** The wedges of the rose. */
 var POLAR_ANGLE_BINS = 12;
 
-/** Which wedge of the rose an angle to the axis falls in: the last one takes 180° too. */
+/** The rose wedge an angle to the axis falls in; the last includes 180°. */
 function polarBinOf(angle) {
   return Math.min(POLAR_ANGLE_BINS - 1, Math.floor(angle / (180 / POLAR_ANGLE_BINS)));
 }
 
 /**
- * Every direction the report has, as an angle to the axis towards `ref`, by structure.
- *
- * An instance brings its centroid; a mask brings the one centre it has, which is why it
- * appears as a single reading per object, with no shape. Returns, for the structures that
- * have a direction in an object that has `ref`:
- *   relative         per structure, its readings: object, group, unit vector, size weight, angle to the axis,
- *                    distance from the centre and depth inside the bounding mask (null where not measured)
- *   kinds            per structure, 'label' (instances) or 'mask' (measured whole)
- *   structures       the names: the ones with instances first, then the masks, each by name
- *   refDepth         per object, the depth of the reference's own centre
- *   mask             the name of the mask that bounds the objects
- *   hasDepth         whether any reading has a depth, which is what offers the second radius
- *   masksHaveDepth   whether a mask can be placed at its depth
+ * Every direction in the report as an angle to the axis towards `ref`, by structure.
+ * Returns relative (readings per structure: object, group, unit, weight, angle, distance, depth), kinds ('label' or 'mask'),
+ * structures (instances first), refDepth per object, mask (the bounding mask's name), hasDepth and masksHaveDepth.
  */
 function polarAngles(ref) {
   var relative = {}, kinds = {};
@@ -669,17 +574,14 @@ function polarAngles(ref) {
     var unit = polarUnit(row);
     if (!axis || !unit || row.polar_dist_um == null || !isFinite(row.polar_dist_um)) return;
     kinds[name] = kind;
-    // An instance has a distance row to the bounding mask. A mask has none - it was measured as one whole
-    // structure, with no instance to carry a distance - so its own row carries the depth of its centre instead,
-    // which is the same question asked of the one point it has.
+    // A mask has no distance row to the bounding mask; its row holds the depth of its centre.
     (relative[name] = relative[name] || []).push({
       object_id: row.object_id, group_id: row.group_id, unit: unit, weight: polarWeight(row),
       angle_deg: polarConeDeg(unit, axis.unit), dist_um: row.polar_dist_um,
       depth_um: polarDepth(row, mask)
     });
   };
-  // The reference's own centre, for the marker on 0°: the depth of the same centre the
-  // axis points at, which its structure row carries whether it has instances or not.
+  // The depth of the reference's centre, for the marker at 0°.
   var refDepth = {};
   filteredEnts().forEach(function(r) {
     if (r.entity_name !== ref) return;
@@ -707,9 +609,8 @@ function polarAngles(ref) {
 }
 
 /**
- * The objects in scope in group order, then by name: panels that are one per object sit next to the others of their
- * group, which is what a reader compares them for. `groupOf` maps an object to its group ('' for none), and `groups`
- * is the same objects as `[{ group, ids }]`, in that order.
+ * The objects in scope by group, then name, so panels of a group sit together.
+ * `groupOf` maps an object to its group ('' for none); `groups` is [{ group, ids }].
  */
 function polarObjectGroups() {
   var groupOf = groupOfObject();

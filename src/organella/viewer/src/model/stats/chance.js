@@ -1,14 +1,5 @@
-// ── what a distance is read against ──────────────────────────────────────────
-//
-// The run measured, per object and target, the distance to that target from everywhere in
-// the object: the chance distribution. It is what turns "these granules are 300 nm from the
-// membrane" into a statement - against a cell where half the volume is within 200 nm that
-// is *far*, and against one where half of it is a micrometre away it is close. The shape of
-// the object, not the structure, decides which.
-//
-// These read it the way the panels need it: the stored histograms in the same columns an
-// instance's own histogram arrives in, so histSpan and aggregateHistograms take them
-// unchanged.
+// The run measures, per object and target, the distance to the target from every voxel of the object (the chance distribution).
+// The panels read it as the stored histograms, in the columns an instance's own histogram uses.
 
 /** The stored chance histograms for these objects, shaped like instance rows. */
 function chanceRows(objectIds, target) {
@@ -45,25 +36,12 @@ function spanUnion(a, b) {
            srcWidth: a.srcWidth != null ? a.srcWidth : b.srcWidth };
 }
 
-//
-// This is the one number in the report that cannot be read off the data directly, and the
-// reason it exists is worth stating plainly: **a group of ten reaches closer to anything
-// than a group of two whatever it is made of**. The closest of ten draws is closer than the
-// closest of two, so plotting a group's distance against its size measures the arithmetic
-// of taking a minimum and not the biology of a network.
-//
-// So each group is scored against the groups of *its own size* that the same structure in
-// the same object could have formed. A group is a chain of one structure, so that pool is
-// simply that object's instances of it: of all C(n, k) subsets of size k, what share does
-// this group beat by reaching closer? 50% when nothing is going on, whatever k is.
-//
-// Exact, with no simulation. P(a random k-subset stays beyond `reach`) is
-// C(n - closer - equal, k) / C(n, k) - every member drawn from the instances further out -
-// and the ties are split evenly, which is what keeps the score flat under the null instead
-// of drifting up wherever distances repeat (and in whole voxel steps, they repeat a lot).
+// Each group is scored against groups of its own size from the same object's instances of the structure.
+// A larger group reaches closer whatever it is made of, so raw distance against size shows the minimum, not the network.
+// The score is the share of the C(n, k) subsets the group beats by reaching closer; 50% under the null. Exact, no simulation.
+// P(a random k-subset stays beyond reach) = C(n - closer - equal, k) / C(n, k). Ties are split evenly.
 
-// Lanczos, which is exact enough at integer arguments that C(n, k) comes back to the last
-// couple of digits. In logs throughout: C(8000, 4000) has no floating-point value at all.
+// Lanczos log-gamma. Everything is in logs: C(8000, 4000) does not fit a float.
 var LANCZOS = [676.5203681218851, -1259.1392167224028, 771.32342877765313,
   -176.61502916214059, 12.507343278686905, -0.13857109526572012,
   9.9843695780195716e-6, 1.5056327351493116e-7];
@@ -83,12 +61,7 @@ function logChoose(n, k) {
   return logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
 }
 
-/**
- * The share of same-size groups this one beats, in 0..1, 50% under the null.
- *
- * `distances` is the pool - one object's instances of the structure, measured to one target
- * - `k` the group's size, and `reach` its own closest approach.
- */
+/** The share of same-size groups this one beats, 0..1. `distances` is the pool (one object's instances measured to one target), `k` the group's size, `reach` its closest approach. */
 function baselineScore(distances, k, reach) {
   var n = distances.length;
   if (!n || k < 1 || k > n || reach == null || !isFinite(reach)) return null;

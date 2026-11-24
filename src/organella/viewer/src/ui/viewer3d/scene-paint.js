@@ -1,12 +1,7 @@
-// ── painting the scene: which instances are faint, how each is coloured, and the meshes themselves ──────
-//
-// Every function takes the `ctx` of the render (see sceneBegin in dock.js). `scenePaint` is the entry point; what the
-// readout under the viewer says is explain-panel.js's, and it is told when a paint has finished through `ctx.onPainted`.
+// Painting the scene: which instances are faint, each one's colour, the meshes.
+// Each function takes the render's `ctx` (see sceneBegin in dock.js).
 
-/**
- * Remove the polarity overlay from the stage, so a slider can swap it alone. The overlay lives on the
- * stage, which outlasts a render, so one left by the last render is still in the scene.
- */
+/** Remove the polarity overlay from the stage, so a slider can swap it. */
 function sceneClearOverlay() {
   var stage = scene.stage;
   if (!stage || !stage.overlay) return;
@@ -33,20 +28,13 @@ function sceneGroupScores(ctx) {
   return groupScoresOf(sceneGroupReach(ctx), pool);
 }
 
-/**
- * Which instances a chart's slider has put out of play.
- *
- * A chart about "at most this far" or "within this angle" is a count of the instances
- * that qualify, so the ones that do not are drawn faint and kept: they are
- * still there, and where they sit is part of the picture.
- */
+/** The instances a chart's slider puts out of play. They are drawn faint, not removed. */
 function sceneApplyThreshold(ctx) {
   if (!ctx.explain || !ctx.loaded) return;
   var subjects = ctx.loaded.instances.filter(function(i){ return i.entity === ctx.subject; });
   subjects.forEach(function(item){ item.dim = false; });
   if (ctx.explain.kind === 'polarity') {
-    // Only the rose puts instances out of play - those outside the wedge. The others turn
-    // the whole cell into a chart, and leave none behind.
+    // Only the rose puts instances out of play (those outside the wedge).
     if (!ctx.loaded.frame || ctx.explain.aspect !== 'angle') return;
     var counted = new Set();
     ctx.loaded.frame.units.forEach(function(u) {
@@ -57,16 +45,14 @@ function sceneApplyThreshold(ctx) {
     // Without a direction there is nothing to be inside the wedge.
     subjects.forEach(function(item){ if (!counted.has(item)) item.dim = true; });
   } else if (ctx.explain.kind === 'group' && groupHasReach(ctx.explain.aspect)) {
-    // Only groups have a closest approach: what touches nothing is out of play, and so is a
-    // group further than the slider's value.
+    // Only groups have a closest approach: a group that touches nothing or lies beyond the slider is out of play.
     var reach = sceneGroupReach(ctx);
     subjects.forEach(function(item) {
       var v = reach.values.get(reach.groups.rootOf(instanceKey(item)));
       item.dim = v === null || v === undefined || (scene.state.threshold !== null && v > scene.state.threshold);
     });
   } else if (scene.state.colourBy === 'metric') {
-    // An instance with no value is faint, never painted a colour of the scale; and past the
-    // slider's value it is faint too.
+    // An instance with no value, or past the slider's value, is faint.
     subjects.forEach(function(item) {
       item.dim = item.metric === null || !isFinite(item.metric)
         || (scene.state.threshold !== null && item.metric > scene.state.threshold);
@@ -91,12 +77,7 @@ function scenePaintOverlay(ctx, andDraw) {
   if (andDraw !== false) stage.draw();
 }
 
-/**
- * Turn the cell into the chart, as far as the slider says: the whole cell rotated until the
- * chart's plane faces the camera, the cell itself fading as the points that stand for it
- * take over, and the camera swinging round to look at it square on. Put back, camera
- * included, when the slider is.
- */
+/** Rotate the cell until the chart's plane faces the camera, as far as the slider says. The cell fades as its points appear. Slider back restores both. */
 function sceneApplyMorph(ctx) {
   var stage = scene.stage;
   if (!stage) return;
@@ -138,8 +119,7 @@ function sceneRefreshPolar(ctx) {
 function sceneColourByMetric(ctx, inSubject) {
   var explain = ctx.explain, colourOf;
   var values = inSubject.map(function(i){ return i.metric; }).filter(function(v){ return v !== null && isFinite(v); });
-  // The ends are the 2nd and 98th percentile, not the extremes: a few very large instances would otherwise leave all the
-  // others one colour. A positive metric that spans more than a factor of thirty is spread on a log scale for the same reason.
+  // The ramp ends at the 2nd and 98th percentile. A positive metric spanning more than 30x is log-scaled.
   var sorted = values.slice().sort(function(a, b){ return a - b; });
   var at = function(q){ return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0; };
   // A chart being explained keeps its own full range.
@@ -162,8 +142,7 @@ function sceneColourByMetric(ctx, inSubject) {
   return colourOf;
 }
 
-/** Colour by contact group: by size, by how close a group gets to a structure, or in-or-out of a group. The group on show
- *  keeps its colour and every other instance goes grey. */
+/** Colour by contact group: by size, by how close a group gets to a structure, or in-or-out of a group. The group on show keeps its colour; every other instance goes grey. */
 function sceneColourByGroup(ctx, inSubject) {
   var explain = ctx.explain, colourOf, offFocus = function(){ return false; };
   var keys = inSubject.map(instanceKey);
@@ -172,7 +151,7 @@ function sceneColourByGroup(ctx, inSubject) {
   var alone = [0.34, 0.37, 0.42].map(toLinear);
   var rootOfItem = function(item){ return groups.rootOf(instanceKey(item)); };
   if (aspect === 'share') {
-    // In a group or not, and nothing more: the chart is the share that are.
+    // In a group or not.
     var own = toLinearRgb(litEntColour(ctx.subject));
     colourOf = function(item){ return groups.sizeOfRoot(rootOfItem(item)) < 2 ? alone : own; };
   } else if (aspect === 'baseline') {
@@ -196,10 +175,7 @@ function sceneColourByGroup(ctx, inSubject) {
       ctx.rampHost.appendChild(colourRamp({ label: explain.valueLabel, low: lowest, high: highest, ramp: 'distance' }));
     }
   } else {
-    // By size, on the report's one colour scale: what the group charts plot is how large
-    // groups are, and a palette of arbitrary colours says only that there are several. A
-    // single network that holds nearly everything is then one colour, and the small groups
-    // beside it are another.
+    // By size, on the report's colour scale. A single large network is one colour, the small groups another.
     var biggest = 2;
     keys.forEach(function(k){ biggest = Math.max(biggest, groups.sizeOfRoot(groups.rootOf(k))); });
     var span = Math.log(biggest / 2) || 1;
@@ -211,8 +187,7 @@ function sceneColourByGroup(ctx, inSubject) {
     };
     ctx.rampHost.appendChild(colourRamp({ label: 'Instances in the group (log scale)', low: 2, high: biggest, whole: true }));
   }
-  // Every group is coloured by the metric; the menu under the scene picks one to stand out, and
-  // every other instance of the structure goes faint.
+  // Every group is coloured by the metric; the menu under the scene picks one to stand out, the rest go faint.
   if (explain && explain.kind === 'group' && aspect !== 'share') {
     var order = [], seen = {};
     keys.forEach(function(k) {
@@ -227,7 +202,7 @@ function sceneColourByGroup(ctx, inSubject) {
       return v === null || v === undefined ? Infinity : v;
     };
     order.sort(function(a, b){ return rank(a) - rank(b); });
-    // The groups change with the contact gap: a pick that no longer exists falls back to all.
+    // The groups change with the contact gap; a pick that no longer exists falls back to all.
     if (scene.state.groupAt !== null && scene.state.groupAt >= order.length) scene.state.groupAt = null;
     if (scene.state.groupAt !== null) {
       var focus = order[scene.state.groupAt];
@@ -242,8 +217,7 @@ function sceneColourByGroup(ctx, inSubject) {
 /** How each instance is coloured: by structure, by a metric, or by contact group, and which ones sit out of the group on show.
  *  Fills the scale under the scene as a side effect, since its ends come from the instances on screen. */
 function sceneColouring(ctx) {
-  // Colours come from the report's full structure list, not the drawn subset, so turning a
-  // structure off does not recolour the ones left.
+  // Colours come from the full structure list, so turning a structure off does not recolour the rest.
   var colourOf;
   var offFocus = function(){ return false; };
   ctx.rampHost.replaceChildren();
@@ -257,7 +231,7 @@ function sceneColouring(ctx) {
     colourOf = byGroup.colourOf;
     offFocus = byGroup.offFocus;
   } else if (ctx.explain && ctx.explain.kind === 'polarity' && ctx.explain.aspect === 'angle') {
-    // What lies in the wedge is the subject of the picture, so it is in a strong colour of its own and the wedge is behind it.
+    // What lies in the wedge is the subject: a strong colour of its own, the wedge behind it.
     var inWedge = toLinearRgb(POLAR_FOCUS_COLOUR);
     colourOf = function(item){ return item.entity === ctx.subject ? inWedge : toLinearRgb(litEntColour(item.entity)); };
   } else {
@@ -269,8 +243,7 @@ function sceneColouring(ctx) {
 /** What a painted item looks like: its colour, whether it is faint, and whether it is what a distance is measured to. */
 function sceneStyle(ctx, colouring) {
   var explain = ctx.explain, colourOf = colouring.colourOf, offFocus = colouring.offFocus;
-  // Faint where the chart being explained is not about it: the structures it only
-  // measures against, and whatever a slider has put out of play.
+  // Faint where the chart is not about it: structures it only measures against, and whatever a slider put out of play.
   var ghostly = function(item) {
     return !!explain && (!ctx.shown.has(item.entity) || item.dim === true || offFocus(item));
   };
@@ -285,8 +258,7 @@ function sceneStyle(ctx, colouring) {
       : toLinearRgb(litEntColour(item.entity));
     return out;
   };
-  // What a distance is measured to: its own colour (the one it has in every legend), see-through
-  // so the instances measured can be seen against it, and unmistakably there.
+  // What a distance is measured to: its own colour, see-through so the measured instances show against it.
   var isTarget = function(item){ return !!explain && (explain.targets || []).indexOf(item.entity) >= 0; };
   return { colourOf: colourOf, ghostly: ghostly, asItem: asItem, asGhost: asGhost, isTarget: isTarget };
 }
@@ -306,9 +278,7 @@ function sceneAddInstances(ctx, stage, style) {
   if (surfaces) {
     var mesh = new THREE.Mesh(surfaces, new THREE.MeshPhongMaterial({
       vertexColors: true, side: THREE.DoubleSide, flatShading: false,
-      // A grey specular makes a saturated surface look chalky. It adds the same amount to all three channels, so the
-      // brightest faces, the ones being looked at, lose their chroma. With a grey specular the highlights come back
-      // at a third of the saturation they were handed. A nearly black specular keeps the sheen and the colour.
+      // A grey specular washes out a saturated surface; near-black keeps the colour.
       shininess: 5, specular: 0x050505
     }));
     mesh.castShadow = true;
@@ -351,10 +321,9 @@ function boxCentre(geometry) {
 }
 
 /**
- * Where each whole-structure mask goes when the explode slider is up: out from the middle of the object by its own
- * distance from it, as an instance goes along its direction. A mask is one piece with no direction of its own, so
- * its direction is the one from the object's middle (the mask that bounds it, or else all of them) to its own middle.
- * The mask that bounds the object stays where it is.
+ * Where each whole-structure mask goes when the explode slider is up: out from the object's middle by its distance from it.
+ * A mask has no direction of its own, so it takes the one from the bounding mask's middle (or else all of them) to its own.
+ * The bounding mask stays where it is.
  */
 function maskOffsets(ctx) {
   var factor = scene.state.explode, out = new Map();
@@ -374,11 +343,8 @@ function maskOffsets(ctx) {
 /** The whole-structure masks. Only the one that bounds the object is see-through; the rest are shapes of their own. */
 function sceneAddMasks(ctx, stage, style) {
   var THREE = stage.THREE, explain = ctx.explain;
-  // Only the mask that bounds the object is see-through, and it has to be: it encloses
-  // everything else, so drawn solid it is the only thing you would see. The other
-  // whole-structure masks are shapes in their own right and are drawn like the instances
-  // are - solid, shaded, and lit. Never merged, so each keeps its own material.
-  // In a plane a boundary line does the enclosing job without any transparency.
+  // Only the bounding mask is see-through; drawn solid it would hide everything inside. The others are drawn solid, never merged.
+  // In a plane a boundary line does the enclosing.
   var bounding = boundingMaskName();
   // The structure with the fewest vertices is drawn nearest: a part (sheets, tubules) shows over the whole it sits in (the ER).
   var bySize = ctx.loaded.masks.slice().sort(function(a, b){ return b.geometry.positions.length - a.geometry.positions.length; });
@@ -402,11 +368,8 @@ function sceneAddMasks(ctx, stage, style) {
       shininess: 5, specular: 0x050505,
       transparent: seeThrough, opacity: encloses ? (targeted ? 0.3 : 0.12) : targeted ? 0.5 : asContext ? 0.16 : 1,
       depthWrite: !seeThrough,
-      // Structures that share a membrane (the ER and its sheets and tubules) put surfaces in the same place, and the
-      // depth buffer then picks a winner pixel by pixel.
-      // The camera's depth range gives about a nanometre per unit here, and the meshes of one membrane differ by some
-      // tens of nanometres. A step of a few dozen units therefore makes the smallest structure win where they meet.
-      // A larger step buries whatever lies behind a surface by that much.
+      // Structures sharing a membrane put surfaces in the same place. Offset by rank so the smallest wins (z-fighting).
+      // A larger step buries what lies behind a surface by that much.
       polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -40 * rank
     }));
     if (!seeThrough) { surface.castShadow = true; surface.receiveShadow = true; }
@@ -433,8 +396,7 @@ function scenePaint(ctx) {
   sceneApplyMorph(ctx);
   stage.frameShadow();
   stage.draw();
-  // Still pictures spin gently; a chart being explained holds still, so what the slider
-  // does is the only thing that moves.
+  // Still pictures spin gently; a chart being explained holds still.
   stage.spin(!ctx.explain);
   ctx.onPainted();
 }

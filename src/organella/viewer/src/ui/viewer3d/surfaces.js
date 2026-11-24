@@ -1,33 +1,27 @@
-// The number of vertices a scene may tessellate its parametric surfaces into, shared out among them.
-// Every object of a scene is drawn, because a reader cannot tell "this object has no more" from "the viewer
-// stopped drawing". So it is the tessellation that gives way to fit the budget.
-// A beta cell is 59,284 granules and 4,972 microtubules. At a fixed 12x16 the granules alone are 13 million
-// vertices before a tube is drawn.
+// Vertices a scene may spend on parametric surfaces, shared between them.
+// Every object is drawn; the tessellation gets coarser to fit.
+// A beta cell has 59,284 granules and 4,972 microtubules; at 12x16 the granules alone are 13 million vertices.
 var SURFACE_VERTEX_BUDGET = 4000000;
 
 /**
  * Decode one geometry blob into vertex positions and indices.
- *
- * The container is written by geometry/payloads.py and shared with geometry_to_blender.py:
+ * Written by geometry/payloads.py and read by geometry_to_blender.py:
  *   [uint32 nV][uint32 nI][float32x3 min_xyz][float32x3 scale_xyz]
  *   [uint16 x nV*3 quantised XYZ][uint32 x nI*perIndex indices]
- * Vertices are µm in XYZ, dequantised against the min/scale that follow the header.
+ * Vertices are µm in XYZ, dequantised against the min and scale in the header.
  */
 function decodePayload(bytes, perIndex) {
   perIndex = perIndex || 3;
   if (!bytes || bytes.byteLength < 32) return null;
-  // Copy out of the Arrow buffer: a Uint16Array view needs its own alignment, and the
-  // blob sits at an arbitrary offset inside the batch's memory.
+  // Copy out of the Arrow buffer: a Uint16Array view needs alignment the blob does not have.
   var buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   var header = new Uint32Array(buffer, 0, 2);
   var nVerts = header[0], nIndices = header[1];
   if (!nVerts || !nIndices) return null;
   var params = new Float32Array(buffer, 8, 6);
   var quantised = new Uint16Array(buffer, 32, nVerts * 3);
-  // An index takes two bytes, unless the surface has more vertices than two bytes can address.
-  // The width follows from nVerts and is not recorded, so writer and reader agree by construction.
-  // A triangle mesh has twice as many faces as vertices, which makes the index array three quarters of the
-  // payload, so the narrower index is worth the branch.
+  // An index takes two bytes unless there are more vertices than two bytes address.
+  // The width follows from nVerts and is not stored.
   var indexBytes = buffer.slice(32 + nVerts * 6);
   var indices = nVerts < 65536
     ? new Uint16Array(indexBytes)
@@ -42,20 +36,14 @@ function decodePayload(bytes, perIndex) {
   return { positions: positions, indices: indices.subarray(0, nIndices * perIndex) };
 }
 
-// Rings and segments of the sphere an ellipsoid is tessellated from. A rendering choice,
-// not a property of the data: the stored surface is 15 floats, and this is how finely they
-// are turned into triangles. Raise it for a close-up, lower it for a scene of thousands.
-// How finely a parametric surface is turned into triangles. Not constants: a scene of
-// 64,000 shapes and a scene of five want different answers, and the stored surface is the
-// same either way - an ellipsoid is 60 bytes whether it is drawn with 200 triangles or 30.
-// setSurfaceDetail shares SURFACE_VERTEX_BUDGET out among whatever is about to be drawn.
+// Rings and segments of the sphere an ellipsoid is built from. A drawing setting, not data.
+// setSurfaceDetail divides SURFACE_VERTEX_BUDGET between the surfaces in the scene.
 var surfaceDetail = { rings: 12, segments: 16, sides: 12 };
 
 /** Pick a tessellation that draws this many surfaces within the vertex budget. */
 function setSurfaceDetail(count) {
   var allowance = SURFACE_VERTEX_BUDGET / Math.max(1, count);
-  // An ellipsoid of r rings and 2r segments is about 2r² vertices; a tube is its sides
-  // times its nodes, so the same allowance buys fewer sides on a long filament.
+  // An ellipsoid of r rings and 2r segments has about 2r² vertices; a tube has sides times nodes.
   var rings = Math.round(Math.sqrt(Math.max(4, allowance) / 2));
   surfaceDetail = {
     rings: Math.max(3, Math.min(12, rings)),
@@ -65,22 +53,8 @@ function setSurfaceDetail(count) {
   return surfaceDetail;
 }
 
-/**
- * An ellipsoid surface as triangles: one unit sphere, scaled by its radii and turned onto
- * its own principal axes.
- *
- * The payload is 15 float32 - centre, radii, then a row-major 3x3 of axes - which is what
- * makes it worth having: a round instance that would be a few hundred vertices on the wire
- * is 60 bytes, and the tessellation happens here where the viewer can choose how fine it
- * needs to be.
- */
-// How far an ellipsoid's longest radius may stand out from the sphere of the same volume before this page
-// refuses to draw it. The writer refuses to store one past this limit (geometry/payloads.py,
-// MAX_ELLIPSOID_STRETCH). The same number is here because geometry that is already written cannot be un-written.
-// For example, an instance of a few voxels whose principal moments collapsed arrives as radii of 1e-7, 9.2 and
-// 39.2 µm: a speck drawn 78 µm across in a cell 10 µm wide. One such ellipsoid is enough to set the scene's
-// bounding box, and then the object it belongs to shrinks to a sub-pixel speck beside it. Refusing it drops that
-// one instance from the scene, which is the smaller loss by far.
+// Longest radius allowed, relative to the sphere of equal volume. The writer applies the same limit (MAX_ELLIPSOID_STRETCH in geometry/payloads.py).
+// An ellipsoid with radii 1e-7, 9.2 and 39.2 µm would set the scene's bounding box; it is not drawn.
 var MAX_ELLIPSOID_STRETCH = 100;
 
 function ellipsoidOf(payload) {
@@ -96,9 +70,12 @@ function ellipsoidOf(payload) {
   return f;
 }
 
+/**
+ * An ellipsoid as triangles: a unit sphere scaled by the radii and rotated onto the axes.
+ * The payload is 15 float32: centre, radii, 3x3 axes (row-major).
+ */
 function ellipsoidDrawable(payload) {
-  // Through ellipsoidOf and not by reading the floats here, so the bound on a collapsed
-  // ellipsoid is stated once, beside the constant that gives it.
+  // Through ellipsoidOf, so the bound on a collapsed ellipsoid is stated once.
   var f = ellipsoidOf(payload);
   if (!f) return null;
   var cx = f[0], cy = f[1], cz = f[2];
@@ -133,20 +110,14 @@ function ellipsoidDrawable(payload) {
   return { positions: positions, indices: indices };
 }
 
-// Sides of the ring swept along a tube's centre line, and the resolution of the sphere put
-// at each junction. Rendering choices, like ELLIPSOID_SEGMENTS: the stored surface is a
-// polyline and this is how round it is drawn.
+// Sides of the ring swept along a tube's centre line, and the sphere resolution at each junction.
 var JOINT_RINGS = 6;
 
 var JOINT_SEGMENTS = 8;
 
 /**
- * A rotation-minimising frame along a polyline, by double reflection.
- *
- * Each frame is the previous one reflected onto the next tangent twice (Wang et al. 2008),
- * which is the least rotation that keeps it perpendicular. A frame per segment from a fixed
- * up-vector would give each ring its own rotation, so consecutive rings would be turned
- * against each other and the tube would twist and shear.
+ * A rotation-minimising frame along a polyline, by double reflection (Wang et al. 2008).
+ * A fixed up-vector per segment would twist and shear the tube.
  */
 function minimisingFrames(points, tangents) {
   var n = points.length / 3;
@@ -255,18 +226,9 @@ function skeletonPaths(nIndices, indices, nVerts) {
 }
 
 /**
- * A tube surface: the instance's own centre line, swept by its own radius.
- *
- * The payload is a skeleton - quantised vertices and edge pairs - with one float32 radius
- * per vertex on the end, which kimimaro measured while skeletonising. A filament is a
- * polyline and not a deformed cylinder because a polyline can differ in length,
- * curvature and how many branches it has, none of which a fixed base mesh can become.
- *
- * One ring per node, shared by the segments either side of it, carried along a
- * rotation-minimising frame; and a sphere at every node that is not a simple join, which is
- * how a branch or an end is closed without inventing a ring that fits both arms. An
- * unstitched sleeve per segment would leave a visible seam at every node and draw twice the
- * vertices.
+ * A tube: the instance's centre line swept by its radius.
+ * The payload is a skeleton (quantised vertices, edge pairs) plus one float32 radius per vertex.
+ * One ring per node. Every node that is not a simple join gets a sphere.
  */
 function tubeDrawable(payload) {
   var line = decodePayload(payload, 2);
@@ -314,8 +276,7 @@ function tubeDrawable(payload) {
     }
   });
 
-  // A sphere wherever the centre line ends or divides: at a junction there is no one ring
-  // that fits every arm, and overlapping a sphere reads as a solid joint from any angle.
+  // A sphere where the centre line ends or divides: no one ring fits every arm.
   for (var v = 0; v < nV; v++) {
     var degree = graph.neighbours[v].length;
     if (degree === 2 || degree === 0) continue;
@@ -343,9 +304,7 @@ function tubeDrawable(payload) {
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
 }
 
-// How a stored surface becomes triangles, one entry per kind the writer can emit. A test
-// checks these keys against the writer's own list, so a kind nothing here can draw fails
-// the suite instead of quietly vanishing in a browser.
+// How a stored surface becomes triangles, one entry per kind the writer emits. A test checks the keys against the writer's list.
 var SURFACE_BUILDERS = {
   mesh: function(payload) { return decodePayload(payload, 3); },
   ellipsoid: ellipsoidDrawable,
@@ -354,8 +313,7 @@ var SURFACE_BUILDERS = {
 
 /**
  * One row's drawable geometry: a surface for a volume, closed outline loops for a plane.
- * Same container - positions and indices - so the caller only needs `flat` to decide
- * between a Mesh and LineSegments, whichever kind the surface was stored as.
+ * Both are positions and indices; `flat` tells a Mesh from LineSegments.
  */
 function decodeDrawable(row) {
   if (row.surface) {
@@ -371,12 +329,8 @@ function decodeDrawable(row) {
 }
 
 /**
- * Where an instance goes when the explode slider is up: out along its own direction from the
- * object centre, by its own distance from it, so a crowded interior opens up without anything
- * crossing anything else.
- *
- * `polar.n` is [x, y, z] from polar_nx/ny/nz, which is the order the meshes are in, so it is
- * used as it is (in ZYX order the offset would be mirrored across x and z).
+ * Where an instance goes when the explode slider is up: out along its direction from the object centre, by its distance.
+ * `polar.n` is [x, y, z] (the meshes' order), used as is.
  */
 function explodeOffset(polar, factor) {
   var dist = polar && polar.dist;
@@ -386,10 +340,8 @@ function explodeOffset(polar, factor) {
 }
 
 /**
- * Smooth vertex normals of one indexed triangle mesh: each face's normal, area-weighted,
- * summed onto its three vertices. What three's computeVertexNormals does, done once per
- * instance and kept on it: merging is repeated on every recolour, and recomputing the
- * normals of millions of vertices each time would be most of what a recolour costs.
+ * Smooth vertex normals of an indexed triangle mesh: area-weighted face normals summed onto the vertices.
+ * Computed once per instance and kept; merging repeats on every recolour.
  */
 function vertexNormals(positions, indices) {
   var normals = new Float32Array(positions.length);
@@ -411,14 +363,12 @@ function vertexNormals(positions, indices) {
   return normals;
 }
 
-// How wide the outlines of a plane are drawn, in screen pixels.
+// Outline width of a plane, in screen pixels.
 var PLANAR_LINE_PX = 2;
 
 /**
- * Line segments of a merged geometry, as the viewer draws them. A plane's outlines are two pixels wide, which
- * WebGL's own lines cannot be (they are one pixel on every browser). So each segment becomes a quad that a vertex
- * shader widens in screen space, and the width holds while the camera zooms. A volume's lines stay the plain
- * one-pixel kind.
+ * Line segments of a merged geometry as the viewer draws them.
+ * WebGL lines are one pixel wide, so a plane's outlines become quads that a vertex shader widens in screen space.
  */
 function drawnLines(THREE, geometry, opacity) {
   var alpha = opacity === undefined ? 1 : opacity;
@@ -431,8 +381,7 @@ function drawnLines(THREE, geometry, opacity) {
   var positions = new Float32Array(segments * 4 * 3), others = new Float32Array(segments * 4 * 3);
   var colours = new Float32Array(segments * 4 * 3), sides = new Float32Array(segments * 4);
   var indices = new Uint32Array(segments * 6);
-  // Per segment, A = (start, +), B = (start, -), C = (end, -), D = (end, +): the end's own sideways is the start's reversed,
-  // so C lies on A's side and D on B's, and the two triangles A B D and A D C cover the quad.
+  // Per segment: A = (start, +), B = (start, -), C = (end, -), D = (end, +). Triangles A B D and A D C cover the quad.
   for (var s = 0; s < segments; s++) {
     var p = ends ? ends[2 * s] : 2 * s, q = ends ? ends[2 * s + 1] : 2 * s + 1;
     [[p, q, 1], [p, q, -1], [q, p, -1], [q, p, 1]].forEach(function(v, k) {
@@ -473,7 +422,7 @@ function drawnLines(THREE, geometry, opacity) {
       'void main() { gl_FragColor = linearToOutputTexel(vec4(vColor, opacity)); }'].join('\n')
   });
   var mesh = new THREE.Mesh(wide, material);
-  // The canvas's own size, in device pixels, is what the width is measured against.
+  // The width is measured against the canvas size in device pixels.
   mesh.onBeforeRender = function(renderer) {
     var size = renderer.getDrawingBufferSize(new THREE.Vector2());
     material.uniforms.resolution.value.copy(size);
@@ -483,10 +432,7 @@ function drawnLines(THREE, geometry, opacity) {
   return mesh;
 }
 
-/**
- * Merge decoded instances into one geometry with per-vertex colours: one draw call for the
- * whole object, however it is coloured, because the colour rides on the vertices.
- */
+/** Merge decoded instances into one geometry with per-vertex colours: one draw call per object. */
 function mergeInstances(THREE, items) {
   var vertexCount = 0, indexCount = 0;
   items.forEach(function(item) {
@@ -500,8 +446,7 @@ function mergeInstances(THREE, items) {
   var normals = new Float32Array(vertexCount * 3);
   var indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
   var vertexOffset = 0, indexOffset = 0;
-  // Where each item's indices sit in the merged array, so one can be taken out of it again: a refined instance is drawn
-  // from its own fragments, and its coarse copy here is emptied while they are.
+  // Where each item's indices sit in the merged array; a refined instance's coarse copy is emptied from it.
   var ranges = [];
   items.forEach(function(item) {
     var src = item.geometry.positions, idx = item.geometry.indices;

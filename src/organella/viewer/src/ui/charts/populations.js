@@ -1,16 +1,5 @@
-//
-// Every "how big / how far" panel in the report goes through here, whether it is about
-// instances or about groups of them, so the two read the same and there is one place that
-// knows what a facet looks like.
-//
-// Two styles, chosen once for the whole report:
-//
-//   distribution  a box per facet - where the middle is, and how spread out
-//   share         a cumulative step curve per facet - what share is within any value
-//
-// They answer the same question from opposite ends, and which is easier to read depends on
-// the structure: a box is unbeatable for "are these bigger than those", and a curve is the
-// only one that still works when a facet holds two instances or ten thousand.
+// Every "how big / how far" panel is drawn here, for instances and for groups.
+// Two styles, chosen for the whole report: distribution (a box per facet) and histogram (a shape per facet).
 
 /** What every chart is drawn with: it follows its container, and has no toolbar. */
 var PLOT_CONFIG = { responsive: true, displayModeBar: false };
@@ -25,11 +14,7 @@ function chartCell(host, opts) {
   return cell;
 }
 
-/**
- * Every chart through one door, so they read as one report: titles on the left over the plot
- * and not floating in the middle, one type size, one ink. What each chart *says* stays
- * with the chart; only how it is dressed is decided here.
- */
+/** Shared layout: titles on the left, one type size, one ink. */
 function drawPlot(el, traces, layout, config) {
   layout = layout || {};
   config = config || PLOT_CONFIG;
@@ -42,16 +27,10 @@ function drawPlot(el, traces, layout, config) {
   return Plotly.newPlot(el, traces, layout, config);
 }
 
-/**
- * The box of one group, as traces.
- *
- * A group of tens of thousands of instances has thousands of outliers, and each one is a node
- * in the page: a screenful of such charts is tens of thousands of nodes, which is what makes
- * scrolling and redrawing slow. Past a few hundred values the quartiles and the whiskers are
- * worked out here, as Plotly does, and the box is drawn from them; only a thin, evenly spread
- * sample of the outliers - always the two extremes - is drawn as points.
- */
+// Above this many values the box is computed here; the outliers drawn are an even sample, extremes included.
 var BOX_EXACT_UP_TO = 400, BOX_OUTLIERS_SHOWN = 120;
+
+/** A box from quartiles computed here: Plotly's own box would draw every outlier as a node. */
 
 function boxTraces(f) {
   var plain = { type:'box', name:f.label, y:f.values, boxpoints:'suspectedoutliers',
@@ -76,29 +55,17 @@ var PANEL_WIDTH = 262;
 
 var PANEL_HEIGHT = 236;
 
-/**
- * A panel title that says what it is about as well as what it measures.
- *
- * "volume" over a chart is only readable if you already know which structure is selected
- * and that the selector applies to this panel; "er volume" is readable on its own, which
- * matters most when a panel is screenshotted into a slide away from the rest of the page.
- */
+/** Panel title with the structure in it ("er volume", not "volume"), so a screenshot reads alone. */
 function panelTitle(subject, metric) {
   return subject ? subject + ' ' + metric : metric;
 }
 
-/** One value per facet is a bar chart: a box over a single observation is a line. */
+/** One value per facet is a bar chart; a box over one observation is a line. */
 function isSingleValued(series) {
   return series.every(function(f){ return f.values.length <= 1; });
 }
 
-/**
- * A y range for a panel where every value is the same.
- *
- * Left to itself Plotly pads a constant series by ±1, so a set of distances that are all
- * zero - every group overlapping the nucleus, say - is drawn on an axis running from -1 to
- * 1 µm, with a negative distance on it. An explicit range says "all of them are here".
- */
+/** The y range for a panel where every value is equal. Plotly pads by ±1, which draws a negative distance. */
 function flatRange(span, opts) {
   if (span.max !== span.min) return null;
   if (opts.range) return opts.range.slice();
@@ -109,9 +76,7 @@ function flatRange(span, opts) {
 
 /**
  * Draw one population as a panel, and say whether the groups differ.
- *
- * `series` is one entry per facet: `{ name, label, color, values }`. `name` is the full
- * facet name (it goes in the hover and the brackets), `label` the short one for the axis.
+ * `series` is one entry per facet: `{ name, label, color, values }`. `name` goes in the hover and brackets, `label` on the axis.
  */
 function distributionPanel(host, opts) {
   var series = opts.series.filter(function(f){ return f.values.length; });
@@ -141,8 +106,7 @@ function distributionPanel(host, opts) {
       yaxis:{ title: opts.unit || null, rangemode:'tozero',
               range: opts.range ? opts.range.slice() : undefined } };
   } else if (view.plotStyle === 'histogram') {
-    // Every facet binned on one grid, as a share of its own population, so the shapes are
-    // comparable however many instances each facet holds.
+    // Every facet binned on one grid, as a share of its own population.
     var grid = histogramOf(series, 24);
     traces = grid ? series.map(function(f) {
       var binned = grid.of(f.values);
@@ -175,10 +139,7 @@ function distributionPanel(host, opts) {
   } else {
     traces = [];
     series.forEach(function(f){ boxTraces(f).forEach(function(t){ traces.push(t); }); });
-    // The cells themselves, drawn over the boxes of their instances. The box says where thousands of instances
-    // lie, but the test compares one number per cell. Without those numbers on the picture, a reader judges a
-    // difference by the wrong thing. They sit on an axis of their own, so they can be spread a little round the
-    // box, clear of its centre line.
+    // Cells drawn over the boxes, on their own axis so they can spread round the centre line.
     series.forEach(function(f, at) {
       if (!f.units || f.units.length >= f.values.length || isUngrouped(series)) return;
       dotsDrawn = true;
@@ -191,8 +152,7 @@ function distributionPanel(host, opts) {
         hovertemplate:'%{text}: %{y:.3g}<extra>median of one ' + noun() + '</extra>' });
     });
     var span = dataSpan;
-    // The axis is a category axis by decree: Plotly reads group names such as "6" and "7" as numbers, puts
-    // the boxes at x = 6 and 7 and leaves the diamonds, on [-0.5, n - 0.5], far to their left.
+    // Category axis: Plotly would read group names such as "6" and "7" as numbers and misplace the diamonds.
     layout = { margin:{l:54,r:6,t:28,b:opts.showFacetTicks ? 52 : 22}, height:opts.height || PANEL_HEIGHT,
       title:{ text: opts.title }, showlegend:false,
       xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' },
@@ -203,14 +163,9 @@ function distributionPanel(host, opts) {
       layout.xaxis2 = { overlaying:'x', range:[-0.5, series.length - 0.5], visible:false,
                         fixedrange:true };
     }
-    // Brackets belong on boxes, where there is a top to hang them above, and only while they fit.
-    // A bracket sets the range itself, to make room for the rungs. A panel given an explicit range keeps it
-    // and states the comparison in text instead.
-    // A comparison that cannot reach 0.05 with this many cells gets no bracket. A bracket says "tested, and this
-    // is what came out", and there would be nothing to say.
-    // Only the pairs that differ are drawn (p <= 0.05, the stars). With four groups there are six pairs, and the
-    // "ns" ones crowded the panel until none could be read. All pairs stay in the tooltips of the drawn ones
-    // and in "Where this comes from".
+    // Brackets only on boxes, only while they fit, and only for pairs with p <= 0.05; all pairs stay in the tooltips and in "Where this comes from".
+    // A bracket sets the range itself; a panel with an explicit range states the comparison in text.
+    // No bracket where this many cells cannot reach 0.05.
     var forBrackets = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
     if (!layout.yaxis.range && comparisons.length && bracketRungs(forBrackets) <= MAX_BRACKETS) {
       if (forBrackets.length) bracketLayout(layout, forBrackets, span);
@@ -218,8 +173,7 @@ function distributionPanel(host, opts) {
     }
   }
 
-  // A line the panel is read against - 50% for the baseline scores - drawn across the
-  // plot before the brackets, which append to the same list.
+  // The reference line (50% for baseline scores), drawn before the brackets append to the same list.
   if (opts.reference != null) {
     layout.shapes = layout.shapes || [];
     layout.shapes.push({ type:'line', xref:'paper', yref:'y', x0:0, x1:1,
@@ -237,8 +191,7 @@ function distributionPanel(host, opts) {
     });
     plotEl.classList.add('has-cells');
   }
-  // How many of what each box is made of, on the chart and not in a section's prose: a
-  // reader looking at one panel should not have to scroll to learn what it is a picture of.
+  // Size line on the chart, so a panel reads alone.
   if (!opts.noSizeLine) el.appendChild(sizeLine(series, opts.noun, dotsDrawn));
   var from = sourceFold(opts, series, comparisons);
   if (from) el.appendChild(from);
@@ -248,26 +201,19 @@ function distributionPanel(host, opts) {
     footnote.innerHTML = opts.footnote;
     el.appendChild(footnote);
   }
-  // What the measurement is, beside the chart of it: a column name is not an explanation,
-  // and "sphericity 1.03" is a question until you know what the ratio is between.
+  // What the measurement is, beside the chart.
   if (opts.help) {
     var help = document.createElement('div');
     help.className = 'metric-help';
     help.innerHTML = opts.help;
     el.appendChild(help);
   }
-  // Where a bracket could not be drawn, the same comparison goes underneath as text and is not dropped.
-  // That happens for a histogram, whose facets share one x axis, so there are no positions to hang a bracket
-  // between, and for bars of one value each, which have nothing to test.
+  // No bracket (histogram: shared x axis; single-value bars: nothing to test): the comparison goes underneath as text.
   if (!bracketed) significanceNote(el, comparisons, opts.unit);
   return el;
 }
 
-/**
- * "Where this comes from", folded under a chart: which rows and which column it is made of, what
- * one box and one diamond are, and what was compared. A reader who doubts a picture should be able to
- * find what it is a picture of without leaving the card.
- */
+/** "Where this comes from", folded under a chart: the rows and column it is made of, what a box and a diamond are, what was compared. */
 function sourceFold(opts, series, comparisons) {
   var spec = opts.explain;
   var cols = spec ? (spec.metrics || (spec.metric ? [spec.metric] : [])) : [];
@@ -311,11 +257,7 @@ function singularOf(word) {
   return /ss$/i.test(word) ? word : String(word).replace(/s$/i, '');
 }
 
-/**
- * "● high  40,125 granules · 4 cells" under a chart: the size of each group, in the thing the
- * box is made of and in the cells those come from, and - where cells are drawn over the boxes -
- * what the diamond is. Said once per chart so it travels with a screenshot.
- */
+/** "● high  40,125 granules · 4 cells" under a chart: each group's size, and what the diamond is where cells are drawn. */
 function sizeLine(series, word, dotsDrawn) {
   var line = document.createElement('div');
   line.className = 'cc-foot';

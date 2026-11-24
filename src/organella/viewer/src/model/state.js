@@ -1,41 +1,30 @@
-/**
- * Everything the report holds, read once when it is opened and not changed after: written only by model/ and io/.
- * Replaced field by field as a report loads (adapt, readFooter, and the geometry registered beside it).
- */
+/** Everything the report holds, read once on opening. Written only by model/ and io/. */
 var report = {
   objects: [],       // one per object folder (row_type='object')
   ents: [],          // one per object x structure (row_type='entity')
   instances: [],     // one per instance, distances widened onto it
   contacts: [],      // one per touching pair (row_type='contact')
-  // object -> target -> the same distance from everywhere in the object (row_type='baseline'):
-  // the chance distribution every measured distance is read against. Empty for a report
-  // written before it was measured, and then the panels simply carry no reference line.
+  // object -> target -> the distance from everywhere in the object (row_type='baseline'). Empty for older reports.
   chance: {},
   cols: [],          // the columns `instances` actually carry
   distTargets: [],   // structures instances were measured to
   planar: false,     // 2D objects: area and perimeter, not volume and surface
   mixedDims: false,
   columnHelp: {},
-  givenNoun: null,   // what the run called an object, if it said; applied once the rows say whether anything bounds it
-  reachUm: null,     // how far a distance is exact, from the footer; null for a report that does not say
-  // Rows the report held that name no structure, and so could not be placed. Reported,
-  // never quietly dropped: a report that loses rows should say so on its own face.
+  givenNoun: null,   // what the run called an object, applied once the rows say whether a mask bounds it
+  reachUm: null,     // how far a distance is exact, from the footer; null if the report does not say
+  // Rows that name no structure. They are counted and shown.
   dropped: 0,
-  // What one measured thing is called here. A run can say (--object-noun cell). Otherwise the name depends on
-  // whether a mask bounds it, which is a fact about the data and not a preference. With a bounding mask there
-  // is a body with a centroid and an extent. Without one there is only a source image with labels lying in it,
-  // and calling that an "object" promises a thing that is not there.
+  // What one measured thing is called ("object", "cell"): from the run (--object-noun), else decided by whether a mask bounds the data.
   noun: { one: 'object', many: 'objects', bounded: false },
-  // Geometry is one geometry.parquet per object; the object row has the path in `mesh_geometry_file`. In a browser it
-  // arrives as a dropped folder or from ?geometry=, and is registered into the DuckDB the report is read through.
+  // Geometry is one geometry.parquet per object; the object row has its path in `mesh_geometry_file`.
+  // A browser gets it as a dropped folder or from ?geometry=, registered into the same DuckDB.
   geometry: [],      // [{ id, group, path }] - the objects that have geometry
-  // Where the report itself was read from, absolute, when it came from a URL. The geometry sits beside the report,
-  // not beside the page, so this is what its base resolves against.
+  // Where the report was read from, when it came from a URL. Geometry is resolved against it.
   url: null,
-  // What the run said the data is: credits, a citation, a licence. Empty for a report whose run was not told.
+  // What the run says the data is: credits, a citation, a licence.
   description: '',
-  // Grouped once per report: an offset is asked for per object x structure by four rows of panels, and each answer
-  // walks that structure's instances.
+  // Cache: an offset is asked per object x structure by several panels.
   polarOffsets: {},
   shapeCounts: {},   // each object's count of its voxels per direction, parsed once
   shapeReach: {}     // and how far out they reach in each, parsed once
@@ -49,24 +38,13 @@ function Noun(plural) {
 
 function noun(plural) { return plural ? report.noun.many : report.noun.one; }
 
-/**
- * More than one of something whose name came out of a folder.
- *
- * A structure called `granules` is already plural, and "% of granuless" is what a bare +'s'
- * gives you. Not a general pluraliser - it only declines to double a trailing s, which is
- * the case that actually turns up.
- */
+/** The plural of a word from a folder name; a trailing s is not doubled ("granules"). */
 function pluralise(word) {
   var text = String(word);
   return /s$/i.test(text) ? text : text + 's';
 }
 
-/**
- * Settle on the word, from what the run said and what the report turned out to hold.
- *
- * `singular/plural` where the plural is irregular, because guessing one from English
- * spelling is a losing game and the run already knew the answer.
- */
+/** Settle on the word from what the run said and what the report holds. `singular/plural` names an irregular plural. */
 function settleNoun(given, bounded) {
   var fallback = bounded ? 'object' : 'dataset';
   var raw = (given || fallback).trim();
@@ -76,22 +54,15 @@ function settleNoun(given, bounded) {
   report.noun = { one: one, many: many, bounded: bounded };
 }
 
-/**
- * What the reader has chosen, written only by the controls in ui/ and read by everything that draws. model/scope.js reads
- * `only` and `groupBy` to say which rows are in scope.
- */
+/** What the reader has chosen. Written by the controls in ui/, read by everything that draws. model/scope.js uses `only` and `groupBy`. */
 var view = {
-  // One facet value to narrow to, read against whatever groupBy is: a group when grouping by group, an object when
-  // grouping by object. Empty means all of them.
+  // One facet value to narrow to: a group or an object, depending on groupBy. Empty means all.
   only: '',
-  // Settled against the batch in initFilters, not fixed here: by group wherever there is more than one, by object
-  // where there is not.
+  // Set in initFilters: by group where there is more than one, else by object.
   groupBy: 'object',
-  // How a population is drawn, everywhere one is: 'distribution' (a box per facet, or a bar where there is one value
-  // per facet) or 'histogram' (a binned shape per facet, on one shared grid). One choice for the whole report.
+  // How a population is drawn: 'distribution' (a box per facet) or 'histogram' (a binned shape per facet on a shared grid).
   plotStyle: 'distribution',
-  // Mann-Whitney between facets: the reader only turns it on or off. The test gets the objects behind a facet, never
-  // the instances inside them (see pairwiseSignificance).
+  // Mann-Whitney between facets, on the objects behind a facet (see pairwiseSignificance).
   significance: true,
   statsEntity: null,
   polarRef: null,
