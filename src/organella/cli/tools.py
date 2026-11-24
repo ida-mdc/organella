@@ -40,7 +40,7 @@ def colours_command(report: Path, palette: Path) -> None:
 
     PALETTE is a JSON file of {"mito": "#d62728"}. Nothing is measured again.
     """
-    from organella.view.report.file import recolour
+    from organella.model.report.file import recolour
 
     click.echo(f"{recolour(report, read_colours(palette))} structure(s) coloured in {report}")
 
@@ -53,7 +53,7 @@ def merge_command(reports: tuple[Path, ...], output: Path) -> None:
 
     An object may be in only one of the reports. The output may not be one of them.
     """
-    from organella.view.report.file import merge_reports
+    from organella.model.report.file import merge_reports
 
     if any(output.resolve() == report.resolve() for report in reports):
         raise UserError(f"{output} is also an input: write the merged report to another file.")
@@ -72,7 +72,7 @@ def describe_command(report: Path, text: str) -> None:
 
     TEXT is what the data is and who it credits; the page shows it above the first section.
     """
-    from organella.view.report.file import set_description
+    from organella.model.report.file import set_description
 
     set_description(report, text)
     click.echo(f"description written to {report}")

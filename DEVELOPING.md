@@ -46,7 +46,7 @@ clipped to its object mask, handed to every `Measurement` in turn, and the rows 
 | `distance_*`, `baseline_*` | `measure/distances.py` on `distance_field.py` | `distances.py` |
 
 What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
-(`python -m organella.view.report.column_descriptions docs/metrics.md`).
+(`python -m organella.model.report.column_descriptions docs/metrics.md`).
 
 ## Adding a metric per instance
 

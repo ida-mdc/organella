@@ -367,12 +367,12 @@ def metrics_markdown() -> str:
     """Every column and what it means, as the page ``docs/metrics.md``."""
     rows = [f"| `{column}` | {text.replace('|', '/')} |" for column, text in sorted(DESCRIPTIONS.items())]
     patterned = [f"| `{pattern.strip('^$')}` | {text} |" for pattern, text in PATTERNS]
-    return ("# What every column of a report means\n\nGenerated from `src/organella/view/report/column_descriptions.py`; "
+    return ("# What every column of a report means\n\nGenerated from `src/organella/model/report/column_descriptions.py`; "
             "the report page shows the same text under each chart.\n\n| Column | Meaning |\n| --- | --- |\n"
             + "\n".join(rows + patterned) + "\n")
 
 
-if __name__ == "__main__":   # python -m organella.view.report.column_descriptions docs/metrics.md
+if __name__ == "__main__":   # python -m organella.model.report.column_descriptions docs/metrics.md
     import sys
     from pathlib import Path
     Path(sys.argv[1]).write_text(metrics_markdown())

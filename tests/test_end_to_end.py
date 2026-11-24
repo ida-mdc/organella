@@ -13,7 +13,7 @@ def test_synthetic_batch_matches_its_arrays(synthetic_reports, dimension):
 def test_plane_in_pixels_volume_in_voxels(synthetic_reports):
     import json
 
-    from organella.view.report.file import read_report
+    from organella.model.report.file import read_report
     said = {d: json.loads(read_report(synthetic_reports[d])[1]["organella_column_descriptions"]) for d in ("2d", "3d")}
     assert "image" in said["2d"]["instance_centroid_y_um"] and "pixel" in said["2d"]["distance_um"]
     assert "volume" in said["3d"]["instance_centroid_y_um"] and "voxel" in said["3d"]["distance_um"]

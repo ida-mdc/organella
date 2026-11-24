@@ -15,7 +15,7 @@ from organella.model.measure.protocol import Measurement
 from organella.model.measure.prepare import prepared
 from organella.model.core.settings import Settings
 from organella.model.core.findings import Shared
-from organella.view.report.footer import RunInfo
+from organella.model.report.footer import RunInfo
 from organella.view.report.sink import ParquetSink
 from organella.control.run.parts import ParquetParts
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Sequence
 
 import organella
-from organella.view.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY
+from organella.model.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY
 
 PRIVACY_SUMMARY = [
     "- object folder paths and the names of the volumes read",

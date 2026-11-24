@@ -19,7 +19,7 @@ from organella.cli.options import (
 )
 from organella.view.geometry.writer import GeometryWriter
 from organella.model.measure import DEFAULT, Statistics
-from organella.view.report.file import STATS_KEY
+from organella.model.report.file import STATS_KEY
 from organella.view.report.sink import ParquetSink
 from organella.control.run.parts import ParquetParts
 

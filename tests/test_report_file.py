@@ -43,10 +43,10 @@ def test_column_meanings_in_footer_and_field(written):
 
 def test_every_column_is_described(written):
     from pathlib import Path
-    from organella.view.report.column_descriptions import description_of, metrics_markdown
+    from organella.model.report.column_descriptions import description_of, metrics_markdown
     assert [c for c in pl.read_parquet(written).columns if not description_of(c)] == []
     assert (Path(__file__).parent.parent / "docs" / "metrics.md").read_text() == metrics_markdown(), \
-        "regenerate it: python -m organella.view.report.column_descriptions docs/metrics.md"
+        "regenerate it: python -m organella.model.report.column_descriptions docs/metrics.md"
 
 
 def test_colour_file_colours_named_structures(written):
@@ -66,7 +66,7 @@ def test_bad_colour_file_is_refused(tmp_path):
 
 
 def test_description_can_be_added_later(written, tmp_path):
-    from organella.view.report.file import read_report, set_description
+    from organella.model.report.file import read_report, set_description
     copy = tmp_path / "copy.parquet"
     copy.write_bytes(written.read_bytes())
     rows_before, footer_before = read_report(copy)
@@ -78,7 +78,7 @@ def test_description_can_be_added_later(written, tmp_path):
 
 
 def test_palette_applies_to_existing_report(written, tmp_path):
-    from organella.view.report.file import read_report, recolour
+    from organella.model.report.file import read_report, recolour
     copy = tmp_path / "copy2.parquet"
     copy.write_bytes(written.read_bytes())
     assert recolour(copy, {"wall": "#112233", "mito": "#445566", "not-here": "#000000"}) == 2
@@ -96,7 +96,7 @@ def _report_of(parent, out):
 
 def test_merged_reports_equal_one_run(object_folder, tmp_path):
     import shutil
-    from organella.view.report.file import merge_reports, read_report
+    from organella.model.report.file import merge_reports, read_report
     first, second, together = tmp_path / "one", tmp_path / "two", tmp_path / "both"
     for parent, name in ((first, "cell_a"), (second, "cell_b"), (together, "cell_a"), (together, "cell_b")):
         shutil.copytree(object_folder, parent / name)
@@ -113,7 +113,7 @@ def test_merged_reports_equal_one_run(object_folder, tmp_path):
 
 
 def test_merge_refuses_duplicates_and_nothing(written, tmp_path):
-    from organella.view.report.file import merge_reports
+    from organella.model.report.file import merge_reports
     with pytest.raises(ValueError, match="cell_a is in both"):
         merge_reports([written, written], tmp_path / "x.parquet")
     with pytest.raises(ValueError, match="no reports"):
