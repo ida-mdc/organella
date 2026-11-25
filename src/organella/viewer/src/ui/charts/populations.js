@@ -27,26 +27,29 @@ function drawPlot(el, traces, layout, config) {
   return Plotly.newPlot(el, traces, layout, config);
 }
 
-// Above this many values the box is computed here; the outliers drawn are an even sample, extremes included.
-var BOX_EXACT_UP_TO = 400, BOX_OUTLIERS_SHOWN = 120;
+// The outliers drawn are an even sample of those beyond the whiskers, extremes included.
+var BOX_OUTLIERS_SHOWN = 120;
 
-/** A box from quartiles computed here: Plotly's own box would draw every outlier as a node. */
-
+/** A box from quartiles computed here: Plotly's own box would draw every outlier as a node, and could not say whose each is.
+ *  The outliers are dots of their own; where the series knows which object each value is from (`valueIds`), a dot is that
+ *  object and pressing it shows it in the viewer. */
 function boxTraces(f) {
-  var plain = { type:'box', name:f.label, y:f.values, boxpoints:'suspectedoutliers',
-    marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
-    hovertemplate:'%{y:.3g}<extra>' + f.name + '</extra>' };
-  if (f.values.length <= BOX_EXACT_UP_TO) return [plain];
-  var sum = boxSummary(f.values, BOX_OUTLIERS_SHOWN);
-  if (sum.n <= BOX_EXACT_UP_TO) return [plain];
-  var outliers = sum.outliers;
+  var sum = boxSummary(f.values, BOX_OUTLIERS_SHOWN, f.valueIds);
+  var tip = '%{y:.3g}<extra>' + f.name + '</extra>';
+  if (sum.n <= 1) return [{ type:'box', name:f.label, y:f.values, boxpoints:false, marker:{ color:f.color },
+    line:{ color:f.color }, showlegend:false, hovertemplate:tip }];
   var box = { type:'box', name:f.label, x:[f.label], q1:[sum.q1], median:[sum.median], q3:[sum.q3],
     lowerfence:[sum.low], upperfence:[sum.high], marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
-    hovertemplate:'%{y:.3g}<extra>' + f.name + '</extra>' };
+    hovertemplate:tip };
   var traces = [box];
-  if (outliers.length) {
-    traces.push({ type:'scatter', mode:'markers', x:outliers.map(function(){ return f.label; }), y:outliers,
-      marker:{ color:f.color, size:5 }, showlegend:false, hoverinfo:'skip' });
+  if (sum.outliers.length) {
+    var named = !!f.valueIds;
+    traces.push({ type:'scatter', mode:'markers', x:sum.outliers.map(function(){ return f.label; }), y:sum.outliers,
+      customdata: named ? sum.outlierIds : undefined,
+      text: named ? sum.outlierIds.map(function(id){ return noun() + ' ' + id; }) : undefined,
+      marker:{ color:f.color, size:6 }, showlegend:false,
+      hovertemplate: named ? '%{text}: %{y:.3g}<extra>' + f.name + ' (click to show)</extra>' : undefined,
+      hoverinfo: named ? undefined : 'skip' });
   }
   return traces;
 }
@@ -181,13 +184,14 @@ function distributionPanel(host, opts) {
                          line:{ color:CS.ink3, width:1, dash:'dot' } });
   }
   drawPlot(plotEl, traces, layout);
-  // A diamond is a cell: press it and the viewer shows that cell.
-  if (dotsDrawn && plotEl.on) {
+  // A diamond is a cell, and so is an outlier dot whose series knows its object: press either and the viewer shows that cell.
+  var dotsNamed = series.some(function(f){ return f.valueIds && !bars && view.plotStyle !== 'histogram'; });
+  if ((dotsDrawn || dotsNamed) && plotEl.on) {
     plotEl.on('plotly_click', function(event) {
       var point = event.points && event.points[0];
-      if (point && point.data && point.data.xaxis === 'x2' && typeof point.text === 'string') {
-        showCellInViewer(point.text);
-      }
+      if (!point || !point.data) return;
+      if (point.data.xaxis === 'x2' && typeof point.text === 'string') showCellInViewer(point.text);
+      else if (point.customdata != null) showCellInViewer(point.customdata);
     });
     plotEl.classList.add('has-cells');
   }

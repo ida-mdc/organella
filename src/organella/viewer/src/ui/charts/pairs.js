@@ -179,15 +179,16 @@ function facetsOf(rows) {
      */
     valuesOf: function(subset, column, fallback) {
       return this.split(subset, fallback).map(function(f) {
-        var values = [], byObject = {};
+        var values = [], valueIds = [], byObject = {};
         f.rows.forEach(function(r) {
           var value = r[column];
           if (value == null || !isFinite(value)) return;
           values.push(value);
           var id = String(r.object_id == null ? '' : r.object_id);
+          valueIds.push(id);
           (byObject[id] = byObject[id] || []).push(value);
         });
-        return { name: f.name, label: f.label, color: f.color, values: values,
+        return { name: f.name, label: f.label, color: f.color, values: values, valueIds: valueIds,
                  unitIds: Object.keys(byObject),
                  units: Object.keys(byObject).map(function(id) {
                    return quantileSorted(

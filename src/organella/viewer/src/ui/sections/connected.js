@@ -118,14 +118,15 @@ function renderConnected(host, rows, ent, dCols, facets) {
     if (choice.metric) {
       var parts = [['connected', 1, CS.ink], ['not connected', 0, CS.ink3]].map(function(p) {
         var mine = measured.filter(function(r){ return r.__connected === p[1]; });
-        var values = [], byObject = {};
+        var values = [], valueIds = [], byObject = {};
         mine.forEach(function(r) {
           var v = r[choice.metric];
           if (v == null || !isFinite(v)) return;
           values.push(v);
+          valueIds.push(String(r.object_id));
           (byObject[r.object_id] = byObject[r.object_id] || []).push(v);
         });
-        return { name: p[0], label: p[0], color: p[2], values: values,
+        return { name: p[0], label: p[0], color: p[2], values: values, valueIds: valueIds,
                  unitIds: Object.keys(byObject),
                  units: Object.keys(byObject).map(function(id) {
                    return quantileSorted(byObject[id].slice().sort(function(a, b){ return a - b; }), 0.5);
