@@ -157,6 +157,13 @@ function makeStage(THREE, canvas, opts) {
       requestAnimationFrame(tick);
     },
     isSpinning: function() { return spinning; },
+    /** The key light's shadow is a second pass over every triangle: on for a scene that is cheap to draw twice, off for a big one. */
+    shadows: function(on) {
+      if (!shadows || renderer.shadowMap.enabled === on) return;
+      renderer.shadowMap.enabled = on;
+      key.castShadow = on;
+      world.traverse(function(object) { if (object.material) object.material.needsUpdate = true; });
+    },
     /** The camera's angles, read or set: how far round, and how far up from the pole. */
     view: function(to, andDraw) {
       if (to && !planar) {

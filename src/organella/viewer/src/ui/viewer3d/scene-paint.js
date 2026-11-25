@@ -411,6 +411,18 @@ function sceneAddMasks(ctx, stage, style) {
   });
 }
 
+// Above this many triangles in the scene the shadow pass is left out; a frame of it costs as much as the picture itself.
+var SHADOW_TRIANGLES = 1500000;
+
+/** The triangles the shown structures' stored meshes hold (refined tiles come on top). */
+function sceneTriangles(ctx) {
+  var n = 0;
+  ctx.loaded.instances.concat(ctx.loaded.masks).forEach(function(item) {
+    if (!item.flat && item.geometry && item.geometry.indices) n += item.geometry.indices.length / 3;
+  });
+  return n;
+}
+
 /** Paint what is loaded, with the current colouring and explode factor. */
 function scenePaint(ctx) {
   var stage = scene.stage;
@@ -426,6 +438,8 @@ function scenePaint(ctx) {
   sceneApplyMorph(ctx);
   stage.frameShadow();
   stage.draw();
+  // A scene of millions of triangles is drawn once, not twice: the shadow pass goes (the light still shades it).
+  stage.shadows(sceneTriangles(ctx) <= SHADOW_TRIANGLES);
   // The cell turns only when the reader's Rotate button is on.
   stage.spin(scene.state.spin);
   ctx.onPainted();

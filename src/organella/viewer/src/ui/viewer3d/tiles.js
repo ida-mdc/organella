@@ -2,8 +2,9 @@
 // A structure with levels is a 3D Tiles tileset, tiles/<structure>.3tz: tileset.json and a Draco glb per tile. Each vertex has the id of its instance (_FEATURE_ID_0).
 // A structure has one renderer and one material. A small texture with a row per instance holds its colour, explode offset and visibility.
 
-// How wide the error of a tile may look on screen before the next finer one is wanted.
-var TILES_ERROR_PX = 1.5;
+// How wide the error of a tile may look on screen before the next finer one is wanted. A level has a quarter of the vertices of the one
+// below it, so each doubling of this takes a big structure to a quarter of the triangles and of the tiles read; the 3D Tiles default is 16.
+var TILES_ERROR_PX = 6;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
 var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/';
@@ -265,7 +266,11 @@ function tilesUpdate() {
     if (!on) { tilesShowCoarse(entry); return; }
     entry.tiles.setResolutionFromRenderer(camera, stage.renderer);
     entry.tiles.update();
-    if (entry.ready) tilesHideCoarse(entry);
+    // The coarse copies go only while the tiles in view have all arrived. A view that needs other tiles (the window was resized, the
+    // camera moved) brings the copies back until they have, so no instance is ever drawn by neither.
+    var stats = entry.tiles.stats, settled = stats.downloading + stats.parsing === 0 && stats.visible > 0;
+    if (entry.ready && settled) tilesHideCoarse(entry);
+    else if (!settled) tilesShowCoarse(entry);
   });
 }
 
