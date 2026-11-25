@@ -12,7 +12,7 @@
 function explainKey(spec) {
   return [spec.kind, spec.aspect || '', spec.entity || '', spec.metric || '',
           (spec.targets || []).join(','), spec.ref || '', spec.structure || '',
-          spec.objectId || '', spec.radius || ''].join('|');
+          spec.objectId || '', spec.radius || '', spec.connected ? 'connected' : ''].join('|');
 }
 
 /** The structures a spec needs loaded, besides the mask that bounds the object. */
@@ -90,6 +90,25 @@ function distanceSpec(entity, col) {
     : 'Every ' + named + ' instance is shaded by the distance to the nearest other '
       + named + '. Magenta is near, cyan is far. The slider keeps the instances within a distance. ' + reachSentence();
   return spec;
+}
+
+/** Connected or not: the same measurement as the distance, but drawn as two colours, the instances within the page's gap of the target and the rest. */
+function connectedSpec(entity, col) {
+  var spec = distanceSpec(entity, col);
+  var target = targetOfColumn(col);
+  var named = dataName(entity);
+  spec.connected = true;
+  spec.title = entity + ' connected to ' + (target || distColLabel(col));
+  spec.text = 'Every ' + named + ' instance within the set distance of ' + (target ? dataName(target) : 'the nearest other ' + named)
+    + ' is coloured, the rest are grey. ' + (target ? dataName(target) + ' is see-through, in amber. ' : '')
+    + 'The distance is the one set above the charts; moving it changes which instances are connected. ' + reachSentence();
+  return spec;
+}
+
+/** The distance in µm below which a connected view counts an instance as connected: the one set on the page. */
+function connectedGapUm(spec) {
+  var gap = scene.state.connectGaps[spec.entity];
+  return gap == null ? null : gap;
 }
 
 function bothSpec(entity, colA, colB) {

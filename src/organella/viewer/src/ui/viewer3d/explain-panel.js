@@ -99,6 +99,11 @@ function sceneReadoutHtml(ctx, live) {
   if (ctx.explain.kind === 'structure') return '';
   var values = sceneSubjectValues(ctx);
   if (!values.length) return 'None of the ' + named + ' here has this measurement.';
+  if (ctx.explain.connected && connectedGapUm(ctx.explain) !== null) {
+    var gap = connectedGapUm(ctx.explain), joined = values.filter(function(v){ return v <= gap; }).length;
+    return '<b>' + fmtCount(joined) + '</b> of <b>' + fmtCount(values.length) + '</b> ' + named
+      + ' are connected, within <b>' + fmtGap(gap) + ' µm</b>';
+  }
   var top = Math.max.apply(null, values);
   var at = live !== undefined ? live : (scene.state.threshold === null ? top : scene.state.threshold);
   var under = values.filter(function(v){ return v <= at; }).length;
@@ -180,7 +185,10 @@ function sceneExplainLegend(ctx) {
       + '"></i>' + words + '</span>';
   };
   var parts = [];
-  if (ctx.explain.kind === 'distance' || ctx.explain.kind === 'both') {
+  if (ctx.explain.connected) {
+    parts.push(chip(litEntColour(ctx.explain.entity), escHtml(ctx.explain.entity) + ' – connected, within the set distance'));
+    parts.push(chip('#586070', escHtml(ctx.explain.entity) + ' – not connected'));
+  } else if (ctx.explain.kind === 'distance' || ctx.explain.kind === 'both') {
     parts.push('<span><i class="sw ramp lum"></i>' + escHtml(ctx.explain.entity)
       + ', by distance – magenta is near, cyan is far</span>');
   }

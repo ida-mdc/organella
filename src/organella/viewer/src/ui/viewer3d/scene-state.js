@@ -5,7 +5,9 @@ var scene = {
            explode: 0, gap: null, maxGap: null,
            // The chart the viewer explains (see pinToViewer) and the two sliders that show how the 3D feeds it.
            explain: null, wedgePaused: null, pinnedIndex: 0, threshold: null, wedge: null, t: 0,
-           groupAt: null },
+           groupAt: null,
+           // The distance in µm each structure's connected-or-not chart is set to, written by that chart and read by the viewer.
+           connectGaps: {} },
   // The viewer tab beside the charts, and the structure whose instances are browsed.
   dock: { tab: 'scene', entity: null, followed: null, drawn: null },
   holder: null,                  // the stage and its canvas

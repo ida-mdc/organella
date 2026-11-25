@@ -127,6 +127,14 @@ function sceneColourByMetric(ctx, inSubject) {
   var logged = !explain && low > 0 && high / low > 30;
   var place = function(v){ return logged ? Math.log(v) : v; };
   var span = place(high) - place(low) || 1;
+  // Connected or not: two colours at the page's gap, no scale.
+  if (explain && explain.connected) {
+    var within = toLinearRgb(litEntColour(explain.entity)), apart = [0.34, 0.37, 0.42].map(toLinear);
+    return function(item) {
+      var gap = connectedGapUm(explain);
+      return isFinite(item.metric) && item.metric !== null && gap !== null && item.metric <= gap ? within : apart;
+    };
+  }
   var byDistance = !!explain && (explain.kind === 'distance' || explain.kind === 'both');
   var ramp = byDistance ? distRampAt : viridisAt;
   colourOf = function(item) {
