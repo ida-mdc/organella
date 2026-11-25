@@ -7,7 +7,10 @@ var scene = {
            explain: null, wedgePaused: null, pinnedIndex: 0, threshold: null, wedge: null, t: 0,
            groupAt: null,
            // The distance in µm each structure's connected-or-not chart is set to, written by that chart and read by the viewer.
-           connectGaps: {} },
+           connectGaps: {},
+           // What the reader set on the viewer's own controls: each structure's opacity (1 where unset), the colour map a metric is drawn on,
+           // and whether the cell turns by itself. A chart's "Show in 3D" sets some of these; none is reset by a repaint.
+           opacity: {}, colormap: 'cool', spin: false },
   // The viewer tab beside the charts, and the structure whose instances are browsed.
   dock: { tab: 'scene', entity: null, followed: null, drawn: null },
   holder: null,                  // the stage and its canvas

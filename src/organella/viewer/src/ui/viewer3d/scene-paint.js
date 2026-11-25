@@ -135,8 +135,8 @@ function sceneColourByMetric(ctx, inSubject) {
       return isFinite(item.metric) && item.metric !== null && gap !== null && item.metric <= gap ? within : apart;
     };
   }
-  var byDistance = !!explain && (explain.kind === 'distance' || explain.kind === 'both');
-  var ramp = byDistance ? distRampAt : viridisAt;
+  var map = scene.state.colormap || 'cool';
+  var ramp = function(t){ return colourmapAt(map, t); };
   colourOf = function(item) {
     return isFinite(item.metric) && item.metric !== null
       ? ramp(Math.min(1, Math.max(0, (place(Math.max(item.metric, logged ? low : -Infinity)) - place(low)) / span))) : [0.4, 0.4, 0.4].map(toLinear);
@@ -145,7 +145,7 @@ function sceneColourByMetric(ctx, inSubject) {
   if (values.length) {
     ctx.rampHost.appendChild(colourRamp({
       label: explain && explain.valueLabel ? explain.valueLabel : labelFor(scene.state.metric),
-      low: low, high: high, ramp: byDistance ? 'distance' : 'viridis' }));
+      low: low, high: high, map: map }));
   }
   return colourOf;
 }
@@ -232,7 +232,7 @@ function sceneColouring(ctx) {
   var inSubject = ctx.loaded.instances.filter(function(item){
     return !ctx.explain || item.entity === ctx.subject;
   });
-  if (scene.state.colourBy === 'metric') {
+  if (scene.state.colourBy === 'metric' || scene.state.colourBy === 'connected') {
     colourOf = sceneColourByMetric(ctx, inSubject);
   } else if (scene.state.colourBy === 'group') {
     var byGroup = sceneColourByGroup(ctx, inSubject);
@@ -249,6 +249,12 @@ function sceneColouring(ctx) {
 }
 
 /** What a painted item looks like: its colour, whether it is faint, and whether it is what a distance is measured to. */
+/** How opaque the reader set a structure: 1 where they did not. */
+function opacityOf(entity) {
+  var v = scene.state.opacity[entity];
+  return v === undefined ? 1 : v;
+}
+
 function sceneStyle(ctx, colouring) {
   var explain = ctx.explain, colourOf = colouring.colourOf, offFocus = colouring.offFocus;
   // Faint where the chart is not about it: structures it only measures against, and whatever a slider put out of play.
@@ -274,8 +280,13 @@ function sceneStyle(ctx, colouring) {
 /** The instances: solid, faint where the chart is not about them, and what a distance is measured to see-through. */
 function sceneAddInstances(ctx, stage, style) {
   var THREE = stage.THREE;
-  var solid = ctx.loaded.instances.filter(function(i){ return !i.flat && !style.ghostly(i); })
-    .map(style.asItem);
+  var drawn = ctx.loaded.instances.filter(function(i){ return !i.flat && !style.ghostly(i); });
+  var solid = drawn.filter(function(i){ return opacityOf(i.entity) >= 0.99; }).map(style.asItem);
+  // A structure the reader made see-through is drawn on its own, so its opacity is its own.
+  var thinned = {};
+  drawn.forEach(function(i) {
+    if (opacityOf(i.entity) < 0.99) (thinned[i.entity] = thinned[i.entity] || []).push(style.asItem(i));
+  });
   var faint = ctx.loaded.instances.filter(function(i){ return !i.flat && style.ghostly(i) && !style.isTarget(i); })
     .map(style.asGhost);
   var targetItems = ctx.loaded.instances.filter(function(i){ return !i.flat && style.isTarget(i); })
@@ -295,6 +306,15 @@ function sceneAddInstances(ctx, stage, style) {
     // The big meshes in it have levels of detail: refine them where the camera is close enough to tell.
     tilesAttach(ctx, stage, solid, mesh);
   }
+  Object.keys(thinned).forEach(function(entity) {
+    var part = mergeInstances(THREE, thinned[entity]);
+    if (!part) return;
+    var seen = new THREE.Mesh(part, new THREE.MeshPhongMaterial({
+      vertexColors: true, side: THREE.DoubleSide, shininess: 5, specular: 0x050505,
+      transparent: true, opacity: opacityOf(entity), depthWrite: false }));
+    stage.scene.add(seen);
+    tilesAttach(ctx, stage, thinned[entity], seen);
+  });
   var faintSurfaces = mergeInstances(THREE, faint);
   if (faintSurfaces) {
     stage.scene.add(new THREE.Mesh(faintSurfaces, new THREE.MeshPhongMaterial({
@@ -370,17 +390,19 @@ function sceneAddMasks(ctx, stage, style) {
     }
     var encloses = bounding != null && mask.entity === String(bounding);
     var seeThrough = encloses || asContext;
+    var mine = opacityOf(mask.entity);
     var targeted = !!explain && (explain.targets || []).indexOf(mask.entity) >= 0;
     var surface = new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({
       vertexColors: true, side: THREE.DoubleSide,
       shininess: 5, specular: 0x050505,
-      transparent: seeThrough, opacity: encloses ? (targeted ? 0.3 : 0.12) : targeted ? 0.5 : asContext ? 0.16 : 1,
-      depthWrite: !seeThrough,
+      transparent: seeThrough || mine < 0.99,
+      opacity: (encloses ? (targeted ? 0.3 : 0.12) : targeted ? 0.5 : asContext ? 0.16 : 1) * mine,
+      depthWrite: !seeThrough && mine >= 0.99,
       // Structures sharing a membrane put surfaces in the same place. Offset by rank so the smallest wins (z-fighting).
       // A larger step buries what lies behind a surface by that much.
       polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -40 * rank
     }));
-    if (!seeThrough) { surface.castShadow = true; surface.receiveShadow = true; }
+    if (!seeThrough && mine >= 0.99) { surface.castShadow = true; surface.receiveShadow = true; }
     surface.position.set(shift[0], shift[1], shift[2]);
     stage.scene.add(surface);
     // A big mask has levels of detail too: refined where the camera is close, like the instances.
@@ -404,7 +426,7 @@ function scenePaint(ctx) {
   sceneApplyMorph(ctx);
   stage.frameShadow();
   stage.draw();
-  // Still pictures spin gently; a chart being explained holds still.
-  stage.spin(!ctx.explain);
+  // The cell turns only when the reader's Rotate button is on.
+  stage.spin(scene.state.spin);
   ctx.onPainted();
 }

@@ -137,21 +137,26 @@ function makeStage(THREE, canvas, opts) {
   var stage = {
     THREE: THREE, scene: world, camera: camera, renderer: renderer,
     draw: apply, frameShadow: frameShadow,
-    /** Turn slowly while the reader is not touching it, only where a frame is cheap. */
+    /** Turn slowly, for as long as it is on: only the reader's own button changes that. A hand on the cell pauses the turn and letting go resumes it;
+     *  a hidden tab, a plane and a turned pose do not turn. The speed is per second, so a slow frame does not slow the turn. */
     spin: function(on) {
       spinning = on;
       if (!on || stage.spinLoop) return;
       stage.spinLoop = true;
-      var tick = function() {
+      var before = performance.now();
+      var tick = function(now) {
         if (!spinning || !canvas.isConnected) { stage.spinLoop = false; return; }
-        if (!document.hidden && lastCost < 40 && !pose && !planar) {
-          spherical.theta += 0.0035;
+        var seconds = Math.min(0.1, (now - before) / 1000);
+        before = now;
+        if (!document.hidden && !pose && !planar && !dragging) {
+          spherical.theta += 0.2 * seconds;
           apply();
         }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     },
+    isSpinning: function() { return spinning; },
     /** The camera's angles, read or set: how far round, and how far up from the pole. */
     view: function(to, andDraw) {
       if (to && !planar) {
@@ -164,7 +169,6 @@ function makeStage(THREE, canvas, opts) {
     setPlanar: function(on) {
       if (on === planar) return;
       planar = on;
-      spinning = false;
       if (on) { spherical.theta = Math.PI; spherical.phi = Math.PI / 2; }
       else { spherical.theta = Math.PI * 0.25; spherical.phi = Math.PI * 0.35; }
       world.fog = null;
@@ -233,7 +237,6 @@ function makeStage(THREE, canvas, opts) {
   var dragging = null;
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', function(event) {
-    spinning = false;
     dragging = { x: event.clientX, y: event.clientY, pan: planar || event.button === 2 || event.shiftKey };
     canvas.setPointerCapture(event.pointerId);
   });

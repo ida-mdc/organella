@@ -243,22 +243,36 @@ function sceneBuildControls(ctx, summary) {
     ctx.controls.appendChild(badge);
   }
 
-  // A pinned chart already says how things are coloured and which structures matter.
-  if (ctx.explain) return;
+  // The options are always here. A chart's "Show in 3D" has only set them (and the explanation under the viewer says what it set);
+  // changing one that the chart chose lets the chart go, and what is on screen is the reader's from then on.
+  var changed = function(afterwards) {
+    var wasPinned = !!scene.state.explain;
+    if (wasPinned) { scene.state.explain = null; scene.state.pinnedIndex = 0; markPinned(); }
+    if (wasPinned) renderScene(); else afterwards();
+  };
+  ctx.controls.appendChild(sceneRotateButton());
   var colourings = ['entity', 'metric'];
   if (summary.widestGap !== null) colourings.push('group');
+  if (ctx.explain && ctx.explain.connected) colourings.push('connected');
   ctx.controls.appendChild(selector('Colour by', colourings, scene.state.colourBy, function(value) {
     scene.state.colourBy = value;
-    sceneBuildControls(ctx, summary);
-    if (value === 'group') sceneDraw(ctx, false);
-    else scenePaint(ctx);
-  }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group']])));
+    changed(function() {
+      sceneBuildControls(ctx, summary);
+      if (value === 'group') sceneDraw(ctx, false);
+      else scenePaint(ctx);
+    });
+  }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group'], ['connected', 'connected or not']])));
 
   if (scene.state.colourBy === 'metric') {
-    ctx.controls.appendChild(selector('Metric', ctx.metrics, scene.state.metric, function(value) {
+    var metrics = ctx.metrics.indexOf(scene.state.metric) < 0 ? ctx.metrics.concat([scene.state.metric]) : ctx.metrics;
+    ctx.controls.appendChild(selector('Metric', metrics, scene.state.metric, function(value) {
       scene.state.metric = value;
-      sceneDraw(ctx, false);
-    }, new Map(ctx.metrics.map(function(m){ return [m, labelFor(m)]; }))));
+      changed(function(){ sceneDraw(ctx, false); });
+    }, new Map(metrics.map(function(m){ return [m, labelFor(m)]; }))));
+    ctx.controls.appendChild(selector('Colours', Array.from(COLOURMAP_LABELS.keys()), scene.state.colormap, function(value) {
+      scene.state.colormap = value;
+      scenePaint(ctx);
+    }, COLOURMAP_LABELS));
   }
   if (scene.state.colourBy === 'group' && scene.state.maxGap) {
     ctx.controls.appendChild(slider('Gap ≤', {
@@ -283,8 +297,9 @@ function sceneBuildControls(ctx, summary) {
     }));
   }
 
+  // One row per structure: whether it is drawn, and how solid. The slider is the structure's opacity (full where it was never touched).
   var chips = document.createElement('div');
-  chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:.5rem;align-items:center';
+  chips.className = 'scene-structures';
   summary.entities.forEach(function(entity) {
     var label = document.createElement('label');
     label.title = [
@@ -305,8 +320,39 @@ function sceneBuildControls(ctx, summary) {
     swatch.className = 'dot';
     swatch.style.background = litEntColour(entity.name);
     label.className = 'scene-chip';
-    label.append(box, swatch, entity.name);
+    var opacity = document.createElement('input');
+    opacity.type = 'range';
+    opacity.className = 'chip-opacity';
+    opacity.min = 0.1; opacity.max = 1; opacity.step = 0.05;
+    opacity.value = opacityOf(entity.name);
+    opacity.title = 'Opacity of ' + entity.name;
+    opacity.setAttribute('aria-label', 'Opacity of ' + entity.name);
+    var frame = 0;
+    opacity.addEventListener('input', function() {
+      scene.state.opacity[entity.name] = Number(opacity.value);
+      if (!frame) frame = requestAnimationFrame(function(){ frame = 0; scenePaint(ctx); });
+    });
+    label.append(box, swatch, entity.name, opacity);
     chips.appendChild(label);
   });
   ctx.controls.appendChild(chips);
+}
+
+/** The Rotate button: the cell turns while it is pressed in, and the reader's hand on the cell only pauses it. */
+function sceneRotateButton() {
+  var button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-sm scene-rotate';
+  var show = function() {
+    button.setAttribute('aria-pressed', scene.state.spin ? 'true' : 'false');
+    button.textContent = scene.state.spin ? '⏸ Rotate' : '▶ Rotate';
+    button.title = scene.state.spin ? 'Stop turning the cell' : 'Turn the cell slowly';
+  };
+  show();
+  button.addEventListener('click', function() {
+    scene.state.spin = !scene.state.spin;
+    if (scene.stage) scene.stage.spin(scene.state.spin);
+    show();
+  });
+  return button;
 }

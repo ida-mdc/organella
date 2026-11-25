@@ -49,9 +49,13 @@ function pinSpec(spec, index) {
   scene.state.entities = new Set(explainEntities(spec));
   scene.state.groupAt = null;
   scene.state.explode = 0;
+  // A chart's button only sets the viewer's options: which structures, what colours them, by which metric.
   scene.state.colourBy = spec.kind === 'group' ? 'group'
+    : spec.connected ? 'connected'
     : (spec.kind === 'metric' || spec.kind === 'distance' || spec.kind === 'both')
       ? 'metric' : 'entity';
+  var shownMetric = spec.metrics ? spec.metrics[0] : spec.metric;
+  if (shownMetric && spec.kind !== 'group') scene.state.metric = shownMetric;
   var subject = spec.kind === 'polarity' ? spec.structure : spec.entity;
   var wanted = spec.objectId || scene.state.objectId;
   var here = report.geometry.filter(function(o){ return objectHasStructure(o.id, subject); });
