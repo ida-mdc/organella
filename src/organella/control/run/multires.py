@@ -143,6 +143,19 @@ def _old_levels(cells: dict, errors: dict, boxes: dict, top: int) -> tuple[list[
     return old, origin, side
 
 
+# Marks tilesets whose merged levels keep an instance that is no bigger than its share (the first ones dropped the biggest).
+MERGED_KEEP_BIGGEST = "merged_keep_biggest"
+
+
+def _level_of(name: str) -> int:
+    return int(name.split("_", 1)[0])
+
+
+def _first_merged(files: dict[str, bytes], extras: dict) -> int:
+    """The level of a tileset's first merged level: the merged ones are the last ``extras['merged_levels']`` of its tiles."""
+    return max(_level_of(name) for name in files if _TILE.match(name)) - extras["merged_levels"] + 1
+
+
 def add_merged_levels(folder: Path) -> int:
     """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many got them.
 
@@ -162,8 +175,13 @@ def add_merged_levels(folder: Path) -> int:
         path = folder / name
         files = archive.read_3tz(path)
         described = json.loads(files["tileset.json"])
-        if described["asset"].get("extras", {}).get("merged_levels") is not None:
-            continue
+        extras = described["asset"].get("extras", {})
+        if extras.get("merged_levels") is not None:
+            # Levels from before the biggest instances were kept are made again; a mask's levels were never affected.
+            if len(surfaces) == 1 or extras.get(MERGED_KEEP_BIGGEST):
+                continue
+            first = _first_merged(files, extras)
+            files = {name: data for name, data in files.items() if not (_TILE.match(name) and _level_of(name) >= first)}
         cells, errors, boxes = _read_tree(files, described)
         top = max(cells)
         old, origin, side = _old_levels(cells, errors, boxes, top)
@@ -180,7 +198,7 @@ def add_merged_levels(folder: Path) -> int:
         for l, level in enumerate(new, start=len(old)):
             for fragment in level.fragments:
                 files[names[(l, fragment.cell)]] = fragment.tile
-        described = tileset(old + new, names, {**described["asset"].get("extras", {}), "merged_levels": len(new)})
+        described = tileset(old + new, names, {**extras, "merged_levels": len(new), MERGED_KEEP_BIGGEST: True})
         files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
         archive.write_3tz(path, files)
         done += 1

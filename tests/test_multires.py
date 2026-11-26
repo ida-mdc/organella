@@ -404,6 +404,17 @@ def test_merged_levels_are_added_to_written_tilesets(tmp_path, monkeypatch):
         stack += [(child, node["geometricError"]) for child in node.get("children", [])]
     assert sorted(uris) == sorted(name for name in after if name.endswith(".glb"))                   # every tile is in the tree once
     assert multires.add_merged_levels(tmp_path) == 0                                                  # a second time changes nothing
+    # Levels made before the biggest instances were kept are made again, in place of the old ones.
+    again = read_3tz(path)
+    old = json.loads(again["tileset.json"])
+    old["asset"]["extras"].pop(multires.MERGED_KEEP_BIGGEST)
+    again["tileset.json"] = json.dumps(old).encode()
+    write_3tz(path, again)
+    assert multires.add_merged_levels(tmp_path) == 1
+    rebuilt = read_3tz(path)
+    assert json.loads(rebuilt["tileset.json"])["asset"]["extras"][multires.MERGED_KEEP_BIGGEST]
+    assert sorted(rebuilt) == sorted(after)
+    assert multires.add_merged_levels(tmp_path) == 0
 
 
 def test_errors_of_written_tilesets_are_measured(tmp_path, monkeypatch):
