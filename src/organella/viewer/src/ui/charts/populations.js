@@ -27,6 +27,9 @@ function drawPlot(el, traces, layout, config) {
   return Plotly.newPlot(el, traces, layout, config);
 }
 
+// Up to this many values in one box and the numbers are drawn instead of quartiles.
+var FEW_VALUES = 4;
+
 // The outliers drawn are an even sample of those beyond the whiskers, extremes included.
 var BOX_OUTLIERS_SHOWN = 120;
 
@@ -38,6 +41,17 @@ function boxTraces(f) {
   var tip = '%{y:.3g}<extra>' + f.name + '</extra>';
   if (sum.n <= 1) return [{ type:'box', name:f.label, y:f.values, boxpoints:false, marker:{ color:f.color },
     line:{ color:f.color }, showlegend:false, hovertemplate:tip }];
+  // Quartiles of a handful of numbers say nothing: draw the numbers themselves, and the median as a bar across them.
+  if (sum.n <= FEW_VALUES) {
+    var ids = f.valueIds;
+    var sorted = f.values.slice().sort(function(a, b){ return a - b; });
+    return [{ type:'scatter', mode:'markers', x:f.values.map(function(){ return f.label; }), y:f.values,
+      customdata: ids, text: ids ? ids.map(function(id){ return noun() + ' ' + id; }) : undefined,
+      marker:{ color:f.color, size:9, line:{ color:CS.ink, width:1 } }, showlegend:false,
+      hovertemplate: ids ? '%{text}: %{y:.3g}<extra>' + f.name + ' (click to show)</extra>' : '%{y:.3g}<extra>' + f.name + '</extra>' },
+      { type:'scatter', mode:'markers', x:[f.label], y:[quantileSorted(sorted, 0.5)], showlegend:false, hoverinfo:'skip',
+        marker:{ symbol:'line-ew', size:30, color:f.color, line:{ color:f.color, width:2.5 } } }];
+  }
   var box = { type:'box', name:f.label, x:[f.label], q1:[sum.q1], median:[sum.median], q3:[sum.q3],
     lowerfence:[sum.low], upperfence:[sum.high], marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
     hovertemplate:tip };
@@ -151,7 +165,9 @@ function distributionPanel(host, opts) {
           return at + (f.units.length > 1 ? (k / (f.units.length - 1) - 0.5) * 0.4 : 0);
         }),
         y: f.units, text: f.unitIds || f.units.map(function(_, k){ return noun() + ' ' + (k + 1); }),
-        marker:{ symbol:'diamond', size:9, color:f.color, line:{ color:CS.ink, width:1.2 } },
+        // Past a couple of dozen the diamonds are small and see-through, so a crowd reads as density and not as a block.
+        marker: f.units.length > 25 ? { symbol:'diamond', size:5, color:f.color, opacity:0.55, line:{ width:0 } }
+                                    : { symbol:'diamond', size:9, color:f.color, line:{ color:CS.ink, width:1.2 } },
         hovertemplate:'%{text}: %{y:.3g}<extra>median of one ' + noun() + '</extra>' });
     });
     var span = dataSpan;

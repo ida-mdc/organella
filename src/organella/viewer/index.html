@@ -75,6 +75,7 @@
       <input type="checkbox" id="show-significance" checked> Significance
     </label>
     <span id="sig-hint" class="small" style="color:var(--ink-3)"></span>
+    <button type="button" id="subset-chip" class="subset-chip d-none"></button>
   </div>
 </div>
 
@@ -186,6 +187,7 @@ organella process experiment/ \
     </dl>
     <div id="overview-warnings"></div>
     <div id="overview-table-wrap" class="mb-4"></div>
+    <div id="cells-panel" class="cells-panel"></div>
     <div id="glance-diff"></div>
     <div class="subsection-label">How much of each structure is there?</div>
     <div id="overview-volumes"></div>
@@ -220,15 +222,16 @@ organella process experiment/ \
 
   <!-- 04 Groups of one structure -->
   <div class="section d-none" id="s-groups">
-    <div class="section-title">Groups of one structure</div>
+    <div class="section-title">Contact groups of one structure</div>
     <p class="section-subtitle" id="ct-subtitle"></p>
     <div id="ct-coverage"></div>
     <div class="pill-row" id="ct-pills" role="tablist" aria-label="Structure"></div>
     <select id="ct-pair" class="d-none" aria-hidden="true"></select>
     <div class="mb-3">
-      <div style="min-width:260px;max-width:360px">
-        <label class="form-label small mb-1">Touching within <span id="ct-thr-val">–</span> µm</label>
+      <div class="gap-control">
+        <label class="form-label small mb-1">Touching within <b id="ct-thr-val">–</b> µm</label>
         <input type="range" id="ct-thr" class="form-range" min="0" max="0.5" step="0.005" value="0.5">
+        <div class="gap-scale"><span>0 µm, touching</span><span id="ct-thr-end"></span></div>
         <span id="ct-thr-max" class="d-none"></span>
       </div>
       <span id="ct-count" class="d-none"></span>

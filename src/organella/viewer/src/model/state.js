@@ -59,15 +59,24 @@ var view = {
   // One facet value to narrow to: a group or an object, depending on groupBy. Empty means all.
   only: '',
   // Set in initFilters: by group where there is more than one, else by object.
-  groupBy: 'object',
+  groupBy: 'object',     // 'group', 'object' (one facet per object) or 'all' (everything pooled)
   // How a population is drawn: 'distribution' (a box per facet) or 'histogram' (a binned shape per facet on a shared grid).
   plotStyle: 'distribution',
   // Mann-Whitney between facets, on the objects behind a facet (see pairwiseSignificance).
   significance: true,
+  // Objects picked on the cells plot (ids), and, once "only these" is pressed, the set everything else is narrowed to (null: all).
+  selected: [],
+  subset: null,
+  // What "where do they differ" compares: two groups, or the selected objects against the rest.
+  contrast: { mode: 'groups', a: '', b: '' },
   statsEntity: null,
+  polarRef: null,
   polarRef: null,
   polarRadius: 'centre',
   polarHidden: {},   // groups the roses' legend has switched off
   polarArrows: false,   // whether each object's arrow is drawn
   polarFold: null
 };
+
+/** Things the page layer fills in so that sections below it can ask for a redraw: `redraw(notice)` draws every section again. */
+var pageHooks = { redraw: function(){}, differences: function(){} };

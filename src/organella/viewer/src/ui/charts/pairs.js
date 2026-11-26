@@ -151,7 +151,8 @@ function facetLegendHtml(facets) {
 /** The facets a population is split into, one per object or group, for the panels above. */
 function facetsOf(rows) {
   var key = view.groupBy === 'group' ? 'group_id' : 'object_id';
-  var values = uniq(rows.map(function(r){ return r[key]; }).filter(Boolean));
+  // Pooled: no facets at all, one series of everything; each value still knows its object.
+  var values = view.groupBy === 'all' ? [] : uniq(rows.map(function(r){ return r[key]; }).filter(Boolean));
   var short = {};
   shortFacetLabels(values).forEach(function(label, i){ short[values[i]] = label; });
   return {

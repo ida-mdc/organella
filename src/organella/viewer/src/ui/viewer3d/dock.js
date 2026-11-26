@@ -113,8 +113,9 @@ function sceneDockLayout() {
       });
     });
   }
+  // The header stays up, so what sticks under it needs its real height (also when its controls wrap).
   var topbarEl = document.getElementById('topbar');
-  mainEl.style.setProperty('--topbar-h', (topbarEl ? topbarEl.offsetHeight : 0) + 'px');
+  if (topbarEl) document.documentElement.style.setProperty('--topbar-h', topbarEl.offsetHeight + 'px');
 }
 
 /** Pick the object on show, and the metrics it can be coloured by. False when the filter leaves none. */
@@ -223,16 +224,31 @@ async function sceneDraw(ctx, refit) {
 function sceneBuildControls(ctx, summary) {
   ctx.controls.replaceChildren();
   if (ctx.objects.length > 1) {
-    var shortOf = new Map(ctx.objects.map(function(o) {
-      return [o.id, o.id.length > 34 ? '…' + o.id.slice(-32) : o.id];
+    // Biggest first where the report knows sizes, with the size beside each name; else as listed.
+    var sizeOf = function(o){ return cellValue(o.id, 'size'); };
+    var ordered = ctx.objects.slice();
+    if (ordered.every(function(o){ return sizeOf(o) != null; })) ordered.sort(function(a, b){ return sizeOf(b) - sizeOf(a); });
+    var sizeUnit = cellTable().list.filter(function(f){ return f.key === 'size'; })[0];
+    var shortOf = new Map(ordered.map(function(o) {
+      var name = o.id.length > 30 ? '…' + o.id.slice(-28) : o.id;
+      return [o.id, name + (sizeOf(o) != null ? ' · ' + fmtValue(sizeOf(o)) + ' ' + (sizeUnit ? sizeUnit.unit : '') : '')];
     }));
-    ctx.controls.appendChild(selector(Noun(), ctx.objects.map(function(o){ return o.id; }),
-      ctx.current.id, function(value) {
-        scene.state.objectId = value;
-        scene.state.entities = ctx.explain ? new Set(explainEntities(ctx.explain)) : null;
-        scene.state.maxGap = null;
-        renderScene();
-      }, shortOf));
+    var show = function(value) {
+      scene.state.objectId = value;
+      scene.state.entities = ctx.explain ? new Set(explainEntities(ctx.explain)) : null;
+      scene.state.maxGap = null;
+      renderScene();
+    };
+    var at = ordered.findIndex(function(o){ return o.id === ctx.current.id; });
+    var step = function(label, to, title) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'cell-step'; b.textContent = label; b.title = title;
+      b.addEventListener('click', function(){ show(ordered[(at + to + ordered.length) % ordered.length].id); });
+      return b;
+    };
+    ctx.controls.appendChild(step('‹', -1, 'The previous ' + noun()));
+    ctx.controls.appendChild(selector(Noun(), ordered.map(function(o){ return o.id; }), ctx.current.id, show, shortOf));
+    ctx.controls.appendChild(step('›', 1, 'The next ' + noun()));
   }
   // Which group the cell on show belongs to, in the colour the charts give that group.
   var currentRow = report.objects.find(function(o){ return String(o.object_id) === String(ctx.current.id); });
@@ -250,7 +266,8 @@ function sceneBuildControls(ctx, summary) {
     if (wasPinned) { scene.state.explain = null; scene.state.pinnedIndex = 0; markPinned(); }
     if (wasPinned) renderScene(); else afterwards();
   };
-  ctx.controls.appendChild(sceneRotateButton());
+  // Turning a flat picture round is not what a 2D image needs.
+  if (!report.planar) ctx.controls.appendChild(sceneRotateButton());
   var colourings = ['entity', 'metric'];
   if (summary.widestGap !== null) colourings.push('group');
   if (ctx.explain && ctx.explain.connected) colourings.push('connected');

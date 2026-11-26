@@ -1,7 +1,14 @@
 function renderEntityStats() {
   var container = document.getElementById('entity-stats-container');
   container.innerHTML = '';
-  setHtml('entity-coverage', coverageNote('per-instance measurements'));
+  var onlyMasks = report.ents.length && !report.instances.length;
+  setHtml('entity-coverage', onlyMasks ? '' : coverageNote('per-instance measurements'));
+  // A report of whole-structure masks only has nothing per instance; say so once, before the reader looks for it.
+  if (onlyMasks) {
+    document.getElementById('entity-coverage').insertAdjacentHTML('beforeend', '<p class="callout">This report holds whole-structure masks, not their individual instances,'
+      + ' so each structure has one number per ' + escHtml(noun()) + ' (its total, share and overall shape) and no per-instance distributions, distances or gallery.'
+      + ' Shape of a mask that is a network or a membrane (low sphericity, high aspect ratio) describes the network, not a typical piece.</p>');
+  }
 
   var instRows = filteredInstances();
   var entRows = filteredEnts();
@@ -344,6 +351,12 @@ function renderEntityStats() {
 /** What the panels in this block are showing, given the style and the faceting. */
 function panelStyleSentence(ent) {
   var by = view.groupBy === 'group' ? 'group' : noun();
+  if (view.groupBy === 'all') {
+    return view.plotStyle === 'histogram'
+      ? 'One histogram of every ' + dataName(ent) + ' instance in all ' + noun(true) + ' together. Set <b>Group plots by</b> above to split it.'
+      : 'One box of every ' + dataName(ent) + ' instance in all ' + noun(true) + ' together: the line is the median, the box the middle half,'
+        + ' dots those outside the whiskers (press one to see its ' + noun() + '). Set <b>Group plots by</b> above to split it.';
+  }
   if (view.plotStyle === 'histogram') {
     return 'One histogram per ' + by + ' on a shared grid, as a share of that ' + by + '’s '
       + dataName(ent) + ' instances. Switch <b>Charts</b> above back to <b>Distributions</b> for boxes.';

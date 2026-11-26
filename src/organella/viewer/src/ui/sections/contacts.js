@@ -31,6 +31,7 @@ function initContactsControls() {
   slider.max = maxGap;
   slider.step = maxGap / 100;
   setText('ct-thr-max', fmtGap(maxGap) + ' µm (max recorded)');
+  setText('ct-thr-end', fmtGap(maxGap) + ' µm, the furthest recorded');
   if (!_ctInited) {
     slider.value = maxGap * 0.25;
     setText('ct-thr-val', fmtGap(maxGap * 0.25));

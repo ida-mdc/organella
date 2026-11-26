@@ -15,7 +15,8 @@ function connectSpan(rows, col) {
 /** The rows that have a distance to the target, each with `__connected` (1 or 0) at this gap. */
 function connectRows(rows, col, gap) {
   return rows.filter(function(r){ return r[col] != null && isFinite(r[col]); })
-    .map(function(r){ return Object.assign({}, r, { __connected: r[col] <= gap ? 1 : 0 }); });
+    // A distance equal to the cap means "further than the cap", not "exactly the cap", so it is never connected.
+    .map(function(r){ return Object.assign({}, r, { __connected: r[col] <= gap && !(report.reachUm !== null && r[col] >= report.reachUm) ? 1 : 0 }); });
 }
 
 /**
@@ -38,9 +39,11 @@ function renderConnected(host, rows, ent, dCols, facets) {
     + orderDistDims(dCols).map(function(c) {
         return '<option value="' + escHtml(c) + '">' + escHtml(distColLabel(c)) + '</option>';
       }).join('') + '</select></div>'
-    + '<div style="min-width:260px;max-width:360px"><label class="form-label small mb-1">'
-    + 'if closer than <span data-role="gap-value">–</span> µm</label>'
-    + '<input type="range" class="form-range" data-role="gap"></div>'
+    + '<div class="gap-control"><label class="form-label small mb-1">'
+    + 'if closer than <b data-role="gap-value">–</b> µm</label>'
+    + '<input type="range" class="form-range" data-role="gap">'
+    + '<div class="gap-scale"><span>0 µm, touching</span><span data-role="gap-max"></span></div></div>'
+    + '<div><label class="form-label small mb-1">or type it</label><input type="number" min="0" step="any" class="form-control form-control-sm gap-num" data-role="gap-num"></div>'
     + (metrics.length
         ? '<div><label class="form-label small mb-1">Compare</label>'
           + '<select class="form-select form-select-sm" data-role="metric">'
@@ -65,10 +68,13 @@ function renderConnected(host, rows, ent, dCols, facets) {
     }
     choice.fitted = choice.target;
     gapEl.value = choice.gap;
+    pick('gap-max').textContent = fmtGap(top) + ' µm' + (report.reachUm !== null && top >= report.reachUm ? ', the distance cap' : ', the furthest recorded');
+    pick('gap-num').value = +(+choice.gap).toPrecision(3);
   };
 
   var draw = function() {
     pick('gap-value').textContent = fmtGap(choice.gap);
+    if (document.activeElement !== pick('gap-num')) pick('gap-num').value = +(+choice.gap).toPrecision(3);
     scene.state.connectGaps[ent] = choice.gap;
     // The viewer shows connected or not at this gap: it follows the slider.
     if (scene.ctx && scene.ctx.loaded && scene.ctx.explain && scene.ctx.explain.connected && scene.ctx.explain.entity === ent) {
@@ -85,7 +91,8 @@ function renderConnected(host, rows, ent, dCols, facets) {
     pick('summary').innerHTML = '<b>' + fmtCount(connected) + '</b> of '
       + fmtCount(measured.length) + ' ' + named + ' ('
       + fmtPct(connected, measured.length) + ') are within ' + fmtGap(choice.gap) + ' µm of '
-      + dataName(label) + '. ' + reachSentence();
+      + dataName(label) + '. ' + reachSentence()
+      + (connected === 0 ? ' None is connected at this distance: widen it.' : connected === measured.length ? ' Every one is connected at this distance: narrow it.' : '');
 
     var fallback = { name: ent, color: entColor(ent) };
     // One share per object: the level a condition has replicates at.
@@ -109,14 +116,18 @@ function renderConnected(host, rows, ent, dCols, facets) {
     var count = function(f, on) {
       return f.rows.filter(function(r){ return r.__connected === on; }).length;
     };
+    // Shares of each facet, so groups of different size read alike; the counts are in the hover.
     drawPlot(el, [
       { type: 'bar', name: 'connected', x: split.map(function(f){ return f.label; }),
-        y: split.map(function(f){ return count(f, 1); }), marker: { color: CS.ink } },
+        y: split.map(function(f){ return count(f, 1); }), marker: { color: CS.ink },
+        hovertemplate: '%{y} connected<extra>%{x}</extra>' },
       { type: 'bar', name: 'not connected', x: split.map(function(f){ return f.label; }),
-        y: split.map(function(f){ return count(f, 0); }), marker: { color: CS.ink3 } }
-    ], { barmode: 'stack', height: 268, margin: { l: 54, r: 6, t: 36, b: 50 },
-         title: { text: ent + ' connected vs not' }, yaxis: { title: 'instances' },
-         legend: { orientation: 'h', y: -0.2 } });
+        y: split.map(function(f){ return count(f, 0); }), marker: { color: CS.grey },
+        hovertemplate: '%{y} not connected<extra>%{x}</extra>' }
+    ], { barmode: 'stack', barnorm: 'percent', height: 268, margin: { l: 54, r: 6, t: 36, b: 50 },
+         title: { text: ent + ' connected vs not' }, yaxis: { title: '% of instances', ticksuffix: '%' },
+         xaxis: { type: 'category', automargin: true },
+         legend: { orientation: 'h', y: -0.25 } });
     // Shown in 3D as the distance to the target, which is what "connected" is read from: the viewer's slider is the gap.
     explainButton(el, connectedSpec(ent, choice.target));
 
@@ -151,6 +162,14 @@ function renderConnected(host, rows, ent, dCols, facets) {
     pick('gap-value').textContent = fmtGap(choice.gap);
     // The slider is dragged faster than the charts can be drawn: once per frame is enough.
     if (!frame) frame = requestAnimationFrame(function(){ frame = 0; draw(); });
+  };
+  var numEl = pick('gap-num');
+  numEl.onchange = function() {
+    var v = parseFloat(numEl.value);
+    if (!isFinite(v) || v < 0) return;
+    choice.gap = Math.min(v, +gapEl.max);
+    gapEl.value = choice.gap;
+    draw();
   };
   targetEl.onchange = function(){ choice.target = targetEl.value; fitSlider(); draw(); };
   if (metricEl) metricEl.onchange = function(){ choice.metric = metricEl.value; draw(); };

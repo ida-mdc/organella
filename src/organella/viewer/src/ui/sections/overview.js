@@ -214,6 +214,24 @@ function resolutionText() {
   return seen.join('; ');
 }
 
+/** One sentence when the groups are so small that no comparison can reach p < 0.05; empty otherwise (or without groups to compare). */
+function smallGroupsNote() {
+  var groupOf = groupOfObject();
+  var sizes = {};
+  filteredObjects().forEach(function(o){ var g = groupOf[o.object_id]; if (g) sizes[g] = (sizes[g] || 0) + 1; });
+  var names = Object.keys(sizes);
+  if (names.length < 2) return '';
+  var best = 1, reachable = false;
+  for (var i = 0; i < names.length; i++) for (var j = i + 1; j < names.length; j++) {
+    var f = smallestPFor(sizes[names[i]], sizes[names[j]]);
+    best = Math.min(best, f.p);
+    if (f.reachable) reachable = true;
+  }
+  if (reachable) return '';
+  return 'Groups of ' + names.map(function(n){ return sizes[n]; }).join(', ') + ' ' + noun(true) + ' are too small for any test to reach p &lt; 0.05 (the lowest possible is '
+    + best.toFixed(3) + '). The charts show how far apart the groups are; they carry no significance brackets.';
+}
+
 function renderOverview() {
   var terms = extentTerms();
   var cols = structureColumns();
@@ -228,10 +246,14 @@ function renderOverview() {
     warnings.push('Some rows of this report name no structure and could not be placed. They are'
       + ' left out of everything below.');
   }
+  var few = smallGroupsNote();
+  if (few) warnings.push(few);
   setHtml('overview-warnings', warnings.map(function(w) {
     return '<p class="callout callout-warn">' + w + '</p>';
   }).join(''));
+  renderCells();
   renderGlance();
+  renderSubsetChip();
   setText('fact-cells-label', Noun(summary.objects !== 1));
   setText('fact-cells', String(summary.objects || 1));
   var resolution = resolutionText();
@@ -279,7 +301,12 @@ function renderOverview() {
           var r = presence[oid + '|' + c.name];
           if (!r) return '<td class="text-center cs-missing" title="' + escHtml(c.name)
             + ' not found for ' + escHtml(oid) + '">missing</td>';
-          if (c.kind === 'mask') return '<td class="text-center">✓</td>';
+          // A mask that is there but covers nothing is not the same as one that was not found, nor as one that is present.
+          if (c.kind === 'mask') {
+            var size = totalExtent(r);
+            return size === 0 ? '<td class="text-center cs-missing" title="' + escHtml(c.name) + ' is empty in ' + escHtml(oid) + '">empty</td>'
+                              : '<td class="text-center">✓</td>';
+          }
           var n = r.instance_count;
           return '<td class="text-center">' + (n != null ? (+n).toLocaleString() : '–') + '</td>';
         }).join('')

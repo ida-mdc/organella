@@ -572,10 +572,10 @@ body { background-color: var(--paper); }
 .topbar { box-shadow: none; border-bottom: 0; }
 .subnav { border-top: 0; }
 .subnav a, .subnav a.active { border-bottom-color: transparent !important; }
-/* With a viewer the header is part of the page: no bar of its own, scrolling away with it, and the
-   report card is laid over the same backdrop. Everything pinned sticks to the window's top edge. */
-body:has(.main.docked) .topbar { position: relative; z-index: 1; background: transparent; box-shadow: none; }
-.main.docked { --topbar-h: 0px !important; }
+/* With a viewer the header takes the page's tone and the report card is laid over the same backdrop. */
+/* The header, and with it the grouping and filter controls, stays in view while the report scrolls, docked or not. */
+body:has(.main.docked) .topbar { position: sticky; z-index: 300; background: color-mix(in srgb, var(--paper) 94%, transparent);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 1px 0 var(--rule); }
 .cell-group { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: var(--ink); }
 
 /* The header question of the part being read stays under the structure choice. */
@@ -725,3 +725,40 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 #landing.landing-over .masthead-words, #landing.landing-over .masthead-figure, #landing.landing-over .landing-bg,
 #landing.landing-over #landing-commands, #landing.landing-over #landing-form { display: none !important; }
 #landing.landing-over .landing-inner { grid-template-columns: minmax(0, 28rem); justify-content: center; grid-template-areas: "form"; }
+
+/* Comparing the cells: the plot with a pick, the chips for who is picked, and the comparison's own controls. */
+.cells-panel { margin: 0 0 1.4rem; }
+.cells-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.1rem; margin: 0 0 .5rem; }
+.cells-controls label { display: flex; flex-direction: column; gap: .15rem; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.cells-controls label select { width: auto; max-width: 17rem; font-size: .82rem; letter-spacing: 0; text-transform: none; }
+.cells-controls label.cells-mark { flex-direction: row; align-items: center; gap: .4rem; font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--ink-2); padding-bottom: .3rem; }
+.cells-plot { height: 372px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); padding: .3rem .4rem 0; }
+.cells-select, .cells-unusual { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; margin: .55rem 0 0; font-size: .82rem; }
+.cells-label { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-right: .2rem; }
+.cells-hint, .cell-more, .diff-hint { color: var(--ink-3); font-size: .82rem; }
+.cell-chip, .cells-btn, .cell-step, .subset-chip { font: inherit; font-size: .78rem; color: var(--ink-2); background: var(--surface);
+  border: 1px solid var(--rule-2); border-radius: 999px; padding: .12rem .65rem; cursor: pointer; }
+.cell-chip small { color: var(--ink-3); font-size: .7rem; margin-left: .2rem; }
+.cell-chip:hover, .cells-btn:hover, .cell-step:hover { border-color: var(--ink-3); color: var(--ink); }
+.cells-btn { background: var(--ink); border-color: var(--ink); color: #fff; }
+.cells-btn:hover { color: #fff; opacity: .88; }
+.cells-btn.quiet { background: none; color: var(--ink-2); border-color: var(--rule-2); }
+.cells-btn.quiet:hover { color: var(--ink); }
+.cell-step { padding: .05rem .55rem; font-size: 1rem; line-height: 1.2; align-self: center; }
+.subset-chip { background: var(--ink); border-color: var(--ink); color: #fff; white-space: nowrap; }
+.diff-hint { margin: .2rem 0 1.2rem; }
+.diff-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: -.2rem 0 .7rem; font-size: .82rem; color: var(--ink-3); }
+.diff-controls select { width: auto; max-width: 14rem; font-size: .82rem; display: inline-block; }
+.diff-pick { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.diff-switch { display: inline-flex; border: 1px solid var(--rule-2); border-radius: 999px; overflow: hidden; }
+.diff-switch button { font: inherit; font-size: .78rem; padding: .15rem .8rem; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.diff-switch button.active { background: var(--ink); color: #fff; }
+.diff-notes p { margin: 0 0 .4rem; font-size: .84rem; color: var(--ink-2); border-left: 2px solid var(--rule-2); padding-left: .7rem; }
+/* The distance a "connected" or "touching" is decided at: the slider, the ends it spans, and a box to type it. */
+.gap-control { min-width: 260px; max-width: 380px; flex: 1 1 260px; }
+.gap-scale { display: flex; justify-content: space-between; font-size: .7rem; color: var(--ink-3); margin-top: -.15rem; }
+.gap-num { width: 6.5rem; }
+
+/* The presence table keeps a group and a cell name on one line; the comparison's side labels stay one line each and shorten. */
+#overview-table-wrap td:first-child, #overview-table-wrap td:nth-child(2) { white-space: nowrap; }
+.diff-axis .sides > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

@@ -52,7 +52,9 @@ function polarChooseReference(references) {
   setHtml('pol-subtitle',
     'Angles are measured against the line from the centre of the ' + noun() + ' to the centre of '
     + dataName(ref) + '. <b>0° points towards</b> ' + dataName(ref) + ', <b>180° away</b>.'
-    + ' That makes them comparable between ' + noun(true) + '.');
+    + ' That makes them comparable between ' + noun(true) + '. The centre is the centroid of the ' + noun() + '’s mask'
+    + (report.noun.bounded ? '' : ' (here the middle of what was segmented, as no mask bounds it)')
+    + ': for a tissue or a field of view it is the middle of the picture, not a biological pole.');
   // Only what the dropdown does not say: the offset stands beside every option.
   setHtml('pol-axis', chosen.objects < chosen.of
     ? '<b>' + (chosen.of - chosen.objects) + ' of ' + chosen.of + ' ' + noun(true)

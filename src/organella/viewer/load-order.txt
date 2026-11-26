@@ -19,6 +19,7 @@ model/stats/polarity
 model/stats/significance
 model/stats/trend
 model/stats/summaries
+model/cells
 
 # io: reading the report and its geometry (DuckDB, SQL, mesh archives)
 io/duckdb
@@ -54,6 +55,7 @@ ui/charts/populations
 ui/charts/significance-marks
 
 # ui/sections: one file per section of the page
+ui/sections/cells
 ui/sections/overview
 ui/sections/connected
 ui/sections/contacts
