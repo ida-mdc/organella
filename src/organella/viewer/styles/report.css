@@ -762,3 +762,22 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 /* The presence table keeps a group and a cell name on one line; the comparison's side labels stay one line each and shorten. */
 #overview-table-wrap td:first-child, #overview-table-wrap td:nth-child(2) { white-space: nowrap; }
 .diff-axis .sides > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* The first load: no cards and no round cell, only the figure, which breathes and glows, the name and the subtitle, and what is being read below. */
+#landing.loading .landing-inner { grid-template-columns: minmax(0, 34rem); justify-content: center; text-align: center;
+  grid-template-areas: "fig" "head" "form"; row-gap: 1rem; }
+#landing.loading .masthead-figure { display: block; justify-self: center; width: 190px;
+  animation: figure-breathe 2.6s ease-in-out infinite; }
+#landing.loading .masthead-words { flex-direction: column; align-items: center; row-gap: .25rem; }
+#landing.loading .feature-chips, #landing.loading #landing-commands, #landing.loading #landing-error { display: none !important; }
+#landing.loading #landing-loading { display: block !important; }
+#landing.loading #landing-loading .glass { background: none; border: 0; box-shadow: none; padding: 0 !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+#landing.loading .loading-cell { display: none; }
+#landing.loading #landing-loading .card-title { font-weight: 500; letter-spacing: 0; color: var(--ink-2); margin-bottom: .2rem; }
+#landing.loading #landing-loading .card-detail { font-size: .8rem; color: var(--ink-3); }
+@keyframes figure-breathe {
+  0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 6px 22px rgba(47, 107, 255, .22)); }
+  50% { transform: translateY(-7px) scale(1.035); filter: drop-shadow(0 12px 38px rgba(19, 178, 122, .42)); }
+}
+@media (prefers-reduced-motion: reduce) { #landing.loading .masthead-figure { animation: none; } }

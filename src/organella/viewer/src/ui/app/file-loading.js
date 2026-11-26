@@ -77,6 +77,7 @@ function isParquetName(name) {
 function showLoadError(err) {
   // Loading has ended, so say again how to make a report.
   showMakeAReport(true);
+  document.getElementById('landing').classList.remove('loading');
   document.getElementById('landing-loading').classList.add('d-none');
   document.getElementById('landing-error').classList.remove('d-none');
   var msg = err && err.message ? err.message : String(err);
@@ -126,6 +127,7 @@ function dismissOverReport() {
 function showLandingForm() {
   if (reportIsOpen()) { dismissOverReport(); return; }
   showMakeAReport(true);
+  document.getElementById('landing').classList.remove('loading');
   document.getElementById('landing-form').classList.remove('d-none');
   document.getElementById('landing-loading').classList.add('d-none');
   document.getElementById('topbar').classList.add('d-none');
@@ -135,7 +137,9 @@ function showLandingForm() {
 }
 
 function startLoading(label) {
+  // First load: the landing shows the figure, the name and the loading text alone. Over an open report the card floats instead.
   if (reportIsOpen()) showLoadingOverReport();
+  else document.getElementById('landing').classList.add('loading');
   document.getElementById('landing-form').classList.add('d-none');
   document.getElementById('landing-loading').classList.remove('d-none');
   document.getElementById('landing-error').classList.add('d-none');
