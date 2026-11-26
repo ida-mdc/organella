@@ -34,7 +34,8 @@ var LIGHT_OFFSET = (35 * Math.PI) / 180;
 function makeStage(THREE, canvas, opts) {
   var shadows = !opts || opts.shadows !== false;
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var sharpRatio = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(sharpRatio);
   // Self-shadowing shows which blob is in front. One extra pass; the gallery leaves it off.
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -130,6 +131,24 @@ function makeStage(THREE, canvas, opts) {
     if (frames.length > 2) text = Math.round(1000 * (frames.length - 1) / (now - frames[0])) + ' fps · ' + text;
     meter.textContent = text;
   };
+  // While the cell is being turned, zoomed or panned a screen with more than one device pixel to a CSS pixel is drawn at one, and sharp again
+  // once nothing has moved for a moment: a ratio of 2 is four times the pixels, the cost that decides the frame rate on a weak GPU.
+  var moveTimer = 0, soft = false;
+  var inMotion = function() {
+    if (sharpRatio > 1 && !soft && stage.width) {
+      soft = true;
+      renderer.setPixelRatio(1);
+      renderer.setSize(stage.width, stage.height, false);
+    }
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(function() {
+      if (!soft) return;
+      soft = false;
+      renderer.setPixelRatio(sharpRatio);
+      renderer.setSize(stage.width, stage.height, false);
+      apply();
+    }, 200);
+  };
   var apply = function() {
     var began = performance.now();
     var done = apply_();
@@ -168,6 +187,7 @@ function makeStage(THREE, canvas, opts) {
         before = now;
         if (!document.hidden && !pose && !planar && !dragging) {
           spherical.theta += 0.2 * seconds;
+          inMotion();
           apply();
         }
         requestAnimationFrame(tick);
@@ -280,6 +300,7 @@ function makeStage(THREE, canvas, opts) {
       spherical.theta -= dx * 0.006;
       spherical.phi = Math.max(0.02, Math.min(Math.PI - 0.02, spherical.phi - dy * 0.006));
     }
+    inMotion();
     apply();
   });
   var stop = function(event) {
@@ -307,6 +328,7 @@ function makeStage(THREE, canvas, opts) {
     var factor = 1 + Math.sign(event.deltaY) * 0.12;
     if (planar) zoomAbout(event, factor);
     spherical.radius = Math.max(1e-4, spherical.radius * factor);
+    inMotion();
     apply();
   }, { passive: false });
 

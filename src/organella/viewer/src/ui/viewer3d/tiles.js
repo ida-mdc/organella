@@ -8,6 +8,9 @@
 var TILES_ERROR_PX = 24;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
+// The tile cache is shared by every structure. A turn of a zoomed-in cell touches around a gigabyte of distinct tiles, and the cache trims to its
+// minimum, so one smaller than a lap loads every tile again on every lap. Machines that say they have little memory keep the library's default.
+var TILES_CACHE_BYTES = { min: 1.1 * 1073741824, max: 1.3 * 1073741824 };
 var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/';
 
 var _tilesLibrary = null;
@@ -20,6 +23,14 @@ function tilesLibrary() {
     _tilesLibrary = import('3d-tiles-renderer/three').catch(function(error) { _tilesLibrary = null; throw error; });
   }
   return _tilesLibrary;
+}
+
+/** Room for a lap of tiles in the shared cache, unless the browser reports a small machine (``deviceMemory`` tops out at 8 GB). */
+function tilesCacheSize(cache) {
+  var memory = navigator.deviceMemory;
+  if (memory && memory < 8) return;
+  cache.minBytesSize = Math.max(cache.minBytesSize, TILES_CACHE_BYTES.min);
+  cache.maxBytesSize = Math.max(cache.maxBytesSize, TILES_CACHE_BYTES.max);
 }
 
 /** The glTF loader that reads a tile: Draco-compressed, as the tiles are written. Shared by every mesh. */
@@ -218,6 +229,7 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.tiles.registerPlugin(archivePlugin(archive, base + path + '/'));
         entry.tiles.manager.addHandler(/\.glb$/i, loaded[1]);
         entry.tiles.errorTarget = TILES_ERROR_PX;
+        tilesCacheSize(entry.tiles.lruCache);
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
         // Every tile asked for has come: the coarse copies can go (not at the first tile, which covers its own corner).
