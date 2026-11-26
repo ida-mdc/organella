@@ -2,13 +2,11 @@
 // A structure with levels is a 3D Tiles tileset, tiles/<structure>.3tz: tileset.json and a Draco glb per tile. Each vertex has the id of its instance (_FEATURE_ID_0).
 // A structure has one renderer and one material. A small texture with a row per instance holds its colour, explode offset and visibility.
 
-// How wide the error of a tile may look on screen before the next finer one is wanted. A level has a quarter of the vertices of the one
-// below it, so each doubling of this takes a big structure to a quarter of the triangles and of the tiles read. 16 is the 3D Tiles default; a level's
-// error here is its longest typical edge, a good deal more than how far the surface is from the finer one.
-var TILES_ERROR_PX = 24;
-// A whole-structure mask (the ER, the nucleus) is held to a finer error: its coarse levels have lost thin sheets that a measured distance does not
-// show, and the surface left lies behind the instances inside it, so the structure looks gone.
-var TILES_MASK_ERROR_PX = 8;
+// How wide the error of a tile may look on screen before the next finer one is wanted, one number for every structure. A level has a quarter of
+// the vertices of the one below it, so each doubling of this takes a big structure to a quarter of the triangles and of the tiles read. A level's
+// error is a distance (how far the finer surface lies from it), which says nothing of area: a coarse ER keeps a sixth of the finer's, so it has to
+// be held to a few pixels, where the 3D Tiles default is 16.
+var TILES_ERROR_PX = 8;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
 // The tile cache is shared by every structure. A turn of a zoomed-in cell touches around a gigabyte of distinct tiles, and the cache trims to its
@@ -231,7 +229,7 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.tiles = new library.TilesRenderer(base + path + '/tileset.json');
         entry.tiles.registerPlugin(archivePlugin(archive, base + path + '/'));
         entry.tiles.manager.addHandler(/\.glb$/i, loaded[1]);
-        entry.tiles.errorTarget = /\|mask$/.test(String(group[0].item.key)) ? TILES_MASK_ERROR_PX : TILES_ERROR_PX;
+        entry.tiles.errorTarget = TILES_ERROR_PX;
         tilesCacheSize(entry.tiles.lruCache);
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
