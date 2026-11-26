@@ -69,8 +69,19 @@ def glb(xyz: np.ndarray, faces: np.ndarray, ids: np.ndarray | None = None) -> by
             + struct.pack("<II", len(body), _BIN_CHUNK) + body)
 
 
-def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) -> dict:
-    """The tileset of a mesh's levels (finest first). ``names`` maps (level, cell) to a tile's file."""
+def read_glb(data: bytes) -> tuple[np.ndarray, np.ndarray]:
+    """The vertices (µm, x, y, z) and triangles of a tile written by ``glb``."""
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + json_length])
+    start = 20 + json_length + 8
+    view = doc["bufferViews"][0]
+    mesh = DracoPy.decode(data[start + view["byteOffset"]:start + view["byteOffset"] + view["byteLength"]])
+    points = np.asarray(mesh.points, dtype=np.float32)
+    return np.column_stack([points[:, 0], -points[:, 2], points[:, 1]]), np.asarray(mesh.faces, dtype=np.int64)
+
+
+def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str], extras: dict | None = None) -> dict:
+    """The tileset of a mesh's levels (finest first). ``names`` maps (level, cell) to a tile's file. ``extras`` go into the asset."""
     nodes, roots = {}, []
     errors = np.maximum.accumulate([max(level.error_um, 1e-9) for level in levels])    # a coarser level never has less error
     low, high = np.full(3, np.inf), np.full(3, -np.inf)
@@ -92,7 +103,7 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) ->
     mid, half = (low + high) / 2, (high - low) / 2
     # The root has no content and a huge error, so it always splits.
     # Version 1.0 with glTF as an extension: 3d-tiles-renderer 0.5 warns on every 1.1 tileset.
-    return {"asset": {"version": "1.0"}, "extensionsUsed": ["3DTILES_content_gltf"], "extensionsRequired": ["3DTILES_content_gltf"],
+    return {"asset": {"version": "1.0", **({"extras": extras} if extras else {})}, "extensionsUsed": ["3DTILES_content_gltf"], "extensionsRequired": ["3DTILES_content_gltf"],
             "extensions": {"3DTILES_content_gltf": {"extensionsUsed": ["KHR_draco_mesh_compression", "EXT_mesh_features"],
                                                     "extensionsRequired": ["KHR_draco_mesh_compression"]}},
             "geometricError": 1e9,
@@ -100,7 +111,7 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str]) ->
                      "boundingVolume": {"box": [*mid, half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]]}}}
 
 
-def write_tileset(destination: Path, levels: list) -> dict:
+def write_tileset(destination: Path, levels: list, extras: dict | None = None) -> dict:
     """Write the tileset of ``levels`` at ``destination``: a ``.3tz`` archive, or else a folder of ``tileset.json`` and glbs.
 
     Return the centre and radius (µm) of the mesh's bounding sphere."""
@@ -110,7 +121,7 @@ def write_tileset(destination: Path, levels: list) -> dict:
         for fragment in level.fragments:
             names[(l, fragment.cell)] = f"{l}_{'_'.join(map(str, fragment.cell))}.glb"
             files[names[(l, fragment.cell)]] = fragment.tile
-    described = tileset(levels, names)
+    described = tileset(levels, names, {"errors": "deviation", "merged_levels": sum(level.merged for level in levels)} if extras is None else extras)
     files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
     if destination.suffix == archive.EXTENSION:
         archive.write_3tz(destination, files)

@@ -74,6 +74,7 @@ class Level:
     origin: tuple[float, float, float]
     cell_um: tuple[float, float, float]
     fragments: list[Fragment] = field(default_factory=list)
+    merged: bool = False        # made by merged_levels, not from the instances' own ladders
 
 
 def decimated(xyz: np.ndarray, faces: np.ndarray, reduction: float, **options) -> tuple[np.ndarray, np.ndarray]:
@@ -266,17 +267,20 @@ def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int) -> tuple[np.ndar
     return None
 
 
-def deviation(fine_xyz: np.ndarray, coarse_xyz: np.ndarray, coarse_faces: np.ndarray, samples: int = 400_000) -> float:
+def deviation(fine_xyz: np.ndarray, coarse_xyz: np.ndarray, coarse_faces: np.ndarray, samples: int = 400_000,
+              coarse_samples: int = 4_000_000) -> float:
     """How far the finer surface lies from the coarser one, at its worst typical: the ``ERROR_PERCENTILE`` of the distances from vertices
     of the finer to points of the coarser (its vertices and random points on its triangles). A surface the coarser level left out
     counts as far."""
     rng = np.random.default_rng(0)
     corners = coarse_xyz[coarse_faces]
-    pick = rng.integers(0, len(corners), size=min(3 * len(corners), samples))
+    pick = rng.integers(0, len(corners), size=min(3 * len(corners), coarse_samples))
     u, v = rng.random(len(pick)), rng.random(len(pick))
     over = u + v > 1
     u, v = np.where(over, 1 - u, u), np.where(over, 1 - v, v)
     a, b, c = corners[pick, 0], corners[pick, 1], corners[pick, 2]
+    if len(coarse_xyz) > coarse_samples:
+        coarse_xyz = coarse_xyz[rng.choice(len(coarse_xyz), coarse_samples, replace=False)]
     points = np.concatenate([coarse_xyz, a + (b - a) * u[:, None] + (c - a) * v[:, None]])
     if len(fine_xyz) > samples:
         fine_xyz = fine_xyz[rng.choice(len(fine_xyz), samples, replace=False)]
@@ -319,6 +323,53 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         faces = np.concatenate([f + start for (_, f), start in zip(current.values(), starts)])
         error_um += deviation(fine, xyz, faces)
         out.append(_fragments(xyz, faces, origin, side * 2 ** (first + len(out)), ids, error_um))
+        out[-1].merged = True
+    return out
+
+
+# The simplifier is pushed harder for the coarse levels of a mask (they are looked at from far away), and a fold is allowed more.
+# A thin sheet (ER) still stops at its area; a surface of separate blobs or a sphere goes on to about MERGED_COARSEST_VERTICES.
+COARSE_AGGRESSION = 7
+COARSE_MAX_FOLDED = 0.05
+# The mesh a mask keeps becomes a level of its own if it has at most this share of the vertices of the level below.
+STORED_AS_LEVEL = 0.7
+
+
+def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float, first: int, error_um: float,
+                      below_xyz: np.ndarray, below_vertices: int) -> list[Level]:
+    """The levels above a single mesh's last (a whole-structure mask, say): ``xyz``/``faces`` is the surface it keeps, which is on
+    the ladder of the volume's grids and may be much smaller than its last level, ``below_xyz`` (a sample of) the vertices of that level
+    and ``below_vertices`` their number.
+
+    The kept surface is a level of its own if it is much smaller than the one below; then it is simplified in steps of a quarter of
+    its vertices while that keeps the surface (its area, its pieces, no more than ``COARSE_MAX_FOLDED`` of its edges folded) down to
+    about ``MERGED_COARSEST_VERTICES``. ``first`` is the position of the first in the ladder and ``error_um`` the error of the level below;
+    each level has the error of the one before plus how far the finer is from it."""
+    out: list[Level] = []
+    current = (np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64))
+    state = {"error": error_um, "previous": np.asarray(below_xyz, dtype=np.float32)}
+
+    def add(mesh_xyz: np.ndarray, mesh_faces: np.ndarray) -> None:
+        state["error"] += deviation(state["previous"], mesh_xyz, mesh_faces)
+        out.append(_fragments(mesh_xyz, mesh_faces, origin, side * 2 ** (first + len(out)), np.zeros(len(mesh_xyz), dtype=np.uint32), state["error"]))
+        out[-1].merged = True
+        state["previous"] = mesh_xyz
+
+    if len(current[0]) <= STORED_AS_LEVEL * below_vertices:
+        add(*current)
+    while len(current[0]) > MERGED_COARSEST_VERTICES and len(out) < MAX_MERGED_LEVELS:
+        smaller_xyz, smaller_faces = decimated(*current, 1.0 - LEVEL_KEEP, agg=COARSE_AGGRESSION)
+        smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
+        if len(smaller_faces) == 0 or len(smaller_xyz) >= len(current[0]) * MAX_LEVEL_SIZE:
+            break
+        if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(*current):
+            break
+        if len(smaller_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(smaller_xyz, smaller_faces) > COARSE_MAX_FOLDED:
+            break
+        if pieces(smaller_xyz, smaller_faces) > MAX_PIECES_GROWTH * pieces(*current) + 5:
+            break
+        current = (smaller_xyz, smaller_faces)
+        add(*current)
     return out
 
 
@@ -333,13 +384,15 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
     Where there are several instances and their last level is still big (many small ones), ``merged_levels`` go on above it.
     """
     levels, origin, side, extent = [], None, 0.0, 0.0
-    last = None
+    last, previous, running = None, None, 0.0
     for k in range(max(len(ladder) for ladder in instances)):
         meshes = [ladder[min(k, len(ladder) - 1)] for ladder in instances]
         counts = np.array([len(m[0]) for m in meshes])
         xyz = np.concatenate([m[0] for m in meshes]).astype(np.float32)
         faces = np.concatenate([m[1].astype(np.int64) + start for m, start in zip(meshes, np.cumsum(counts) - counts)])
-        error = _edge_error(xyz, faces)
+        # The error of the first level is its own edge length (about a voxel); each coarser one adds how far the finer is from it.
+        error = _edge_error(xyz, faces) if previous is None else running + deviation(previous, xyz, faces)
+        running, previous = error, xyz
         if origin is None:
             origin, side = _grid(xyz, faces, fragment_vertices)
             extent = float((xyz.max(axis=0) - xyz.min(axis=0)).max())

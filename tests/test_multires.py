@@ -382,6 +382,10 @@ def test_merged_levels_are_added_to_written_tilesets(tmp_path, monkeypatch):
     rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=10 ** 9)
     path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
     before = read_3tz(path)
+    old = json.loads(before["tileset.json"])
+    old["asset"].pop("extras")                                  # a tileset from before the merged levels has no note of them
+    before["tileset.json"] = json.dumps(old).encode()
+    write_3tz(path, before)
     pl.DataFrame(rows).write_parquet(tmp_path / "geometry.parquet")
     monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 2000)
     assert multires.add_merged_levels(tmp_path) == 1
@@ -400,3 +404,73 @@ def test_merged_levels_are_added_to_written_tilesets(tmp_path, monkeypatch):
         stack += [(child, node["geometricError"]) for child in node.get("children", [])]
     assert sorted(uris) == sorted(name for name in after if name.endswith(".glb"))                   # every tile is in the tree once
     assert multires.add_merged_levels(tmp_path) == 0                                                  # a second time changes nothing
+
+
+def test_errors_of_written_tilesets_are_measured(tmp_path, monkeypatch):
+    xyz, faces = blob_mesh(30)
+    rows = [{"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": 1, "surface_kind": "mesh",
+             "surface": quantised_payload(xyz, faces.astype(np.uint32))}]
+    assert multires.give_levels(rows, tmp_path, min_vertices=1000, fragment_vertices=400, coarsest_vertices=300) == 1
+    path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
+    files = read_3tz(path)
+    described = json.loads(files["tileset.json"])
+    assert described["asset"]["extras"] == {"errors": "deviation", "merged_levels": 0}      # a new run measures them as it cuts
+    # An older tileset has the lengths of the edges: put those back, and measure them.
+    def uris(node):
+        yield from ([node["content"]["uri"]] if "content" in node else [])
+        for child in node.get("children", []):
+            yield from uris(child)
+    edge = json.loads(json.dumps(described))
+    edge["asset"].pop("extras")
+    stack = [edge["root"]]
+    while stack:
+        node = stack.pop()
+        if "content" in node:
+            node["geometricError"] = 1.0 + 100.0 * (3 - int(node["content"]["uri"].split("_")[0]))
+        stack += node.get("children", [])
+    files["tileset.json"] = json.dumps(edge).encode()
+    write_3tz(path, files)
+    assert multires.remeasure_errors(tmp_path) == 1
+    after = read_3tz(path)
+    assert all(after[name] == data for name, data in files.items() if name != "tileset.json")
+    measured = json.loads(after["tileset.json"])
+    assert measured["asset"]["extras"]["errors"] == "deviation"
+    per_level = {}
+    stack = [measured["root"]]
+    while stack:
+        node = stack.pop()
+        if "content" in node:
+            per_level[int(node["content"]["uri"].split("_")[0])] = node["geometricError"]
+        stack += node.get("children", [])
+    levels = [per_level[k] for k in sorted(per_level)]
+    assert levels[0] == 1.0 + 100.0 * 3 and all(a <= b for a, b in zip(levels, levels[1:]))       # the first is kept, no coarser level has less
+    assert multires.remeasure_errors(tmp_path) == 0                                                  # and once is enough
+
+
+def test_a_mask_whose_levels_end_big_gets_simplified_levels(tmp_path, monkeypatch):
+    xyz, faces = blob_mesh(70)
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 800)
+    row = {"object_id": "a", "entity_name": "er", "entity_kind": "mask", "row_type": "mask", "label_id": 0, "surface_kind": "mesh",
+           "surface": quantised_payload(xyz, faces.astype(np.uint32))}
+    # The ladder stops at about 5,000 vertices: more levels come above it, by simplifying the stored surface.
+    assert multires.give_levels([row], tmp_path, min_vertices=1000, fragment_vertices=800, coarsest_vertices=5000) == 1
+    path = tmp_path / json.loads(row["multires"])["tileset"]
+    counts, seen = _levels_of(path)
+    assert len(counts) >= 3 and counts[-1] < counts[0] / 4 and counts[-1] <= counts[-2] and seen == {0}
+    described = json.loads(read_3tz(path)["tileset.json"])
+    assert described["asset"]["extras"]["merged_levels"] >= 1
+    # The same for a tileset written before: the stored surface is simplified, the tiles that are there stay.
+    plain = tmp_path / "plain"
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 10 ** 9)
+    old = dict(row)
+    assert multires.give_levels([old], plain, min_vertices=1000, fragment_vertices=800, coarsest_vertices=5000) == 1
+    old_path = plain / json.loads(old["multires"])["tileset"]
+    files = read_3tz(old_path)
+    stripped = json.loads(files["tileset.json"])
+    stripped["asset"].pop("extras")
+    files["tileset.json"] = json.dumps(stripped).encode()
+    write_3tz(old_path, files)
+    pl.DataFrame([old]).write_parquet(plain / "geometry.parquet")
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 800)
+    assert multires.add_merged_levels(plain) == 1
+    assert len(_levels_of(old_path)[0]) == len(counts)

@@ -7,6 +7,7 @@ The geometry file's ``multires`` column holds, per instance, the tileset's path,
 """
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -16,10 +17,10 @@ import numpy as np
 
 from organella.model.geometry import archive
 from organella.model.geometry import workers
-from organella.model.geometry.levels import (COARSEST_VERTICES, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level, cut_levels,
-                                             level_meshes, merged_levels)
+from organella.model.geometry.levels import (COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level, cut_levels,
+                                             level_meshes, merged_levels, simplified_levels)
 from organella.model.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.model.geometry.tileset import tileset, write_tileset
+from organella.model.geometry.tileset import read_glb, tileset, write_tileset
 
 DIRNAME = "tiles"
 # Row key for the coarser meshes made from the distance field, until the levels are built.
@@ -94,6 +95,10 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                 if not kept:
                     continue
                 levels = cut_levels([ladder for _, ladder, _ in kept], fragment_vertices)
+                if len(kept) == 1:         # a mask, or one instance alone: its levels end where the volume's grids do, which can be big
+                    below = kept[0][1][min(len(levels), len(kept[0][1])) - 1][0]
+                    levels += simplified_levels(*kept[0][2], np.array(levels[0].origin), levels[0].cell_um[0], len(levels), levels[-1].error_um,
+                                                below, len(below))
                 store_levels([row for row, _, _ in kept], [sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
                 for row, _, (coarse_xyz, coarse_faces) in kept:
                     row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
@@ -106,12 +111,44 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
 _TILE = re.compile(r"^(\d+)_(-?\d+)_(-?\d+)_(-?\d+)\.glb$")
 
 
+def _read_tree(files: dict[str, bytes], described: dict) -> tuple[dict, dict, dict]:
+    """The tiles of a tileset by level: their cells, each level's error, and each tile's box."""
+    cells: dict[int, list[tuple[int, int, int]]] = {}
+    for file in files:
+        found = _TILE.match(file)
+        if found:
+            cells.setdefault(int(found[1]), []).append(tuple(int(v) for v in found.groups()[1:]))
+    errors, boxes = {}, {}
+    stack = list(described["root"].get("children", []))
+    while stack:
+        node = stack.pop()
+        found = _TILE.match(node["content"]["uri"])
+        errors[int(found[1])] = node["geometricError"]
+        boxes[(int(found[1]), tuple(int(v) for v in found.groups()[1:]))] = node["boundingVolume"]["box"]
+        stack += node.get("children", [])
+    return cells, errors, boxes
+
+
+def _old_levels(cells: dict, errors: dict, boxes: dict, top: int) -> tuple[list[Level], np.ndarray, float]:
+    """The levels a tileset has, as empty ``Level`` objects, and the grid they are on: its origin and the cell width at level 0.
+
+    A tile's box is its cell widened by 1%, so the origin and the width follow from one tile of the top level."""
+    cell = cells[top][0]
+    box = boxes[(top, cell)]
+    width = 2 * box[3] / 1.01
+    origin = np.array([box[0], box[1], box[2]]) - box[3] / 1.01 - np.array(cell) * width
+    side = width / 2 ** top
+    old = [Level(error_um=errors[l], origin=tuple(origin), cell_um=(side * 2 ** l,) * 3,
+                 fragments=[Fragment(c, b"", 0, 0) for c in sorted(cells[l])]) for l in sorted(cells)]
+    return old, origin, side
+
+
 def add_merged_levels(folder: Path) -> int:
     """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many got them.
 
     Built from what the folder already holds: each instance's coarsest mesh, which is the ``surface`` its geometry file keeps, and the
     grid of the tileset's own tiles. The tiles that are there stay as they are; levels are added above them and the tileset is written
-    again. A tileset that has them already, or has a single instance (its levels come from the volume), is left alone."""
+    again. A tileset that has them already is left alone. A tileset of one mesh (a mask) gets levels made by simplifying its stored surface."""
     import pyarrow.parquet as pq
 
     table = pq.read_table(folder / "geometry.parquet", columns=["multires", "surface"]).to_pylist()
@@ -119,8 +156,7 @@ def add_merged_levels(folder: Path) -> int:
     for row in table:
         if row["multires"] and row["surface"]:
             info = json.loads(row["multires"])
-            if info["count"] > 1:
-                groups.setdefault(info["tileset"], {})[info["id"]] = row["surface"]
+            groups.setdefault(info["tileset"], {})[info["id"]] = row["surface"]
     done = 0
     for name, surfaces in groups.items():
         path = folder / name
@@ -128,39 +164,74 @@ def add_merged_levels(folder: Path) -> int:
         described = json.loads(files["tileset.json"])
         if described["asset"].get("extras", {}).get("merged_levels") is not None:
             continue
-        cells: dict[int, list[tuple[int, int, int]]] = {}
-        for file in files:
-            found = _TILE.match(file)
-            if found:
-                cells.setdefault(int(found[1]), []).append(tuple(int(v) for v in found.groups()[1:]))
+        cells, errors, boxes = _read_tree(files, described)
         top = max(cells)
-        errors, boxes = {}, {}
-        stack = list(described["root"].get("children", []))
-        while stack:
-            node = stack.pop()
-            found = _TILE.match(node["content"]["uri"])
-            errors[int(found[1])] = node["geometricError"]
-            boxes[(int(found[1]), tuple(int(v) for v in found.groups()[1:]))] = node["boundingVolume"]["box"]
-            stack += node.get("children", [])
-        # The grid: a tile's box is its cell widened by 1%, so the origin and the cell width follow from one tile of the top level.
-        cell = cells[top][0]
-        box = boxes[(top, cell)]
-        width = 2 * box[3] / 1.01
-        origin = np.array([box[0], box[1], box[2]]) - box[3] / 1.01 - np.array(cell) * width
-        side = width / 2 ** top
-        old = [Level(error_um=errors[l], origin=tuple(origin), cell_um=(side * 2 ** l,) * 3,
-                     fragments=[Fragment(c, b"", 0, 0) for c in sorted(cells[l])]) for l in sorted(cells)]
+        old, origin, side = _old_levels(cells, errors, boxes, top)
         meshes = [decode_quantised(surfaces[i]) for i in sorted(surfaces)]
-        new = merged_levels(meshes, origin, side, top + 1, errors[top])
+        if len(meshes) > 1:
+            new = merged_levels(meshes, origin, side, top + 1, errors[top])
+        else:
+            tiles = [read_glb(files[f"{top}_{'_'.join(map(str, cell))}.glb"])[0] for cell in cells[top]]
+            below = np.concatenate(tiles)
+            new = simplified_levels(*meshes[0], origin, side, top + 1, errors[top], below, len(below))
         if not new:
             continue
         names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, level in enumerate(old + new) for f in level.fragments}
         for l, level in enumerate(new, start=len(old)):
             for fragment in level.fragments:
                 files[names[(l, fragment.cell)]] = fragment.tile
-        described = tileset(old + new, names)
-        described["asset"]["extras"] = {"merged_levels": len(new)}
+        described = tileset(old + new, names, {**described["asset"].get("extras", {}), "merged_levels": len(new)})
         files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
         archive.write_3tz(path, files)
         done += 1
     return done
+
+
+# Tiles of a level whose vertices stand for it when its distance from the next level is measured, and the cells round them that are read
+# from that next level.
+TILES_SAMPLED = 120
+
+
+def remeasure_errors(folder: Path) -> int:
+    """Give the levels of every tileset in one object's folder their measured error (see ``levels.deviation``); return how many changed.
+
+    The first level keeps its error, about a voxel. Each coarser level has that of the one before plus the distance from the finer level's
+    vertices (those of ``TILES_SAMPLED`` tiles, at random) to the coarser surface (the tiles round the same cells). The tiles stay as they are
+    and the tileset is written again. A tileset that has measured errors already is left alone."""
+    done = 0
+    rng = np.random.default_rng(0)
+    for path in sorted((folder / DIRNAME).glob(f"*{archive.EXTENSION}")):
+        files = archive.read_3tz(path)
+        described = json.loads(files["tileset.json"])
+        if described["asset"].get("extras", {}).get("errors") == "deviation":
+            continue
+        cells, errors, boxes = _read_tree(files, described)
+        top = max(cells)
+        if top == 0:
+            continue
+        old, origin, side = _old_levels(cells, errors, boxes, top)
+        measured = {0: errors[0]}
+        for level in range(1, top + 1):
+            fine = cells[level - 1]
+            picked = [fine[i] for i in rng.choice(len(fine), min(TILES_SAMPLED, len(fine)), replace=False)]
+            wanted = {tuple(c >> 1 for c in cell) for cell in picked}
+            wanted = {tuple(c + d for c, d in zip(cell, shift)) for cell in wanted for shift in itertools.product((-1, 0, 1), repeat=3)}
+            fine_xyz = np.concatenate([read_glb(files[f"{level - 1}_{'_'.join(map(str, cell))}.glb"])[0] for cell in picked])
+            parts = [read_glb(files[f"{level}_{'_'.join(map(str, cell))}.glb"]) for cell in sorted(wanted & set(cells[level]))]
+            starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
+            xyz = np.concatenate([x for x, _ in parts])
+            faces = np.concatenate([f + start for (_, f), start in zip(parts, starts)])
+            measured[level] = measured[level - 1] + deviation(fine_xyz, xyz, faces)
+        for level, error in measured.items():
+            old[level].error_um = error
+        names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, lv in enumerate(old) for f in lv.fragments}
+        extras = {**described["asset"].get("extras", {}), "errors": "deviation"}
+        files["tileset.json"] = json.dumps(tileset(old, names, extras), separators=(",", ":")).encode()
+        archive.write_3tz(path, files)
+        done += 1
+    return done
+
+
+def improve_pyramids(folder: Path) -> tuple[int, int]:
+    """``add_merged_levels`` and then ``remeasure_errors`` on one object's folder: how many tilesets got each."""
+    return add_merged_levels(folder), remeasure_errors(folder)
