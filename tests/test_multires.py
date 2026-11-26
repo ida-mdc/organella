@@ -474,3 +474,24 @@ def test_a_mask_whose_levels_end_big_gets_simplified_levels(tmp_path, monkeypatc
     monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 800)
     assert multires.add_merged_levels(plain) == 1
     assert len(_levels_of(old_path)[0]) == len(counts)
+
+
+def test_merged_levels_keep_the_biggest_instances(monkeypatch):
+    """An instance already about as small as its share is not simplified further and must stay in every level: the biggest were dropped."""
+    def sphere(radius, centre, rings):
+        theta, phi = np.meshgrid(np.linspace(0.1, np.pi - 0.1, rings), np.linspace(0, 2 * np.pi, 2 * rings, endpoint=False), indexing="ij")
+        x = np.stack([np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)], axis=-1).reshape(-1, 3) * radius + centre
+        idx = np.arange(rings * 2 * rings).reshape(rings, 2 * rings)
+        a, b = idx[:-1], idx[1:]
+        a2, b2 = np.roll(a, -1, axis=1), np.roll(b, -1, axis=1)
+        f = np.concatenate([np.stack([a, b, a2], -1).reshape(-1, 3), np.stack([a2, b, b2], -1).reshape(-1, 3)])
+        return x.astype(np.float32), f
+    meshes = [sphere(3.0, np.array([20.0 * i, 0, 0]), 9) for i in range(6)] + [sphere(0.3, np.array([0, 20.0 + 2 * i, 0]), 6) for i in range(60)]
+    seen = []
+    real = mesh_levels._fragments
+    monkeypatch.setattr(mesh_levels, "_fragments", lambda xyz, faces, origin, side, ids, error: (seen.append(set(ids.tolist())), real(xyz, faces, origin, side, ids, error))[1])
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 10)
+    mesh_levels.merged_levels(meshes, np.zeros(3), 10.0, 0, 0.1)
+    assert seen
+    for ids in seen:
+        assert set(range(6)) <= ids

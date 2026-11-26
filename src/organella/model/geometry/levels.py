@@ -310,7 +310,8 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         for i in order:
             share = max(budget * areas[i] / whole, MIN_PROXY_VERTICES if affordable >= len(current) else 0)
             result = _reduced(*current[i], int(share))
-            if result is not None and len(result[0]) < len(current[i][0]):
+            # An instance already at or under its share stays as it is: only one too small for a stand-in is left out.
+            if result is not None:
                 made[i] = (np.asarray(result[0], dtype=np.float32), np.asarray(result[1], dtype=np.int64))
         smaller = sum(len(x) for x, _ in made.values())
         if not made or smaller >= total * MAX_LEVEL_SIZE:
