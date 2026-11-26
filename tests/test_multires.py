@@ -341,3 +341,62 @@ def test_archive_is_indexed_zip_and_repeatable(tmp_path):
     with pytest.raises(ValueError):
         write_3tz(tmp_path / "bad.3tz", {"0_0_0_0.glb": b"x"})
 
+
+
+def _small_instances(count, tmp_path, monkeypatch, merged_up_to):
+    """``count`` separate small closed meshes of one structure, given levels with a union of at most ``merged_up_to`` vertices left unmerged."""
+    xyz, faces = blob_mesh(26)
+    rows = [{"object_id": "a", "entity_name": "mito", "row_type": "instance", "label_id": k + 1, "surface_kind": "mesh",
+             "surface": quantised_payload(xyz + np.array([4.0 * (k % 8), 4.0 * (k // 8), 0.0], dtype=np.float32), faces.astype(np.uint32))}
+            for k in range(count)]
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", merged_up_to)
+    assert multires.give_levels(rows, tmp_path, min_vertices=1000, fragment_vertices=800, coarsest_vertices=300) == count
+    return rows
+
+
+def _levels_of(archive_path):
+    """The vertices of every level of a tileset, finest first, and the instance ids the tiles hold."""
+    counts, seen = {}, set()
+    for name, tile in read_3tz(archive_path).items():
+        if name.endswith(".glb"):
+            level = int(name.split("_")[0])
+            xyz, _ = read_glb(tile)
+            counts[level] = counts.get(level, 0) + len(xyz)
+            seen |= set(read_glb_ids(tile).tolist())
+    return [counts[k] for k in sorted(counts)], seen
+
+
+def test_many_small_instances_end_in_a_small_level(tmp_path, monkeypatch):
+    rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
+    counts, seen = _levels_of(tmp_path / json.loads(rows[0]["multires"])["tileset"])
+    plain = tmp_path / "plain"
+    _small_instances(48, plain, monkeypatch, merged_up_to=10 ** 9)
+    plain_counts, _ = _levels_of(plain / json.loads(rows[0]["multires"])["tileset"])
+    assert len(counts) > len(plain_counts) and counts[:len(plain_counts)] == plain_counts        # levels are added above the others
+    assert all(a > b for a, b in zip(counts[len(plain_counts) - 1:], counts[len(plain_counts):]))
+    assert counts[-1] < counts[len(plain_counts) - 1] / 3                                       # and the last is a fraction of the structure
+    assert seen <= set(range(48))                                                               # the ids are still the instances'
+
+
+def test_merged_levels_are_added_to_written_tilesets(tmp_path, monkeypatch):
+    rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=10 ** 9)
+    path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
+    before = read_3tz(path)
+    pl.DataFrame(rows).write_parquet(tmp_path / "geometry.parquet")
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 2000)
+    assert multires.add_merged_levels(tmp_path) == 1
+    after = read_3tz(path)
+    assert all(after[name] == data for name, data in before.items() if name != "tileset.json")          # nothing already there changed
+    assert len(after) > len(before)
+    described = json.loads(after["tileset.json"])
+    assert described["asset"]["extras"]["merged_levels"] >= 1
+    uris, errors = [], []
+    stack = [(described["root"], float("inf"))]
+    while stack:
+        node, parent_error = stack.pop()
+        if "content" in node:
+            uris.append(node["content"]["uri"])
+            assert node["geometricError"] <= parent_error          # a tile has no more error than the one it refines
+        stack += [(child, node["geometricError"]) for child in node.get("children", [])]
+    assert sorted(uris) == sorted(name for name in after if name.endswith(".glb"))                   # every tile is in the tree once
+    assert multires.add_merged_levels(tmp_path) == 0                                                  # a second time changes nothing

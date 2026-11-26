@@ -239,6 +239,7 @@ report_meshes/<object>/settings.json           # fingerprint for --reuse-geometr
 | `organella mesh DIR -o OUTDIR` | Write only the geometry, for a report you already have. |
 | `organella merge REPORTS... -o OUT` | Join the reports of objects measured in separate runs, e.g. one Slurm job per cell. An object in two reports is refused. |
 | `organella colours REPORT PALETTE` | Recolour a report. |
+| `organella pyramids FOLDER...` | Add coarser levels of detail to finished geometry, so a structure of thousands of small instances draws far away at a fraction of the cost. |
 | `organella describe REPORT TEXT` | Add a description to an existing report, shown at the top of the report. |
 
 `organella --version` prints the version. Exit code 0 is success, 1 means an object failed or `dry-run` found a problem,

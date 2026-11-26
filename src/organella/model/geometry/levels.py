@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 import fast_simplification
 import numpy as np
+from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -48,6 +49,13 @@ MAX_FOLDED = 0.01
 MIN_FACES_FOR_FOLD_GATE = 1000
 # fast_simplification aggressiveness (0 to 10, default 7). At 7, ER sheets one to three voxels thick crack into shards.
 DECIMATION_AGGRESSION = 3
+# The levels of the instances of a structure end where each instance's own ladder does, so the last level is all their coarsest meshes
+# together: thousands of small instances are millions of vertices there, however far away the structure is. Above it come levels made by
+# giving each instance a share of a quarter of the vertices (see merged_levels), until the whole structure is about this many vertices.
+MERGED_COARSEST_VERTICES = 20_000
+MAX_MERGED_LEVELS = 8
+# The fewest vertices a stand-in for an instance has (an icosahedron). An instance with a smaller share than this is left out.
+MIN_PROXY_VERTICES = 12
 # Decimation in two threads at once returned wrong surfaces for some meshes.
 _DECIMATION_LOCK = threading.Lock()
 
@@ -201,6 +209,119 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
     return levels, stored or (xyz, faces)
 
 
+def _icosahedron() -> tuple[np.ndarray, np.ndarray]:
+    t = (1 + 5 ** 0.5) / 2
+    xyz = np.array([[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+                    [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]], dtype=np.float64)
+    faces = np.array([[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+                      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]])
+    return xyz / np.linalg.norm(xyz, axis=1, keepdims=True), faces
+
+
+def _icosphere() -> tuple[np.ndarray, np.ndarray]:
+    """The icosahedron with each edge cut once, pushed out to the sphere: 42 vertices, 80 faces."""
+    xyz, faces = _icosahedron()
+    points, middle, out = list(xyz), {}, []
+    for a, b, c in faces:
+        mids = []
+        for u, v in ((a, b), (b, c), (c, a)):
+            key = (min(u, v), max(u, v))
+            if key not in middle:
+                m = points[u] + points[v]
+                points.append(m / np.linalg.norm(m))
+                middle[key] = len(points) - 1
+            mids.append(middle[key])
+        ab, bc, ca = mids
+        out += [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]
+    return np.array(points), np.array(out)
+
+
+_PROXIES = {12: _icosahedron(), 42: _icosphere()}
+
+
+def proxy(xyz: np.ndarray, vertices: int) -> tuple[np.ndarray, np.ndarray]:
+    """A stand-in for a small mesh: an ellipsoid with its centre, axes and spread, as a 12- or 42-vertex polyhedron."""
+    unit, faces = _PROXIES[vertices]
+    points = np.asarray(xyz, dtype=np.float64)
+    centre = points.mean(axis=0)
+    values, axes = np.linalg.eigh(np.cov((points - centre).T) if len(points) > 3 else np.eye(3) * 1e-12)
+    # A surface of radius r has a variance of r² / 3 along each axis.
+    radii = np.sqrt(3 * np.maximum(values, 1e-18))
+    return (centre + (unit * radii) @ axes.T).astype(np.float32), faces.copy()
+
+
+def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int) -> tuple[np.ndarray, np.ndarray] | None:
+    """The mesh at about ``vertices`` vertices: simplified, or an ellipsoid where it is too few for a surface; None where it is too few for that."""
+    if vertices >= len(xyz) * 0.9:
+        return xyz, faces
+    if vertices >= 60:
+        smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=DECIMATION_AGGRESSION)
+        # A closed blob stops simplifying at a couple of hundred vertices: where that is more than asked for, the ellipsoid is nearer.
+        if len(smaller_xyz) <= 1.5 * vertices or vertices < 42:
+            return smaller_xyz, np.asarray(smaller_faces, dtype=np.int64)
+    if vertices >= 24:
+        return proxy(xyz, 42)
+    if vertices >= MIN_PROXY_VERTICES:
+        return proxy(xyz, 12)
+    return None
+
+
+def deviation(fine_xyz: np.ndarray, coarse_xyz: np.ndarray, coarse_faces: np.ndarray, samples: int = 400_000) -> float:
+    """How far the finer surface lies from the coarser one, at its worst typical: the ``ERROR_PERCENTILE`` of the distances from vertices
+    of the finer to points of the coarser (its vertices and random points on its triangles). A surface the coarser level left out
+    counts as far."""
+    rng = np.random.default_rng(0)
+    corners = coarse_xyz[coarse_faces]
+    pick = rng.integers(0, len(corners), size=min(3 * len(corners), samples))
+    u, v = rng.random(len(pick)), rng.random(len(pick))
+    over = u + v > 1
+    u, v = np.where(over, 1 - u, u), np.where(over, 1 - v, v)
+    a, b, c = corners[pick, 0], corners[pick, 1], corners[pick, 2]
+    points = np.concatenate([coarse_xyz, a + (b - a) * u[:, None] + (c - a) * v[:, None]])
+    if len(fine_xyz) > samples:
+        fine_xyz = fine_xyz[rng.choice(len(fine_xyz), samples, replace=False)]
+    return float(np.percentile(cKDTree(points).query(fine_xyz)[0], ERROR_PERCENTILE))
+
+
+def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarray, side: float, first: int, error_um: float = 0.0) -> list[Level]:
+    """The levels above a structure's last one, which is ``meshes`` (each instance's coarsest) together.
+
+    Each level has a quarter of the vertices of the one before, shared out among the instances by their surface area: a big one is
+    simplified, a small one becomes an ellipsoid, and one whose share is too small to be a surface is left out. The vertex ids are the
+    instances' positions in ``meshes``. ``first`` is the position of the first of them in the ladder, which sets the width of its cells
+    on the nested grids. The ladder stops at about ``MERGED_COARSEST_VERTICES``, or where a level is no smaller than the one before.
+    The error of a level is that of the one before, ``error_um`` for the first, plus how far the finer surface is from it (see ``deviation``):
+    not the length of its edges, which for an ellipsoid standing in for a mitochondrion is far more than it is off by."""
+    out: list[Level] = []
+    current = {i: (np.asarray(x, dtype=np.float32), np.asarray(f, dtype=np.int64)) for i, (x, f) in enumerate(meshes)}
+    total = sum(len(x) for x, _ in current.values())
+    while total > MERGED_COARSEST_VERTICES and len(out) < MAX_MERGED_LEVELS and current:
+        budget = total * LEVEL_KEEP
+        areas = {i: area(x, f) for i, (x, f) in current.items()}
+        whole = sum(areas.values()) or 1.0
+        # Below twelve vertices to an instance the budget cannot show them all: the biggest are kept.
+        affordable = int(budget // MIN_PROXY_VERTICES)
+        order = sorted(current, key=lambda i: -areas[i])[:max(affordable, 1)]
+        made = {}
+        for i in order:
+            share = max(budget * areas[i] / whole, MIN_PROXY_VERTICES if affordable >= len(current) else 0)
+            result = _reduced(*current[i], int(share))
+            if result is not None and len(result[0]) < len(current[i][0]):
+                made[i] = (np.asarray(result[0], dtype=np.float32), np.asarray(result[1], dtype=np.int64))
+        smaller = sum(len(x) for x, _ in made.values())
+        if not made or smaller >= total * MAX_LEVEL_SIZE:
+            break
+        fine = np.concatenate([x for x, _ in current.values()])
+        current, total = made, smaller
+        ids = np.concatenate([np.full(len(x), i, dtype=np.uint32) for i, (x, _) in current.items()])
+        starts = np.cumsum([0] + [len(x) for x, _ in current.values()])[:-1]
+        xyz = np.concatenate([x for x, _ in current.values()])
+        faces = np.concatenate([f + start for (_, f), start in zip(current.values(), starts)])
+        error_um += deviation(fine, xyz, faces)
+        out.append(_fragments(xyz, faces, origin, side * 2 ** (first + len(out)), ids, error_um))
+    return out
+
+
 def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_vertices: int = FRAGMENT_VERTICES,
                error_share: float | None = LEVEL_ERROR_SHARE) -> list[Level]:
     """The levels of a structure as fragments.
@@ -209,8 +330,10 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
     An instance with no coarser mesh keeps its coarsest. Each vertex has its instance's position in the list.
     The ladder ends before the first level whose error is over ``error_share`` of the extent, but keeps two. ``None`` cuts all.
     The grids are nested: a coarse fragment is the union of at most eight finer ones.
+    Where there are several instances and their last level is still big (many small ones), ``merged_levels`` go on above it.
     """
     levels, origin, side, extent = [], None, 0.0, 0.0
+    last = None
     for k in range(max(len(ladder) for ladder in instances)):
         meshes = [ladder[min(k, len(ladder) - 1)] for ladder in instances]
         counts = np.array([len(m[0]) for m in meshes])
@@ -224,4 +347,7 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
             break
         ids = np.repeat(np.arange(len(meshes), dtype=np.uint32), counts)
         levels.append(_fragments(xyz, faces, origin, side * 2 ** k, ids, error))
+        last = meshes
+    if len(instances) > 1 and last is not None:
+        levels += merged_levels(last, origin, side, len(levels), levels[-1].error_um)
     return levels
