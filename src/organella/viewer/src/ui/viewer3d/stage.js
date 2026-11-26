@@ -113,6 +113,23 @@ function makeStage(THREE, canvas, opts) {
   };
 
   var spinning = false, lastCost = 0;
+  // How fast frames come while the cell is moving, and how much each draws, in the corner of the stage. Idle, only the triangles show.
+  var frames = [], lastShown = 0, meter = null;
+  var noteFrame = function() {
+    var now = performance.now();
+    frames.push(now);
+    while (frames.length && now - frames[0] > 1000) frames.shift();
+    if (now - lastShown < 250 || !canvas.parentElement) return;
+    lastShown = now;
+    if (!meter) {
+      meter = document.createElement('div');
+      meter.className = 'stage-fps';
+      canvas.parentElement.appendChild(meter);
+    }
+    var triangles = renderer.info.render.triangles, text = (triangles / 1e6).toFixed(1) + ' M triangles';
+    if (frames.length > 2) text = Math.round(1000 * (frames.length - 1) / (now - frames[0])) + ' fps · ' + text;
+    meter.textContent = text;
+  };
   var apply = function() {
     var began = performance.now();
     var done = apply_();
@@ -131,6 +148,7 @@ function makeStage(THREE, canvas, opts) {
     placeKey();                              // the light rides with the camera
     if (stage.beforeRender) stage.beforeRender();   // whatever draws by what the camera sees looks before the frame is made
     renderer.render(world, camera);
+    noteFrame();
     if (stage.onCamera) stage.onCamera();    // whatever draws by what the camera sees (levels of detail) looks again
   };
 

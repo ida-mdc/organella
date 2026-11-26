@@ -3,8 +3,9 @@
 // A structure has one renderer and one material. A small texture with a row per instance holds its colour, explode offset and visibility.
 
 // How wide the error of a tile may look on screen before the next finer one is wanted. A level has a quarter of the vertices of the one
-// below it, so each doubling of this takes a big structure to a quarter of the triangles and of the tiles read; the 3D Tiles default is 16.
-var TILES_ERROR_PX = 6;
+// below it, so each doubling of this takes a big structure to a quarter of the triangles and of the tiles read. 16 is the 3D Tiles default; a level's
+// error here is its longest typical edge, a good deal more than how far the surface is from the finer one.
+var TILES_ERROR_PX = 24;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
 var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/';
@@ -111,23 +112,46 @@ function patchedWithLookup(material, lookup, colours) {
   return material;
 }
 
-/** Empty the coarse copies of the structure's instances in the merged buffer, which the tiles now draw; put them back with tilesShowCoarse. */
+/** Leave the coarse copies of the structure's instances out of the merged buffer, which the tiles now draw; put them back with tilesShowCoarse.
+ *  The buffer's index is rebuilt by tilesApplyIndex once all the changes of a frame are in. */
 function tilesHideCoarse(entry) {
   if (!entry.mesh) return;
-  var index = entry.mesh.geometry.index;
+  var hidden = tilesHiddenOf(entry.mesh);
   entry.members.forEach(function(m) {
     if (m.saved) return;
-    m.saved = index.array.slice(m.range.start, m.range.start + m.range.count);
-    index.array.fill(0, m.range.start, m.range.start + m.range.count);        // degenerate triangles: nothing drawn
+    m.saved = true;
+    hidden.add(m.range);
+    entry.mesh.userData.indexDirty = true;
   });
-  index.needsUpdate = true;
 }
 
 function tilesShowCoarse(entry) {
   entry.members.forEach(function(m) {
-    if (m.saved && entry.mesh) { entry.mesh.geometry.index.array.set(m.saved, m.range.start); entry.mesh.geometry.index.needsUpdate = true; }
-    m.saved = null;
+    if (m.saved && entry.mesh) { tilesHiddenOf(entry.mesh).delete(m.range); entry.mesh.userData.indexDirty = true; }
+    m.saved = false;
   });
+}
+
+function tilesHiddenOf(mesh) {
+  return mesh.userData.hiddenRanges || (mesh.userData.hiddenRanges = new Set());
+}
+
+/** The merged mesh's index without the copies that are hidden, so they are neither drawn nor shaded nor cast shadows. */
+function tilesApplyIndex(mesh, THREE) {
+  if (!mesh || !mesh.userData.indexDirty) return;
+  mesh.userData.indexDirty = false;
+  var geometry = mesh.geometry, ranges = geometry.userData.ranges || [], hidden = tilesHiddenOf(mesh);
+  var full = geometry.userData.fullIndex || (geometry.userData.fullIndex = geometry.index.array);
+  if (!hidden.size) { geometry.setIndex(new THREE.BufferAttribute(full, 1)); return; }
+  var total = 0;
+  ranges.forEach(function(r) { if (!hidden.has(r)) total += r.count; });
+  var kept = new full.constructor(total), at = 0;
+  ranges.forEach(function(r) {
+    if (hidden.has(r)) return;
+    kept.set(full.subarray(r.start, r.start + r.count), at);
+    at += r.count;
+  });
+  geometry.setIndex(new THREE.BufferAttribute(kept, 1));
 }
 
 function tilesDispose(entry) {
@@ -143,7 +167,7 @@ function tilesDispose(entry) {
 function tilesReset(stage) {
   _tiles.generation++;
   _tiles.entries.forEach(function(entry) {
-    entry.members.forEach(function(m) { m.saved = null; });
+    entry.members.forEach(function(m) { m.saved = false; });
     entry.members = [];
     entry.mesh = null;
     entry.attached = false;
@@ -197,7 +221,7 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
         // Every tile asked for has come: the coarse copies can go (not at the first tile, which covers its own corner).
-        entry.tiles.addEventListener('tiles-load-end', function() { entry.ready = true; if (entry.attached) tilesHideCoarse(entry); tilesRedraw(); });
+        entry.tiles.addEventListener('tiles-load-end', function() { entry.ready = true; if (entry.attached) { tilesHideCoarse(entry); tilesApplyIndex(entry.mesh, stage.THREE); } tilesRedraw(); });
         entry.tiles.addEventListener('needs-update', tilesRedraw);
         entry.tiles.addEventListener('load-error', function(event) { console.warn('a mesh tile would not load:', event.url, event.error); });
         stage.scene.add(entry.tiles.group);
@@ -216,7 +240,7 @@ function tilesAttach(ctx, stage, items, mesh) {
       tilesWriteLookup(entry);
       entry.tiles.group.visible = true;
       entry.tiles.group.updateMatrixWorld(true);
-      if (entry.ready) tilesHideCoarse(entry);
+      if (entry.ready) { tilesHideCoarse(entry); tilesApplyIndex(mesh, THREE); }
     });
     tilesRedraw();
   });
@@ -272,6 +296,7 @@ function tilesUpdate() {
     if (entry.ready && settled) tilesHideCoarse(entry);
     else if (!settled) tilesShowCoarse(entry);
   });
+  _tiles.entries.forEach(function(entry) { if (entry.mesh) tilesApplyIndex(entry.mesh, THREE); });
 }
 
 /** Something the library loaded or dropped changed what is drawn: one more frame, however many say so at once. */
