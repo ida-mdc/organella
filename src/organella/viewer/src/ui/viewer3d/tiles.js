@@ -304,7 +304,10 @@ function tilesUpdate() {
     entry.tiles.update();
     // The coarse copies go only while the tiles in view have all arrived. A view that needs other tiles (the window was resized, the
     // camera moved) brings the copies back until they have, so no instance is ever drawn by neither.
-    var stats = entry.tiles.stats, settled = stats.downloading + stats.parsing === 0 && stats.visible > 0;
+    // Tiles wanted and not yet asked for (queued; or never asked for because the cache is full of tiles in use) and tiles that failed all
+    // leave a gap where the coarse copy was, so none of them counts as settled.
+    var stats = entry.tiles.stats;
+    var settled = stats.queued + stats.downloading + stats.parsing === 0 && stats.failed === 0 && stats.visible > 0 && !entry.tiles.lruCache.isFull();
     if (entry.ready && settled) tilesHideCoarse(entry);
     else if (!settled) tilesShowCoarse(entry);
   });
