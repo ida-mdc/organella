@@ -24,9 +24,39 @@ function cellChips(ids, limit) {
   }).join('') + (ids.length > shown.length ? '<span class="cell-more">+ ' + (ids.length - shown.length) + ' more</span>' : '');
 }
 
+var cellsOpen = false;
+
+/** Whether there is anything to plot: three objects or more, and two numbers that vary. */
+function cellsPlottable() {
+  var table = cellTable();
+  return Object.keys(table.values).length >= 3 && table.list.filter(function(f){ return f.varies; }).length >= 2;
+}
+
+/** Open the comparison, as pressing its line does. */
+function showCellsPlot() { cellsOpen = true; renderCells(); }
+
+/** One quiet line under the table. Opening it draws the plot; nothing is drawn, or shown, until it is asked for. */
 function renderCells() {
   var host = document.getElementById('cells-panel');
   if (!host) return;
+  host.innerHTML = '';
+  if (!cellsPlottable()) return;
+  var fold = document.createElement('details');
+  fold.className = 'per-object cells-fold';
+  fold.open = cellsOpen;
+  var label = document.createElement('summary');
+  label.textContent = 'Compare the ' + noun(true) + ' one against another, pick some, look at them';
+  var body = document.createElement('div');
+  body.id = 'cells-body';
+  fold.append(label, body);
+  host.appendChild(fold);
+  var drawn = false;
+  var draw = function() { if (drawn) return; drawn = true; drawCells(body); };
+  fold.addEventListener('toggle', function() { cellsOpen = fold.open; if (fold.open) draw(); });
+  if (cellsOpen) draw();
+}
+
+function drawCells(host) {
   host.innerHTML = '';
   var table = cellTable();
   var ids = Object.keys(table.values);
@@ -61,10 +91,10 @@ function renderCells() {
     + '<div id="cells-select" class="cells-select"></div>'
     + (flagged.length ? '<div id="cells-unusual" class="cells-unusual"></div>' : '');
 
-  host.querySelector('#cells-x').onchange = function(){ cellsAxes.x = this.value; if (cellsAxes.y === this.value) cellsAxes.y = features.filter(function(f){ return f.key !== cellsAxes.x; })[0].key; renderCells(); };
-  host.querySelector('#cells-y').onchange = function(){ cellsAxes.y = this.value; if (cellsAxes.x === this.value) cellsAxes.x = features.filter(function(f){ return f.key !== cellsAxes.y; })[0].key; renderCells(); };
+  host.querySelector('#cells-x').onchange = function(){ cellsAxes.x = this.value; if (cellsAxes.y === this.value) cellsAxes.y = features.filter(function(f){ return f.key !== cellsAxes.x; })[0].key; drawCells(host); };
+  host.querySelector('#cells-y').onchange = function(){ cellsAxes.y = this.value; if (cellsAxes.x === this.value) cellsAxes.x = features.filter(function(f){ return f.key !== cellsAxes.y; })[0].key; drawCells(host); };
   var mark = host.querySelector('#cells-mark');
-  if (mark) mark.onchange = function(){ cellsAxes.mark = this.checked; renderCells(); };
+  if (mark) mark.onchange = function(){ cellsAxes.mark = this.checked; drawCells(host); };
 
   var fx = cellsFeature(cellsAxes.x), fy = cellsFeature(cellsAxes.y);
   var logX = cellsLogAxis(fx.key), logY = cellsLogAxis(fy.key);
@@ -135,7 +165,8 @@ function renderCells() {
 /** Set the pick; the plot redraws to show it when asked (a drag already shows its own box). */
 function setSelection(ids, redraw) {
   view.selected = ids;
-  if (redraw) renderCells(); else renderCellSelection();
+  var body = document.getElementById('cells-body');
+  if (redraw && body) drawCells(body); else renderCellSelection();
   pageHooks.differences();
 }
 

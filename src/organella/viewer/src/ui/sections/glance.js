@@ -75,7 +75,7 @@ function renderDifferences() {
   var N = noun(true);
   if (!sides) {
     if (cellTable().list.some(function(f){ return f.varies; }) && Object.keys(cellTable().values).length >= 5) {
-      host.innerHTML = '<p class="diff-hint">Select some ' + escHtml(N) + ' in the plot above to see how they differ from the rest.</p>';
+      host.innerHTML = '<p class="diff-hint">Open “Compare the ' + escHtml(N) + '” above and select some to see how they differ from the rest.</p>';
     }
     return;
   }
@@ -139,7 +139,7 @@ function renderDifferences() {
     if (row.dataset.kind === 'cell') {
       // An object-level number is drawn on the cells plot, against the size.
       cellsAxes.y = row.dataset.col === cellsAxes.x ? cellsAxes.y : row.dataset.col;
-      renderCells();
+      showCellsPlot();
       var plot = document.getElementById('cells-panel');
       if (plot) plot.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
@@ -175,11 +175,13 @@ function renderDifferences() {
       + '<select data-side="b" class="form-select form-select-sm">' + opt(sides.groups.filter(function(g){ return g !== sides.pickA; }), sides.pickB,
           '<option value="__rest__"' + (sides.pickB === '__rest__' ? ' selected' : '') + '>all the others</option>') + '</select></span>';
   }
-  var head = '<div class="diff-axis"><span></span><span class="sides"><span>← ' + escHtml(B.label)
-    + ' higher</span><span>' + escHtml(A.label) + ' higher →</span></span><span></span></div>';
+  // One key for every block: which colour is which side. Bars to the right are the first set's, to the left the second's.
+  var head = '';
+  var key = '<div class="diff-key"><span><i style="background:' + B.colour + '"></i>← ' + escHtml(B.label) + ' higher</span>'
+    + '<span><i style="background:' + A.colour + '"></i>' + escHtml(A.label) + ' higher →</span></div>';
   host.innerHTML = '<div class="diff-title">Where do ' + escHtml(A.label) + ' and ' + escHtml(B.label) + ' differ most?</div>'
     + (controls ? '<div class="diff-controls">' + controls + '</div>' : '')
-    + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
+    + key + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
     + '<div class="diff-blocks">' + entityOrder.map(function(ent) {
         var items = rankContrast(forEntity[ent]);
         var first = items.slice(0, 6).map(function(i){ return rowHtml(i, ent); }).join('');
