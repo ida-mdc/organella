@@ -224,14 +224,10 @@ async function sceneDraw(ctx, refit) {
 function sceneBuildControls(ctx, summary) {
   ctx.controls.replaceChildren();
   if (ctx.objects.length > 1) {
-    // Biggest first where the report knows sizes, with the size beside each name; else as listed.
-    var sizeOf = function(o){ return cellValue(o.id, 'size'); };
+    // In the order the report lists them (by id), with nothing added to the name: a cell is found by its name, and the cells plot is where size is read.
     var ordered = ctx.objects.slice();
-    if (ordered.every(function(o){ return sizeOf(o) != null; })) ordered.sort(function(a, b){ return sizeOf(b) - sizeOf(a); });
-    var sizeUnit = cellTable().list.filter(function(f){ return f.key === 'size'; })[0];
     var shortOf = new Map(ordered.map(function(o) {
-      var name = o.id.length > 30 ? '…' + o.id.slice(-28) : o.id;
-      return [o.id, name + (sizeOf(o) != null ? ' · ' + fmtValue(sizeOf(o)) + ' ' + (sizeUnit ? sizeUnit.unit : '') : '')];
+      return [o.id, o.id.length > 34 ? '…' + o.id.slice(-32) : o.id];
     }));
     var show = function(value) {
       scene.state.objectId = value;
