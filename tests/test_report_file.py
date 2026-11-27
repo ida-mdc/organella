@@ -4,19 +4,19 @@ import polars as pl
 import pyarrow.parquet as pq
 import pytest
 
-from organella.control.run.process import process
-from organella.model.core.settings import Settings
-from organella.model.measure import DEFAULT
-from organella.control.run.sink import ParquetSink
-from organella.model.sources import FolderSource
+from organella.run.process import process
+from organella.model.settings import Settings
+from organella.measure import DEFAULT
+from organella.run.sink import ParquetSink
+from organella.sources import FolderSource
 from pathlib import Path
-from organella.model.report.column_descriptions import description_of, metrics_markdown
+from organella.model.column_descriptions import description_of, metrics_markdown
 from organella.cli.colours import colours_from_file
-from organella.model.report.file import read_report, set_description
-from organella.model.report.file import read_report, recolour
+from organella.report.file import read_report, set_description
+from organella.report.file import read_report, recolour
 import shutil
-from organella.model.report.file import merge_reports, read_report
-from organella.model.report.file import merge_reports
+from organella.report.file import merge_reports, read_report
+from organella.report.file import merge_reports
 
 
 @pytest.fixture(scope="module")
@@ -52,7 +52,7 @@ def test_column_meanings_in_footer_and_field(written):
 def test_every_column_is_described(written):
     assert [c for c in pl.read_parquet(written).columns if not description_of(c)] == []
     assert (Path(__file__).parent.parent / "docs" / "metrics.md").read_text() == metrics_markdown(), \
-        "regenerate it: python -m organella.model.report.column_descriptions docs/metrics.md"
+        "regenerate it: python -m organella.model.column_descriptions docs/metrics.md"
 
 
 def test_colour_file_colours_named_structures(written):

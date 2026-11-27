@@ -4,7 +4,7 @@ import pytest
 
 import synthetic
 import json
-from organella.model.report.file import read_report
+from organella.report.file import read_report
 
 
 @pytest.mark.parametrize("dimension", ["2d", "3d"])

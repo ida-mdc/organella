@@ -5,7 +5,7 @@ import pytest
 from click.testing import CliRunner
 
 from organella.cli import main
-from organella.model.report.file import read_report
+from organella.report.file import read_report
 import numpy as np, tifffile
 import organella
 import dask

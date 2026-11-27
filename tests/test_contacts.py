@@ -2,11 +2,11 @@ import dask.array as da
 import numpy as np
 from scipy import ndimage
 
-from organella.model.core import VoxelSize
-from organella.model.measure.contacts import lazy_gaps, merged
-from organella.model.measure.windows import compute_in_batches
-from organella.model.measure import contacts
-from organella.model.measure.contacts import _gaps_around
+from organella.model import VoxelSize
+from organella.measure.contacts import lazy_gaps, merged
+from organella.measure.windows import compute_in_batches
+from organella.measure import contacts
+from organella.measure.contacts import _gaps_around
 
 
 def brute_force(labels, spacing, max_gap):

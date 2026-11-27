@@ -2,26 +2,26 @@
 
 ```text
 src/organella/
-  model/      what the data is and what is measured on it
-    core/       the nouns and what passes between steps: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef and SampleSource. No files, no formats.
-    measure/    one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
-    sources/    folders of TIFFs, Zarr/N5 stores, and the cell masks `organella cells` writes -> Sample
-    cells/      cutting the cells of a volume apart, and the object folders that describe them
-    report/     the form of a report: file.py (read, write, merge), footer.py (RunInfo, the footer), column descriptions
-    geometry/   the form of the geometry file (file.py, rows.py), surfaces, levels of detail, tilesets, skeleton and tube payloads, the meshing workers
-  control/    what starts a run
-    run/        process() and the parts that let it resume; sink.py writes the report, geometry.py and multires.py write the geometry
+  model/      the nouns and what passes between steps: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef and SampleSource,
+              and the text of every column (column_descriptions.py). No files, no formats, no algorithms.
+  progress.py the lines in the log that say where a long run is
+  measure/    the analysis: one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
+  sources/    reading: folders of TIFFs, Zarr/N5 stores, the cell masks `organella cells` writes, and what a batch holds from its headers -> Sample
+  report/     the report file: read, write, merge, and its footer
+  cells/      cutting the cells of a volume apart (derive.py), and the object folders that describe them
+  geometry/   the geometry file, surfaces, levels of detail, tilesets (multires.py builds them), skeleton and tube payloads, the meshing workers
+  run/        what starts a run: process() and the parts that let it resume; sink.py writes the report, geometry.py the geometry
   viewer/     the report page, the only view; see below
-  cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, tools.py
+  cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, view.py, reports.py, pyramids.py; group.py loads each when it is used
 tools/viewer/ node checks the viewer tests run
 tools/import_graph.py   the import rule below, checked by tests/test_layers.py
 examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
 
-Dependencies point inward, layer by layer (the model and control folders hold these packages):
+Dependencies point inward, layer by layer:
 
-- `core` imports nothing of ours.
-- `measure`, `sources` and `report` import `core`.
+- `model` imports nothing of ours, and neither does `progress`.
+- `measure`, `sources` and `report` import those.
 - `cells` and `geometry` import those.
 - `run` imports all of the above; `viewer` comes after it, and `cli`, which starts everything, last.
 
@@ -45,7 +45,7 @@ clipped to its object mask, handed to every `Measurement` in turn, and the rows 
 | `distance_*`, `baseline_*` | `measure/distances.py` on `distance_field.py` | `distances.py` |
 
 What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
-(`python -m organella.model.report.column_descriptions docs/metrics.md`).
+(`python -m organella.model.column_descriptions docs/metrics.md`).
 
 ## Adding a metric per instance
 

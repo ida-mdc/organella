@@ -6,17 +6,17 @@ import polars as pl
 import pytest
 import SimpleITK as sitk
 
-from organella.control.run.process import process
-from organella.model.core.source import SampleRef
-from organella.model.core.settings import Settings, parse_geometry_as
-from organella.model.core import Kind, Sample, Structure, VoxelSize
-from organella.model.geometry.rows import ellipsoid_of
-from organella.control.run.geometry import FILENAME, GeometryWriter
-from organella.model.measure import DEFAULT
-from organella.model.measure.per_label import counts_and_centroids
-from organella.control.run.sink import ParquetSink
+from organella.run.process import process
+from organella.model.source import SampleRef
+from organella.model.settings import Settings, parse_geometry_as
+from organella.model import Kind, Sample, Structure, VoxelSize
+from organella.geometry.rows import ellipsoid_of
+from organella.run.geometry import FILENAME, GeometryWriter
+from organella.measure import DEFAULT
+from organella.measure.per_label import counts_and_centroids
+from organella.run.sink import ParquetSink
 from test_payloads import decode
-from organella.control.run import geometry as writer
+from organella.run import geometry as writer
 
 
 class OneSample:

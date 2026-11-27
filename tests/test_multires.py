@@ -11,23 +11,23 @@ import polars as pl
 import pytest
 from skimage.measure import marching_cubes
 
-from organella.model.geometry import levels as mesh_levels
-from organella.control.run import multires
-from organella.model.geometry.archive import INDEX_NAME, read_3tz, write_3tz
-from organella.model.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.model.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
+from organella.geometry import levels as mesh_levels
+from organella.geometry import multires
+from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
+from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
 import dask.array as da
 from test_geometry import OneSample
-from organella.control.run.process import process
-from organella.model.core.settings import Settings, parse_geometry_as
-from organella.model.core import Kind, Sample, Structure, VoxelSize
-from organella.control.run.geometry import FILENAME, GeometryWriter
-from organella.model.measure import DEFAULT
-from organella.control.run.sink import ParquetSink
+from organella.run.process import process
+from organella.model.settings import Settings, parse_geometry_as
+from organella.model import Kind, Sample, Structure, VoxelSize
+from organella.run.geometry import FILENAME, GeometryWriter
+from organella.measure import DEFAULT
+from organella.run.sink import ParquetSink
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from organella.model.geometry.surfaces import generate_mesh_levels
+from organella.geometry.surfaces import generate_mesh_levels
 import hashlib
 import zipfile
 

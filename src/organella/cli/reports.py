@@ -6,7 +6,7 @@ import click
 
 from organella.cli.colours import read_colours
 from organella.cli.group import UserError, main
-from organella.model.report.file import merge_reports, recolour, set_description
+from organella.report.file import merge_reports, recolour, set_description
 
 
 @main.command("merge")

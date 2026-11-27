@@ -8,12 +8,12 @@ import polars as pl
 import pytest
 from scipy import ndimage
 
-from organella.control.run.process import _measure
-from organella.model.core.settings import Settings
-from organella.model.core import Kind, Sample, Structure, VoxelSize
-from organella.model.measure import DEFAULT, Statistics
-from organella.model.measure.polarity import direction_counts
-from organella.model.measure.polarity import direction_reach
+from organella.run.process import _measure
+from organella.model.settings import Settings
+from organella.model import Kind, Sample, Structure, VoxelSize
+from organella.measure import DEFAULT, Statistics
+from organella.measure.polarity import direction_counts
+from organella.measure.polarity import direction_reach
 
 
 def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_um, mask=None) -> Sample:

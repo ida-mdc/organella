@@ -6,7 +6,7 @@ import zarr
 from click.testing import CliRunner
 
 from organella.cli import main
-from organella.model.report.file import read_report
+from organella.report.file import read_report
 from distributed import Client, LocalCluster
 from polars.testing import assert_frame_equal
 import sys

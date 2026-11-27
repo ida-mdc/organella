@@ -3,15 +3,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 import tifffile
-from organella.control.run.process import process
-from organella.model.core.settings import Settings
-from organella.model.measure import DEFAULT
-from organella.control.run.sink import ParquetSink
-from organella.model.sources import FolderSource
+from organella.run.process import process
+from organella.model.settings import Settings
+from organella.measure import DEFAULT
+from organella.run.sink import ParquetSink
+from organella.sources import FolderSource
 from click.testing import CliRunner
 import synthetic
 from organella.cli import main
-from organella.control.run import multires
+from organella.geometry import multires
 
 VOXEL_UM = (0.1, 0.02, 0.02)
 SHAPE = (48, 96, 96)

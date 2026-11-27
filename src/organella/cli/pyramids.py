@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 
 from organella.cli.group import UserError, main
-from organella.control.run.multires import improve_pyramids
+from organella.geometry.multires import improve_pyramids
 
 
 @main.command("pyramids")

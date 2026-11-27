@@ -1,0 +1,254 @@
+"""The tilesets of a structure's big meshes, built from their levels (see levels.py).
+
+A structure is one tileset, in ``tiles/<structure>.3tz`` under the object's folder: a 3D Tiles archive with a
+``tileset.json`` and a glb per fragment. Each vertex has the id of its instance (EXT_mesh_features).
+A whole-structure mask is a tileset of its own.
+The geometry file's ``multires`` column holds, per instance, the tileset's path, the instance's id and its bounding sphere.
+"""
+from __future__ import annotations
+
+import itertools
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pyarrow.parquet as pq
+
+from organella.geometry import archive
+from organella.geometry import workers
+from organella.geometry.levels import (COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level, cut_levels,
+                                             level_meshes, merged_levels, simplified_levels)
+from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.geometry.tileset import read_glb, tileset, write_tileset
+
+DIRNAME = "tiles"
+# Row key for the coarser meshes made from the distance field, until the levels are built.
+COARSER = "_coarser"
+
+def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
+    """The surface the geometry file keeps for a multires instance: the coarsest level, whole and not deflated."""
+    return quantised_payload(np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.uint32))
+
+
+def _is_big(row: dict, min_vertices: int) -> bool:
+    payload = row.get("surface")
+    if row.get("surface_kind") != "mesh" or not payload:
+        return False
+    vertices, _ = payload_counts(payload)
+    return vertices is not None and vertices >= min_vertices
+
+
+def is_mask(row: dict) -> bool:
+    return row.get("entity_kind") == "mask"
+
+
+def _tile_name(row: dict) -> str:
+    """The name of a structure's tileset, with ``_mask`` for the whole-structure mask."""
+    return f"{row['entity_name']}{'_mask' if is_mask(row) else ''}".replace("/", "_")
+
+
+def sphere(xyz: np.ndarray) -> dict:
+    """Centre and radius (µm) of the sphere around a mesh's bounding box."""
+    low, high = xyz.min(axis=0).astype(np.float64), xyz.max(axis=0).astype(np.float64)
+    return {"centre": ((low + high) / 2).tolist(), "radius": float(np.linalg.norm(high - low) / 2)}
+
+
+def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: list[Level]) -> None:
+    """Write the tileset of ``rows`` under ``folder`` and set each row's ``multires``.
+
+    ``rows`` are the instances of one structure, in the order the levels were cut. ``multires`` has the tileset path, the row's
+    feature id, the id count, the row's sphere (``centre``, ``radius``) and the tileset's (``tileset_centre``, ``tileset_radius``)."""
+    name = f"{DIRNAME}/{_tile_name(rows[0])}{archive.EXTENSION}"
+    whole = write_tileset(folder / name, levels)
+    for position, (row, sphere) in enumerate(zip(rows, spheres)):
+        row["multires"] = json.dumps({"tileset": name, "id": position, "count": len(rows), **sphere,
+                                      "tileset_centre": whole["centre"], "tileset_radius": whole["radius"]}, separators=(",", ":")).encode()
+
+
+def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
+                coarsest_vertices: int = COARSEST_VERTICES) -> int:
+    """Give every big mesh row levels of detail; return how many rows got them.
+
+    The big instances of a structure share one tileset; its mask has its own. Rows are changed in place:
+    ``multires`` gets the tileset path and ``surface`` the coarsest level. ``min_vertices`` of 0 turns it off.
+    """
+    done = 0
+    if min_vertices > 0:
+        groups: dict[tuple[str, bool], list[dict]] = {}
+        for row in rows:
+            if _is_big(row, min_vertices):
+                groups.setdefault((row["entity_name"], is_mask(row)), []).append(row)
+        # Several meshes at a time; each decimation runs in a worker process.
+        # A window of meshes at a time, to bound memory.
+        width = max(1, workers.pool_size())
+        with ThreadPoolExecutor(width) as threads:
+            for members in groups.values():
+                made = []
+                for start in range(0, len(members), 2 * width):
+                    window = members[start:start + 2 * width]
+                    stored_limit = MASK_STORED_VERTICES if is_mask(window[0]) else 0
+                    made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
+                                                                             row.pop(COARSER, None), stored_limit), window))
+                # A mesh with no coarser level stays one payload in the geometry file.
+                kept = [(row, ladder, stored) for row, (ladder, stored) in made if len(ladder) >= 2]
+                if not kept:
+                    continue
+                levels = cut_levels([ladder for _, ladder, _ in kept], fragment_vertices)
+                if len(kept) == 1:         # a mask, or one instance alone: its levels end where the volume's grids do, which can be big
+                    below = kept[0][1][min(len(levels), len(kept[0][1])) - 1][0]
+                    levels += simplified_levels(*kept[0][2], np.array(levels[0].origin), levels[0].cell_um[0], len(levels), levels[-1].error_um,
+                                                below, len(below))
+                store_levels([row for row, _, _ in kept], [sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
+                for row, _, (coarse_xyz, coarse_faces) in kept:
+                    row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
+                    done += 1
+    for row in rows:
+        row.pop(COARSER, None)     # dropped for rows that are not big, or when levels are off
+    return done
+
+
+_TILE = re.compile(r"^(\d+)_(-?\d+)_(-?\d+)_(-?\d+)\.glb$")
+
+
+def _read_tree(files: dict[str, bytes], described: dict) -> tuple[dict, dict, dict]:
+    """The tiles of a tileset by level: their cells, each level's error, and each tile's box."""
+    cells: dict[int, list[tuple[int, int, int]]] = {}
+    for file in files:
+        found = _TILE.match(file)
+        if found:
+            cells.setdefault(int(found[1]), []).append(tuple(int(v) for v in found.groups()[1:]))
+    errors, boxes = {}, {}
+    stack = list(described["root"].get("children", []))
+    while stack:
+        node = stack.pop()
+        found = _TILE.match(node["content"]["uri"])
+        errors[int(found[1])] = node["geometricError"]
+        boxes[(int(found[1]), tuple(int(v) for v in found.groups()[1:]))] = node["boundingVolume"]["box"]
+        stack += node.get("children", [])
+    return cells, errors, boxes
+
+
+def _old_levels(cells: dict, errors: dict, boxes: dict, top: int) -> tuple[list[Level], np.ndarray, float]:
+    """The levels a tileset has, as empty ``Level`` objects, and the grid they are on: its origin and the cell width at level 0.
+
+    A tile's box is its cell widened by 1%, so the origin and the width follow from one tile of the top level."""
+    cell = cells[top][0]
+    box = boxes[(top, cell)]
+    width = 2 * box[3] / 1.01
+    origin = np.array([box[0], box[1], box[2]]) - box[3] / 1.01 - np.array(cell) * width
+    side = width / 2 ** top
+    old = [Level(error_um=errors[l], origin=tuple(origin), cell_um=(side * 2 ** l,) * 3,
+                 fragments=[Fragment(c, b"", 0, 0) for c in sorted(cells[l])]) for l in sorted(cells)]
+    return old, origin, side
+
+
+# Marks tilesets whose merged levels keep an instance that is no bigger than its share (the first ones dropped the biggest).
+MERGED_KEEP_BIGGEST = "merged_keep_biggest"
+
+
+def _level_of(name: str) -> int:
+    return int(name.split("_", 1)[0])
+
+
+def _first_merged(files: dict[str, bytes], extras: dict) -> int:
+    """The level of a tileset's first merged level: the merged ones are the last ``extras['merged_levels']`` of its tiles."""
+    return max(_level_of(name) for name in files if _TILE.match(name)) - extras["merged_levels"] + 1
+
+
+def add_merged_levels(folder: Path) -> int:
+    """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many got them.
+
+    Built from what the folder already holds: each instance's coarsest mesh, which is the ``surface`` its geometry file keeps, and the
+    grid of the tileset's own tiles. The tiles that are there stay as they are; levels are added above them and the tileset is written
+    again. A tileset that has them already is left alone. A tileset of one mesh (a mask) gets levels made by simplifying its stored surface."""
+    table = pq.read_table(folder / "geometry.parquet", columns=["multires", "surface"]).to_pylist()
+    groups: dict[str, dict[int, bytes]] = {}
+    for row in table:
+        if row["multires"] and row["surface"]:
+            info = json.loads(row["multires"])
+            groups.setdefault(info["tileset"], {})[info["id"]] = row["surface"]
+    done = 0
+    for name, surfaces in groups.items():
+        path = folder / name
+        files = archive.read_3tz(path)
+        described = json.loads(files["tileset.json"])
+        extras = described["asset"].get("extras", {})
+        if extras.get("merged_levels") is not None:
+            # Levels from before the biggest instances were kept are made again; a mask's levels were never affected.
+            if len(surfaces) == 1 or extras.get(MERGED_KEEP_BIGGEST):
+                continue
+            first = _first_merged(files, extras)
+            files = {name: data for name, data in files.items() if not (_TILE.match(name) and _level_of(name) >= first)}
+        cells, errors, boxes = _read_tree(files, described)
+        top = max(cells)
+        old, origin, side = _old_levels(cells, errors, boxes, top)
+        meshes = [decode_quantised(surfaces[i]) for i in sorted(surfaces)]
+        if len(meshes) > 1:
+            new = merged_levels(meshes, origin, side, top + 1, errors[top])
+        else:
+            tiles = [read_glb(files[f"{top}_{'_'.join(map(str, cell))}.glb"])[0] for cell in cells[top]]
+            below = np.concatenate(tiles)
+            new = simplified_levels(*meshes[0], origin, side, top + 1, errors[top], below, len(below))
+        if not new:
+            continue
+        names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, level in enumerate(old + new) for f in level.fragments}
+        for l, level in enumerate(new, start=len(old)):
+            for fragment in level.fragments:
+                files[names[(l, fragment.cell)]] = fragment.tile
+        described = tileset(old + new, names, {**extras, "merged_levels": len(new), MERGED_KEEP_BIGGEST: True})
+        files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
+        archive.write_3tz(path, files)
+        done += 1
+    return done
+
+
+# Tiles of a level whose vertices stand for it when its distance from the next level is measured, and the cells round them that are read
+# from that next level.
+TILES_SAMPLED = 120
+
+
+def remeasure_errors(folder: Path) -> int:
+    """Give the levels of every tileset in one object's folder their measured error (see ``levels.deviation``); return how many changed.
+
+    The first level keeps its error, about a voxel. Each coarser level has that of the one before plus the distance from the finer level's
+    vertices (those of ``TILES_SAMPLED`` tiles, at random) to the coarser surface (the tiles round the same cells). The tiles stay as they are
+    and the tileset is written again. A tileset that has measured errors already is left alone."""
+    done = 0
+    rng = np.random.default_rng(0)
+    for path in sorted((folder / DIRNAME).glob(f"*{archive.EXTENSION}")):
+        files = archive.read_3tz(path)
+        described = json.loads(files["tileset.json"])
+        if described["asset"].get("extras", {}).get("errors") == "deviation":
+            continue
+        cells, errors, boxes = _read_tree(files, described)
+        top = max(cells)
+        if top == 0:
+            continue
+        old, origin, side = _old_levels(cells, errors, boxes, top)
+        measured = {0: errors[0]}
+        for level in range(1, top + 1):
+            fine = cells[level - 1]
+            picked = [fine[i] for i in rng.choice(len(fine), min(TILES_SAMPLED, len(fine)), replace=False)]
+            wanted = {tuple(c >> 1 for c in cell) for cell in picked}
+            wanted = {tuple(c + d for c, d in zip(cell, shift)) for cell in wanted for shift in itertools.product((-1, 0, 1), repeat=3)}
+            fine_xyz = np.concatenate([read_glb(files[f"{level - 1}_{'_'.join(map(str, cell))}.glb"])[0] for cell in picked])
+            parts = [read_glb(files[f"{level}_{'_'.join(map(str, cell))}.glb"]) for cell in sorted(wanted & set(cells[level]))]
+            starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
+            xyz = np.concatenate([x for x, _ in parts])
+            faces = np.concatenate([f + start for (_, f), start in zip(parts, starts)])
+            measured[level] = measured[level - 1] + deviation(fine_xyz, xyz, faces)
+        for level, error in measured.items():
+            old[level].error_um = error
+        names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, lv in enumerate(old) for f in lv.fragments}
+        extras = {**described["asset"].get("extras", {}), "errors": "deviation"}
+        files["tileset.json"] = json.dumps(tileset(old, names, extras), separators=(",", ":")).encode()
+        archive.write_3tz(path, files)
+        done += 1
+    return done
+
+
+def improve_pyramids(folder: Path) -> tuple[int, int]:
+    """``add_merged_levels`` and then ``remeasure_errors`` on one object's folder: how many tilesets got each."""
+    return add_merged_levels(folder), remeasure_errors(folder)

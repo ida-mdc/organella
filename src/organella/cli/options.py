@@ -6,14 +6,14 @@ from typing import Callable
 
 import click
 
-from organella.model.core.settings import Settings, SkeletonParams, parse_geometry_as
-from organella.model.core import normalised
+from organella.model.settings import Settings, SkeletonParams, parse_geometry_as
+from organella.model import normalised
 from organella.cli.group import UserError
 from organella.cli.colours import read_colours  # noqa: F401  (commands import it from here)
-from organella.model.sources import open_source
-from organella.model.sources.arrays import DEFAULT_CACHE_BYTES
-from organella.model.sources.survey import survey
-from organella.model.sources.label_map import read_label_map
+from organella.sources import open_source
+from organella.sources.arrays import DEFAULT_CACHE_BYTES
+from organella.sources.survey import survey
+from organella.sources.label_map import read_label_map
 
 
 def _names(_ctx, _param, value: str | None) -> frozenset[str]:

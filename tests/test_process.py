@@ -7,13 +7,13 @@ import tifffile
 from scipy import ndimage
 
 from conftest import VOXEL_UM
-from organella.control.run.process import process
-from organella.model.core.settings import Settings
-from organella.model.measure import DEFAULT
-from organella.control.run.sink import ParquetSink
-from organella.model.sources import FolderSource
+from organella.run.process import process
+from organella.model.settings import Settings
+from organella.measure import DEFAULT
+from organella.run.sink import ParquetSink
+from organella.sources import FolderSource
 import shutil
-from organella.control.run.geometry import GeometryWriter
+from organella.run.geometry import GeometryWriter
 
 
 @pytest.fixture(scope="module")

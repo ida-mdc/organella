@@ -18,7 +18,7 @@ SOURCE = Path(__file__).resolve().parent.parent / "src"
 # Packages from the innermost out. A package may import itself and any package listed before its own group, never a
 # package of its own group or a later one. This is the rule DEVELOPING.md states.
 LAYERS = [
-    ["core"],
+    ["model", "progress"],
     ["measure", "sources", "report"],
     ["cells", "geometry"],
     ["run"],
@@ -75,15 +75,9 @@ def edges(source: Path = SOURCE) -> dict[str, set[str]]:
     return graph
 
 
-# Folders that group packages by role (model, control) and are not packages themselves.
-ROLE_FOLDERS = {"model", "control"}
-
-
 def package_of(module: str) -> str:
-    """``organella.model.core.settings`` is in the package ``core``; ``organella.cli.group`` in ``cli``."""
+    """``organella.measure.distances`` is in the package ``measure``; ``organella.progress`` is a package of its own."""
     parts = module.split(".")[1:]
-    if parts and parts[0] in ROLE_FOLDERS:
-        parts = parts[1:]
     return parts[0] if parts else ""
 
 

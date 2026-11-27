@@ -1,6 +1,6 @@
 import pytest
 
-from organella.model.core.settings import Settings, parse_geometry_as
+from organella.model.settings import Settings, parse_geometry_as
 from organella.cli.options import settings_from
 
 

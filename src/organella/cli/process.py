@@ -10,18 +10,18 @@ import pyarrow.parquet as pq
 import click
 import dask
 
-from organella.control.run.process import process
+from organella.run.process import process
 from organella.cli.group import UserError, main
-from organella.model.geometry import workers
+from organella.geometry import workers
 from organella.cli.options import (
     check_structures, distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
-from organella.control.run.geometry import GeometryWriter
-from organella.model.measure import DEFAULT, Statistics
-from organella.model.report.file import STATS_KEY
-from organella.control.run.sink import ParquetSink
-from organella.control.run.parts import ParquetParts
+from organella.run.geometry import GeometryWriter
+from organella.measure import DEFAULT, Statistics
+from organella.report.file import STATS_KEY
+from organella.run.sink import ParquetSink
+from organella.run.parts import ParquetParts
 
 
 def parts_for(output: Path, resume: bool) -> ParquetParts:

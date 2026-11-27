@@ -4,17 +4,17 @@ import numpy as np
 import zarr
 
 import pytest
-from organella.model.sources import StoreSource, open_source
+from organella.sources import StoreSource, open_source
 import tifffile
 import struct
-from organella.model.sources.arrays import open_store_array
-from organella.model.measure.prepare import prepared
-from organella.model.core.settings import Settings
+from organella.sources.arrays import open_store_array
+from organella.measure.prepare import prepared
+from organella.model.settings import Settings
 from obstore.exceptions import GenericError
-from organella.model.sources.arrays import _Retried
+from organella.sources.arrays import _Retried
 from click.testing import CliRunner
 from organella.cli import main
-from organella.model.report.file import read_report
+from organella.report.file import read_report
 
 
 def test_a_store_manifest_opens_a_cropped_sample(tmp_path):

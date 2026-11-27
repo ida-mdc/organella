@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 import zarr
 
-from organella.model.cells.cut import cut_cells, declared_entities
-from organella.model.cells.derive import cells_at_scale, derive_cell_labels
-from organella.model.sources import open_source
+from organella.cells.cut import cut_cells, declared_entities
+from organella.cells.derive import cells_at_scale, derive_cell_labels
+from organella.sources import open_source
 from click.testing import CliRunner
 import organella.cli.cells as command
 from organella.cli import main

@@ -6,15 +6,15 @@ import pytest
 import SimpleITK as sitk
 import tifffile
 
-from organella.control.run.process import process
-from organella.model.core.settings import Settings
-from organella.model.core import Kind
-from organella.model.measure import DEFAULT
-from organella.control.run.sink import ParquetSink
-from organella.model.sources import FolderSource
-from organella.model.sources.label_map import read_label_map
-from organella.model.sources.folder import object_files
-from organella.model.sources.arrays import open_tiff
+from organella.run.process import process
+from organella.model.settings import Settings
+from organella.model import Kind
+from organella.measure import DEFAULT
+from organella.run.sink import ParquetSink
+from organella.sources import FolderSource
+from organella.sources.label_map import read_label_map
+from organella.sources.folder import object_files
+from organella.sources.arrays import open_tiff
 
 
 def write_nifti(path, array, spacing_mm=(2.0, 0.5, 0.5)):

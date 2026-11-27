@@ -1,6 +1,6 @@
 # What every column of a report means
 
-Generated from `src/organella/model/report/column_descriptions.py`; the report page shows the same text under each chart.
+Generated from `src/organella/model/column_descriptions.py`; the report page shows the same text under each chart.
 
 | Column | Meaning |
 | --- | --- |

@@ -2,7 +2,7 @@ import struct
 
 import numpy as np
 
-from organella.model.geometry.payloads import (
+from organella.geometry.payloads import (
     NARROW_INDEX_LIMIT, ellipsoid_payload, payload_counts, quantised_payload, skeleton_payload, smooth_centre_line,
     tube_payload,
 )
