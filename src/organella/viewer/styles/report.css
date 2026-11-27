@@ -738,11 +738,10 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 #overview-table-wrap td:first-child, #overview-table-wrap td:nth-child(2) { white-space: nowrap; }
 .diff-axis .sides > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-/* The first load: no cards and no round cell, only the figure, which breathes and glows, the name and the subtitle, and what is being read below. */
+/* The first load: no cards, the name and subtitle on top, the figure with three dots circling her, and what is being read below. */
 #landing.loading .landing-inner { grid-template-columns: minmax(0, 34rem); justify-content: center; text-align: center;
-  grid-template-areas: "fig" "head" "form"; row-gap: 1rem; }
-#landing.loading .masthead-figure { display: block; justify-self: center; width: 190px;
-  animation: figure-breathe 2.6s ease-in-out infinite; }
+  grid-template-areas: "head" "fig" "form"; row-gap: 1.2rem; }
+#landing.loading .masthead-figure { display: block; justify-self: center; width: 120px; filter: none; }
 #landing.loading .masthead-words { flex-direction: column; align-items: center; row-gap: .25rem; }
 #landing.loading .feature-chips, #landing.loading #landing-commands, #landing.loading #landing-error { display: none !important; }
 #landing.loading #landing-loading { display: block !important; }
@@ -751,11 +750,15 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 #landing.loading .loading-cell { display: none; }
 #landing.loading #landing-loading .card-title { font-weight: 500; letter-spacing: 0; color: var(--ink-2); margin-bottom: .2rem; }
 #landing.loading #landing-loading .card-detail { font-size: .8rem; color: var(--ink-3); }
-@keyframes figure-breathe {
-  0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 6px 22px rgba(47, 107, 255, .22)); }
-  50% { transform: translateY(-7px) scale(1.035); filter: drop-shadow(0 12px 38px rgba(19, 178, 122, .42)); }
-}
-@media (prefers-reduced-motion: reduce) { #landing.loading .masthead-figure { animation: none; } }
+.loading-orbit { display: none; }
+#landing.loading .loading-orbit { display: block; grid-area: fig; justify-self: center; align-self: center; position: relative;
+  width: 260px; height: 260px; animation: orbit 7s linear infinite; pointer-events: none; }
+.loading-orbit i { position: absolute; left: 50%; top: 50%; border-radius: 50%; }
+.loading-orbit i:nth-child(1) { width: 14px; height: 14px; margin: -7px; background: #6a4dff; transform: rotate(0deg) translateY(-130px); }
+.loading-orbit i:nth-child(2) { width: 10px; height: 10px; margin: -5px; background: #13b27a; transform: rotate(120deg) translateY(-130px); }
+.loading-orbit i:nth-child(3) { width: 8px; height: 8px; margin: -4px; background: #e8b23a; transform: rotate(240deg) translateY(-130px); }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #landing.loading .loading-orbit { animation: none; } }
 
 .diff-key { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem 1.5rem; font-size: .8rem; color: var(--ink-2); margin: 0 0 .8rem; }
 .diff-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: .35rem; }

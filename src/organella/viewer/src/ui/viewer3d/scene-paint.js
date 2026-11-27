@@ -339,6 +339,26 @@ function sceneAddInstances(ctx, stage, style) {
   if (faintOutlines) {
     stage.scene.add(drawnLines(THREE, faintOutlines, 0.3));
   }
+  sceneAddFocusBox(ctx, stage, style);
+}
+
+/** A box round the instance a chart's dot picked out, drawn over everything so a small one can be found. */
+function sceneAddFocusBox(ctx, stage, style) {
+  var focus = scene.state.focus;
+  if (!focus || focus.object !== scene.state.objectId) return;
+  var item = ctx.loaded.instances.find(function(i){ return i.entity === focus.entity && String(i.label) === focus.label; });
+  if (!item || !item.geometry.positions.length) return;
+  var THREE = stage.THREE, p = item.geometry.positions, shift = style.asItem(item).offset || [0, 0, 0];
+  var box = new THREE.Box3();
+  for (var i = 0; i + 2 < p.length; i += 3) box.expandByPoint(new THREE.Vector3(p[i] + shift[0], p[i + 1] + shift[1], p[i + 2] + shift[2]));
+  // A margin of a tenth of the cell's own extent, at least, so a speck is not drawn as a point.
+  var cell = new THREE.Box3().setFromObject(stage.scene), reach = cell.isEmpty() ? 0 : cell.getSize(new THREE.Vector3()).length();
+  box.expandByVector(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(reach * 0.01, box.getSize(new THREE.Vector3()).length() * 0.15)));
+  var helper = new THREE.Box3Helper(box, 0x111827);
+  helper.material.depthTest = false;
+  helper.material.transparent = true;
+  helper.renderOrder = 10;
+  stage.scene.add(helper);
 }
 
 /** The middle of a geometry's bounding box. */

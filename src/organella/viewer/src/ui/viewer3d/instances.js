@@ -291,7 +291,7 @@ function renderGallery(container, entity, rowType, opts) {
         caption.textContent = name + ' · ' + (isFinite(value) ? value.toPrecision(3) : '-');
         caption.title = owner + ': ' + labelFor(state.metric) + ' ' + value;
         card.append(thumb, caption);
-        var skeleton = decodePayload(row.skeleton, 2);
+        var skeleton = skeletonLine(row.skeleton);
         var item = { geometry: drawable.geometry, flat: drawable.flat, skeleton: skeleton,
                      levels: levelsOf(row.multires), meshes: object && object.meshes };
         card.addEventListener('click', (function(item, title, value) {

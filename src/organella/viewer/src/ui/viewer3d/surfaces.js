@@ -172,6 +172,29 @@ function polylineTangents(points) {
   return tangents;
 }
 
+/** A skeleton's line, without the voxel staircase: nodes with two neighbours are moved toward the middle of those two, as the tube's centre line is when
+ *  it is written; junctions and tips stay. The same relaxation, so the line lies along the tube. */
+function skeletonLine(bytes) {
+  var line = decodePayload(bytes, 2);
+  if (!line) return null;
+  var p = line.positions, idx = line.indices, n = p.length / 3, nextTo = [];
+  for (var i = 0; i < n; i++) nextTo.push([]);
+  for (var e = 0; e + 1 < idx.length; e += 2) { nextTo[idx[e]].push(idx[e + 1]); nextTo[idx[e + 1]].push(idx[e]); }
+  var moving = [];
+  for (var v = 0; v < n; v++) if (nextTo[v].length === 2) moving.push(v);
+  var q = new Float32Array(p.length);
+  for (var pass = 0; pass < 10; pass++) {
+    q.set(p);
+    moving.forEach(function(v) {
+      var a = nextTo[v][0] * 3, b = nextTo[v][1] * 3;
+      for (var k = 0; k < 3; k++) q[v * 3 + k] = p[v * 3 + k] + 0.5 * ((p[a + k] + p[b + k]) / 2 - p[v * 3 + k]);
+    });
+    var t = p; p = q; q = t;
+  }
+  line.positions = p;
+  return line;
+}
+
 /** The polylines of a skeleton graph: each runs between nodes that are not simple joins. */
 function skeletonPaths(nIndices, indices, nVerts) {
   var neighbours = [];
