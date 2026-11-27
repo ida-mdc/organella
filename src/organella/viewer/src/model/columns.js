@@ -1,6 +1,8 @@
 // Which columns of the instance table are what. The wide distance columns are built here (see distColumnsFor), so a distance is never sniffed from a name.
 var NEVER_A_METRIC = new Set(['object_id','group_id','entity_name','entity_kind','label_id',
-  'spatial_dims','polar_nz','polar_ny','polar_nx','polar_az_deg','polar_el_deg','polar_angle_deg']);
+  'spatial_dims','polar_nz','polar_ny','polar_nx','polar_az_deg','polar_el_deg','polar_angle_deg',
+  // Where an instance sits in the volume: a position, not a property of the instance.
+  'centroid_x_um','centroid_y_um','centroid_z_um']);
 
 function distColSet() {
   // The nearest of the same structure is a distance, so it is not a shape metric.
