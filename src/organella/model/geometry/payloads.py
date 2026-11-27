@@ -69,7 +69,6 @@ def skeleton_payload(vertices: np.ndarray, edges: np.ndarray) -> bytes:
     if vertices.shape[1] == 2:  # a plane: (Y, X) becomes (X, Y, 0), the frame the outlines use
         xyz = np.column_stack([vertices[:, 1], vertices[:, 0], np.zeros(len(vertices))])
     else:
-        vertices, _ = smooth_centre_line(vertices, edges, np.zeros(len(vertices), np.float32))
         xyz = np.column_stack([vertices[:, 2], vertices[:, 1], vertices[:, 0]])
     return quantised_payload(xyz.astype(np.float32), edges)
 

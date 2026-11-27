@@ -12,6 +12,15 @@ function pinToViewer(spec, index) {
   renderScene();
 }
 
+/** Show a structure connected or not to another in the viewer, at the gap it was last set to (a tenth of the recorded range to begin with). */
+function showConnected(entity, target) {
+  var spec = connectedSpec(entity, distColumnsFor(target).min);
+  if (scene.state.connectGaps[entity] == null) scene.state.connectGaps[entity] = connectTop(entity, target) * 0.1;
+  if (scene.state.explain && explainKey(scene.state.explain) === explainKey(spec)) return renderScene();
+  scene.state.explain = null;
+  pinToViewer(spec);
+}
+
 /** Called when the viewer docks beside the charts or leaves; the page redraws what depends on that. */
 var dockChangeListeners = [];
 
@@ -54,6 +63,7 @@ function renderDockStatus() {
 
 /** Draw the viewer for the object on show and the chart pinned, if any. Called whenever the page redraws, and by a pin. */
 async function renderScene() {
+  saveUrlState();
   var ctx = sceneBegin();
   if (!sceneChooseObject(ctx)) return;
   sceneAcquireStage(ctx);
@@ -266,8 +276,17 @@ function sceneBuildControls(ctx, summary) {
   if (!report.planar) ctx.controls.appendChild(sceneRotateButton());
   var colourings = ['entity', 'metric'];
   if (summary.widestGap !== null) colourings.push('group');
-  if (ctx.explain && ctx.explain.connected) colourings.push('connected');
+  var connectable = connectChoices(), connectables = Object.keys(connectable);
+  if (connectables.length) colourings.push('connected');
   ctx.controls.appendChild(selector('Colour by', colourings, scene.state.colourBy, function(value) {
+    if (value === 'connected') {
+      var entity = ctx.explain && connectable[ctx.explain.entity] ? ctx.explain.entity : connectables[0];
+      var target = ctx.explain && ctx.explain.connected && connectable[entity].indexOf(targetOfColumn(ctx.explain.metric)) >= 0
+        ? targetOfColumn(ctx.explain.metric) : connectable[entity][0];
+      scene.state.explain = null;
+      showConnected(entity, target);
+      return;
+    }
     scene.state.colourBy = value;
     changed(function() {
       sceneBuildControls(ctx, summary);
@@ -276,6 +295,23 @@ function sceneBuildControls(ctx, summary) {
     });
   }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group'], ['connected', 'connected or not']])));
 
+  if (ctx.explain && ctx.explain.connected && connectable[ctx.explain.entity]) {
+    var from = ctx.explain.entity, to = targetOfColumn(ctx.explain.metric);
+    ctx.controls.appendChild(selector('Structure', connectables, from, function(value) {
+      showConnected(value, connectable[value].indexOf(to) >= 0 ? to : connectable[value][0]);
+    }));
+    ctx.controls.appendChild(selector('Connected to', connectable[from], to, function(value){ showConnected(from, value); }));
+    var top = connectTop(from, to);
+    ctx.controls.appendChild(slider('Within', {
+      min: 0, max: top, step: top / 200 || 0.001, value: Math.min(top, scene.state.connectGaps[from] || 0),
+      format: function(v){ return v.toPrecision(3) + ' µm'; }
+    }, function(value) {
+      scene.state.connectGaps[from] = value;
+      scenePaint(ctx);
+      sceneWriteExplain(ctx);
+      saveUrlState();
+    }));
+  }
   if (scene.state.colourBy === 'metric') {
     var metrics = ctx.metrics.indexOf(scene.state.metric) < 0 ? ctx.metrics.concat([scene.state.metric]) : ctx.metrics;
     ctx.controls.appendChild(selector('Metric', metrics, scene.state.metric, function(value) {

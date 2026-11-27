@@ -78,6 +78,10 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 
 |  |  |
 | --- | --- |
+| `--source ARRAY` | The image array, without a scale level, e.g. `em/fibsem-uint16`. |
+| `--membrane ARRAY` | The plasma membrane, e.g. `labels/pm_seg`. A thin surface is enough. |
+| `--seed ARRAY` | One blob per cell, e.g. `labels/nucleus_seg`. |
+| `--outside ARRAY` | The space around the cells, e.g. `labels/ecs_seg`. Optional. |
 | `--entity NAME=ARRAY` | A structure to measure in every cell, repeatable, without a scale level. |
 | `--instances NAMES` | Structures that are sets of instances (labels in every cell). |
 | `--masks NAMES` | Structures that are one region each, not a set of instances. |
@@ -89,3 +93,15 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 | `--wall-voxels N` | How far the membrane is thickened, in voxels at `--mask-scale`. Default 3. |
 | `--max-membrane-um D` | Nothing further than this from a membrane is part of a cell. Default 0: off, because it clips the middle of a cell the volume cuts off. |
 | `--drop-edge` | Leave out cells the volume cuts off. They are kept and marked in their manifest by default. |
+
+
+# The other commands
+
+| | |
+| --- | --- |
+| `organella dry-run DIR` | `-p`, `--object-mask` and `--voxel-size-um` as for `process`. |
+| `organella mesh DIR -o OUTDIR` | The input, skeleton and geometry options of `process` (everything under *Geometry*, `--skeletons` and its tuning, `--threads`, `--mesh-workers`, `--scheduler`). It measures nothing else and writes no report. |
+| `organella merge REPORTS... -o FILE` | `-o` only. |
+| `organella pyramids FOLDER...` | `-j, --jobs N`: objects worked on at once. Default 1. |
+| `organella view REPORT` | `--port N`, default 8052; `--no-browser`. |
+| `organella -v` | Before any command: a traceback for every failed object. Also `ORGANELLA_VERBOSE=1`. |

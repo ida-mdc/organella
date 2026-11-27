@@ -105,6 +105,29 @@ function connectedSpec(entity, col) {
   return spec;
 }
 
+/** Which structures can be shown connected or not, and to which: `{ structure: [targets] }`, from the distances the instances carry. */
+function connectChoices() {
+  var found = {};
+  report.instances.forEach(function(r) {
+    report.distTargets.forEach(function(t) {
+      var col = distColumnsFor(t).min;
+      if (r[col] == null || !isFinite(r[col])) return;
+      var mine = found[r.entity_name] = found[r.entity_name] || [];
+      if (mine.indexOf(t) < 0) mine.push(t);
+    });
+  });
+  return found;
+}
+
+/** The furthest recorded distance of a structure's instances to a target, which is where the gap slider ends. */
+function connectTop(entity, target) {
+  var col = distColumnsFor(target).min, top = 0;
+  report.instances.forEach(function(r) {
+    if (r.entity_name === entity && r[col] != null && isFinite(r[col]) && r[col] > top) top = r[col];
+  });
+  return top;
+}
+
 /** The distance in µm below which a connected view counts an instance as connected: the one set on the page. */
 function connectedGapUm(spec) {
   var gap = scene.state.connectGaps[spec.entity];

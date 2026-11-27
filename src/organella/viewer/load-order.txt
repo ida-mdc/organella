@@ -67,5 +67,6 @@ ui/sections/structures
 ui/app/boot
 ui/app/file-loading
 ui/app/filters
+ui/app/url-state
 ui/app/layout
 ui/app/start

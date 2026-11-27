@@ -64,7 +64,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
     gapEl.step = top / 200 || 0.001;
     if (choice.gap == null || choice.gap > top || choice.target !== choice.fitted) {
       // Opens tight, near "touching": opening at the furthest distance would call everything connected.
-      choice.gap = top * 0.1;
+      choice.gap = scene.state.connectGaps[ent] != null ? Math.min(top, scene.state.connectGaps[ent]) : top * 0.1;
     }
     choice.fitted = choice.target;
     gapEl.value = choice.gap;
@@ -76,6 +76,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
     pick('gap-value').textContent = fmtGap(choice.gap);
     if (document.activeElement !== pick('gap-num')) pick('gap-num').value = +(+choice.gap).toPrecision(3);
     scene.state.connectGaps[ent] = choice.gap;
+    saveUrlState();
     // The viewer shows connected or not at this gap: it follows the slider.
     if (scene.ctx && scene.ctx.loaded && scene.ctx.explain && scene.ctx.explain.connected && scene.ctx.explain.entity === ent) {
       scenePaint(scene.ctx);
@@ -112,22 +113,22 @@ function renderConnected(host, rows, ent, dCols, facets) {
 
     // A measurement of the two kinds side by side: is what is connected different?
     if (choice.metric) {
-      var parts = [['connected', 1, CS.ink], ['not connected', 0, CS.ink3]].map(function(p) {
-        var mine = measured.filter(function(r){ return r.__connected === p[1]; });
-        var values = [], valueIds = [], byObject = {};
-        mine.forEach(function(r) {
-          var v = r[choice.metric];
-          if (v == null || !isFinite(v)) return;
-          values.push(v);
-          valueIds.push(String(r.object_id));
-          (byObject[r.object_id] = byObject[r.object_id] || []).push(v);
+      // Connected and not connected side by side; with groups (or objects) as facets, one such pair per facet, the not-connected one paler.
+      var metric = choice.metric;
+      var withState = function(flag) {
+        return facets.valuesOf(measured.filter(function(r){ return r.__connected === flag; }), metric, fallback);
+      };
+      var yes = withState(1), no = withState(0), parts = [];
+      if (facets.many) {
+        facets.split(measured, fallback).forEach(function(f) {
+          var a = yes.find(function(x){ return x.name === f.name; }), b = no.find(function(x){ return x.name === f.name; });
+          if (a) parts.push(Object.assign({}, a, { label: f.label + ' connected', tick: f.label + '<br>connected', color: f.color }));
+          if (b) parts.push(Object.assign({}, b, { label: f.label + ' not connected', tick: f.label + '<br>not', color: withAlpha(f.color, 0.5) }));
         });
-        return { name: p[0], label: p[0], color: p[2], values: values, valueIds: valueIds,
-                 unitIds: Object.keys(byObject),
-                 units: Object.keys(byObject).map(function(id) {
-                   return quantileSorted(byObject[id].slice().sort(function(a, b){ return a - b; }), 0.5);
-                 }) };
-      });
+      } else {
+        yes.forEach(function(a){ parts.push(Object.assign({}, a, { name: 'connected', label: 'connected', color: CS.ink })); });
+        no.forEach(function(b){ parts.push(Object.assign({}, b, { name: 'not connected', label: 'not connected', color: CS.ink3 })); });
+      }
       distributionPanel(charts, {
         series: parts, title: panelTitle(ent, axisColLabel(choice.metric)) + ': connected vs not',
         unit: axisColUnit(choice.metric) || null, noun: ent, width: 300, height: 268, explain: connectedSpec(ent, choice.target)

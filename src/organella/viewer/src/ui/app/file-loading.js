@@ -65,6 +65,7 @@ function resetLoadState() {
   paletteReset();
   contactsReset();
   pinSpec(null);
+  urlSceneReset();
   scene.state.objectId = null;
   view.only = ''; view.statsEntity = null;
   view.polarRef = null; view.polarFold = null; view.polarHidden = {};
@@ -185,8 +186,10 @@ function loadFromUrl(url) {
 /** Say how many objects have geometry now, and redraw the two sections that use it. */
 function afterGeometry() {
   setText('geom-info', report.geometry.length + ' ' + noun(report.geometry.length !== 1) + ' with geometry');
+  applyUrlScene();
   renderScene();
   renderEntityStats();
+  pinFromUrl();
 }
 
 /** Take a handed-over geometry folder, then redraw the two sections that use it. */
@@ -215,6 +218,7 @@ function onLoaded() {
   var geomBtn = document.getElementById('geom-btn');
   if (objectsClaimingGeometry().length) geomBtn.classList.remove('d-none');
   initFilters();
+  applyUrlView();
   renderAll();
   // With a base URL the geometry is read without choosing a folder (`organella view`). A report read from a URL looks beside itself for the `--with-mesh` folder.
   var base = new URLSearchParams(window.location.search).get('geometry')

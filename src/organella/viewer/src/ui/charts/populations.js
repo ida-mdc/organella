@@ -57,20 +57,20 @@ function boxTraces(f) {
   // Quartiles of a handful of numbers say nothing: draw the numbers themselves, and the median as a bar across them.
   if (sum.n <= FEW_VALUES) {
     var sorted = f.values.slice().sort(function(a, b){ return a - b; });
-    return [{ type:'scatter', mode:'markers', x:f.values.map(function(){ return f.label; }), y:f.values,
+    return [{ type:'scatter', mode:'markers', x:f.values.map(function(){ return f.tick || f.label; }), y:f.values,
       customdata: ids, text: ids ? ids.map(pointText) : undefined,
       marker:{ color:f.color, size:9, line:{ color:CS.ink, width:1 } }, showlegend:false,
       hovertemplate: ids ? '%{text}: %{y:.3g}<extra>' + f.name + ' (click to show)</extra>' : '%{y:.3g}<extra>' + f.name + '</extra>' },
-      { type:'scatter', mode:'markers', x:[f.label], y:[quantileSorted(sorted, 0.5)], showlegend:false, hoverinfo:'skip',
+      { type:'scatter', mode:'markers', x:[f.tick || f.label], y:[quantileSorted(sorted, 0.5)], showlegend:false, hoverinfo:'skip',
         marker:{ symbol:'line-ew', size:30, color:f.color, line:{ color:f.color, width:2.5 } } }];
   }
-  var box = { type:'box', name:f.label, x:[f.label], q1:[sum.q1], median:[sum.median], q3:[sum.q3],
+  var box = { type:'box', name:f.label, x:[f.tick || f.label], q1:[sum.q1], median:[sum.median], q3:[sum.q3],
     lowerfence:[sum.low], upperfence:[sum.high], marker:{ color:f.color }, line:{ color:f.color }, showlegend:false,
     hovertemplate:tip };
   var traces = [box];
   if (sum.outliers.length) {
     var named = !!f.valueIds;
-    traces.push({ type:'scatter', mode:'markers', x:sum.outliers.map(function(){ return f.label; }), y:sum.outliers,
+    traces.push({ type:'scatter', mode:'markers', x:sum.outliers.map(function(){ return f.tick || f.label; }), y:sum.outliers,
       customdata: named ? sum.outlierIds : undefined,
       text: named ? sum.outlierIds.map(pointText) : undefined,
       marker:{ color:f.color, size:6 }, showlegend:false,
@@ -123,7 +123,7 @@ function distributionPanel(host, opts) {
 
   if (bars) {
     traces = [{ type:'bar', width: series.map(function(){ return 0.4; }),
-      x: series.map(function(f){ return f.label; }),
+      x: series.map(function(f){ return f.tick || f.label; }),
       customdata: series.map(function(f){ return f.name; }),
       y: series.map(function(f){ return f.values[0]; }),
       marker:{ color: series.map(function(f){ return f.color; }) },

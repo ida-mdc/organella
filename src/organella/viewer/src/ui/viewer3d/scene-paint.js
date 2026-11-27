@@ -447,6 +447,7 @@ function sceneTriangles(ctx) {
 
 /** Paint what is loaded, with the current colouring and explode factor. */
 function scenePaint(ctx) {
+  saveUrlState();
   var stage = scene.stage;
   if (!stage || !ctx.loaded || !ctx.isLatest()) return;
   tilesReset(stage);

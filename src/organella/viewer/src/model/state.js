@@ -64,7 +64,6 @@ var view = {
   plotStyle: 'distribution',
   // Mann-Whitney between facets, on the objects behind a facet (see pairwiseSignificance).
   significance: true,
-  // Objects picked on the cells plot (ids), and, once "only these" is pressed, the set everything else is narrowed to (null: all).
   // What "where do they differ" compares: one group against another, or against all the others.
   contrast: { a: '', b: '' },
   statsEntity: null,
@@ -77,4 +76,7 @@ var view = {
 };
 
 /** Things the page layer fills in so that sections below it can ask for a redraw: `redraw(notice)` draws every section again. */
-var pageHooks = { redraw: function(){}, differences: function(){} };
+var pageHooks = { redraw: function(){}, differences: function(){}, urlState: function(){} };
+
+/** What the reader has set changed: the page address follows, so a link opens the same view. */
+function saveUrlState() { pageHooks.urlState(); }
