@@ -145,7 +145,7 @@ def check(report: Path, ndim: int) -> None:
 
     spec, rows = SPEC[ndim], pl.read_parquet(report)
     voxel, cell = np.array(spec["voxel"]), float(np.prod(spec["voxel"]))
-    axes, size = "zyx"[-ndim:], "area_um2" if ndim == 2 else "volume_um3"
+    axes, size = "zyx"[-ndim:], "area" if ndim == 2 else "volume"
     of = lambda kind: rows.filter(pl.col("row_type") == kind)
     expected = [(group, name) for group, names in OBJECTS.items() for name in names]
     objects = of("object").sort("object_id")
@@ -175,7 +175,7 @@ def check(report: Path, ndim: int) -> None:
             counts = ndimage.sum(labels > 0, labels, ids)
             assert np.allclose(instances[f"instance_{size}"].to_numpy(), np.array(counts) * cell), f"{name}/{structure}: {size}"
             centres = np.array(ndimage.center_of_mass(labels > 0, labels, ids)) * voxel
-            got = np.stack([instances[f"instance_centroid_{a}_um"].to_numpy() for a in axes], axis=1)
+            got = np.stack([instances[f"instance_centroid_{a}"].to_numpy() for a in axes], axis=1)
             assert np.allclose(got, centres, atol=1e-6), f"{name}/{structure}: centroids"
 
             # Distance to every other structure: exact below the reach, the reach where it is farther.
@@ -184,13 +184,13 @@ def check(report: Path, ndim: int) -> None:
                                                     & (pl.col("distance_target") == target)).sort("distance_label")
                 want = [min(float(ndimage.minimum(away[target], labels, i)), REACH_UM) for i in ids]
                 assert found["distance_label"].to_list() == ids, f"{name}/{structure} to {target}: instances"
-                assert np.allclose(found["distance_um"].to_numpy(), want, atol=1e-5), f"{name}/{structure}: distance to {target}"
+                assert np.allclose(found["distance"].to_numpy(), want, atol=1e-5), f"{name}/{structure}: distance to {target}"
 
             # Contacts: every pair the brute force finds, each at its gap, and no other (a pair within rounding of the
             # contact distance may go either way).
             truth = _contacts(labels, voxel)
             seen = mine(of("contact")).filter(pl.col("contact_entity") == structure)
-            got_pairs = {(a, b): g for a, b, g in zip(seen["contact_label_a"], seen["contact_label_b"], seen["contact_gap_um"])}
+            got_pairs = {(a, b): g for a, b, g in zip(seen["contact_label_a"], seen["contact_label_b"], seen["contact_gap"])}
             clear = {k for k, g in truth.items() if g < CONTACT_MAX_UM - 1e-4}
             assert clear <= got_pairs.keys() <= truth.keys(), f"{name}/{structure}: contact pairs differ by {set(got_pairs) ^ set(truth)}"
             assert all(abs(got_pairs[k] - truth[k]) < 1e-5 for k in got_pairs), f"{name}/{structure}: contact gaps"
@@ -198,7 +198,7 @@ def check(report: Path, ndim: int) -> None:
         # Skeletons on the mitochondria: at least half as long as the rod.
         rods = mine(of("instance")).filter((pl.col("instance_entity") == "mito") & (pl.col(f"instance_{size}") > 200 * cell))
         extent = {int(i): float(np.ptp(np.argwhere(arrays["mito"] == i) * voxel, axis=0).max()) for i in rods["instance_label"]}
-        for label, length, branches in zip(rods["instance_label"], rods["instance_length_um"], rods["instance_branches"]):
+        for label, length, branches in zip(rods["instance_label"], rods["instance_length"], rods["instance_branches"]):
             assert branches >= 1 and length >= 0.5 * extent[int(label)], f"{name}: skeleton of mito {label}: {branches}, {length}"
 
         # Geometry beside the report, a drawable row for nearly every instance.

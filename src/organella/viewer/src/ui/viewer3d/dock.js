@@ -304,7 +304,7 @@ function sceneBuildControls(ctx, summary) {
     var top = connectTop(from, to);
     ctx.controls.appendChild(slider('Within', {
       min: 0, max: top, step: top / 200 || 0.001, value: Math.min(top, scene.state.connectGaps[from] || 0),
-      format: function(v){ return v.toPrecision(3) + ' µm'; }
+      format: function(v){ return v.toPrecision(3) + ' ' + U.len; }
     }, function(value) {
       scene.state.connectGaps[from] = value;
       scenePaint(ctx);
@@ -326,7 +326,7 @@ function sceneBuildControls(ctx, summary) {
   if (scene.state.colourBy === 'group' && scene.state.maxGap) {
     ctx.controls.appendChild(slider('Gap ≤', {
       min: 0, max: scene.state.maxGap, step: scene.state.maxGap / 100, value: scene.state.gap,
-      format: function(v){ return v.toFixed(3) + ' µm'; }
+      format: function(v){ return v.toFixed(3) + ' ' + U.len; }
     }, function(value) {
       scene.state.gap = value;
       sceneDraw(ctx, false);

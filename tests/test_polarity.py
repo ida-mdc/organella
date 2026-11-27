@@ -8,7 +8,7 @@ from organella.measure.polarity import aspect_ratio, polarity
 
 def test_elevation_and_centre_direction():
     got = polarity(np.array([[2.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 3.0, 3.0]]))
-    assert got["polar_dist_um"].tolist() == [2.0, 0.0, np.hypot(3, 3)]
+    assert got["polar_dist"].tolist() == [2.0, 0.0, np.hypot(3, 3)]
     assert got["polar_el_deg"][0] == 90.0
     assert np.isnan(got["polar_nz"][1]) and np.isnan(got["polar_az_deg"][1])
     assert got["polar_az_deg"][2] == 45.0
@@ -16,7 +16,7 @@ def test_elevation_and_centre_direction():
 
 def test_a_plane_has_one_angle():
     got = polarity(np.array([[0.0, 1.0], [1.0, 0.0]]))
-    assert sorted(got) == ["polar_angle_deg", "polar_dist_um", "polar_nx", "polar_ny"]
+    assert sorted(got) == ["polar_angle_deg", "polar_dist", "polar_nx", "polar_ny"]
     assert got["polar_angle_deg"].tolist() == [0.0, 90.0]
 
 

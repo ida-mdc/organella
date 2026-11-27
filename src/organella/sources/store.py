@@ -95,9 +95,9 @@ class StoreSource:
 
     @staticmethod
     def _voxel_size(spec: dict, arrays: dict[str, str]) -> VoxelSize:
-        if "voxel_size_um" in spec:
-            return VoxelSize(tuple(spec["voxel_size_um"]))
+        if "voxel_size" in spec or "voxel_size_um" in spec:     # the second is the name before the unit became a field
+            return VoxelSize(tuple(spec.get("voxel_size") or spec["voxel_size_um"]), spec.get("unit", "um"))
         found = voxel_size_from_store(spec["store"], next(iter(arrays.values())))
         if found is None:
-            raise ValueError("no voxel_size_um in the manifest and no transform on the arrays")
+            raise ValueError("no voxel_size in the manifest and no transform on the arrays")
         return found

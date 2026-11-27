@@ -14,9 +14,9 @@ _TEXT, _INT, _FLOAT, _BLOB = pl.Utf8, pl.Int64, pl.Float64, pl.Binary
 # surface is can be read without decoding it.
 GEOMETRY_SCHEMA = {
     "object_id": _TEXT, "group_id": _TEXT, "entity_name": _TEXT, "entity_kind": _TEXT, "row_type": _TEXT, "label_id": _INT,
-    "spatial_dims": _INT, "volume_um3": _FLOAT, "surface_area_um2": _FLOAT, "sphericity": _FLOAT, "area_um2": _FLOAT,
-    "perimeter_um": _FLOAT, "circularity": _FLOAT, **{name: _FLOAT for name in CARRIED},
-    "entity_a": _TEXT, "label_a": _INT, "entity_b": _TEXT, "label_b": _INT, "gap_um": _FLOAT, "surface_kind": _TEXT,
+    "spatial_dims": _INT, "volume": _FLOAT, "surface_area": _FLOAT, "sphericity": _FLOAT, "area": _FLOAT,
+    "perimeter": _FLOAT, "circularity": _FLOAT, **{name: _FLOAT for name in CARRIED},
+    "entity_a": _TEXT, "label_a": _INT, "entity_b": _TEXT, "label_b": _INT, "gap": _FLOAT, "surface_kind": _TEXT,
     "surface_vertices": _INT, "surface_elements": _INT, "skeleton_vertices": _INT, "skeleton_edges": _INT,
     "outline_vertices": _INT, "outline_edges": _INT,
     "surface": _BLOB, "skeleton": _BLOB, "outline": _BLOB, "multires": _BLOB,

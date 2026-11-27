@@ -55,7 +55,7 @@ def object_folder(tmp_path_factory, arrays) -> Path:
 def report_path(object_folder, tmp_path_factory) -> Path:
 
     out = tmp_path_factory.mktemp("report") / "report.parquet"
-    assert process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4)) == {}
+    assert process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach=0.4)) == {}
     return out
 
 

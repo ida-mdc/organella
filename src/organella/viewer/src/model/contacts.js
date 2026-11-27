@@ -15,7 +15,7 @@ function contactStructures() {
 // Largest recorded gap; sizes the slider (0.5 µm when none is recorded).
 function contactMaxGap() {
   var m = 0;
-  report.contacts.forEach(function(e){ if (e.gap_um != null && e.gap_um > m) m = e.gap_um; });
+  report.contacts.forEach(function(e){ if (e.gap != null && e.gap > m) m = e.gap; });
   return m > 0 ? m : 0.5;
 }
 
@@ -32,7 +32,7 @@ function contactClusters(objectId, entity, thr) {
   report.contacts.forEach(function(e) {
     if (e.entity_name !== entity) return;
     if (objectId !== undefined && e.object_id !== objectId) return;
-    if (e.gap_um == null || e.gap_um > thr) return;
+    if (e.gap == null || e.gap > thr) return;
     var ka = String(e.label_a), kb = String(e.label_b);
     ensure(ka); ensure(kb);
     parent[find(ka)] = find(kb);
@@ -54,7 +54,7 @@ function contactClusters(objectId, entity, thr) {
 function groupRows(scope, entity, thr) {
   // Not the distance to the same structure: for a group that is one of its own members.
   var targets = distCols(report.instances.filter(function(r){ return r.entity_name === entity; }))
-    .filter(function(col){ return col !== 'distance_to_closest_same_type_um'; });
+    .filter(function(col){ return col !== 'distance_to_closest_same_type'; });
   var groupOf = groupOfObject();
   var rows = [];
   scope.forEach(function(oid) {

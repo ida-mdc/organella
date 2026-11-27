@@ -8,7 +8,7 @@ var _connectChoice = {};
 function connectSpan(rows, col) {
   var top = 0;
   rows.forEach(function(r) { if (r[col] != null && isFinite(r[col]) && r[col] > top) top = r[col]; });
-  if (report.reachUm !== null) top = Math.min(top, report.reachUm);
+  if (report.reach !== null) top = Math.min(top, report.reach);
   return top;
 }
 
@@ -16,7 +16,7 @@ function connectSpan(rows, col) {
 function connectRows(rows, col, gap) {
   return rows.filter(function(r){ return r[col] != null && isFinite(r[col]); })
     // A distance equal to the cap means "further than the cap", not "exactly the cap", so it is never connected.
-    .map(function(r){ return Object.assign({}, r, { __connected: r[col] <= gap && !(report.reachUm !== null && r[col] >= report.reachUm) ? 1 : 0 }); });
+    .map(function(r){ return Object.assign({}, r, { __connected: r[col] <= gap && !(report.reach !== null && r[col] >= report.reach) ? 1 : 0 }); });
 }
 
 /**
@@ -40,9 +40,9 @@ function renderConnected(host, rows, ent, dCols, facets) {
         return '<option value="' + escHtml(c) + '">' + escHtml(distColLabel(c)) + '</option>';
       }).join('') + '</select></div>'
     + '<div class="gap-control"><label class="form-label small mb-1">'
-    + 'if closer than <b data-role="gap-value">–</b> µm</label>'
+    + 'if closer than <b data-role="gap-value">–</b> ' + U.len + '</label>'
     + '<input type="range" class="form-range" data-role="gap">'
-    + '<div class="gap-scale"><span>0 µm, touching</span><span data-role="gap-max"></span></div></div>'
+    + '<div class="gap-scale"><span>0 ' + U.len + ', touching</span><span data-role="gap-max"></span></div></div>'
     + '<div><label class="form-label small mb-1">or type it</label><input type="number" min="0" step="any" class="form-control form-control-sm gap-num" data-role="gap-num"></div>'
     + (metrics.length
         ? '<div><label class="form-label small mb-1">Compare</label>'
@@ -68,7 +68,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
     }
     choice.fitted = choice.target;
     gapEl.value = choice.gap;
-    pick('gap-max').textContent = fmtGap(top) + ' µm' + (report.reachUm !== null && top >= report.reachUm ? ', the distance cap' : ', the furthest recorded');
+    pick('gap-max').textContent = fmtGap(top) + ' ' + U.len + (report.reach !== null && top >= report.reach ? ', the distance cap' : ', the furthest recorded');
     pick('gap-num').value = +(+choice.gap).toPrecision(3);
   };
 
@@ -91,7 +91,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
     var connected = measured.filter(function(r){ return r.__connected; }).length;
     pick('summary').innerHTML = '<b>' + fmtCount(connected) + '</b> of '
       + fmtCount(measured.length) + ' ' + named + ' ('
-      + fmtPct(connected, measured.length) + ') are within ' + fmtGap(choice.gap) + ' µm of '
+      + fmtPct(connected, measured.length) + ') are within ' + fmtGap(choice.gap) + ' ' + U.len + ' of '
       + dataName(label) + '. ' + reachSentence()
       + (connected === 0 ? ' None is connected at this distance: widen it.' : connected === measured.length ? ' Every one is connected at this distance: narrow it.' : '');
 

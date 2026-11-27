@@ -100,7 +100,7 @@ function renderDifferences() {
   var diffLabel = function(item) {
     if (item.kind === 'cell') return item.label;
     var col = item.key;
-    if (col === 'distance_to_closest_same_type_um') return 'distance to its own kind';
+    if (col === 'distance_to_closest_same_type') return 'distance to its own kind';
     return col.indexOf('distance_to_') === 0 ? 'distance to ' + distColLabel(col) : axisColLabel(col);
   };
   var rowHtml = function(item, ent) {

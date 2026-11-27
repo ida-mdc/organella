@@ -24,7 +24,7 @@ def written(object_folder, tmp_path_factory):
     path = tmp_path_factory.mktemp("rep") / "my_report.parquet"
     sink = ParquetSink(path, noun="cell", description="Made for the test. CC-BY.", colours={"mito": "#d62728"}, paths=["control"],
                        root=object_folder.parent)
-    assert process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT, sink, Settings(reach_um=0.4)) == {}
+    assert process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT, sink, Settings(reach=0.4)) == {}
     return path
 
 
@@ -43,10 +43,10 @@ def test_footer_describes_the_report(written):
 
 def test_column_meanings_in_footer_and_field(written):
     described = json.loads(footer(written)["organella_column_descriptions"])
-    assert described["object_volume_um3"] == "Volume in µm³ enclosed by the cell mask."
+    assert described["object_volume"] == "Volume in µm³ enclosed by the cell mask."
     assert "distance_beyond_reach" in described and "pixel_size_z" in described
     schema = pq.read_schema(written)
-    assert schema.field("instance_volume_um3").metadata[b"description"].decode() == described["instance_volume_um3"]
+    assert schema.field("instance_volume").metadata[b"description"].decode() == described["instance_volume"]
 
 
 def test_every_column_is_described(written):
@@ -92,7 +92,7 @@ def test_palette_applies_to_existing_report(written, tmp_path):
 
 
 def _report_of(parent, out):
-    assert process(FolderSource(parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4)) == {}
+    assert process(FolderSource(parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach=0.4)) == {}
     return out
 
 
@@ -106,10 +106,10 @@ def test_merged_reports_equal_one_run(object_folder, tmp_path):
     assert merge_reports(parts, merged_path) == 2
     merged, footer = read_report(merged_path)
     assert merged.equals(whole)
-    assert float(footer["organella_reach_um"]) == 0.4          # the cap every distance in it was measured with
+    assert float(footer["organella_reach"]) == 0.4          # the cap every distance in it was measured with
     stats = json.loads(footer["organella_processing_stats"])
     assert footer["organella_project_name"] == "merged" and stats["n_objects"] == 2 and set(stats["seconds_per_object"]) == {"cell_a", "cell_b"}
-    assert json.loads(footer["organella_column_descriptions"])["object_volume_um3"]
+    assert json.loads(footer["organella_column_descriptions"])["object_volume"]
 
 
 def test_merge_refuses_duplicates_and_nothing(written, tmp_path):
@@ -117,3 +117,25 @@ def test_merge_refuses_duplicates_and_nothing(written, tmp_path):
         merge_reports([written, written], tmp_path / "x.parquet")
     with pytest.raises(ValueError, match="no reports"):
         merge_reports([], tmp_path / "y.parquet")
+
+
+def test_a_report_with_the_unit_in_its_column_names_is_upgraded(written, tmp_path):
+    from organella.report.file import FOOTER, read_report, write_report
+    from organella.run.upgrade import upgrade
+    rows, footer = read_report(written)
+    old = rows.rename({"volume": "volume_um3", "instance_volume": "instance_volume_um3", "distance": "distance_um"})
+    old_footer = {k: v for k, v in footer.items() if k != FOOTER + "unit"}
+    old_footer[FOOTER + "reach_um"] = old_footer.pop(FOOTER + "reach")
+    path = tmp_path / "old.parquet"
+    write_report(old, path, old_footer)
+    assert "up to date" not in upgrade(path)
+    new_rows, new_footer = read_report(path)
+    assert new_rows.columns == rows.columns and new_footer[FOOTER + "unit"] == "um" and FOOTER + "reach_um" not in new_footer
+    assert "up to date" in upgrade(path)
+
+
+def test_descriptions_read_in_the_reports_unit():
+    from organella.model.column_descriptions import descriptions_for
+    assert "µm³" in descriptions_for(["volume"], unit="um")["volume"]
+    said = descriptions_for(["volume", "distance"], unit="nm")
+    assert "nm³" in said["volume"] and "µm" not in said["distance"] and "nm" in said["distance"]

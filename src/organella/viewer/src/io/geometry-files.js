@@ -91,7 +91,7 @@ function sourceOf(objects, byName) {
 var HAS_GEOMETRY_SQL = '("surface" IS NOT NULL OR "outline" IS NOT NULL)';
 
 // The size to rank by, whichever the object has. Both columns exist in every geometry file.
-var GEOMETRY_SIZE_SQL = 'COALESCE("volume_um3", "area_um2")';
+var GEOMETRY_SIZE_SQL = 'COALESCE("volume", "area")';
 
 // The queries the geometry sections build. The Python suite runs every one through DuckDB, so a binder error fails a test.
 
@@ -111,7 +111,7 @@ function sceneSummarySql(source) {
 
 /** The widest gap any pair in this object was recorded at, which sizes the gap slider. */
 function sceneGapSql(source) {
-  return 'SELECT MAX("gap_um") AS widest FROM ' + source + " WHERE \"row_type\" = 'contact'";
+  return 'SELECT MAX("gap") AS widest FROM ' + source + " WHERE \"row_type\" = 'contact'";
 }
 
 /** The geometry to draw: the largest instances of the chosen structures, bounded, with the colouring and explode columns. */
@@ -132,7 +132,7 @@ function sceneGeometrySql(source, names, metricCols, withLevels) {
 function sceneEdgesSql(source, gap) {
   return 'SELECT "entity_a" AS ea, "label_a" AS la, "entity_b" AS eb, "label_b" AS lb'
     + ' FROM ' + source
-    + " WHERE \"row_type\" = 'contact' AND \"gap_um\" <= " + Number(gap);
+    + " WHERE \"row_type\" = 'contact' AND \"gap\" <= " + Number(gap);
 }
 
 /** One structure's drawable shapes that have the gallery's metric. `rowType` picks label instances or whole-structure masks. */

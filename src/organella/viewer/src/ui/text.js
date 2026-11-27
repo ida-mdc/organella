@@ -77,7 +77,7 @@ function shortFacetLabels(labels) {
 
 /**
  * What a measurement means, in the report's words, for the caption under its chart.
- * `prefer` says which column the panel is about: `volume_um3` is a whole structure's volume on an entity row and one instance's on an instance row.
+ * `prefer` says which column the panel is about: `volume` is a whole structure's volume on an entity row and one instance's on an instance row.
  * An instance metric loses its `instance_` prefix and the distance rows are widened per target; both are answered by the column they came from.
  */
 function metricHelp(col, prefer) {
@@ -86,21 +86,21 @@ function metricHelp(col, prefer) {
     : report.columnHelp['instance_' + col] ? report.columnHelp['instance_' + col] : '';
   // Older reports append examples to the description; cut them.
   if (text) return escHtml(text.replace(/\s*Flat or faceted shapes read well below[^]*$/, ''));
-  var mean = /^distance_to_(.+)_mean_um$/.exec(col);
-  if (mean && report.columnHelp.distance_mean_um) {
-    return escHtml(report.columnHelp.distance_mean_um) + ' Measured to ' + dataName(mean[1]) + '.';
+  var mean = /^distance_to_(.+)_mean$/.exec(col);
+  if (mean && report.columnHelp.distance_mean) {
+    return escHtml(report.columnHelp.distance_mean) + ' Measured to ' + dataName(mean[1]) + '.';
   }
-  var end = /^distance_to_(.+)_end_um$/.exec(col);
-  if (end && report.columnHelp.distance_end_min_um) {
-    return escHtml(report.columnHelp.distance_end_min_um) + ' Measured to ' + dataName(end[1]) + '.';
+  var end = /^distance_to_(.+)_end$/.exec(col);
+  if (end && report.columnHelp.distance_end_min) {
+    return escHtml(report.columnHelp.distance_end_min) + ' Measured to ' + dataName(end[1]) + '.';
   }
-  var endFar = /^distance_to_(.+)_end_far_um$/.exec(col);
-  if (endFar && report.columnHelp.distance_end_max_um) {
-    return escHtml(report.columnHelp.distance_end_max_um) + ' Measured to ' + dataName(endFar[1]) + '.';
+  var endFar = /^distance_to_(.+)_end_far$/.exec(col);
+  if (endFar && report.columnHelp.distance_end_max) {
+    return escHtml(report.columnHelp.distance_end_max) + ' Measured to ' + dataName(endFar[1]) + '.';
   }
-  var closest = /^distance_to_(.+)_um$/.exec(col);
-  if (closest && col !== 'distance_to_closest_same_type_um' && report.columnHelp.distance_um) {
-    return escHtml(report.columnHelp.distance_um) + ' Measured to ' + dataName(closest[1]) + '.';
+  var closest = /^distance_to_(.+)$/.exec(col);
+  if (closest && col !== 'distance_to_closest_same_type' && report.columnHelp.distance) {
+    return escHtml(report.columnHelp.distance) + ' Measured to ' + dataName(closest[1]) + '.';
   }
   return '';
 }
@@ -156,9 +156,9 @@ function coverageNote(label) {
 
 /** What the run's distance cap means for every distance, or '' if the report does not say. A structure beyond the cap reads as the cap. */
 function reachSentence() {
-  if (report.reachUm === null) return '';
-  return 'Distances are measured exactly up to ' + fmtValue(report.reachUm) + ' µm; anything further away reads as '
-    + fmtValue(report.reachUm) + ' µm.';
+  if (report.reach === null) return '';
+  return 'Distances are measured exactly up to ' + fmtValue(report.reach) + ' ' + U.len + '; anything further away reads as '
+    + fmtValue(report.reach) + ' ' + U.len + '.';
 }
 
 /** A number for a readout: three figures, never an exponent for the sizes this page sees. */
@@ -205,6 +205,7 @@ function viewerHowTo() {
 
 /** Put the settled noun into the markup that was written before it was known. */
 function fillNouns() {
+  document.querySelectorAll('.unit-len').forEach(function(el){ el.textContent = U.len; });
   document.querySelectorAll('[data-noun]').forEach(function(el) {
     el.textContent = report.noun.one;
   });

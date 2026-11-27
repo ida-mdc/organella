@@ -27,14 +27,14 @@ function named(rows, key, what) {
 /** `distance_target` → the columns that target's readings are widened into. */
 function distColumnsFor(target) {
   return {
-    min:  'distance_to_' + target + '_um',
-    mean: 'distance_to_' + target + '_mean_um',
-    histMin: 'distance_to_' + target + '_hist_min_um',
-    histMax: 'distance_to_' + target + '_hist_max_um',
-    hist: 'distance_to_' + target + '_hist_um',
+    min:  'distance_to_' + target,
+    mean: 'distance_to_' + target + '_mean',
+    histMin: 'distance_to_' + target + '_hist_min',
+    histMax: 'distance_to_' + target + '_hist_max',
+    hist: 'distance_to_' + target + '_hist',
     // The same distance read at the skeleton tips (its end); `min` is any part of it.
-    end:  'distance_to_' + target + '_end_um',
-    endFar: 'distance_to_' + target + '_end_far_um'
+    end:  'distance_to_' + target + '_end',
+    endFar: 'distance_to_' + target + '_end_far'
   };
 }
 
@@ -48,6 +48,11 @@ function checkReadable(rows, label) {
   if (!cols.includes('row_type')) {
     throw new Error(label + ' has no row_type column, so it is not an Organella report. Produce one '
       + 'with: organella process <folder> -o report.parquet --object-mask NAME');
+  }
+  // Before the unit was a footer field the columns carried it (volume_um3, distance_um).
+  if (cols.some(function(c){ return /_um[23]?$/.test(c); })) {
+    throw new Error(label + ' was made by an older version of Organella: its columns carry the unit in their names. '
+      + 'Bring it up to date with: organella edit REPORT --upgrade');
   }
 }
 
@@ -137,18 +142,18 @@ function adapt(rows) {
     var target = String(d.distance_target);
     targets[target] = 1;
     var col = distColumnsFor(target);
-    if (d.distance_um != null) { host[col.min] = d.distance_um; instanceCols[col.min] = 1; }
-    if (d.distance_mean_um != null) { host[col.mean] = d.distance_mean_um; instanceCols[col.mean] = 1; }
-    if (d.distance_end_min_um != null) {
-      host[col.end] = d.distance_end_min_um; instanceCols[col.end] = 1;
+    if (d.distance != null) { host[col.min] = d.distance; instanceCols[col.min] = 1; }
+    if (d.distance_mean != null) { host[col.mean] = d.distance_mean; instanceCols[col.mean] = 1; }
+    if (d.distance_end_min != null) {
+      host[col.end] = d.distance_end_min; instanceCols[col.end] = 1;
     }
-    if (d.distance_end_max_um != null) {
-      host[col.endFar] = d.distance_end_max_um; instanceCols[col.endFar] = 1;
+    if (d.distance_end_max != null) {
+      host[col.endFar] = d.distance_end_max; instanceCols[col.endFar] = 1;
     }
     if (d.distance_hist_counts != null) {
       host[col.hist] = d.distance_hist_counts;
-      host[col.histMin] = d.distance_hist_min_um;
-      host[col.histMax] = d.distance_hist_max_um;
+      host[col.histMin] = d.distance_hist_min;
+      host[col.histMax] = d.distance_hist_max;
       instanceCols[col.hist] = 1;
       instanceCols[col.histMin] = 1;
       instanceCols[col.histMax] = 1;
@@ -168,10 +173,10 @@ function adapt(rows) {
     var id = String(r.object_id);
     (report.chance[id] = report.chance[id] || {})[String(r.baseline_target)] = {
       counts: r.baseline_hist_counts,
-      min: r.baseline_hist_min_um,
-      max: r.baseline_hist_max_um,
-      mean: r.baseline_mean_um,
-      median: r.baseline_median_um,
+      min: r.baseline_hist_min,
+      max: r.baseline_hist_max,
+      mean: r.baseline_mean,
+      median: r.baseline_median,
       voxels: r.baseline_voxels,
       excluded: r.baseline_excluded != null ? String(r.baseline_excluded) : null
     };
@@ -185,7 +190,7 @@ function adapt(rows) {
       entity_name: nameOf(r.contact_entity),
       label_a: r.contact_label_a,
       label_b: r.contact_label_b,
-      gap_um: r.contact_gap_um
+      gap: r.contact_gap
     };
   });
 
@@ -231,7 +236,8 @@ function readFooterFields(footer) {
     report.columnHelp = {};
   }
   report.givenNoun = footer.organella_object_noun || null;
-  report.reachUm = isFinite(parseFloat(footer.organella_reach_um)) ? parseFloat(footer.organella_reach_um) : null;
+  setUnit(footer.organella_unit);
+  report.reach = isFinite(parseFloat(footer.organella_reach)) ? parseFloat(footer.organella_reach) : null;
   report.description = footer.organella_description || '';
 }
 

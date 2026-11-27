@@ -47,7 +47,10 @@ def process(
             if kept is not None:
                 log.info("%s: reusing the rows an earlier run measured", ref.id)
             else:
-                kept = _measure(ref.open(), measurements, settings, geometry)
+                sample = ref.open()
+                if sample.voxel_size.unit != settings.unit:
+                    raise ValueError(f"its voxel size is in {sample.voxel_size.unit} but the run is in {settings.unit}: pass --unit {sample.voxel_size.unit}")
+                kept = _measure(sample, measurements, settings, geometry)
                 if parts:
                     parts.save(ref.id, fingerprint, kept)
             frames.extend(kept)
@@ -58,7 +61,7 @@ def process(
     if not frames and not failures:
         failures["input"] = "no samples found"
     if frames and sink is not None:
-        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach_um))
+        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit))
         if parts and not failures:
             parts.discard()   # kept after a failure, for the next attempt
     return failures

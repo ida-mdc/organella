@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
@@ -17,7 +18,31 @@ DESCRIPTIONS_KEY = FOOTER + "column_descriptions"
 DESCRIPTION_KEY = FOOTER + "description"
 NOUN_KEY = FOOTER + "object_noun"
 STATS_KEY = FOOTER + "processing_stats"
-REACH_KEY = FOOTER + "reach_um"
+REACH_KEY = FOOTER + "reach"
+UNIT_KEY = FOOTER + "unit"
+
+
+# Columns written before the unit was a footer field of its own, with the unit in their name (volume_um3, distance_um, ...).
+# ``upgraded_name`` gives the name they have now; a report or geometry file made before has them renamed by ``upgraded``.
+UNIT_NAMED = frozenset("""area_um2 baseline_hist_max_um baseline_hist_min_um baseline_mean_um baseline_median_um contact_gap_um distance_end_max_um
+distance_end_min_um distance_hist_max_um distance_hist_min_um distance_mean_um distance_um length_um gap_um perimeter_um polar_depth_um
+polar_dist_um segmented_area_um2 segmented_volume_um3 surface_area_um2 total_area_um2 total_volume_um3 volume_um3 object_area_um2
+object_volume_um3 object_center_x_um object_center_y_um object_center_z_um distance_to_closest_same_type_um
+centroid_x_um centroid_y_um centroid_z_um""".split())
+
+
+def upgraded_name(column: str) -> str:
+    """The column's name without the unit, whether or not it is a column of the instance rows (``instance_volume_um3``)."""
+    bare = column.removeprefix("instance_")
+    return re.sub(r"_um[23]?$", "", column) if bare in UNIT_NAMED else column
+
+
+def upgraded(rows: pl.DataFrame, footer: dict[str, str]) -> tuple[pl.DataFrame, dict[str, str]]:
+    """A report written before the unit was a footer field: its columns renamed, ``organella_reach_um`` as ``organella_reach``,
+    and ``organella_unit`` set to um, which is what every such report is in."""
+    renamed = {c: upgraded_name(c) for c in rows.columns if upgraded_name(c) != c}
+    moved = {(REACH_KEY if k == FOOTER + "reach_um" else k): v for k, v in footer.items()}
+    return rows.rename(renamed), {**moved, UNIT_KEY: moved.get(UNIT_KEY, "um")}
 
 
 def read_report(path: Path) -> tuple[pl.DataFrame, dict[str, str]]:
@@ -33,7 +58,7 @@ def write_report(rows: pl.DataFrame, path: Path, footer: dict[str, str]) -> None
     """Rows, a description on every field that has one, and the footer, which holds the descriptions too: a browser's
     parquet reader drops field metadata, so the page reads the footer copy to explain a metric under its chart."""
     planar = "spatial_dims" in rows.columns and rows["spatial_dims"].drop_nulls().unique().to_list() == [2]
-    described = descriptions_for(rows.columns, footer.get(NOUN_KEY), planar)
+    described = descriptions_for(rows.columns, footer.get(NOUN_KEY), planar, footer.get(UNIT_KEY))
     table = rows.to_arrow()
     fields = [f.with_metadata({**(f.metadata or {}), b"description": described[f.name].encode()}) if f.name in described else f
               for f in table.schema]
@@ -84,6 +109,9 @@ def merge_reports(sources: Sequence[Path], output: Path) -> int:
     rows = pl.concat([r for r, _ in parts], how="diagonal_relaxed").sort("object_id", "obs_level", maintain_order=True)
     rows = cast_null_columns(rows)
     footers = [f for _, f in parts]
+    units = {f.get(UNIT_KEY) for f in footers}
+    if len(units) > 1:
+        raise ValueError(f"these reports are in different units ({', '.join(sorted(str(u) for u in units))}); a merged report has one.")
     # Distances are exact only up to the shortest reach any part was measured with.
     reaches = [float(f[REACH_KEY]) for f in footers if REACH_KEY in f]
     write_report(rows, output, {**footers[0], FOOTER + "project_name": output.stem, STATS_KEY: json.dumps(_combined(footers)),

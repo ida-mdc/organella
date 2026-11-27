@@ -40,8 +40,8 @@ def _checked_against_a_transform_per_instance():
         where = np.argwhere(labels == label)
         lazies.append(lazy_gaps(data, where.min(axis=0), where.max(axis=0), int(label), voxel_size, max_gap))
     table = merged(compute_in_batches(lazies, batch=3), "m")
-    got = {(a, b): gap for a, b, gap in zip(table["contact_label_a"], table["contact_label_b"], table["contact_gap_um"])}
-    expected = brute_force(labels, voxel_size.um, max_gap)
+    got = {(a, b): gap for a, b, gap in zip(table["contact_label_a"], table["contact_label_b"], table["contact_gap"])}
+    expected = brute_force(labels, voxel_size.size, max_gap)
     assert got.keys() == expected.keys() and got
     np.testing.assert_allclose([got[k] for k in expected], list(expected.values()), rtol=1e-6)
 
@@ -58,7 +58,7 @@ def test_tiled_search_finds_same_gaps(monkeypatch):
 
 
 def test_no_pairs_gives_empty_table():
-    assert merged([], "m").columns == ["contact_entity", "contact_label_a", "contact_label_b", "contact_gap_um"]
+    assert merged([], "m").columns == ["contact_entity", "contact_label_a", "contact_label_b", "contact_gap"]
 
 
 def test_gap_at_the_limit_is_a_contact():

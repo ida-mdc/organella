@@ -78,7 +78,7 @@ function distanceSpec(entity, col) {
   var target = targetOfColumn(col);
   var tip = /_end_/.test(col);
   var named = dataName(entity);
-  var spec = { kind: 'distance', entity: entity, metric: col, unit: 'µm',
+  var spec = { kind: 'distance', entity: entity, metric: col, unit: U.len,
                targets: target ? [target] : [] };
   spec.valueLabel = labelFor(col);
   spec.title = entity + (tip ? ' ends' : '') + ' to ' + (target || distColLabel(col));
@@ -136,13 +136,13 @@ function connectedGapUm(spec) {
 
 function bothSpec(entity, colA, colB) {
   // The nearest of the structure's own kind has no target but itself.
-  var own = 'distance_to_closest_same_type_um';
+  var own = 'distance_to_closest_same_type';
   var a = colA === own ? entity : targetOfColumn(colA);
   var b = colB === own ? entity : targetOfColumn(colB);
   var named = dataName(entity);
   return { kind: 'both', entity: entity, metric: colA + '+' + colB, metrics: [colA, colB],
-           targets: [a, b].filter(Boolean), unit: 'µm',
-           valueLabel: 'Distance to the further of ' + (a || colA) + ' and ' + (b || colB) + ' (µm)',
+           targets: [a, b].filter(Boolean), unit: U.len,
+           valueLabel: 'Distance to the further of ' + (a || colA) + ' and ' + (b || colB) + ' (' + U.len + ')',
            title: entity + ' near ' + (a || colA) + ' and ' + (b || colB),
            text: 'Each ' + named + ' instance is shaded by the larger of its distances to '
              + dataName(a || colA) + ' and to ' + dataName(b || colB) + '. Magenta is near both,'
@@ -160,7 +160,7 @@ function groupSpec(entity, aspect, cols) {
   var named = dataName(entity);
   var targets = (cols || []).map(function(c){ return targetOfColumn(c); }).filter(Boolean);
   var spec = { kind: 'group', aspect: aspect, entity: entity, metrics: cols || null,
-               metric: (cols || []).join('+') || null, targets: targets, unit: 'µm' };
+               metric: (cols || []).join('+') || null, targets: targets, unit: U.len };
   var gap = ' Instances closer than the gap chain into a group. The slider is the chart’s gap.';
   if (aspect === 'share') {
     spec.title = '% of ' + entity + ' reaching another';
@@ -175,14 +175,14 @@ function groupSpec(entity, aspect, cols) {
       + ' ' + dataName(tb || 'It') + ' is see-through, in amber. Instances touching nothing stay faint.' + gap;
   } else if (aspect === 'reach') {
     var t = targets[0];
-    spec.valueLabel = 'Closest approach of the group to ' + (t || 'the structure') + ' (µm)';
+    spec.valueLabel = 'Closest approach of the group to ' + (t || 'the structure') + ' (' + U.len + ')';
     spec.title = entity + ' group to ' + (t || (cols && cols[0]) || 'a structure');
     spec.text = 'Each group of ' + named + ' is shaded by its closest approach to ' + dataName(t || 'the structure')
       + ': the nearest any member gets. Magenta is near, cyan is far. '
       + dataName(t || 'It') + ' is see-through, in amber. Instances touching nothing stay faint.'
       + gap;
   } else if (aspect === 'both') {
-    spec.valueLabel = 'Closest approach to the further of ' + targets.join(' and ') + ' (µm)';
+    spec.valueLabel = 'Closest approach to the further of ' + targets.join(' and ') + ' (' + U.len + ')';
     spec.title = entity + ' groups near ' + targets.join(' and ');
     spec.text = 'Each group of ' + named + ' is shaded by the larger of its closest approaches to '
       + targets.map(dataName).join(' and ') + '. Magenta is near both. The'

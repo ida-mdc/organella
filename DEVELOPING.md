@@ -39,12 +39,12 @@ clipped to its object mask, handed to every `Measurement` in turn, and the rows 
 | volume, centroid, bounding box, aspect ratio | `measure/per_label.py` (moments per chunk, merged), `polarity.aspect_ratio` | `statistics.py` |
 | surface area, sphericity (perimeter, circularity) | `measure/boundary.py` (ITK Crofton estimate) | `statistics.py` |
 | `polar_*`, polar spread | `measure/polarity.py` | `statistics.py` |
-| `polar_depth_um` | `measure/depth.py` | `statistics.py` |
+| `polar_depth` | `measure/depth.py` | `statistics.py` |
 | branches, length, tortuosity, tips | `measure/skeletons.py` | `statistics.py` |
 | `contact_*` | `measure/contacts.py` | `statistics.py` |
 | `distance_*`, `baseline_*` | `measure/distances.py` on `distance_field.py` | `distances.py` |
 
-What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
+What each column means for a reader is in `model/column_descriptions.py`; `docs/metrics.md` is generated from it
 (`python -m organella.model.column_descriptions docs/metrics.md`).
 
 ## Adding a metric per instance

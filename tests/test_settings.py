@@ -29,15 +29,15 @@ def test_malformed_choice_is_an_error(raw, message):
 
 def test_settings_from_options():
     options = {
-        "chunk_edge": 128, "no_clip": True, "no_contacts": False, "min_voxels": 0, "contact_max_um": 0.5, "skeletons": frozenset({"er"}),
+        "chunk_edge": 128, "no_clip": True, "no_contacts": False, "min_voxels": 0, "contact_max": 0.5, "contact_max_old": None, "reach_old": None, "skeletons": frozenset({"er"}),
         "max_skeleton_voxels": 500_000, "skeleton_scale": 3.0, "skeleton_const_voxels": 6.0, "skeleton_prune": 2.0,
         "geometry_as": {}, "mesh_smooth_sigma": 0.7, "mesh_step_size": 1, "mesh_target_reduction": 0.8, "mesh_level": None,
-        "mesh_max_vertices": 0, "multires_min_vertices": 6_000, "multires_fragment_vertices": 12_000, "reach_um": 2.5,
+        "unit": None, "mesh_max_vertices": 0, "multires_min_vertices": 6_000, "multires_fragment_vertices": 12_000, "reach": 2.5,
     }
     given = settings_from(options, geometry=True)
-    assert (given.reach_um, given.skeletons, given.clip_to_object_mask, given.keep_skeletons) == (2.5, frozenset({"er"}), False, True)
+    assert (given.reach, given.skeletons, given.clip_to_object_mask, given.keep_skeletons) == (2.5, frozenset({"er"}), False, True)
     # What a command lacks (the distance and statistics options, for ``mesh``) keeps its default; the rest must be there.
-    plain = settings_from({**options, "no_clip": False, "skeletons": frozenset()} | {"reach_um": Settings.reach_um}, geometry=False)
+    plain = settings_from({**options, "no_clip": False, "skeletons": frozenset()} | {"reach": Settings.reach}, geometry=False)
     assert plain == Settings()
     with pytest.raises(KeyError):
         settings_from({}, geometry=False)

@@ -25,7 +25,7 @@ function polAdded(a, b) { return a.map(function(v, i){ return v + b[i]; }); }
 
 /** The weight an average gives an instance: its volume, or its area in a plane. */
 function polarWeight(row) {
-  var size = row.volume_um3 != null ? row.volume_um3 : row.area_um2;
+  var size = row.volume != null ? row.volume : row.area;
   return size != null && isFinite(size) && size > 0 ? Number(size) : null;
 }
 
@@ -191,9 +191,9 @@ function polarOffset(objectId, structure) {
   report.instances.forEach(function(r) {
     if (r.object_id !== objectId || r.entity_name !== structure) return;
     var unit = polarUnit(r);
-    if (!unit || r.polar_dist_um == null || !isFinite(r.polar_dist_um)) return;
+    if (!unit || r.polar_dist == null || !isFinite(r.polar_dist)) return;
     rows.push(r);
-    offsets.push(polScaled(unit, r.polar_dist_um));
+    offsets.push(polScaled(unit, r.polar_dist));
   });
   var n = rows.length;
   var found = null;
@@ -212,8 +212,8 @@ function polarOffset(objectId, structure) {
     report.ents.forEach(function(r) {
       if (found || r.object_id !== objectId || r.entity_name !== structure) return;
       var unit = polarUnit(r);
-      if (unit && r.polar_dist_um != null && isFinite(r.polar_dist_um) && r.polar_dist_um > 0) {
-        found = { unit: unit, dist: r.polar_dist_um, of: 'centre', n: 1 };
+      if (unit && r.polar_dist != null && isFinite(r.polar_dist) && r.polar_dist > 0) {
+        found = { unit: unit, dist: r.polar_dist, of: 'centre', n: 1 };
       }
     });
   }
@@ -412,7 +412,7 @@ function polarDepth(row, maskName) {
   var col = maskName ? distColumnsFor(maskName).min : null;
   var fromDistance = col == null ? null : row[col];
   if (fromDistance != null && isFinite(fromDistance)) return Number(fromDistance);
-  var ofCentre = row.polar_depth_um;
+  var ofCentre = row.polar_depth;
   return ofCentre != null && isFinite(ofCentre) ? Number(ofCentre) : null;
 }
 
@@ -456,7 +456,7 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
     }
     var out = [];
     rows.forEach(function(r) {
-      var unit = polarUnit(r), dist = r.polar_dist_um;
+      var unit = polarUnit(r), dist = r.polar_dist;
       if (!unit || !(dist > 0) || !isFinite(dist)) return;
       var key = name + '|' + (r.label_id === undefined || r.label_id === null ? '' : r.label_id);
       out.push({ n: toXyz(unit), dist: Number(dist), depth: polarDepth(r, mask),
@@ -572,12 +572,12 @@ function polarAngles(ref) {
   var take = function(name, kind, row) {
     var axis = polarOffset(row.object_id, ref);
     var unit = polarUnit(row);
-    if (!axis || !unit || row.polar_dist_um == null || !isFinite(row.polar_dist_um)) return;
+    if (!axis || !unit || row.polar_dist == null || !isFinite(row.polar_dist)) return;
     kinds[name] = kind;
     // A mask has no distance row to the bounding mask; its row holds the depth of its centre.
     (relative[name] = relative[name] || []).push({
       object_id: row.object_id, group_id: row.group_id, unit: unit, weight: polarWeight(row),
-      angle_deg: polarConeDeg(unit, axis.unit), dist_um: row.polar_dist_um,
+      angle_deg: polarConeDeg(unit, axis.unit), dist_um: row.polar_dist,
       depth_um: polarDepth(row, mask)
     });
   };
@@ -585,7 +585,7 @@ function polarAngles(ref) {
   var refDepth = {};
   filteredEnts().forEach(function(r) {
     if (r.entity_name !== ref) return;
-    var depth = r.polar_depth_um;
+    var depth = r.polar_depth;
     if (depth != null && isFinite(depth)) refDepth[r.object_id] = depth;
   });
   filteredInstances().forEach(function(r) {

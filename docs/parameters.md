@@ -6,14 +6,15 @@
 
 |  |  |
 | --- | --- |
-| `-o, --output FILE` | The report file to write. Default Sentinel.UNSET. |
-| `-p, --paths TEXT` | A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups. Default Sentinel.UNSET. |
-| `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. Default Sentinel.UNSET. |
+| `-o, --output FILE` | The report file to write. |
+| `-p, --paths TEXT` | A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups. |
+| `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. |
 | `--description TEXT` | Text shown at the top of the report: what the data is, who made it, how to cite it. |
-| `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. Default Sentinel.UNSET. |
-| `--voxel-size-um Z,Y,X` | Voxel size in µm (Z,Y,X, or Y,X for a plane), for images that do not store it. The files' own value is used when left out. Default Sentinel.UNSET. |
-| `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. Default Sentinel.UNSET. |
-| `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. Default Sentinel.UNSET. |
+| `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. |
+| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it. The files' own value is used when left out. Also accepted as `--voxel-size-um`. |
+| `--unit TEXT` | What `--voxel-size` is measured in, as plain text: `um` (the default), `nm`, `mm`. The whole report is in it: lengths, areas as its square, volumes as its cube. Nothing is converted. Needs `--voxel-size`. |
+| `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. |
+| `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. |
 
 ## What gets measured
 
@@ -21,10 +22,10 @@
 | --- | --- |
 | `--min-voxels N` | Treat labels with fewer voxels than this as background: they get no row and count for nothing, not even as a target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label. Default 0. |
 | `--no-instances` | Measure whole structures only: no per-instance, distance or baseline rows. Much faster for large label images. |
-| `--skeletons NAMES` | Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for. Default Sentinel.UNSET. |
+| `--skeletons NAMES` | Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for. |
 | `--distance-histograms` | For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close. |
-| `--baseline-exclude NAMES` | Structures excluded from the baseline, the distance read at every point of the object that instances are compared with. Name structures an instance cannot sit in, e.g. nucleus. Default Sentinel.UNSET. |
-| `--colours FILE`, `--colors` | JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way. Default Sentinel.UNSET. |
+| `--baseline-exclude NAMES` | Structures excluded from the baseline, the distance read at every point of the object that instances are compared with. Name structures an instance cannot sit in, e.g. nucleus. |
+| `--colours FILE`, `--colors` | JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way. |
 
 ## Geometry
 
@@ -49,7 +50,7 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 |  |  |
 | --- | --- |
 | `--chunk-edge N` | Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Default 128. |
-| `--reach-um D` | How far to look for the nearest instance of another structure, in µm. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory. Default 1. |
+| `--reach D` | How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory. Default 1. Also accepted as `--reach-um`. |
 | `--cache-gb G` | Memory kept for chunks of a Zarr or N5 store already read, in GB. More means fewer repeated reads. Default 2. |
 
 ## The run
@@ -57,7 +58,7 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 |  |  |
 | --- | --- |
 | `--threads N` | How many threads work at once. Default: one per core. |
-| `--scheduler ADDRESS` | Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines; without it the work runs on this machine's threads. Needs the 'distributed' extra: pip install 'organella[distributed]'. Default Sentinel.UNSET. |
+| `--scheduler ADDRESS` | Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines; without it the work runs on this machine's threads. Needs the 'distributed' extra: pip install 'organella[distributed]'. |
 | `--resume` | Continue an interrupted run: objects already measured with the same settings are not measured again. Each object's rows are kept in <report name>_parts/ until the report is written. |
 
 
@@ -67,10 +68,10 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 
 | | |
 | --- | --- |
-| `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. Default Sentinel.UNSET. |
+| `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. |
 | `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
 | `--no-contacts` | Skip finding instances of one structure that touch each other. |
-| `--contact-max-um T` | Two instances of one structure count as touching when the gap between them is at most this, in µm. Default 0.5. |
+| `--contact-max T` | Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. Default 0.5. Also accepted as `--contact-max-um`. |
 | `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
 | `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
 | `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
@@ -88,14 +89,14 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 
 |  |  |
 | --- | --- |
-| `--source ARRAY` | The image array in the store, without the scale level, e.g. em/fibsem-uint16. Default Sentinel.UNSET. |
-| `--membrane ARRAY` | The plasma membrane array, e.g. labels/pm_seg. Marks where one cell ends and the next begins; a thin surface is enough. Default Sentinel.UNSET. |
-| `--seed ARRAY` | An array with one blob inside each cell, e.g. labels/nucleus_seg. Every cell grows from one of them. Default Sentinel.UNSET. |
-| `--outside ARRAY` | The space between and around the cells, e.g. labels/ecs_seg. Optional; it stops cells from growing into it. Default Sentinel.UNSET. |
-| `--entity NAME=ARRAY` | A structure to measure in every cell, as NAME=ARRAY, e.g. mito=labels/mito_seg. Repeat it for each structure; give the array without the scale level. Default Sentinel.UNSET. |
-| `--instances NAMES` | Which of the --entity names are label images, with one value per instance, e.g. mito,er. Default Sentinel.UNSET. |
-| `--masks NAMES` | Which of the --entity names are one region each, e.g. nucleus. Default Sentinel.UNSET. |
-| `--scale LEVEL` | The resolution level every cell is measured at, e.g. s3. Higher levels are coarser and faster. Default Sentinel.UNSET. |
+| `--source ARRAY` | The image array in the store, without the scale level, e.g. em/fibsem-uint16. |
+| `--membrane ARRAY` | The plasma membrane array, e.g. labels/pm_seg. Marks where one cell ends and the next begins; a thin surface is enough. |
+| `--seed ARRAY` | An array with one blob inside each cell, e.g. labels/nucleus_seg. Every cell grows from one of them. |
+| `--outside ARRAY` | The space between and around the cells, e.g. labels/ecs_seg. Optional; it stops cells from growing into it. |
+| `--entity NAME=ARRAY` | A structure to measure in every cell, as NAME=ARRAY, e.g. mito=labels/mito_seg. Repeat it for each structure; give the array without the scale level. |
+| `--instances NAMES` | Which of the --entity names are label images, with one value per instance, e.g. mito,er. |
+| `--masks NAMES` | Which of the --entity names are one region each, e.g. nucleus. |
+| `--scale LEVEL` | The resolution level every cell is measured at, e.g. s3. Higher levels are coarser and faster. |
 | `--mask-scale LEVEL` | The level the cells are found at, e.g. s4. It is read whole into memory, so choose one that fits; the cells are then measured at --scale. Default: --scale. |
 | `--name WORD` | The name of the cell mask that is written for each cell. Default `cell`. |
 | `--prefix WORD` | The cell folders are named <prefix>_01, <prefix>_02, and so on. Default `cell`. |
@@ -117,7 +118,7 @@ Accepted by `organella cells` but not listed in its `--help`: the defaults are m
 
 | | |
 | --- | --- |
-| `organella dry-run DIR` | `-p`, `--object-mask` and `--voxel-size-um` as for `process`. |
+| `organella dry-run DIR` | `-p`, `--object-mask` and `--voxel-size` as for `process`. |
 | `organella edit REPORT` | `--description` and `--colours` as for `process`; at least one. |
 | `organella merge REPORTS... -o FILE` | `-o` only. |
 | `organella pyramids FOLDER...` | `-j, --jobs N`: objects worked on at once. Default 1. |

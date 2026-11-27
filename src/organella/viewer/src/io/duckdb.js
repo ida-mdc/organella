@@ -73,11 +73,11 @@ async function registerReport(buffer) {
  */
 var DEEP_COLUMNS = {
   distance: ['object_id', 'distance_entity', 'distance_label', 'distance_target',
-             'distance_um', 'distance_mean_um', 'distance_hist_counts',
-             'distance_hist_min_um', 'distance_hist_max_um',
-             'distance_end_min_um', 'distance_end_max_um'],
+             'distance', 'distance_mean', 'distance_hist_counts',
+             'distance_hist_min', 'distance_hist_max',
+             'distance_end_min', 'distance_end_max'],
   contact: ['object_id', 'contact_entity', 'contact_label_a', 'contact_label_b',
-            'contact_gap_um']
+            'contact_gap']
 };
 
 /** A column name as SQL, quoted: the names come from the file's own schema. */

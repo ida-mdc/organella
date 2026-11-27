@@ -38,7 +38,7 @@ def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int 
 
 def boundaries(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, pl.DataFrame]:
     """Boundary and roundness of each instance of a labelled structure, and of each mask as a whole."""
-    spacing, found = tuple(sample.voxel_size.um), {}
+    spacing, found = tuple(sample.voxel_size.size), {}
     for s in sample.structures.values():
         stats = per_structure[s.name]
         if not stats.height or (s.kind is Kind.LABEL and not settings.instances):

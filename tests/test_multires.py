@@ -205,7 +205,7 @@ def test_run_writes_levels_unless_off(tmp_path):
     labels = ball.astype(np.uint16)
     sample = Sample("blob", None, VoxelSize((0.1, 0.1, 0.1)), {"m": Structure("m", Kind.LABEL, da.from_array(labels, chunks=35))}, None)
     for name, minimum in (("on", 3000), ("off", 0)):
-        settings = Settings(reach_um=0.5, chunk_edge=35, contacts=False, geometry_as=parse_geometry_as("m=mesh"),
+        settings = Settings(reach=0.5, chunk_edge=35, contacts=False, geometry_as=parse_geometry_as("m=mesh"),
                             mesh_target_reduction=0.0, multires_min_vertices=minimum, multires_fragment_vertices=1500)
         assert process(OneSample(sample), DEFAULT, ParquetSink(tmp_path / f"{name}.parquet"), settings, GeometryWriter(tmp_path / name)) == {}
         rows = pl.read_parquet(tmp_path / name / "blob" / FILENAME).filter(pl.col("row_type") == "instance").to_dicts()

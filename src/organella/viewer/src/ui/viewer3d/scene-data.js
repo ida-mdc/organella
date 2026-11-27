@@ -43,7 +43,7 @@ async function sceneReadMissing(ctx, summary, missing, metricCols) {
       entity: String(row.entity),
       label: row.label === null || row.label === undefined ? null : String(row.label),
       vals: vals,
-      polar: { dist: numOrNull(row.polar_dist_um) || 0,
+      polar: { dist: numOrNull(row.polar_dist) || 0,
                n: [numOrNull(row.polar_nx) || 0, numOrNull(row.polar_ny) || 0,
                    numOrNull(row.polar_nz) || 0] },
       geometry: drawable.geometry,
@@ -82,7 +82,7 @@ async function sceneReadGeometry(ctx, summary) {
 
   // Every metric the file has, so a recolour does not read again.
   var metricCols = [...new Set(geometryMetrics().concat(
-    ['polar_dist_um', 'polar_nx', 'polar_ny', 'polar_nz']))]
+    ['polar_dist', 'polar_nx', 'polar_ny', 'polar_nz']))]
     .filter(function(col){ return ctx.fromReport.indexOf(col) < 0; });
   // A report-only metric is joined on by structure and label. A pinned chart always is: it plots a report column the file may not have.
   var joined = ctx.explain ? null : ctx.fromReport.indexOf(scene.state.metric) >= 0

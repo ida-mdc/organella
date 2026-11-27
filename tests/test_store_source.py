@@ -60,7 +60,7 @@ def test_older_manifest_form_opens(tmp_path):
     (ref,) = open_source(tmp_path / "cells").samples()
     sample = ref.open()
     assert ref.id == "cell_a" and sample.object_mask == "cell" and sample.shape == (4, 8, 8)
-    assert sample.voxel_size.um == pytest.approx((0.02, 0.01, 0.01))
+    assert sample.voxel_size.size == pytest.approx((0.02, 0.01, 0.01))
     assert {n: s.kind.value for n, s in sample.structures.items()} == {"mito": "label", "cell": "mask"}
 
 

@@ -43,4 +43,4 @@ def centroid_depths(sample: Sample, boundary: np.ndarray | None, centroids: dict
         return {}
     at = np.clip(np.rint(np.array(list(located.values()))).astype(np.int64), 0, np.array(sample.shape) - 1)
     inside = sample.structures[sample.object_mask].foreground.vindex[tuple(at.T)].compute()
-    return dict(zip(located, np.where(inside, depth_um(boundary, np.array(sample.voxel_size.um), at.astype(float)), 0.0)))
+    return dict(zip(located, np.where(inside, depth_um(boundary, np.array(sample.voxel_size.size), at.astype(float)), 0.0)))

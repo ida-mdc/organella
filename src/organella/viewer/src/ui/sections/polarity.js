@@ -61,7 +61,7 @@ function polarChooseReference(references) {
   var select = document.getElementById('pol-reference');
   select.innerHTML = references.map(function(r) {
     return '<option value="' + escHtml(r.name) + '"' + (r.name === ref ? ' selected' : '')
-      + '>' + escHtml(r.name) + ' (' + fmtGap(r.dist) + ' µm off centre, in '
+      + '>' + escHtml(r.name) + ' (' + fmtGap(r.dist) + ' ' + U.len + ' off centre, in '
       + (r.objects === r.of ? 'all ' + r.of : r.objects + ' of ' + r.of) + ' '
       + noun(r.of !== 1) + ')</option>';
   }).join('');
@@ -89,8 +89,8 @@ function polarChooseReference(references) {
 function polarContext(ref, angles) {
   // The second radius needs a depth to read; only the maps use it.
   if (!angles.hasDepth) view.polarRadius = 'centre';
-  var radiusChoices = [['centre', 'from the ' + noun() + ' centre (µm)']];
-  if (angles.hasDepth) radiusChoices.push(['membrane', 'to the ' + angles.mask + ' (µm)']);
+  var radiusChoices = [['centre', 'from the ' + noun() + ' centre (' + U.len + ')']];
+  if (angles.hasDepth) radiusChoices.push(['membrane', 'to the ' + angles.mask + ' (' + U.len + ')']);
   document.getElementById('pol-radius-wrap').style.display = angles.hasDepth ? '' : 'none';
   var radiusSelect = document.getElementById('pol-radius');
   radiusSelect.innerHTML = radiusChoices.map(function(choice) {
@@ -147,7 +147,7 @@ function polarAngularAxis(ref, degrees) {
 
 /** The radius axis of a polar plot in µm, with its ticks up the spoke at `angle`. */
 function polarRadialAxis(range, angle) {
-  return { range: range, angle: angle, nticks: 4, ticksuffix: ' µm', tickfont: { size: 9 } };
+  return { range: range, angle: angle, nticks: 4, ticksuffix: ' ' + U.len, tickfont: { size: 9 } };
 }
 
 /** The section's legends. The roses' are the page's own, clickable: a group pressed leaves every rose and switches the per-object arrows on. */
@@ -455,7 +455,7 @@ function polarWherePanels(ctx) {
       margin: { l: 54, r: 6, t: 36, b: 44 }, height: PANEL_HEIGHT,
       title: { text: panelTitle(name, 'distance by angle') }, showlegend: false,
       xaxis: { title: 'angle to ' + ref + ' (°)', range: [180, 0], dtick: 45 },
-      yaxis: { title: 'µm from the ' + noun() + ' centre', rangemode: 'tozero' },
+      yaxis: { title: U.len + ' from the ' + noun() + ' centre', rangemode: 'tozero' },
       shapes: [{ type: 'line', xref: 'x', yref: 'paper', x0: 90, x1: 90, y0: 0, y1: 1,
                  line: { color: CS.ink3, width: 1, dash: 'dot' } }]
     });
@@ -531,8 +531,8 @@ function polarPoolPanels(ctx) {
     drawPlot(polarCard(host, { width: 420 }).plotEl, traces, {
       margin: { l: 44, r: 8, t: 34, b: 38 }, height: 260, showlegend: false,
       title: { text: panelTitle(name, 'space occupied'), font: { size: 12 } },
-      xaxis: { title: 'µm along the axis', range: [-poolReach * 1.05, poolReach * 1.05], zeroline: false },
-      yaxis: { title: 'µm from the axis', range: [0, poolReach * 1.05], scaleanchor: 'x', zeroline: false }
+      xaxis: { title: U.len + ' along the axis', range: [-poolReach * 1.05, poolReach * 1.05], zeroline: false },
+      yaxis: { title: U.len + ' from the axis', range: [0, poolReach * 1.05], scaleanchor: 'x', zeroline: false }
     });
   });
 }
@@ -628,7 +628,7 @@ function polarCellMaps(ctx, host) {
         theta: shown.map(function(r){ return polarAngleDeg(r.unit, frame); }),
         marker: { color: entColor(name), size: rows.length > 1 ? 4 : 9,
                   opacity: rows.length > 1 ? 0.5 : 0.9, line: { width: 0 } },
-        hovertemplate: (toMask ? '%{r:.2f} µm inside the ' + mask : '%{r:.2f} µm out')
+        hovertemplate: (toMask ? '%{r:.2f} ' + U.len + ' inside the ' + mask : '%{r:.2f} ' + U.len + ' out')
           + ' at %{theta:.0f}°<extra>' + name + '</extra>' });
       var sizes = polarWeights(rows);
       var found = polarityIndices(rows.map(function(r){ return r.unit; }), axis.unit, sizes);
@@ -638,7 +638,7 @@ function polarCellMaps(ctx, host) {
         theta: [centreAngle(rows.map(function(r){ return r.unit; }), frame, sizes, found.mean)],
         marker: { symbol: 'diamond', size: 11, color: entColor(name),
                   line: { color: '#fff', width: 1.5 } },
-        hovertemplate: 'centre of ' + name + ': %{r:.2f} µm '
+        hovertemplate: 'centre of ' + name + ': %{r:.2f} ' + U.len + ' '
           + (toMask ? 'inside the ' + mask : 'out') + ' at %{theta:.0f}°'
           + '<br>R ' + fmtIndex(found.R) + ', V ' + fmtIndex(found.V) + '<extra></extra>' });
     });
@@ -649,7 +649,7 @@ function polarCellMaps(ctx, host) {
         r: [refRadius], theta: [0],
         marker: { symbol: 'star', size: 13, color: entColor(ref),
                   line: { color: '#fff', width: 1 } },
-        hovertemplate: ref + ', the reference: %{r:.2f} µm '
+        hovertemplate: ref + ', the reference: %{r:.2f} ' + U.len + ' '
           + (toMask ? 'inside the ' + mask : 'from the centre') + '<extra></extra>' });
     }
     if (!traces.length) return;
@@ -716,7 +716,7 @@ function polarGroupMaps(ctx, host) {
         text: points.map(function(q){ return String(q.id); }),
         marker: { symbol: 'diamond', size: 11, color: entColor(name),
                   line: { color: '#fff', width: 1.5 } },
-        hovertemplate: '%{text}: ' + escName(name) + ' %{r:.2f} µm '
+        hovertemplate: '%{text}: ' + escName(name) + ' %{r:.2f} ' + U.len + ' '
           + (toMask ? 'inside the ' + mask : 'out') + ' at %{theta:.0f}°<extra></extra>' });
     });
     var stars = entry.ids.map(function(id) {
@@ -729,7 +729,7 @@ function polarGroupMaps(ctx, host) {
         text: stars.map(function(q){ return String(q.id); }),
         marker: { symbol: 'star', size: 12, color: entColor(ref),
                   line: { color: '#fff', width: 1 } },
-        hovertemplate: '%{text}: ' + escName(ref) + ', the reference, %{r:.2f} µm<extra></extra>' });
+        hovertemplate: '%{text}: ' + escName(ref) + ', the reference, %{r:.2f} ' + U.len + '<extra></extra>' });
     }
     if (!traces.length) return;
     var heading = entry.group

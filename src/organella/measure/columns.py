@@ -3,24 +3,24 @@ from __future__ import annotations
 
 
 def size(ndim: int) -> str:
-    return "area_um2" if ndim == 2 else "volume_um3"
+    return "area" if ndim == 2 else "volume"
 
 
 def total_size(ndim: int) -> str:
-    return "total_area_um2" if ndim == 2 else "total_volume_um3"
+    return "total_area" if ndim == 2 else "total_volume"
 
 
 def object_size(ndim: int) -> str:
-    return "object_area_um2" if ndim == 2 else "object_volume_um3"
+    return "object_area" if ndim == 2 else "object_volume"
 
 
 def segmented_size(ndim: int) -> str:
     """The extent covered by at least one structure: the union, where the structures' totals count an overlap once each."""
-    return "segmented_area_um2" if ndim == 2 else "segmented_volume_um3"
+    return "segmented_area" if ndim == 2 else "segmented_volume"
 
 
 def boundary(ndim: int) -> str:
-    return "perimeter_um" if ndim == 2 else "surface_area_um2"
+    return "perimeter" if ndim == 2 else "surface_area"
 
 
 def roundness(ndim: int) -> str:

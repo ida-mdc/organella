@@ -30,8 +30,8 @@ function initContactsControls() {
   var slider = document.getElementById('ct-thr');
   slider.max = maxGap;
   slider.step = maxGap / 100;
-  setText('ct-thr-max', fmtGap(maxGap) + ' µm (max recorded)');
-  setText('ct-thr-end', fmtGap(maxGap) + ' µm, the furthest recorded');
+  setText('ct-thr-max', fmtGap(maxGap) + ' ' + U.len + ' (max recorded)');
+  setText('ct-thr-end', fmtGap(maxGap) + ' ' + U.len + ', the furthest recorded');
   if (!_ctInited) {
     slider.value = maxGap * 0.25;
     setText('ct-thr-val', fmtGap(maxGap * 0.25));
@@ -69,7 +69,7 @@ function renderContacts() {
   if (!scope.length) scope = uniq(report.objects.filter(inScope).map(function(r){ return r.object_id; }));
 
   setHtml('ct-summary', '');
-  setText('ct-count', 'within ' + fmtGap(thr) + ' µm · ' + scope.length + ' '
+  setText('ct-count', 'within ' + fmtGap(thr) + ' ' + U.len + ' · ' + scope.length + ' '
     + noun(scope.length !== 1) + ' in scope');
 
   renderGroupSizes(scope, entity, thr, named);
@@ -201,7 +201,7 @@ function renderGroupReach(scope, entity, thr, named) {
   orderDistDims(targets).forEach(function(col) {
     distributionPanel(farEl, {
       series: facets.valuesOf(rows, col, fallback),
-      title: entity + ' group to ' + distColLabel(col), unit: 'µm', noun: 'group',
+      title: entity + ' group to ' + distColLabel(col), unit: U.len, noun: 'group',
       // Not the instance help text, which talks about instance voxels.
       help: 'The nearest any member of the group gets to ' + dataName(distColLabel(col))
         + '. 0 means the group overlaps it somewhere.',
@@ -260,7 +260,7 @@ function renderGroupBaseline(scope, entity, thr, named) {
       if (!reaches.length) return '';
       return '<span class="fit-note-item">' + dotHtml(f.color)
         + escHtml(f.label) + ' median '
-        + quantileSorted(reaches, 0.5).toPrecision(3) + ' µm</span>';
+        + quantileSorted(reaches, 0.5).toPrecision(3) + ' ' + U.len + '</span>';
     }).filter(Boolean).join(' ');
     distributionPanel(host, {
       series: series, title: entity + ' group to ' + distColLabel(col),

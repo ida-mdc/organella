@@ -53,7 +53,7 @@ def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, vox
     A big instance is searched in tiles, each widened by the contact distance. The closest gap is kept when the frames are merged.
     """
     pad = np.array(voxel_size.voxels_within(max_gap_um))
-    spacing = tuple(voxel_size.um)
+    spacing = tuple(voxel_size.size)
     if np.prod(high - low + 1 + 2 * pad, dtype=np.float64) <= WHOLE_WINDOW_VOXELS:
         return windowed(box(data, low, high, pad=pad), _gaps_around, label, spacing, max_gap_um)
     tiles = [windowed(box(data, np.array(start), np.minimum(np.array(start) + TILE_EDGE - 1, high), pad=pad),
@@ -67,7 +67,7 @@ def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:
     pairs = pl.concat(frames) if frames else pl.DataFrame(schema=_PAIRS)
     return (pairs.group_by("a", "b").agg(pl.col("gap").min()).sort("a", "b")
             .select(pl.lit(entity).alias("contact_entity"), pl.col("a").alias("contact_label_a"),
-                    pl.col("b").alias("contact_label_b"), pl.col("gap").alias("contact_gap_um")))
+                    pl.col("b").alias("contact_label_b"), pl.col("gap").alias("contact_gap")))
 
 
 def contacts_of(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> pl.DataFrame:
@@ -77,7 +77,7 @@ def contacts_of(sample: Sample, per_structure: dict[str, pl.DataFrame], settings
         if per_structure[s.name].height < 2:
             continue
         frames = over_instances(s.data, per_structure[s.name],
-                                lambda data, low, high, label: lazy_gaps(data, low, high, label, sample.voxel_size, settings.contact_max_um),
+                                lambda data, low, high, label: lazy_gaps(data, low, high, label, sample.voxel_size, settings.contact_max),
                                 settings.surface_batch)
         tables.append(merged(frames, s.name))
     return pl.concat(tables) if tables else merged([], "")

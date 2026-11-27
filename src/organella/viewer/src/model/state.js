@@ -12,7 +12,8 @@ var report = {
   mixedDims: false,
   columnHelp: {},
   givenNoun: null,   // what the run called an object, applied once the rows say whether a mask bounds it
-  reachUm: null,     // how far a distance is exact, from the footer; null if the report does not say
+  unit: 'um',        // what every length in the report is in, from the footer; areas are its square, volumes its cube
+  reach: null,     // how far a distance is exact, from the footer; null if the report does not say
   // Rows that name no structure. They are counted and shown.
   dropped: 0,
   // What one measured thing is called ("object", "cell"): from the run (--object-noun), else decided by whether a mask bounds the data.
@@ -29,6 +30,17 @@ var report = {
   shapeCounts: {},   // each object's count of its voxels per direction, parsed once
   shapeReach: {}     // and how far out they reach in each, parsed once
 };
+
+/** The report's unit as it is written on screen: a length, and its square and cube. Read whenever a label is built, so it follows the report on show. */
+var U = { len: 'µm', area: 'µm²', vol: 'µm³' };
+
+/** Take the unit a report says (`um` is the plain-text name of µm). */
+function setUnit(name) {
+  report.unit = name || 'um';
+  U.len = report.unit === 'um' ? 'µm' : report.unit;
+  U.area = U.len + '²';
+  U.vol = U.len + '³';
+}
 
 /** The noun, capitalised for the start of a sentence or a heading. */
 function Noun(plural) {

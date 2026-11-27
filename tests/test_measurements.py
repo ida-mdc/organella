@@ -41,10 +41,10 @@ def test_shape_not_a_multiple_of_chunk(shape, voxel, reach, chunk):
     target = np.zeros(shape, np.uint8)
     target[shape[0] // 2, :, :] = 1
     report = measure_all(sample_of({"m": labels, "t": target}, {"m": Kind.LABEL, "t": Kind.MASK}, voxel),
-                         Settings(reach_um=reach, chunk_edge=chunk))
+                         Settings(reach=reach, chunk_edge=chunk))
     exact = ndimage.distance_transform_edt(target == 0, sampling=voxel)
     expected = [min(exact[labels == i].min(), reach) for i in (1, 2)]
-    assert distances(report, "t")["distance_um"].to_numpy() == pytest.approx(expected, abs=1e-6)
+    assert distances(report, "t")["distance"].to_numpy() == pytest.approx(expected, abs=1e-6)
 
 
 @pytest.mark.parametrize("dtype", [np.uint8, np.int32, np.uint64])
@@ -52,24 +52,24 @@ def test_label_dtypes_give_the_same_instances(dtype):
     labels = np.zeros((20, 20, 20), dtype)
     labels[2:6, 2:6, 2:6] = 5
     labels[10:14, 10:14, 10:14] = 9
-    report = measure_all(sample_of({"m": labels}, {"m": Kind.LABEL}, (0.1,) * 3), Settings(reach_um=0.3, chunk_edge=8))
+    report = measure_all(sample_of({"m": labels}, {"m": Kind.LABEL}, (0.1,) * 3), Settings(reach=0.3, chunk_edge=8))
     got = report.filter(pl.col("row_type") == "instance").sort("instance_label")
     assert got["instance_label"].to_list() == [5, 9]
-    assert got["instance_volume_um3"].to_numpy() == pytest.approx([64 * 1e-3] * 2)
+    assert got["instance_volume"].to_numpy() == pytest.approx([64 * 1e-3] * 2)
 
 
 def test_id_over_int64_is_refused():
     labels = np.zeros((8, 8, 8), np.uint64)
     labels[1:3, 1:3, 1:3] = 2**63 + 5
     with pytest.raises(ValueError, match="int64"):
-        measure_all(sample_of({"m": labels}, {"m": Kind.LABEL}, (0.1,) * 3), Settings(reach_um=0.3, chunk_edge=8))
+        measure_all(sample_of({"m": labels}, {"m": Kind.LABEL}, (0.1,) * 3), Settings(reach=0.3, chunk_edge=8))
 
 
 def test_an_empty_object_mask_has_no_centre():
     mask = np.zeros((8, 8, 8), np.uint8)
-    report = measure_all(sample_of({"c": mask}, {"c": Kind.MASK}, (0.1,) * 3, mask="c"), Settings(reach_um=0.3, chunk_edge=8))
+    report = measure_all(sample_of({"c": mask}, {"c": Kind.MASK}, (0.1,) * 3, mask="c"), Settings(reach=0.3, chunk_edge=8))
     row = report.filter(pl.col("row_type") == "object").row(0, named=True)
-    assert row["object_volume_um3"] == 0 and row.get("object_center_z_um") is None
+    assert row["object_volume"] == 0 and row.get("object_center_z") is None
 
 
 def test_voxel_size_wrong_rank_is_refused():
@@ -83,8 +83,8 @@ def test_target_on_border_is_zero_away(tmp_path):
     target = np.zeros_like(labels)
     target[0, :, :] = 1
     report = measure_all(sample_of({"m": labels, "t": target}, {"m": Kind.LABEL, "t": Kind.MASK}, (0.1,) * 3),
-                         Settings(reach_um=0.5, chunk_edge=8))
-    assert distances(report, "t")["distance_um"][0] == 0.0
+                         Settings(reach=0.5, chunk_edge=8))
+    assert distances(report, "t")["distance"][0] == 0.0
 
 
 def test_plane_is_measured():
@@ -94,23 +94,23 @@ def test_plane_is_measured():
     target[24, :] = 1
     kinds = {"cell": Kind.MASK, "m": Kind.LABEL, "t": Kind.MASK}
     s = sample_of({"cell": np.ones((40, 40), np.uint8), "m": labels, "t": target}, kinds, (0.1, 0.2), mask="cell")
-    report = measure_all(s, Settings(reach_um=1.0, chunk_edge=32))
+    report = measure_all(s, Settings(reach=1.0, chunk_edge=32))
     exact = ndimage.distance_transform_edt(target == 0, sampling=(0.1, 0.2))
-    assert distances(report, "t")["distance_um"][0] == pytest.approx(exact[labels == 1].min(), abs=1e-6)
+    assert distances(report, "t")["distance"][0] == pytest.approx(exact[labels == 1].min(), abs=1e-6)
     row = report.filter(pl.col("row_type") == "instance").row(0, named=True)
-    assert row["instance_area_um2"] == pytest.approx(144 * 0.02)
-    assert 0.7 < row["instance_circularity"] <= 1.1 and row["instance_perimeter_um"] > 0
-    assert "instance_volume_um3" not in report.columns and "total_area_um2" in report.columns
-    assert report.filter(pl.col("row_type") == "object")["object_area_um2"][0] == pytest.approx(1600 * 0.02)
+    assert row["instance_area"] == pytest.approx(144 * 0.02)
+    assert 0.7 < row["instance_circularity"] <= 1.1 and row["instance_perimeter"] > 0
+    assert "instance_volume" not in report.columns and "total_area" in report.columns
+    assert report.filter(pl.col("row_type") == "object")["object_area"][0] == pytest.approx(1600 * 0.02)
 
 
 def test_empty_structure_beside_measured_one():
     present = np.zeros((16, 16, 16), np.uint16)
     present[2:6, 2:6, 2:6] = 1
     kinds = {"a": Kind.LABEL, "b": Kind.LABEL}
-    report = measure_all(sample_of({"a": present, "b": np.zeros_like(present)}, kinds, (0.1,) * 3), Settings(reach_um=0.3, chunk_edge=8))
+    report = measure_all(sample_of({"a": present, "b": np.zeros_like(present)}, kinds, (0.1,) * 3), Settings(reach=0.3, chunk_edge=8))
     assert report.filter(pl.col("row_type") == "instance")["instance_entity"].unique().to_list() == ["a"]
-    assert distances(report, "b")["distance_um"].to_list() == [0.3]                       # nothing to be near: the reach
+    assert distances(report, "b")["distance"].to_list() == [0.3]                       # nothing to be near: the reach
     assert report.filter(pl.col("row_type") == "baseline")["baseline_target"].to_list() == ["a"]   # and no baseline to it
 
 
@@ -120,9 +120,9 @@ def test_clipping_can_be_turned_off():
     labels = np.zeros_like(cell, dtype=np.uint16)
     labels[4:8, 4:8, 4:12] = 1
     s = sample_of({"cell": cell, "m": labels}, {"cell": Kind.MASK, "m": Kind.LABEL}, (0.1,) * 3, mask="cell")
-    vol = lambda r: r.filter(pl.col("row_type") == "instance")["instance_volume_um3"][0]
-    clipped = vol(measure_all(s, Settings(reach_um=0.3, chunk_edge=8)))
-    whole = vol(measure_all(s, Settings(reach_um=0.3, chunk_edge=8, clip_to_object_mask=False)))
+    vol = lambda r: r.filter(pl.col("row_type") == "instance")["instance_volume"][0]
+    clipped = vol(measure_all(s, Settings(reach=0.3, chunk_edge=8)))
+    whole = vol(measure_all(s, Settings(reach=0.3, chunk_edge=8, clip_to_object_mask=False)))
     assert (clipped, whole) == pytest.approx((4 * 4 * 4 * 1e-3, 4 * 4 * 8 * 1e-3))
 
 
@@ -134,10 +134,10 @@ def test_object_mask_distance_is_depth():
     labels[12:16, 18:22, 18:22] = 1      # deep inside
     labels[6:8, 9:11, 9:11] = 2          # near the corner of the cell
     s = sample_of({"cell": cell, "m": labels}, {"cell": Kind.MASK, "m": Kind.LABEL}, voxel, mask="cell")
-    report = measure_all(s, Settings(reach_um=reach, chunk_edge=16))
+    report = measure_all(s, Settings(reach=reach, chunk_edge=16))
     depth = ndimage.distance_transform_edt(cell, sampling=voxel)
     expected = [min(depth[labels == i].min(), reach) for i in (1, 2)]
-    assert distances(report, "cell")["distance_um"].to_numpy() == pytest.approx(expected, abs=1e-6)
+    assert distances(report, "cell")["distance"].to_numpy() == pytest.approx(expected, abs=1e-6)
     baseline = report.filter((pl.col("row_type") == "baseline") & (pl.col("baseline_target") == "cell"))
     assert baseline["baseline_voxels"][0] == int(cell.sum())
 
@@ -149,12 +149,12 @@ def test_contacts_rows_and_switch():
     labels[15:19, 15:19, 15:19] = 3     # far from both
     cell = np.ones_like(labels, dtype=np.uint8)
     s = sample_of({"cell": cell, "m": labels}, {"cell": Kind.MASK, "m": Kind.LABEL}, (0.1,) * 3, mask="cell")
-    report = measure_all(s, Settings(reach_um=0.3, chunk_edge=8, contact_max_um=0.3))
+    report = measure_all(s, Settings(reach=0.3, chunk_edge=8, contact_max=0.3))
     contacts = report.filter(pl.col("row_type") == "contact")
     assert contacts.select("contact_entity", "contact_label_a", "contact_label_b").rows() == [("m", 1, 2)]
-    assert contacts["contact_gap_um"][0] == pytest.approx(0.1)      # one voxel step, not zero
+    assert contacts["contact_gap"][0] == pytest.approx(0.1)      # one voxel step, not zero
     assert report.filter(pl.col("row_type") == "object")["contact_count"][0] == 1
-    off = measure_all(s, Settings(reach_um=0.3, chunk_edge=8, contacts=False))
+    off = measure_all(s, Settings(reach=0.3, chunk_edge=8, contacts=False))
     assert "contact_count" not in off.columns and off.filter(pl.col("row_type") == "contact").is_empty()
 
 
@@ -166,12 +166,12 @@ def test_skeleton_columns_and_tip_distances():
     wall[:, :, 0:3] = 1                                                           # beside the tube's low-x end
     labels = tube.astype(np.uint16)
     s = sample_of({"t": labels, "wall": wall}, {"t": Kind.LABEL, "wall": Kind.MASK}, (0.1,) * 3)
-    report = measure_all(s, Settings(reach_um=4.0, chunk_edge=48, contacts=False, skeletons=frozenset({"t"})))
+    report = measure_all(s, Settings(reach=4.0, chunk_edge=48, contacts=False, skeletons=frozenset({"t"})))
     row = report.filter(pl.col("row_type") == "instance").row(0, named=True)
-    assert row["instance_branches"] == 1 and row["instance_length_um"] > 4.0 and row["instance_tortuosity"] >= 1.0
+    assert row["instance_branches"] == 1 and row["instance_length"] > 4.0 and row["instance_tortuosity"] >= 1.0
     far = report.filter((pl.col("row_type") == "distance") & (pl.col("distance_target") == "wall")).row(0, named=True)
-    assert far["distance_end_min_um"] < far["distance_end_max_um"]               # one end by the wall, the other not
-    assert far["distance_end_min_um"] == pytest.approx(far["distance_um"], abs=0.35)
+    assert far["distance_end_min"] < far["distance_end_max"]               # one end by the wall, the other not
+    assert far["distance_end_min"] == pytest.approx(far["distance"], abs=0.35)
 
 
 def test_skeleton_columns_only_when_asked():
@@ -184,7 +184,7 @@ def test_skeleton_columns_only_when_asked():
     wall[:, :, 0:2] = 1
     kinds = {"tube": Kind.LABEL, "blobs": Kind.LABEL, "wall": Kind.MASK, "ghost": Kind.MASK}
     s = sample_of({"tube": tube, "blobs": blobs, "wall": wall, "ghost": np.zeros(shape, np.uint8)}, kinds, (0.1,) * 3)
-    settings = Settings(reach_um=1.0, chunk_edge=48, contacts=False)
+    settings = Settings(reach=1.0, chunk_edge=48, contacts=False)
     plain = measure_all(s, settings)
     assert not [c for c in plain.columns if "branches" in c or "tortuosity" in c or "_end_" in c]
     report = measure_all(s, replace(settings, skeletons=frozenset({"tube"})))
@@ -192,8 +192,8 @@ def test_skeleton_columns_only_when_asked():
     assert np.isnan(got["instance_branches"][0]) and got["instance_branches"][1] == 1          # blobs were not traced, the tube was
     towards = lambda name: report.filter((pl.col("row_type") == "distance") & (pl.col("distance_entity") == "tube")
                                          & (pl.col("distance_target") == name)).row(0, named=True)
-    assert towards("wall")["distance_end_min_um"] is not None
-    assert towards("ghost")["distance_end_min_um"] is None and towards("ghost")["distance_end_max_um"] is None
+    assert towards("wall")["distance_end_min"] is not None
+    assert towards("ghost")["distance_end_min"] is None and towards("ghost")["distance_end_max"] is None
 
 
 def blobs_in_a_cell():
@@ -210,8 +210,8 @@ def blobs_in_a_cell():
 
 def test_baseline_exclude():
     s = blobs_in_a_cell()
-    plain = measure_all(s, Settings(reach_um=1.0, chunk_edge=48, contacts=False))
-    left_out = measure_all(s, Settings(reach_um=1.0, chunk_edge=48, contacts=False, baseline_exclude=frozenset({"nucleus"})))
+    plain = measure_all(s, Settings(reach=1.0, chunk_edge=48, contacts=False))
+    left_out = measure_all(s, Settings(reach=1.0, chunk_edge=48, contacts=False, baseline_exclude=frozenset({"nucleus"})))
     pick = lambda r: r.filter((pl.col("row_type") == "baseline") & (pl.col("baseline_target") == "blobs")).row(0, named=True)
     nucleus_voxels = int(s.structures["nucleus"].data.sum().compute())
     assert pick(plain)["baseline_voxels"] - pick(left_out)["baseline_voxels"] == nucleus_voxels - int(((s.structures["blobs"].data > 0) & (s.structures["nucleus"].data > 0)).sum().compute())
@@ -222,30 +222,30 @@ def test_baseline_exclude():
 
 def test_baseline_median():
     s = blobs_in_a_cell()
-    report = measure_all(s, Settings(reach_um=1.5, chunk_edge=48, contacts=False))
+    report = measure_all(s, Settings(reach=1.5, chunk_edge=48, contacts=False))
     row = report.filter((pl.col("row_type") == "baseline") & (pl.col("baseline_target") == "nucleus")).row(0, named=True)
     nucleus = s.structures["nucleus"].data.compute() > 0
     exact = ndimage.distance_transform_edt(~nucleus, sampling=(0.1,) * 3)[~nucleus]
-    assert row["baseline_median_um"] == pytest.approx(float(np.median(np.minimum(exact, 1.5))), abs=0.005)
+    assert row["baseline_median"] == pytest.approx(float(np.median(np.minimum(exact, 1.5))), abs=0.005)
     assert sum(json.loads(row["baseline_hist_counts"])) == row["baseline_voxels"]
 
 
 def test_histograms_count_every_voxel():
     s = blobs_in_a_cell()
-    report = measure_all(s, Settings(reach_um=1.5, chunk_edge=48, contacts=False, distance_histograms=True))
+    report = measure_all(s, Settings(reach=1.5, chunk_edge=48, contacts=False, distance_histograms=True))
     rows = report.filter((pl.col("row_type") == "distance") & (pl.col("distance_target") == "nucleus")).sort("distance_label")
     for row in rows.to_dicts():
         voxels = int((s.structures["blobs"].data.compute() == row["distance_label"]).sum())
         counts = json.loads(row["distance_hist_counts"])
         assert len(counts) == 20 and sum(counts) == voxels
-        assert row["distance_um"] <= row["distance_mean_um"] <= 1.5 and row["distance_hist_max_um"] == 1.5
+        assert row["distance"] <= row["distance_mean"] <= 1.5 and row["distance_hist_max"] == 1.5
 
 
 def test_polarity_spread_compact_and_wrapping():
-    report = measure_all(blobs_in_a_cell(), Settings(reach_um=1.0, chunk_edge=48, contacts=False, polarity_spread=True))
+    report = measure_all(blobs_in_a_cell(), Settings(reach=1.0, chunk_edge=48, contacts=False, polarity_spread=True))
     spread = dict(report.filter(pl.col("row_type") == "instance").select("instance_label", "instance_polar_spread_deg").rows())
     assert spread[1] < 8 and spread[2] > 3 * spread[1]      # a compact blob far away, against a ring around the centre
-    assert "instance_polar_spread_deg" not in measure_all(blobs_in_a_cell(), Settings(reach_um=1.0, chunk_edge=48, contacts=False)).columns
+    assert "instance_polar_spread_deg" not in measure_all(blobs_in_a_cell(), Settings(reach=1.0, chunk_edge=48, contacts=False)).columns
 
 
 def test_object_row_has_voxel_directions():
@@ -264,10 +264,10 @@ def test_object_row_has_voxel_directions():
 
 
 def test_no_instances_keeps_structure_rows():
-    report = measure_all(blobs_in_a_cell(), Settings(reach_um=1.0, chunk_edge=48, instances=False, contacts=False), (Statistics(),))
+    report = measure_all(blobs_in_a_cell(), Settings(reach=1.0, chunk_edge=48, instances=False, contacts=False), (Statistics(),))
     assert set(report["row_type"]) == {"object", "entity"}
     entities = report.filter(pl.col("row_type") == "entity")
-    assert entities.filter(pl.col("entity_name") == "blobs")["instance_count"][0] == 2 and "surface_area_um2" in report.columns
+    assert entities.filter(pl.col("entity_name") == "blobs")["instance_count"][0] == 2 and "surface_area" in report.columns
 
 
 def test_object_row_counts_overlap_once():
@@ -278,11 +278,11 @@ def test_object_row_counts_overlap_once():
     other = np.zeros((8, 8, 8), np.uint8)
     other[0, 0, 0:4] = 1                        # 4 voxels, apart
     sample = sample_of({"er": er, "sheets": sheets, "other": other}, {k: Kind.MASK for k in ("er", "sheets", "other")}, (0.1,) * 3)
-    report = measure_all(sample, Settings(reach_um=0.3, chunk_edge=8))
+    report = measure_all(sample, Settings(reach=0.3, chunk_edge=8))
     row = report.filter(pl.col("row_type") == "object").row(0, named=True)
     entities = report.filter(pl.col("row_type") == "entity")
-    assert entities["total_volume_um3"].sum() == pytest.approx((216 + 27 + 4) * 1e-3)    # each structure's own total counts the overlap
-    assert row["segmented_volume_um3"] == pytest.approx((216 + 4) * 1e-3)                # the union counts it once
+    assert entities["total_volume"].sum() == pytest.approx((216 + 27 + 4) * 1e-3)    # each structure's own total counts the overlap
+    assert row["segmented_volume"] == pytest.approx((216 + 4) * 1e-3)                # the union counts it once
 
 
 def test_union_excludes_object_mask():
@@ -290,8 +290,8 @@ def test_union_excludes_object_mask():
     part = np.zeros((8, 8, 8), np.uint8)
     part[2:4, 2:4, 2:4] = 1
     sample = sample_of({"cell": cell, "part": part}, {"cell": Kind.MASK, "part": Kind.MASK}, (0.1,) * 3, mask="cell")
-    row = measure_all(sample, Settings(reach_um=0.3, chunk_edge=8)).filter(pl.col("row_type") == "object").row(0, named=True)
-    assert row["segmented_volume_um3"] == pytest.approx(8 * 1e-3)
+    row = measure_all(sample, Settings(reach=0.3, chunk_edge=8)).filter(pl.col("row_type") == "object").row(0, named=True)
+    assert row["segmented_volume"] == pytest.approx(8 * 1e-3)
 
 
 def test_labels_below_min_voxels_are_background():

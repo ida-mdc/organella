@@ -50,10 +50,10 @@ def cut_cells(store: str, out_dir: Path, *, source: str, entities: Mapping[str, 
     if coarse_um is None or work_um is None:
         raise ValueError("the arrays carry no voxel size (a 'transform' attribute) to cut cells at")
     work_shape = open_store_array(store, f"{source}/{scale}").shape
-    say(f"reading {membrane}, {seed}" + (f", {outside}" if outside else "") + f" at {coarse} ({coarse_um.um[1] * 1000:.0f} nm)")
+    say(f"reading {membrane}, {seed}" + (f", {outside}" if outside else "") + f" at {coarse} ({coarse_um.size[1] * 1000:.0f} nm)")
     labels = derive_cell_labels(read(membrane, coarse), read(outside, coarse) if outside else None, read(seed, coarse),
-                                coarse_um.um, min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um)
-    found = cells_at_scale(labels, coarse_um.um, work_um.um, work_shape, drop_edge=drop_edge)
+                                coarse_um.size, min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um)
+    found = cells_at_scale(labels, coarse_um.size, work_um.size, work_shape, drop_edge=drop_edge)
     if not found:
         raise ValueError(f"No cell found: no {seed} blob of at least {min_seed_um3:g} µm³. "
                          "Lower --min-seed-um3 or check the three arrays have the same crop.")

@@ -70,7 +70,7 @@ def build_sample():
 @pytest.fixture(scope="module")
 def written(tmp_path_factory):
     folder = tmp_path_factory.mktemp("geometry")
-    settings = Settings(reach_um=0.5, chunk_edge=32, contact_max_um=0.3, keep_skeletons=True,
+    settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, keep_skeletons=True,
                         geometry_as=parse_geometry_as("mito=skeleton"), mesh_target_reduction=0.0)
     report = folder / "report.parquet"
     failures = process(OneSample(build_sample()), DEFAULT, ParquetSink(report), settings, GeometryWriter(folder / "meshes"))
@@ -96,30 +96,30 @@ def test_instance_kind_follows_shape(written):
 def test_rows_have_measurements_and_geometry(written):
     report, geometry, _ = written
     instances = geometry.filter(pl.col("row_type") == "instance")
-    assert instances["volume_um3"].null_count() == 0 and instances["sphericity"].null_count() == 0
+    assert instances["volume"].null_count() == 0 and instances["sphericity"].null_count() == 0
     assert instances["surface"].null_count() == 0
     assert instances.filter(pl.col("surface_kind") == "ellipsoid")["surface_vertices"].null_count() == 2   # none by design
     reported = report.filter((pl.col("row_type") == "instance") & (pl.col("instance_entity") == "vesicles")).sort("instance_label")
     carried = instances.filter(pl.col("entity_name") == "vesicles").sort("label_id")
-    assert carried["volume_um3"].to_list() == pytest.approx(reported["instance_volume_um3"].to_list())
+    assert carried["volume"].to_list() == pytest.approx(reported["instance_volume"].to_list())
 
 
 def test_masks_are_file_rows(written):
     _, geometry, _ = written
     files = geometry.filter(pl.col("row_type") == "file").sort("entity_name")
     assert files["entity_name"].to_list() == ["cell", "nucleus"] and files["surface"].null_count() == 0
-    assert set(files["entity_kind"]) == {"mask"} and files["volume_um3"].min() > 0
+    assert set(files["entity_kind"]) == {"mask"} and files["volume"].min() > 0
 
 
 def test_contacts_are_geometry_rows(written):
     _, geometry, _ = written
     contacts = geometry.filter(pl.col("row_type") == "contact")
     assert contacts.select("entity_a", "label_a", "label_b").rows() == [("vesicles", 1, 2)]
-    assert contacts["gap_um"][0] == pytest.approx(0.1, abs=0.05)
+    assert contacts["gap"][0] == pytest.approx(0.1, abs=0.05)
 
 
 def test_geometry_reuse_needs_same_settings(tmp_path):
-    settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     for reuse, expect_new in ((False, True), (True, False), (False, True)):
         before = (tmp_path / "m" / "cell_a" / FILENAME).stat().st_mtime_ns if (tmp_path / "m" / "cell_a" / FILENAME).exists() else 0
         process(OneSample(build_sample()), DEFAULT, ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", reuse))
@@ -139,7 +139,7 @@ def test_row_holds_its_own_surface(tmp_path):
         stretch = float(rng.choice([1.0, 1.0, 2.5]))
         labels[(((z - c[0]) / stretch) ** 2 + (y - c[1]) ** 2 + (x - c[2]) ** 2) <= r ** 2] = label
     sample = Sample("many", None, voxel, {"m": Structure("m", Kind.LABEL, da.from_array(labels, chunks=32))}, None)
-    settings = Settings(reach_um=0.5, chunk_edge=32, contacts=False, geometry_as=parse_geometry_as("m=mesh"), mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, contacts=False, geometry_as=parse_geometry_as("m=mesh"), mesh_target_reduction=0.0)
     process(OneSample(sample), DEFAULT, ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "g"))
     geometry = pl.read_parquet(tmp_path / "g" / "many" / FILENAME).filter(pl.col("row_type") == "instance")
     report = pl.read_parquet(tmp_path / "r.parquet").filter(pl.col("row_type") == "instance").sort("instance_label")
@@ -150,7 +150,7 @@ def test_row_holds_its_own_surface(tmp_path):
         found = report.filter(pl.col("instance_label") == row["label_id"]).row(0, named=True)
         low = np.frombuffer(row["surface"], np.float32, 3, 8)
         high = low + np.frombuffer(row["surface"], np.float32, 3, 20)
-        centre = np.array([found["instance_centroid_x_um"], found["instance_centroid_y_um"], found["instance_centroid_z_um"]])
+        centre = np.array([found["instance_centroid_x"], found["instance_centroid_y"], found["instance_centroid_z"]])
         assert ((centre >= low - 0.1) & (centre <= high + 0.1)).all(), f"label {row['label_id']} holds another instance's mesh"
         checked += 1
     assert checked >= 30
@@ -159,7 +159,7 @@ def test_row_holds_its_own_surface(tmp_path):
 def test_instance_over_cap_is_meshed_coarser(tmp_path):
 
     def kinked_extent(coarse_voxels):
-        settings = Settings(reach_um=0.5, chunk_edge=32, contact_max_um=0.3, mesh_target_reduction=0.0, coarse_voxels=coarse_voxels)
+        settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, mesh_target_reduction=0.0, coarse_voxels=coarse_voxels)
         process(OneSample(build_sample()), DEFAULT, ParquetSink(tmp_path / f"r{coarse_voxels}.parquet"), settings,
                 GeometryWriter(tmp_path / f"m{coarse_voxels}"))
         geometry = pl.read_parquet(tmp_path / f"m{coarse_voxels}" / "cell_a" / FILENAME)
@@ -176,7 +176,7 @@ def test_instance_over_cap_is_meshed_coarser(tmp_path):
 
 def test_other_mesh_code_version_is_rewritten(tmp_path, monkeypatch):
 
-    settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     destination = tmp_path / "m" / "cell_a" / FILENAME
     stamps = []
     for version in (writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION + 1):

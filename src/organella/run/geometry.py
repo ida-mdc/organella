@@ -51,7 +51,7 @@ class GeometryWriter:
         with phase(log, "geometry: instance surfaces"):
             for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch, "surfaces")):
                 done[i] = result
-        field = "outline" if len(sample.voxel_size.um) == 2 else "surface"
+        field = "outline" if len(sample.voxel_size.size) == 2 else "surface"
         for job, (kind, payload, coarser) in zip(jobs, done):
             row = job.row
             row[field], row["surface_kind"] = payload, kind
@@ -91,12 +91,12 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
     """A digest of what the geometry depends on: anything not identical means meshing again."""
     keys = ("mesh_smooth_sigma", "mesh_step_size", "mesh_target_reduction", "mesh_level", "mesh_max_vertices", "geometry_as",
             "skeletons", "max_skeleton_voxels", "skeleton_scale", "skeleton_const_voxels", "skeleton_prune",
-            "contacts", "contact_max_um", "clip_to_object_mask", "coarse_voxels")
+            "contacts", "contact_max", "clip_to_object_mask", "coarse_voxels")
     # These are left out while at their defaults, so geometry written before they were counted still matches a default run.
     optional = ("multires_min_vertices", "multires_fragment_vertices", "instances", "polarity_spread")
     keys += tuple(k for k in optional if getattr(settings, k) != getattr(type(settings), k))
     plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in ((k, getattr(settings, k)) for k in keys)}
-    blob = json.dumps({**plain, "ellipsoid_min_fit": ELLIPSOID_MIN_FIT, "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.um, "mask": sample.object_mask, "shape": sample.shape},
+    blob = json.dumps({**plain, "ellipsoid_min_fit": ELLIPSOID_MIN_FIT, "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.size, "mask": sample.object_mask, "shape": sample.shape},
                       sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
 

@@ -37,7 +37,7 @@ class Statistics:
         structures = list(sample.structures.values())
         with phase(log, "counts, centroids and boxes"):
             centre_stats, per_structure, boundary, segmented = _first_pass(sample)
-        edge = np.array(sample.voxel_size.um)
+        edge = np.array(sample.voxel_size.size)
         centre = None if centre_stats.height == 0 else np.array(centre_stats.select(f"c{i}" for i in range(len(edge))).row(0)) * edge
         centroids = {s.name: _entity_centroid(per_structure[s.name]) for s in structures}
 
@@ -98,7 +98,7 @@ def _entity_rows(sample, per_structure, centroids, depths, shapes, centre, edge)
                         "aspect_ratio_major_minor": float(aspect_ratio(_covariance(stats, edge))[0])})
             if centre is not None:
                 row.update({k: float(v[0]) for k, v in polarity((centroids[s.name] * edge - centre)[None, :]).items()})
-        row["polar_depth_um"] = depths.get(s.name)
+        row["polar_depth"] = depths.get(s.name)
         rows.append(row)
     return pl.DataFrame(rows, schema_overrides={"instance_count": pl.Int64}, infer_schema_length=None)
 
@@ -134,7 +134,7 @@ def _covariance(stats: pl.DataFrame, edge: np.ndarray) -> np.ndarray:
 
 def _object_row(sample: Sample, centre_stats: pl.DataFrame, centre, contacts: pl.DataFrame | None, directions: np.ndarray | None,
                 segmented: int) -> dict:
-    axes, edge = sample.voxel_size.axes, sample.voxel_size.um
+    axes, edge = sample.voxel_size.axes, sample.voxel_size.size
     row = {
         "imported_path_short": sample.group,
         **{f"pixel_size_{a}": e for a, e in zip(axes, edge)},
@@ -146,7 +146,7 @@ def _object_row(sample: Sample, centre_stats: pl.DataFrame, centre, contacts: pl
     if sample.object_mask:
         row[columns.object_size(len(edge))] = float(centre_stats["count"].sum()) * sample.voxel_size.volume
     if centre is not None:
-        row.update({f"object_center_{a}_um": float(c) for a, c in zip(axes, centre)})
+        row.update({f"object_center_{a}": float(c) for a, c in zip(axes, centre)})
     if directions is not None:
         row["polar_shape_counts"] = json.dumps(directions[0].astype(int).tolist())
         row["polar_shape_reach"] = json.dumps(np.round(directions[1], 3).tolist())
@@ -165,7 +165,7 @@ def _instance_rows(structure: Structure, stats: pl.DataFrame, surface: pl.DataFr
     shape = {}
     if skeletons:  # a column for every structure once any was traced; NaN where this one was not
         traced = skeletons.get(structure.name)
-        for column, attribute in (("branches", "branches"), ("length_um", "length_um"), ("tortuosity", "tortuosity")):
+        for column, attribute in (("branches", "branches"), ("length", "length_um"), ("tortuosity", "tortuosity")):
             shape[f"instance_{column}"] = (np.array([getattr(t, attribute) for t in traced], dtype=np.float64)
                                            if traced is not None else np.full(stats.height, np.nan))
     return pl.DataFrame({
@@ -175,8 +175,8 @@ def _instance_rows(structure: Structure, stats: pl.DataFrame, surface: pl.DataFr
         f"instance_{columns.boundary(ndim)}": surface["boundary"],
         f"instance_{columns.roundness(ndim)}": surface["roundness"],
         "instance_aspect_ratio_major_minor": aspect_ratio(_covariance(stats, edge)),
-        "instance_distance_to_closest_same_type_um": nearest,
-        **{f"instance_centroid_{a}_um": centroid_um[:, i] for i, a in enumerate(sample.voxel_size.axes)},
+        "instance_distance_to_closest_same_type": nearest,
+        **{f"instance_centroid_{a}": centroid_um[:, i] for i, a in enumerate(sample.voxel_size.axes)},
         **shape,
         **({"instance_polar_spread_deg": spread} if spread is not None else {}),
         **polar,

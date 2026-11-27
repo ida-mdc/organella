@@ -34,7 +34,7 @@ def test_instance_volumes_match_voxel_counts(report, arrays):
     got = rows(report, "instance").sort("instance_label")
     ids, counts = np.unique(arrays["mito"][arrays["mito"] > 0], return_counts=True)
     assert got["instance_label"].to_list() == ids.tolist()
-    assert got["instance_volume_um3"].to_numpy() == pytest.approx(counts * np.prod(VOXEL_UM))
+    assert got["instance_volume"].to_numpy() == pytest.approx(counts * np.prod(VOXEL_UM))
 
 
 def test_distances_match_transform_up_to_reach(report, arrays):
@@ -42,8 +42,8 @@ def test_distances_match_transform_up_to_reach(report, arrays):
     exact = ndimage.distance_transform_edt(arrays["wall"] == 0, sampling=VOXEL_UM)
     got = rows(report, "distance").filter(pl.col("distance_target") == "wall").sort("distance_label")
     expected = [min(exact[arrays["mito"] == i].min(), reach) for i in got["distance_label"]]
-    assert got["distance_um"].to_numpy() == pytest.approx(expected, abs=1e-5)
-    far = rows(report, "distance").filter(pl.col("distance_um") >= reach)
+    assert got["distance"].to_numpy() == pytest.approx(expected, abs=1e-5)
+    far = rows(report, "distance").filter(pl.col("distance") >= reach)
     assert far.height and far["distance_beyond_reach"].all()      # and a distance that hit the reach says so
 
 
@@ -56,7 +56,7 @@ def test_baseline_excludes_the_target(report, arrays):
 
 def test_reach_wider_than_chunk_is_refused(object_folder, tmp_path):
     failures = process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT,
-                       ParquetSink(tmp_path / "x.parquet"), Settings(reach_um=3.0, chunk_edge=24))
+                       ParquetSink(tmp_path / "x.parquet"), Settings(reach=3.0, chunk_edge=24))
     assert "does not fit" in failures["cell_a"]
 
 
@@ -72,7 +72,7 @@ def test_masks_alone_are_measured_with_geometry(tmp_path, object_folder):
     shutil.copytree(object_folder, parent / "cell_m")
     (parent / "cell_m" / "sample_mito_label.tif").unlink()
     report = tmp_path / "masks.parquet"
-    failures = process(FolderSource(parent, object_mask="cell"), DEFAULT, ParquetSink(report), Settings(reach_um=0.4),
+    failures = process(FolderSource(parent, object_mask="cell"), DEFAULT, ParquetSink(report), Settings(reach=0.4),
                        GeometryWriter(tmp_path / "meshes"))
     assert failures == {}
     rows = pl.read_parquet(report)
@@ -85,7 +85,7 @@ def test_unopenable_sample_fails_alone(tmp_path, object_folder):
     tifffile.imwrite(batch / "a_broken" / "x_cell_mask.tif", np.ones((4, 4, 4), np.uint8))
     (batch / "z_good").symlink_to(object_folder)
     out = tmp_path / "r.parquet"
-    failures = process(FolderSource(batch, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4))
+    failures = process(FolderSource(batch, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach=0.4))
     assert list(failures) == ["a_broken"] and "voxel size" in failures["a_broken"]
     assert pl.read_parquet(out)["object_id"].unique().to_list() == ["z_good"]
     (tmp_path / "empty").mkdir()

@@ -246,7 +246,7 @@ function polarityOverlay(THREE, frame, o) {
       var ink = '#1b222b', soft = '#3c4a5d';
       [[-R, '180°'], [0, '90°'], [R, '0°']].forEach(function(e) { label(e[1], e[0], -R * 0.1, ink, R * 0.6); });
       label('angle to ' + (o.refName || 'the reference') + '  (0° = towards it)', 0, -R * 0.24, ink, R * 0.65);
-      [1 / 3, 2 / 3, 1].forEach(function(f) { label(fmtValue(R * f) + ' µm', -R * 0.84, R * f + R * 0.06, soft, R * 0.6); });
+      [1 / 3, 2 / 3, 1].forEach(function(f) { label(fmtValue(R * f) + ' ' + U.len, -R * 0.84, R * f + R * 0.06, soft, R * 0.6); });
       label('distance from the ' + noun() + ' centre', -R * 0.45, R * 1.12, ink, R * 0.65);
     }
     if (flat && whole) {
@@ -257,7 +257,7 @@ function polarityOverlay(THREE, frame, o) {
       [1 / 3, 2 / 3, 1].forEach(function(f) {
         var value = o.radiusMode === 'membrane' && frame.depthReach
           ? frame.depthReach * (1 - f) : R * f;
-        label(fmtValue(value) + ' µm' + (o.radiusMode === 'membrane' ? ' in' : ''),
+        label(fmtValue(value) + ' ' + U.len + (o.radiusMode === 'membrane' ? ' in' : ''),
               R * 0.2, R * f, '#3c4a5d', wide * 0.5);
       });
       // The reference, a star on the 0° line.

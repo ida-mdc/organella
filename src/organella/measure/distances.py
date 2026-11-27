@@ -26,7 +26,7 @@ FINE_PER_STORED_BIN = 32
 class Distances:
     """How far each instance is from every other structure, and how far anything in the object is.
 
-    Distances are exact up to ``Settings.reach_um``; ``distance_beyond_reach`` marks the ones cut off there.
+    Distances are exact up to ``Settings.reach``; ``distance_beyond_reach`` marks the ones cut off there.
     The baseline is the same distance over every voxel of the object.
     """
 
@@ -98,7 +98,7 @@ class _Plan:
     @staticmethod
     def of(sample: Sample, target: Structure, settings: Settings, tips: dict) -> _Plan:
         target_voxels = sample.distance_target(target.name)
-        field = distance_to(target_voxels, sample.voxel_size, settings.reach_um)
+        field = distance_to(target_voxels, sample.voxel_size, settings.reach)
         sources = [s for s in sample.labelled() if s is not target]
         named = [s for s in sample.structures.values() if normalised(s.name) in settings.baseline_exclude]
         region = sample.region & ~target_voxels   # the target is always out of it: its distance to itself is zero
@@ -107,7 +107,7 @@ class _Plan:
                 region = region & ~structure.foreground
         # Everything read against a chunk of the field is read in the one task that makes it, so no chunk waits in memory
         # for a reduction that dask would otherwise order after all the others.
-        upper = float(reach_cap(settings.reach_um))
+        upper = float(reach_cap(settings.reach))
         instance_bins = settings.instance_histogram_bins if settings.distance_histograms else None
         slabs: dict[int, list] = {}
         reports = over_chunks(_report_of_chunk, [field, region, *(s.data for s in sources)], tuple(s.name for s in sources), tips,
@@ -151,7 +151,7 @@ def _baseline_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Set
 
 def _tip_voxels(sample: Sample, tips_um: dict) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """Each skeletonised structure's tips as voxels ``(n, ndim)``, and which instance each belongs to."""
-    edge, shape, found = np.array(sample.voxel_size.um), np.array(sample.shape), {}
+    edge, shape, found = np.array(sample.voxel_size.size), np.array(sample.shape), {}
     for name, by_label in tips_um.items():
         owned = [(label, t) for label, t in by_label.items() if len(t)]
         if owned:
@@ -161,17 +161,17 @@ def _tip_voxels(sample: Sample, tips_um: dict) -> dict[str, tuple[np.ndarray, np
 
 
 def _require_halo_fits(sample: Sample, settings: Settings) -> None:
-    halo = max(sample.voxel_size.voxels_within(settings.reach_um))
+    halo = max(sample.voxel_size.voxels_within(settings.reach))
     if halo >= settings.chunk_edge:
         raise ValueError(
-            f"reach {settings.reach_um} µm is {halo} voxels, which does not fit chunks of "
+            f"reach {settings.reach} µm is {halo} voxels, which does not fit chunks of "
             f"{settings.chunk_edge}: lower --reach-um or raise --chunk-edge"
         )
 
 
 def _capped(values: np.ndarray, settings: Settings) -> np.ndarray:
     """Distances as µm, a capped one reading exactly the reach that was asked for."""
-    return np.where(values >= reach_cap(settings.reach_um), settings.reach_um, values.astype(np.float64))
+    return np.where(values >= reach_cap(settings.reach), settings.reach, values.astype(np.float64))
 
 
 def _distance_frame(source: Structure, target: Structure, report: ChunkReport, settings: Settings) -> pl.DataFrame:
@@ -181,23 +181,23 @@ def _distance_frame(source: Structure, target: Structure, report: ChunkReport, s
         "distance_entity": source.name,
         "distance_label": ids,
         "distance_target": target.name,
-        "distance_um": _capped(minima, settings),
-        "distance_beyond_reach": minima >= reach_cap(settings.reach_um),
+        "distance": _capped(minima, settings),
+        "distance_beyond_reach": minima >= reach_cap(settings.reach),
     })
     ends, histograms = report.ends.get(source.name), report.histograms.get(source.name)
     if ends is not None:
         tips = frame.select(pl.col("distance_label").alias("id")).join(ends, on="id", how="left")
         frame = frame.with_columns(
-            distance_end_min_um=pl.Series(_capped(tips["end_min"].fill_null(np.nan).to_numpy(), settings)).fill_nan(None),
-            distance_end_max_um=pl.Series(_capped(tips["end_max"].fill_null(np.nan).to_numpy(), settings)).fill_nan(None),
+            distance_end_min=pl.Series(_capped(tips["end_min"].fill_null(np.nan).to_numpy(), settings)).fill_nan(None),
+            distance_end_max=pl.Series(_capped(tips["end_max"].fill_null(np.nan).to_numpy(), settings)).fill_nan(None),
         )
     if histograms is not None:
         both = frame.select(pl.col("distance_label").alias("id")).join(histograms, on="id", how="left")
         counts = both["counts"].to_list()
         voxels = np.array([sum(c) if c is not None else 0 for c in counts], dtype=float)
         frame = frame.with_columns(
-            distance_mean_um=pl.Series(both["total"].to_numpy() / np.maximum(voxels, 1)),
-            distance_hist_min_um=0.0, distance_hist_max_um=float(settings.reach_um),
+            distance_mean=pl.Series(both["total"].to_numpy() / np.maximum(voxels, 1)),
+            distance_hist_min=0.0, distance_hist_max=float(settings.reach),
             distance_hist_counts=pl.Series([json.dumps(c) for c in counts]),
         )
     return frame
@@ -217,14 +217,14 @@ def _median(counts: np.ndarray, upper: float) -> float:
 
 def _baseline_frame(target: Structure, fine: np.ndarray, excluded: tuple[str, ...], settings: Settings) -> pl.DataFrame:
     stored = fine.reshape(settings.histogram_bins, -1).sum(axis=1)
-    centres = (np.arange(fine.size) + 0.5) * settings.reach_um / fine.size
+    centres = (np.arange(fine.size) + 0.5) * settings.reach / fine.size
     return pl.DataFrame({
         "baseline_target": target.name,
         "baseline_excluded": ",".join(excluded) or None,
         "baseline_voxels": int(fine.sum()),
-        "baseline_mean_um": float((centres * fine).sum() / max(fine.sum(), 1)),
-        "baseline_median_um": _median(fine, settings.reach_um),
-        "baseline_hist_min_um": 0.0,
-        "baseline_hist_max_um": settings.reach_um,
+        "baseline_mean": float((centres * fine).sum() / max(fine.sum(), 1)),
+        "baseline_median": _median(fine, settings.reach),
+        "baseline_hist_min": 0.0,
+        "baseline_hist_max": settings.reach,
         "baseline_hist_counts": json.dumps(stored.astype(int).tolist()),
     }, schema_overrides={"baseline_excluded": pl.String})

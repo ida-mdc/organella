@@ -37,7 +37,7 @@ def test_nifti_spacing_is_millimetres(tmp_path):
     write_nifti(folder / "subject_vessel_label.nii.gz", labels)
     sample = only(FolderSource(tmp_path))
     assert {n: s.kind for n, s in sample.structures.items()} == {"vessel": Kind.LABEL}
-    assert sample.voxel_size.um == pytest.approx((2000.0, 500.0, 500.0)) and sample.shape == (6, 20, 24)
+    assert sample.voxel_size.size == pytest.approx((2000.0, 500.0, 500.0)) and sample.shape == (6, 20, 24)
 
 
 def test_folder_files_are_named_and_typed(tmp_path):
@@ -62,7 +62,7 @@ def test_one_slice_volume_is_a_plane(tmp_path):
     write_nifti(folder / "slide.nii.gz", np.zeros((1, 30, 30), np.uint8), (1.0, 0.1, 0.1))
     write_nifti(folder / "slide_cell_label.nii.gz", plane, (1.0, 0.1, 0.1))
     sample = only(FolderSource(tmp_path))
-    assert sample.shape == (30, 30) and sample.voxel_size.um == pytest.approx((100.0, 100.0))
+    assert sample.shape == (30, 30) and sample.voxel_size.size == pytest.approx((100.0, 100.0))
 
 
 @pytest.fixture
@@ -100,7 +100,7 @@ def test_split_volume_is_measured(organs, tmp_path):
     assert read_label_map(tmp_path / "map.json") == {1: "liver", 2: "spleen"}
     out = tmp_path / "r.parquet"
     failures = process(FolderSource(organs, label_map=read_label_map(tmp_path / "map.json")), DEFAULT, ParquetSink(out),
-                       Settings(reach_um=3000.0, chunk_edge=128, contacts=False))
+                       Settings(reach=3000.0, chunk_edge=128, contacts=False))
     assert failures == {}
     entities = pl.read_parquet(out).filter(pl.col("row_type") == "entity")
     assert sorted(entities["entity_name"]) == ["liver", "spleen"]
@@ -143,10 +143,10 @@ def test_group_prefixes_every_id(tmp_path):
     other = tmp_path / "control" / "cell2"
     other.mkdir()
     tifffile.imwrite(other / "pm_mask.tif", mask)
-    source = FolderSource(tmp_path, groups=("control", "treated"), object_mask="pm", voxel_size_um=(0.1,) * 3)
+    source = FolderSource(tmp_path, groups=("control", "treated"), object_mask="pm", voxel_size=(0.1,) * 3)
     ids = [ref.id for ref in source.samples()]
     assert sorted(ids) == ["control-cell1", "control-cell2", "treated-cell1"]      # with groups, every id starts with its group
-    ungrouped = FolderSource(tmp_path / "control", object_mask="pm", voxel_size_um=(0.1,) * 3)
+    ungrouped = FolderSource(tmp_path / "control", object_mask="pm", voxel_size=(0.1,) * 3)
     assert sorted(ref.id for ref in ungrouped.samples()) == ["cell1", "cell2"]
     assert all(ref.open().id == ref.id for ref in source.samples())
 
@@ -157,7 +157,7 @@ def test_structure_names_ignore_case(tmp_path):
         tifffile.imwrite(tmp_path / obj / name, np.zeros((4, 4, 4), np.uint8))
         tifffile.imwrite(tmp_path / obj / "Cell_mask.tif", np.ones((4, 4, 4), np.uint8))
     assert [[e.name for e in object_files(tmp_path / o).entities] for o in ("o1", "o2")] == [["cell", "er"]] * 2
-    for ref in FolderSource(tmp_path, object_mask="Cell", voxel_size_um=(0.1,) * 3).samples():
+    for ref in FolderSource(tmp_path, object_mask="Cell", voxel_size=(0.1,) * 3).samples():
         assert set(ref.open().structures) == {"cell", "er"}
     tifffile.imwrite(tmp_path / "o1" / "er_label.tif", np.zeros((4, 4, 4), np.uint8))
     with pytest.raises(ValueError, match="'er'"):

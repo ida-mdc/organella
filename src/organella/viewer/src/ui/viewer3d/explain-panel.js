@@ -67,7 +67,7 @@ function sceneGroupReadout(ctx, live) {
   var found = sceneCurrentGroups(ctx);
   var grouped = found.sizes.reduce(function(n, v){ return n + v; }, 0);
   var largest = found.sizes[0] || 0;
-  var within = '<b>' + fmtGap(gap) + ' µm</b>';
+  var within = '<b>' + fmtGap(gap) + ' ' + U.len + '</b>';
   if (ctx.explain.aspect === 'share') {
     return '<b>' + fmtCount(grouped) + '</b> of <b>' + fmtCount(found.total) + '</b> ' + named
       + ' (<b>' + fmtPct(grouped, found.total) + '</b>) are in a group when touching means within ' + within
@@ -80,8 +80,8 @@ function sceneGroupReadout(ctx, live) {
     var at = live !== undefined && ctx.explain.__sliding ? live : (scene.state.threshold === null ? Math.max.apply(null, values) : scene.state.threshold);
     var close = values.filter(function(v){ return v <= at; }).length;
     return '<b>' + fmtCount(close) + '</b> of <b>' + fmtCount(values.length) + '</b> groups come within <b>'
-      + fmtValue(at) + ' µm</b><br>groups formed at ' + within + '; the nearest gets to <b>' + fmtValue(Math.min.apply(null, values))
-      + ' µm</b>';
+      + fmtValue(at) + ' ' + U.len + '</b><br>groups formed at ' + within + '; the nearest gets to <b>' + fmtValue(Math.min.apply(null, values))
+      + ' ' + U.len + '</b>';
   }
   return '<b>' + fmtCount(grouped) + '</b> of <b>' + fmtCount(found.total)
     + '</b> ' + named + ' touch another within ' + within + ', in <b>'
@@ -102,7 +102,7 @@ function sceneReadoutHtml(ctx, live) {
   if (ctx.explain.connected && connectedGapUm(ctx.explain) !== null) {
     var gap = connectedGapUm(ctx.explain), joined = values.filter(function(v){ return v <= gap; }).length;
     return '<b>' + fmtCount(joined) + '</b> of <b>' + fmtCount(values.length) + '</b> ' + named
-      + ' are connected, within <b>' + fmtGap(gap) + ' µm</b>';
+      + ' are connected, within <b>' + fmtGap(gap) + ' ' + U.len + '</b>';
   }
   var top = Math.max.apply(null, values);
   var at = live !== undefined ? live : (scene.state.threshold === null ? top : scene.state.threshold);
@@ -335,8 +335,8 @@ function sceneBaselineNote(ctx, order, scores) {
   }
   var s2 = scores.get(order[scene.state.groupAt]);
   if (!s2) return 'This group has no measured distance to ' + target + '.';
-  return 'Its nearest ' + dataName(ctx.subject) + ' is ' + fmtValue(s2.reach) + ' µm from ' + target + '. Random groups of the same size from this '
-    + noun() + ' typically get as near as ' + fmtValue(s2.typical) + ' µm.';
+  return 'Its nearest ' + dataName(ctx.subject) + ' is ' + fmtValue(s2.reach) + ' ' + U.len + ' from ' + target + '. Random groups of the same size from this '
+    + noun() + ' typically get as near as ' + fmtValue(s2.typical) + ' ' + U.len + '.';
 }
 
 /** The menu that picks which contact group stands out. Entries are refilled on every paint, since the groups follow the gap. */

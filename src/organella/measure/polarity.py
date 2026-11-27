@@ -80,10 +80,10 @@ def polarity(offsets_um: np.ndarray) -> dict[str, np.ndarray]:
         units = np.where(dist[:, None] > 0, offsets_um / dist[:, None], np.nan)
     if offsets_um.shape[1] == 2:
         ny, nx = units.T
-        return {"polar_dist_um": dist, "polar_ny": ny, "polar_nx": nx,
+        return {"polar_dist": dist, "polar_ny": ny, "polar_nx": nx,
                 "polar_angle_deg": np.degrees(np.arctan2(ny, nx))}
     nz, ny, nx = units.T
-    return {"polar_dist_um": dist, "polar_nz": nz, "polar_ny": ny, "polar_nx": nx,
+    return {"polar_dist": dist, "polar_nz": nz, "polar_ny": ny, "polar_nx": nx,
             "polar_az_deg": np.degrees(np.arctan2(ny, nx)),
             "polar_el_deg": np.degrees(np.arcsin(np.clip(nz, -1.0, 1.0)))}
 
@@ -126,7 +126,7 @@ def spreads(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Se
     """The angular spread of each instance's voxels around the object centre, for the labelled structures; none unless asked."""
     if not (settings.polarity_spread and settings.instances and centre is not None):
         return {}
-    voxel = np.array(sample.voxel_size.um)
+    voxel = np.array(sample.voxel_size.size)
     return {s.name: np.array(over_instances(s.data, per_structure[s.name],
                                             lambda data, low, high, label: lazy_spread(data, low, high, label, voxel, centre),
                                             settings.surface_batch), dtype=np.float64)

@@ -18,14 +18,15 @@ def _list(names: list[str], mask: str | None) -> str:
 @click.argument("input", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects. Repeat it for each group.")
 @click.option("--object-mask", help="Check that every object has this mask. Without it, the masks found are listed so you can pick one.")
-@click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm (Z,Y,X, or Y,X for a plane), as you would give it to process; without it, objects whose files do not store one are reported.")
-def dry_run_command(input: Path, groups, object_mask: str | None, voxel_size_um) -> None:
+@click.option("--voxel-size", callback=parse_voxel_size, help="Voxel size (Z,Y,X, or Y,X for a plane), as you would give it to process; without it, objects whose files do not store one are reported.")
+@click.option("--voxel-size-um", "voxel_size_old", callback=parse_voxel_size, hidden=True)
+def dry_run_command(input: Path, groups, object_mask: str | None, voxel_size, voxel_size_old) -> None:
     """Show what would be analysed (reads headers only).
 
     Fast for a large batch. Exits 1 if any object cannot be analysed.
     """
     check_groups(input, groups)
-    objects = survey(input, groups, object_mask, voxel_size_um is not None)
+    objects = survey(input, groups, object_mask, (voxel_size or voxel_size_old) is not None)
     if not objects:
         click.echo(f"No object folders found under {input}.")
         raise SystemExit(1)

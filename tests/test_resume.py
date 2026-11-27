@@ -58,9 +58,9 @@ def test_parts_unused_without_resume(tmp_path):
 
 
 def test_part_needs_same_settings(tmp_path):
-    run(tmp_path, Source("a", "b"), Counting(fail_on={"b"}), resume=False, settings=Settings(reach_um=1.0))
+    run(tmp_path, Source("a", "b"), Counting(fail_on={"b"}), resume=False, settings=Settings(reach=1.0))
     changed = Counting()
-    run(tmp_path, Source("a", "b"), changed, resume=True, settings=Settings(reach_um=2.0))
+    run(tmp_path, Source("a", "b"), changed, resume=True, settings=Settings(reach=2.0))
     assert changed.seen == ["a", "b"]
     parts = ParquetParts(tmp_path / "p", reuse=True)
     parts.folder.mkdir()

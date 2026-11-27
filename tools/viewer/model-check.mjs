@@ -70,11 +70,11 @@ near('group score', [outcome.score.score, outcome.score.reach, outcome.score.siz
 // The object table behind the differences: eight objects, one a sliver; a structure's share is its total over the object's volume.
 const cells = run(`(function() {
   var vols = [100, 110, 95, 105, 98, 102, 5, 108];
-  report.objects = vols.map(function(v, i) { return { object_id: 'c' + i, object_volume_um3: v, segmented_volume_um3: v * 0.5, object_mask_name: 'cell', group_id: i < 4 ? 'a' : 'b' }; });
+  report.objects = vols.map(function(v, i) { return { object_id: 'c' + i, object_volume: v, segmented_volume: v * 0.5, object_mask_name: 'cell', group_id: i < 4 ? 'a' : 'b' }; });
   report.ents = [];
   vols.forEach(function(v, i) {
-    report.ents.push({ object_id: 'c' + i, entity_name: 'cell', entity_kind: 'mask', total_volume_um3: v });
-    report.ents.push({ object_id: 'c' + i, entity_name: 'mito', entity_kind: 'label', total_volume_um3: v * 0.2, instance_count: 10 + i });
+    report.ents.push({ object_id: 'c' + i, entity_name: 'cell', entity_kind: 'mask', total_volume: v });
+    report.ents.push({ object_id: 'c' + i, entity_name: 'mito', entity_kind: 'label', total_volume: v * 0.2, instance_count: 10 + i });
   });
   var table = cellTable();
   var picked = contrastCells(['c0', 'c1', 'c2'], ['c3', 'c4', 'c5']);

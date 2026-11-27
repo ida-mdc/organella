@@ -41,7 +41,7 @@ def parse_voxel_size(_ctx, _param, value: str | None) -> tuple[float, ...] | Non
     except ValueError:
         numbers = ()
     if len(numbers) not in (2, 3) or any(not n > 0 for n in numbers):
-        raise UserError(f"--voxel-size-um: expected positive numbers like 0.1,0.02,0.02 (Z,Y,X) or 0.02,0.02 (Y,X), got {value!r}.")
+        raise UserError(f"--voxel-size: expected positive numbers like 0.1,0.02,0.02 (Z,Y,X) or 0.02,0.02 (Y,X), got {value!r}.")
     return numbers
 
 
@@ -85,7 +85,9 @@ def _group(*options: Callable) -> Callable:
 source_options = _group(
     click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
     click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre."),
-    click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm (Z,Y,X, or Y,X for a plane), for images that do not store it. The files' own value is used when left out."),
+    click.option("--voxel-size", callback=parse_voxel_size, help="Voxel size (Z,Y,X, or Y,X for a plane), in --unit, for images that do not store it. The files' own value is used when left out."),
+    click.option("--voxel-size-um", "voxel_size_old", callback=parse_voxel_size, hidden=True),   # the name before the unit became an option
+    click.option("--unit", help="What --voxel-size is measured in, as plain text: um (the default), nm, mm. The whole report is in it: lengths, areas as its square, volumes as its cube. Needs --voxel-size."),
     click.option("--entities", callback=_names, help="Measure only these structures, e.g. mito,er. The object mask is always included."),
     click.option("--label-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                  help='JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own.'),
@@ -95,7 +97,8 @@ source_options = _group(
 )
 
 distance_options = _group(
-    click.option("--reach-um", default=Settings.reach_um, show_default=True, help="How far to look for the nearest instance of another structure, in µm. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory."),
+    click.option("--reach", default=Settings.reach, show_default=True, help="How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory."),
+    click.option("--reach-um", "reach_old", type=float, hidden=True),
 )
 
 measure_options = _group(
@@ -106,8 +109,9 @@ measure_options = _group(
                       "target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label."),
     click.option("--no-clip", hidden=True, is_flag=True, help="Also measure what lies outside the object mask. By default everything is clipped to it."),
     click.option("--no-contacts", hidden=True, is_flag=True, help="Skip finding instances of one structure that touch each other."),
-    click.option("--contact-max-um", hidden=True, default=Settings.contact_max_um, show_default=True,
-                 help="Two instances of one structure count as touching when the gap between them is at most this, in µm."),
+    click.option("--contact-max", hidden=True, default=Settings.contact_max, show_default=True,
+                 help="Two instances of one structure count as touching when the gap between them is at most this, in the report's unit."),
+    click.option("--contact-max-um", "contact_max_old", type=float, hidden=True),
     click.option("--skeletons", callback=_names, help="Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for."),
     click.option("--max-skeleton-voxels", hidden=True, default=Settings.max_skeleton_voxels, show_default=True, help="Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time."),
     click.option("--skeleton-scale", hidden=True, default=SkeletonParams.scale, show_default=True, help="Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches."),
@@ -148,12 +152,20 @@ report_options = _group(
 )
 
 
+def voxel_size_of(o: dict) -> tuple[float, ...] | None:
+    """``--voxel-size``, or its old name ``--voxel-size-um``; --unit only says what a given size is in, so it needs one."""
+    size = o["voxel_size"] or o["voxel_size_old"]
+    if o["unit"] and not size:
+        raise UserError("--unit says what --voxel-size is measured in: give --voxel-size too. Without it the voxel size is read from the files, in um.")
+    return size
+
+
 def source_from(path: Path, o: dict):
     """The samples a command reads, from its source options."""
     if path.is_dir():
         check_groups(path, o["groups"])
     return open_source(
-        path, groups=o["groups"], object_mask=o["object_mask"], voxel_size_um=o["voxel_size_um"],
+        path, groups=o["groups"], object_mask=o["object_mask"], voxel_size=voxel_size_of(o), unit=o["unit"] or "um",
         cache_bytes=int(o["cache_gb"] * 2**30), entities=o["entities"],
         label_map=read_label_map(o["label_map"]) if o["label_map"] else None, label_map_entity=o["label_map_entity"],
         chunk_edge=o["chunk_edge"],
@@ -166,14 +178,15 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
     Every setting is passed by name. ``mesh`` has no distance or statistics options; those settings keep their defaults."""
     defaults = Settings()
     return Settings(
-        reach_um=o.get("reach_um", defaults.reach_um),
+        unit=o["unit"] or defaults.unit,
+        reach=o["reach_old"] if o.get("reach_old") is not None else o.get("reach", defaults.reach),
         instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
         contacts=not o["no_contacts"],
         min_voxels=o["min_voxels"],
         polarity_spread=o.get("polarity_spread", defaults.polarity_spread),
         distance_histograms=o.get("distance_histograms", defaults.distance_histograms),
         baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),
-        contact_max_um=o["contact_max_um"],
+        contact_max=o["contact_max_old"] if o["contact_max_old"] is not None else o["contact_max"],
         skeletons=o["skeletons"],
         max_skeleton_voxels=o["max_skeleton_voxels"],
         skeleton_scale=o["skeleton_scale"],

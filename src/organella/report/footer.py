@@ -8,12 +8,11 @@ from pathlib import Path
 from typing import Sequence
 
 import organella
-from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY
+from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, UNIT_KEY
 
 PRIVACY_SUMMARY = [
     "- object folder paths and the names of the volumes read",
     "- voxel size, extent and per-structure measurements",
-    "- no pixel data: geometry is written beside the report, never into it",
 ]
 
 
@@ -24,7 +23,9 @@ class RunInfo:
     seconds: float
     per_object_seconds: dict[str, float]
     failures: dict[str, str]
-    reach_um: float | None = None   # how far a distance to another structure is exact; past it, it reads as this
+    reach: float | None = None   # how far a distance to another structure is exact; past it, it reads as this
+
+    unit: str = "um"                # what the report's lengths are in
 
     @property
     def n_objects(self) -> int:
@@ -45,8 +46,9 @@ def run_footer(run: RunInfo, project: str, description: str = "", paths: Sequenc
     }
     if root is not None:
         footer[FOOTER + "base_dir"] = str(root.resolve())
-    if run.reach_um is not None:
-        footer[REACH_KEY] = repr(float(run.reach_um))
+    footer[UNIT_KEY] = run.unit
+    if run.reach is not None:
+        footer[REACH_KEY] = repr(float(run.reach))
     if noun:
         footer[NOUN_KEY] = noun
     return footer

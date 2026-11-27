@@ -17,14 +17,14 @@ from organella.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface, elli
 from organella.measure.chunks import windowed
 from organella.measure.windows import box
 
-CARRIED = ["aspect_ratio_major_minor", "branches", "length_um", "tortuosity", "distance_to_closest_same_type_um",
-           "polar_dist_um", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
+CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
+           "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
            "polar_spread_deg"]
 # How many coarser meshes of a distance field a big mask or instance gets: grids of 2, 4 ... 64 times the first step.
 MAX_COARSER = 6
 # The ladder of a whole-structure mask stops at this many vertices. An instance's coarsest level is stored in every row, so its ladder stops sooner.
 MASK_COARSEST_VERTICES = 12_000
-SHAPE = {3: ["volume_um3", "surface_area_um2", "sphericity"], 2: ["area_um2", "perimeter_um", "circularity"]}
+SHAPE = {3: ["volume", "surface_area", "sphericity"], 2: ["area", "perimeter", "circularity"]}
 
 
 @dataclass
@@ -83,7 +83,7 @@ def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.nd
 def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, report: pl.DataFrame, traced: list | None,
                   settings: Settings) -> tuple[list[dict], list[SurfaceJob]]:
     """The rows of a labelled structure's instances, and the surfaces still to be computed for them."""
-    voxel = np.array(sample.voxel_size.um)
+    voxel = np.array(sample.voxel_size.size)
     ndim, planar = len(voxel), len(voxel) == 2
     forced = settings.forced_surface(structure.name)
     measured = report.rename({c: c.removeprefix("instance_") for c in report.columns}).to_dicts()
@@ -96,7 +96,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         has_skeleton = skeleton is not None and skeleton.vertices is not None and len(skeleton.vertices) > 0
         kind = "mesh" if planar else (forced or choose_surface(roundness, found.get("aspect_ratio_major_minor"),
                                                                  skeleton.branches if skeleton is not None else None, has_skeleton,
-                                                                 found.get("volume_um3")))
+                                                                 found.get("volume")))
         surface = b""
         if kind == "ellipsoid":
             covariance = np.array([[stats[f"v{min(i, j)}{max(i, j)}"][r] for j in range(ndim)] for i in range(ndim)])
@@ -127,7 +127,7 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
     """The row of a whole-structure mask: its measurements and its surface, or nothing if it is empty."""
     if stats.height == 0:
         return [], []
-    ndim = len(sample.voxel_size.um)
+    ndim = len(sample.voxel_size.size)
     low, high = _bounds(stats, 0, ndim)
     roundness = entity.get("sphericity", entity.get("circularity", float("nan")))
     fill = float(stats["count"][0]) / float(np.prod(high - low + 1))
@@ -135,7 +135,7 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
            "entity_name": structure.name, "entity_kind": "mask", "row_type": "file", "label_id": None,
            "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"", "skeleton": b""}
     step = _step_for(float(np.prod(high - low + 1)), settings, ndim)
-    drawing = windowed(box(structure.foreground, low, high, step=step), draw_surface, None, low, tuple(sample.voxel_size.um),
+    drawing = windowed(box(structure.foreground, low, high, step=step), draw_surface, None, low, tuple(sample.voxel_size.size),
                        settings, instance_sigma(settings.mesh_smooth_sigma, roundness, fill), step)
     return [row], [SurfaceJob(row, drawing, float(np.prod(high - low + 1)))]
 
@@ -145,5 +145,5 @@ def contact_rows(contacts: pl.DataFrame | None) -> list[dict]:
     if contacts is None:
         return []
     return [{"row_type": "contact", "entity_a": c["contact_entity"], "label_a": c["contact_label_a"],
-             "entity_b": c["contact_entity"], "label_b": c["contact_label_b"], "gap_um": c["contact_gap_um"],
+             "entity_b": c["contact_entity"], "label_b": c["contact_label_b"], "gap": c["contact_gap"],
              "surface": b"", "skeleton": b""} for c in contacts.to_dicts()]

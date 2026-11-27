@@ -1,18 +1,18 @@
 /** What a batch of this dimensionality calls its size and shape metrics. */
 function extentTerms() {
   return report.planar
-    ? { total:'total_area_um2', one:'area_um2', unit:'µm²', word:'area',
-        boundary:'perimeter_um', boundaryLabel:'Perimeter (µm)', boundaryUnit:'µm',
+    ? { total:'total_area', one:'area', unit:U.area, word:'area',
+        boundary:'perimeter', boundaryLabel:'Perimeter (' + U.len + ')', boundaryUnit:U.len,
         round:'circularity', roundLabel:'Circularity' }
-    : { total:'total_volume_um3', one:'volume_um3', unit:'µm³', word:'volume',
-        boundary:'surface_area_um2', boundaryLabel:'Surface area (µm²)', boundaryUnit:'µm²',
+    : { total:'total_volume', one:'volume', unit:U.vol, word:'volume',
+        boundary:'surface_area', boundaryLabel:'Surface area (' + U.area + ')', boundaryUnit:U.area,
         round:'sphericity', roundLabel:'Sphericity' };
 }
 
 /** A structure's total extent, whichever dimensionality it was measured in. */
 function totalExtent(row) {
-  var v = row.total_volume_um3;
-  return v != null ? v : row.total_area_um2;
+  var v = row.total_volume;
+  return v != null ? v : row.total_area;
 }
 
 /** An object's `<prefix>_<axis>` column, which a report names with the axis in capitals (size_Z) or without (size_z). */
@@ -24,7 +24,7 @@ function axisValue(object, prefix, axis) {
 /** The region a structure's share is measured against. A bounded object's own extent is the denominator; without a mask it is the analysed box, and the chart says which. */
 function analysedExtent(object) {
   if (!object) return null;
-  var own = object.object_volume_um3 != null ? object.object_volume_um3 : object.object_area_um2;
+  var own = object.object_volume != null ? object.object_volume : object.object_area;
   if (own != null) return { value: +own, bounded: true };
   var shape = object.object_shape;
   if (shape && shape.length == null && shape.toArray) shape = shape.toArray();  // Arrow list
@@ -46,6 +46,6 @@ function analysedExtent(object) {
 /** The extent that at least one structure covers, each overlap counted once; null for a report that did not measure it. */
 function segmentedExtent(object) {
   if (!object) return null;
-  var v = object.segmented_volume_um3 != null ? object.segmented_volume_um3 : object.segmented_area_um2;
+  var v = object.segmented_volume != null ? object.segmented_volume : object.segmented_area;
   return v != null && isFinite(v) ? +v : null;
 }

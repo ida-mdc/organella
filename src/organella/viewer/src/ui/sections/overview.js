@@ -257,8 +257,8 @@ function renderOverview() {
   var resolution = resolutionText();
   document.getElementById('fact-resolution-row').style.display = resolution ? '' : 'none';
   setText('fact-resolution', resolution);
-  document.getElementById('fact-reach-row').style.display = report.reachUm === null ? 'none' : '';
-  setText('fact-reach', report.reachUm === null ? '' : fmtValue(report.reachUm) + ' µm: a distance further than this reads as the cap');
+  document.getElementById('fact-reach-row').style.display = report.reach === null ? 'none' : '';
+  setText('fact-reach', report.reach === null ? '' : fmtValue(report.reach) + ' ' + U.len + ': a distance further than this reads as the cap');
   setText('fact-structures-label', 'Structure' + (cols.length === 1 ? '' : 's'));
   setHtml('fact-structures', cols.map(function(c) {
     return '<span class="item"><i style="background:' + entColor(c.name) + '"></i>' + escHtml(c.name) + '</span>';
@@ -291,7 +291,7 @@ function renderOverview() {
     var gid = groupOf[oid] || '';
     var dot = gid ? dotHtml(groupColor(gid), 'lead') : '';
     var object = report.objects.find(function(r){ return r.object_id === oid; }) || {};
-    var own = object.object_volume_um3 != null ? object.object_volume_um3 : object.object_area_um2;
+    var own = object.object_volume != null ? object.object_volume : object.object_area;
     return '<tr>'
       + (hasGroups ? '<td>' + dot + escHtml(gid) + '</td>' : '')
       + '<td>' + escHtml(oid || '(unnamed)') + '</td>'

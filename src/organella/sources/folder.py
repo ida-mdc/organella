@@ -92,10 +92,11 @@ class FolderSource:
     root: Path
     groups: Sequence[str] = ()
     object_mask: str | None = None
-    voxel_size_um: tuple[float, ...] | None = None
+    voxel_size: tuple[float, ...] | None = None
     entities: frozenset[str] = frozenset()
     label_map: Mapping[int, str] | None = None
     label_map_entity: str | None = None
+    unit: str = "um"          # what ``voxel_size`` is in
 
     def __post_init__(self) -> None:
         # Structure names are lower case, so `ER_label.tif` in one object and `er_label.tif` in another are one structure.
@@ -117,7 +118,7 @@ class FolderSource:
             return ""    # opening it fails the same way, and that is reported as this sample's failure
         paths = sorted([*(f.path for f in files.entities), *([files.source_image] if files.source_image else [])])
         stamped = [(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in paths]
-        read_as = {"group": group, "voxel_size_um": self.voxel_size_um, "object_mask": self.object_mask,
+        read_as = {"group": group, "voxel_size": self.voxel_size, "unit": self.unit, "object_mask": self.object_mask,
                    "entities": sorted(self.entities), "label_map_entity": self.label_map_entity,
                    "label_map": sorted((self.label_map or {}).items())}
         return json.dumps([stamped, read_as], default=str)
@@ -142,8 +143,8 @@ class FolderSource:
         return Structure(file.name, Kind.MASK if file.name == self.object_mask else _kind_from_content(data), data)
 
     def _voxel_size(self, files: ObjectFiles) -> VoxelSize:
-        if self.voxel_size_um is not None:
-            return VoxelSize(self.voxel_size_um)
+        if self.voxel_size is not None:
+            return VoxelSize(self.voxel_size, self.unit)
         candidates = [files.source_image, *(f.path for f in files.entities)]
         for path in filter(None, candidates):
             if (found := voxel_size_from_file(path)) is not None:

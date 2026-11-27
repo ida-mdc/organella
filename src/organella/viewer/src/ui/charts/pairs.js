@@ -7,7 +7,7 @@ var _pairChoice = {};
 function orderDistDims(cols) {
   var maskName = boundingMaskName();
   var rank = function(c) {
-    if (c === 'distance_to_closest_same_type_um') return 2;
+    if (c === 'distance_to_closest_same_type') return 2;
     if (maskName && c.indexOf('distance_to_' + maskName) === 0) return 0;
     return 1;
   };
@@ -95,7 +95,7 @@ function pairPanels(host, opts) {
         // Markers only while the steps are countable.
         mode: curve.n <= 20 ? 'lines+markers' : 'lines',
         marker:{ color:f.color, size:5 }, showlegend:false,
-        hovertemplate:'within %{x:.3g} µm of both<br>%{y:.0f}% of ' + pluralise(member)
+        hovertemplate:'within %{x:.3g} ' + U.len + ' of both<br>%{y:.0f}% of ' + pluralise(member)
           + '<extra>' + f.name + '</extra>' });
     });
     if (!traces.length) {
@@ -105,7 +105,7 @@ function pairPanels(host, opts) {
     drawPlot(plotEl, traces, {
       margin:{l:56, r:12, t:34, b:48}, height:300,
       title:{ text: dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]) },
-      xaxis:{ title:'within (µm) of both', rangemode:'tozero' },
+      xaxis:{ title:'within (' + U.len + ') of both', rangemode:'tozero' },
       yaxis:{ title:'% of ' + pluralise(member), range:[0, 103], dtick:25, ticksuffix:'%' },
       showlegend:false
     });

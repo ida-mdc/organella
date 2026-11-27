@@ -52,14 +52,15 @@ class Settings:
     """What a run was asked to do. ``cli.options.settings_from`` builds it from the command-line options, field by field."""
 
     # What is measured.
-    reach_um: float = 1.0
+    unit: str = "um"  # what every length in the report is in; areas are its square, volumes its cube. Not converted: it names what the voxel size was given in
+    reach: float = 1.0
     instances: bool = True  # a row per instance, their distances and baselines; off leaves the per-structure rows
     contacts: bool = True
     min_voxels: int = 0  # labels with fewer voxels than this are treated as background; 0 keeps every label
     polarity_spread: bool = False  # the angular spread of each instance's voxels as seen from the object centre
     distance_histograms: bool = False  # per instance and target, a histogram of its voxels' distances, not only the nearest
     baseline_exclude: frozenset[str] = frozenset()  # normalised names of structures left out of the region the baseline is read over
-    contact_max_um: float = 0.5  # the largest gap between two instances of one structure that still counts as touching
+    contact_max: float = 0.5  # the largest gap between two instances of one structure that still counts as touching
 
     # Skeletons.
     skeletons: frozenset[str] = frozenset()  # normalised names of the structures to trace a skeleton of

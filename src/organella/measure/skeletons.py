@@ -254,7 +254,7 @@ def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int,
 
 def trace_all(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, list[Traced]]:
     """A skeleton traced for each instance of the structures asked for, in the order of their rows in ``per_structure``."""
-    voxel_um = tuple(sample.voxel_size.um)
+    voxel_um = tuple(sample.voxel_size.size)
     return {s.name: over_instances(s.data, per_structure[s.name],
                                    lambda data, low, high, label: lazy_skeleton(data, low, high, label, voxel_um, settings.skeleton_params,
                                                                                 settings.max_skeleton_voxels, settings.keep_skeletons),

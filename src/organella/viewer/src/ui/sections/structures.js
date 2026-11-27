@@ -139,7 +139,7 @@ function renderEntityStats() {
         var title = distColLabel(col);
         distributionPanel(dcEl, {
           series: facets.valuesOf(rows, col, fallback),
-          title: panelTitle(ent, 'to ' + title), unit: 'µm',
+          title: panelTitle(ent, 'to ' + title), unit: U.len,
           noun: ent, showFacetTicks: !facets.many,
           explain: distanceSpec(ent, col)
         });
@@ -155,7 +155,7 @@ function renderEntityStats() {
         var endTarget = col.replace(/^distance_to_/, '').replace(/_end_um$/, '');
         distributionPanel(ecEl, {
           series: facets.valuesOf(rows, col, fallback),
-          title: panelTitle(ent, 'end to ' + endTarget.replace(/_/g, ' ')), unit: 'µm',
+          title: panelTitle(ent, 'end to ' + endTarget.replace(/_/g, ' ')), unit: U.len,
           noun: ent, showFacetTicks: !facets.many,
           explain: distanceSpec(ent, col)
         });
@@ -174,7 +174,7 @@ function renderEntityStats() {
     }
 
     // Connected to a structure within a distance the reader sets.
-    var cCols = dCols.filter(function(c){ return c !== 'distance_to_closest_same_type_um'; });
+    var cCols = dCols.filter(function(c){ return c !== 'distance_to_closest_same_type'; });
     if (cCols.length) {
       reveal('connect-label'); reveal('connect-desc');
       renderConnected(slot('connect'), rows, ent, cCols, facets);
@@ -211,7 +211,7 @@ function renderEntityStats() {
           traces.push({ type:'scatter', mode:'lines', name:name + ' (chance)',
             x:curve.centers, y:curve.density,
             line:{color:colour, width:1.5, dash:'dot', shape:'hv'},
-            hovertemplate:'%{x:.2f} µm: %{y:.4f}<extra>anywhere in ' + name + '</extra>' });
+            hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>anywhere in ' + name + '</extra>' });
         };
         if (facets.many) {
           facets.values.forEach(function(v) {
@@ -220,7 +220,7 @@ function renderEntityStats() {
             if (!agg) return;
             traces.push({ type:'scatter', mode:'lines', name:facets.labelOf(v),
               x:agg.centers, y:agg.density, line:{color:gColor(v), width:2, shape:'hv'},
-              hovertemplate:'%{x:.2f} µm: %{y:.4f}<extra>' + v + '</extra>' });
+              hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>' + v + '</extra>' });
             addChance(objectsOf[String(v)], String(v), gColor(v));
           });
         } else {
@@ -229,7 +229,7 @@ function renderEntityStats() {
             traces.push({ type:'scatter', mode:'lines', name:ent, fill:'tozeroy',
               x:agg.centers, y:agg.density, line:{color:color, width:2, shape:'hv'},
               fillcolor: withAlpha(color, 0.22),
-              hovertemplate:'%{x:.2f} µm: %{y:.4f}<extra></extra>' });
+              hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra></extra>' });
             addChance(allObjects, noun(), CS.ink3);
           }
         }
@@ -242,7 +242,7 @@ function renderEntityStats() {
         drawPlot(histEl, traces, {
           margin:{l:54,r:6,t:36,b:50}, height:270,
           title:{text:ent + ' body to ' + target + ', every voxel'},
-          xaxis:{title:'distance to ' + target + ' (µm)', rangemode:'tozero'},
+          xaxis:{title:'distance to ' + target + ' (' + U.len + ')', rangemode:'tozero'},
           yaxis:{title:'voxel density', rangemode:'tozero'},
           showlegend:false   // facets are named by the block's shared legend
         });
@@ -329,7 +329,7 @@ function renderEntityStats() {
         unit:terms.boundaryUnit },
       { col:terms.round, label:terms.roundLabel, unit:'' },
       { col:'aspect_ratio_major_minor', label:'Aspect ratio', unit:'' },
-      { col:'polar_dist_um', label:'Distance from ' + noun() + ' centre', unit:'µm' }
+      { col:'polar_dist', label:'Distance from ' + noun() + ' centre', unit:U.len }
     ].forEach(function(m) {
       if (!hasValue(mRows, m.col)) return;
       distributionPanel(mkEl, {
@@ -378,8 +378,8 @@ function renderCorrelation(host, rows, ent, color, opts) {
     })
     || axisCols.find(function(c){ return c.indexOf('distance_to_') === 0; })
     || axisCols[0];
-  var defY = ['branches','sphericity','circularity','aspect_ratio_major_minor','length_um',
-              'tortuosity','polar_dist_um']
+  var defY = ['branches','sphericity','circularity','aspect_ratio_major_minor','length',
+              'tortuosity','polar_dist']
     .filter(function(c){ return axisCols.indexOf(c) >= 0 && c !== defX; })[0]
     || axisCols.find(function(c){ return c !== defX; })
     || axisCols[0];
