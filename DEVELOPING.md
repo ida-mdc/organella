@@ -101,9 +101,10 @@ CI's install job runs it on the installed wheel. The Pages workflow publishes bo
 `src/organella/viewer/src/`, lowest layer first (`layer-order.txt`); a file reads only its own layer or one below.
 
 ```text
-model/    what the report holds and what the reader chose (state), the report as read, the columns and their labels, the unit
-analysis/ what is computed from it: scope (which objects a filter leaves), contact groups, the table of objects, stats/ (boxes, tests, histograms, trends, polarity)
-io/       DuckDB, the SQL for geometry, where geometry files come from
+model/     what the page holds: the report as held and what the reader chose (state), the names of its columns (schema), asking for its objects and structures (queries)
+vocab/     the words for it, read-only: the object noun and the unit (words), what each column is called (columns), size and shape in 2D or 3D (extent)
+analysis/  what is computed from it: which columns to ask about, how big an object is, scope (which objects a filter leaves), contact groups, the table of objects, stats/
+io/        DuckDB, the SQL for geometry, where geometry files come from, and report-rows (what was read becomes the report)
 ui/       text, colour, theme, navigation
   viewer3d/   the three.js stage, surfaces, instance gallery, the docked column and its chart specs
   charts/     the panels: distributions, pairs, significance marks

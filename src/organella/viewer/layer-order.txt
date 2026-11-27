@@ -1,6 +1,6 @@
 model/state
-model/report
 model/
+vocab/
 analysis/
 io/
 ui/text

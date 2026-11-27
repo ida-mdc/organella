@@ -1,4 +1,4 @@
-/** Everything the report holds, read once on opening. Written only by model/ and io/. */
+/** Everything the report holds, read once on opening. Written only by io/, which reads it. */
 var report = {
   objects: [],       // one per object folder (row_type='object')
   ents: [],          // one per object x structure (row_type='entity')
@@ -26,41 +26,6 @@ var report = {
   // What the run says the data is: credits, a citation, a licence.
   description: ''
 };
-
-/** The report's unit as it is written on screen: a length, and its square and cube. Read whenever a label is built, so it follows the report on show. */
-var U = { len: 'µm', area: 'µm²', vol: 'µm³' };
-
-/** Take the unit a report says (`um` is the plain-text name of µm). */
-function setUnit(name) {
-  report.unit = name || 'um';
-  U.len = report.unit === 'um' ? 'µm' : report.unit;
-  U.area = U.len + '²';
-  U.vol = U.len + '³';
-}
-
-/** The noun, capitalised for the start of a sentence or a heading. */
-function Noun(plural) {
-  var word = plural ? report.noun.many : report.noun.one;
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
-
-function noun(plural) { return plural ? report.noun.many : report.noun.one; }
-
-/** The plural of a word from a folder name; a trailing s is not doubled ("granules"). */
-function pluralise(word) {
-  var text = String(word);
-  return /s$/i.test(text) ? text : text + 's';
-}
-
-/** Settle on the word from what the run said and what the report holds. `singular/plural` names an irregular plural. */
-function settleNoun(given, bounded) {
-  var fallback = bounded ? 'object' : 'dataset';
-  var raw = (given || fallback).trim();
-  var slash = raw.indexOf('/');
-  var one = slash < 0 ? raw : raw.slice(0, slash);
-  var many = slash < 0 ? pluralise(one) : raw.slice(slash + 1);
-  report.noun = { one: one, many: many, bounded: bounded };
-}
 
 /** What the reader has chosen. Written by the controls in ui/, read by everything that draws. model/scope.js uses `only` and `groupBy`. */
 var view = {

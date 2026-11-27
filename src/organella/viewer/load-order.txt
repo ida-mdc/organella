@@ -6,13 +6,20 @@
 # Layers, lowest first (layer-order.txt): a file reads from its own layer or one below, never above, and files never
 # read each other in a circle. tools/viewer/dependencies.mjs --check enforces all of that.
 
-# model: what the report holds and what the reader has chosen; the columns and what they are called (no page, no DOM)
+# model: what the report holds and what the reader has chosen, the names of its columns, and how to ask for its objects and structures (no page, no DOM)
 model/state
-model/report
-model/columns
-model/extent
+model/schema
+model/queries
 
-# analysis: what is computed from the model: which objects a filter leaves, contact groups, the table of objects, statistics
+# vocab: the words for what the report holds: the object noun, the unit, what the columns are called (read-only)
+vocab/words
+vocab/columns
+vocab/extent
+
+# analysis: what is computed from the model: which columns to ask about, how big an object is, which objects a filter leaves,
+# contact groups, the table of objects, statistics
+analysis/columns
+analysis/extent
 analysis/scope
 analysis/contacts
 analysis/stats/chance
@@ -23,7 +30,8 @@ analysis/stats/trend
 analysis/stats/summaries
 analysis/cells
 
-# io: reading the report and its geometry (DuckDB, SQL, mesh archives)
+# io: reading the report and its geometry (DuckDB, SQL, mesh archives), and turning what was read into the report
+io/report-rows
 io/duckdb
 io/geometry-files
 io/sql

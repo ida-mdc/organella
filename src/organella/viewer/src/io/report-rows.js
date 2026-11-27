@@ -2,6 +2,25 @@
 //   * a deep row has only `object_id` and what was measured; the group, provenance and structure kind are joined back on from the row above, which is also what makes it honour the filter;
 //   * distances are long (one row per instance x target) but every question is per instance, so they are widened onto the instance.
 
+/** Take the unit a report says (`um` is the plain-text name of µm). */
+function setUnit(name) {
+  report.unit = name || 'um';
+}
+
+/** Settle on the word from what the run said and what the report holds. `singular/plural` names an irregular plural. */
+function settleNoun(given, bounded) {
+  var fallback = bounded ? 'object' : 'dataset';
+  var raw = (given || fallback).trim();
+  var slash = raw.indexOf('/');
+  var one = slash < 0 ? raw : raw.slice(0, slash);
+  var many = slash < 0 ? pluralise(one) : raw.slice(slash + 1);
+  report.noun = { one: one, many: many, bounded: bounded };
+}
+
+// One table of typed rows becomes the four populations the sections ask about. Sections read from here, not from SQL:
+//   * a deep row has only `object_id` and what was measured; the group, provenance and structure kind are joined back on from the row above, which is also what makes it honour the filter;
+//   * distances are long (one row per instance x target) but every question is per instance, so they are widened onto the instance.
+
 var INSTANCE_PREFIX = 'instance_';
 
 /** 2 or 3, as the object row's spatial_dims column says; null when it holds none. */
@@ -22,20 +41,6 @@ function named(rows, key, what) {
       + ' row(s) name no structure and were left out');
   }
   return kept;
-}
-
-/** `distance_target` → the columns that target's readings are widened into. */
-function distColumnsFor(target) {
-  return {
-    min:  'distance_to_' + target,
-    mean: 'distance_to_' + target + '_mean',
-    histMin: 'distance_to_' + target + '_hist_min',
-    histMax: 'distance_to_' + target + '_hist_max',
-    hist: 'distance_to_' + target + '_hist',
-    // The same distance read at the skeleton tips (its end); `min` is any part of it.
-    end:  'distance_to_' + target + '_end',
-    endFar: 'distance_to_' + target + '_end_far'
-  };
 }
 
 /** Refuse a parquet this page cannot read: not a report, a report from before rows were typed, or one with no columns (a run where every object failed). */
@@ -191,38 +196,6 @@ function adapt(rows) {
     };
   });
 
-}
-
-function uniq(arr) { return [...new Set(arr)].sort(); }
-
-function objectNames() { return uniq(report.objects.map(function(r){ return r.object_id; }).filter(Boolean)); }
-
-function entityNames() { return uniq(report.ents.map(function(r){ return r.entity_name; })); }
-
-function groupNames() { return uniq(report.objects.map(function(r){ return r.group_id; }).filter(Boolean)); }
-
-function kindOrder(kind) { return kind === 'mask' ? 0 : 1; }
-
-/** The mask that bounds every object, where they agree on one. A map can be read to it: depth inside it compares between cells. */
-function boundingMaskName() {
-  var names = uniq(report.objects.map(function(o){ return o.object_mask_name; }).filter(Boolean));
-  return names.length === 1 ? names[0] : null;
-}
-
-/** The structures of the batch, masks first, the object's own mask leading them. */
-function structureColumns() {
-  var maskName = boundingMaskName();
-  return uniq(report.ents.map(function(r){ return r.entity_name + '|' + r.entity_kind; }))
-    .map(function(s){ var p = s.split('|'); return { name: p[0], kind: p[1] }; })
-    .sort(function(a, b) {
-      var ko = kindOrder(a.kind) - kindOrder(b.kind);
-      if (ko) return ko;
-      if (a.kind === 'mask' && maskName) {
-        var am = a.name === maskName ? 0 : 1, bm = b.name === maskName ? 0 : 1;
-        if (am !== bm) return am - bm;
-      }
-      return a.name.localeCompare(b.name);
-    });
 }
 
 /** What the run wrote beside the rows: column descriptions, the object noun, how far a distance is exact, the description. */
