@@ -110,27 +110,6 @@ function renderConnected(host, rows, ent, dCols, facets) {
       width: 300, height: 268, showFacetTicks: !facets.many, range: [0, 104], explain: connectedSpec(ent, choice.target)
     });
 
-    // Counts, connected and not, per facet.
-    var split = facets.split(measured, fallback);
-    var el = chartCell(charts, { width: 320 });
-    var count = function(f, on) {
-      return f.rows.filter(function(r){ return r.__connected === on; }).length;
-    };
-    // Shares of each facet, so groups of different size read alike; the counts are in the hover.
-    drawPlot(el, [
-      { type: 'bar', name: 'connected', x: split.map(function(f){ return f.label; }),
-        y: split.map(function(f){ return count(f, 1); }), marker: { color: CS.ink },
-        hovertemplate: '%{y} connected<extra>%{x}</extra>' },
-      { type: 'bar', name: 'not connected', x: split.map(function(f){ return f.label; }),
-        y: split.map(function(f){ return count(f, 0); }), marker: { color: CS.grey },
-        hovertemplate: '%{y} not connected<extra>%{x}</extra>' }
-    ], { barmode: 'stack', barnorm: 'percent', height: 268, margin: { l: 54, r: 6, t: 36, b: 50 },
-         title: { text: ent + ' connected vs not' }, yaxis: { title: '% of instances', ticksuffix: '%' },
-         xaxis: { type: 'category', automargin: true },
-         legend: { orientation: 'h', y: -0.25 } });
-    // Shown in 3D as the distance to the target, which is what "connected" is read from: the viewer's slider is the gap.
-    explainButton(el, connectedSpec(ent, choice.target));
-
     // A measurement of the two kinds side by side: is what is connected different?
     if (choice.metric) {
       var parts = [['connected', 1, CS.ink], ['not connected', 0, CS.ink3]].map(function(p) {

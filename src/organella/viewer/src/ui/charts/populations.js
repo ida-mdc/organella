@@ -281,10 +281,11 @@ function singularOf(word) {
 function sizeLine(series, word, dotsDrawn) {
   var line = document.createElement('div');
   line.className = 'cc-foot';
-  var of = word ? pluralise(word) : 'values';
+  var plural = word ? pluralise(word) : 'values';
   var parts = series.map(function(f) {
     var cells = f.units && f.units.length < f.values.length && !isUngrouped(series)
       ? ' · ' + f.units.length + ' ' + noun(f.units.length !== 1) : '';
+    var of = word && f.values.length === 1 ? word : plural;
     return '<span class="cc-n"><i style="background:' + f.color + '"></i>' + escHtml(f.label)
       + ' <b>' + fmtCount(f.values.length) + '</b> ' + escHtml(of) + cells + '</span>';
   });
