@@ -31,9 +31,9 @@ def test_process_writes_report_and_geometry(processed):
 
 
 def test_mesh_writes_the_geometry_alone(object_folder, tmp_path):
-    result = run("mesh", object_folder.parent, "-o", tmp_path / "g", "--object-mask", "cell", "--no-contacts")
+    result = run("process", object_folder.parent, "-o", tmp_path / "g.parquet", "--geometry-only", "--object-mask", "cell", "--no-contacts")
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "g" / "cell_a" / "geometry.parquet").is_file() and not list(tmp_path.glob("*.parquet"))
+    assert (tmp_path / "g_meshes" / "cell_a" / "geometry.parquet").is_file() and not list(tmp_path.glob("*.parquet"))
 
 
 def test_process_names_the_failed_object(tmp_path, object_folder, caplog):
@@ -65,13 +65,14 @@ def test_page_writes_standalone_file(tmp_path):
     assert result.output.strip() == str((tmp_path / "p.html").resolve())
 
 
-def test_colours_and_describe_amend_a_report(processed, tmp_path):
+def test_edit_amends_a_report(processed, tmp_path):
     copy = tmp_path / "copy.parquet"
     copy.write_bytes(processed.read_bytes())
     palette = tmp_path / "palette.json"
     palette.write_text(json.dumps({"mito": "#d62728"}))
-    assert "1 structure(s) coloured" in run("colours", copy, palette).output
-    assert "description written" in run("describe", copy, "Credits.").output
+    assert "1 structure(s) coloured" in run("edit", copy, "--colours", palette).output
+    assert "description written" in run("edit", copy, "--description", "Credits.").output
+    assert run("edit", copy).exit_code != 0
     rows, footer = read_report(copy)
     assert footer["organella_description"] == "Credits." and rows.filter(pl.col("entity_name") == "mito")["entity_colour"][0] == "#d62728"
 

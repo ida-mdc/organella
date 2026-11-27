@@ -32,19 +32,6 @@ def page_command(output: Path) -> None:
     click.echo(output.resolve())
 
 
-@main.command("colours")
-@click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.argument("palette", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-def colours_command(report: Path, palette: Path) -> None:
-    """Recolour the structures of a report.
-
-    PALETTE is a JSON file of {"mito": "#d62728"}. Nothing is measured again.
-    """
-    from organella.model.report.file import recolour
-
-    click.echo(f"{recolour(report, read_colours(palette))} structure(s) coloured in {report}")
-
-
 @main.command("merge")
 @click.argument("reports", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("-o", "--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="The merged report file to write.")
@@ -64,19 +51,25 @@ def merge_command(reports: tuple[Path, ...], output: Path) -> None:
     click.echo(f"{merged} object(s) from {len(reports)} report(s) written to {output}")
 
 
-@main.command("describe")
+@main.command("edit")
 @click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.argument("text")
-def describe_command(report: Path, text: str) -> None:
-    """Add a description to a report.
+@click.option("--description", help="Text shown at the top of the report: what the data is, who made it, how to cite it.")
+@click.option("--colours", "--colors", "colours", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help='JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way.')
+def edit_command(report: Path, description: str | None, colours: Path | None) -> None:
+    """Change the description or the colours of a finished report.
 
-    TEXT is what the data is and who it credits; the page shows it above the first section.
+    The same two options as `process`, without measuring again.
     """
-    from organella.model.report.file import set_description
+    from organella.model.report.file import recolour, set_description
 
-    set_description(report, text)
-    click.echo(f"description written to {report}")
-
+    if description is None and colours is None:
+        raise UserError("Give --description, --colours, or both.")
+    if description is not None:
+        set_description(report, description)
+        click.echo(f"description written to {report}")
+    if colours is not None:
+        click.echo(f"{recolour(report, read_colours(colours))} structure(s) coloured in {report}")
 
 
 @main.command("pyramids")

@@ -10,7 +10,7 @@
     "--distance-histograms",
     "--entities",
     "--geometry-as",
-    "--help",
+    "--geometry-only",
     "--label-map",
     "--label-map-entity",
     "--max-skeleton-voxels",
@@ -46,7 +46,6 @@
   "cells": [
     "--drop-edge",
     "--entity",
-    "--help",
     "--instances",
     "--mask-scale",
     "--masks",

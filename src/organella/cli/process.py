@@ -93,6 +93,7 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @click.argument("input", type=click.Path(exists=True, path_type=Path))
 @click.option("-o", "--output", required=True, type=click.Path(path_type=Path), help="The report file to write.")
 @click.option("--with-mesh", is_flag=True, help="Also write the surfaces the viewer draws in 3D, into a folder beside the report.")
+@click.option("--geometry-only", is_flag=True, help="Write only the geometry, for a report that exists: nothing else is measured and no report is written. -o names that report, so the geometry lands where --with-mesh put it.")
 @click.option("--mesh-dir", type=click.Path(path_type=Path), help="Folder for the geometry. Default: the report name without .parquet, plus _meshes.")
 @click.option("--resume", is_flag=True, help="Continue an interrupted run: objects already measured with the same settings are not measured again. Each object's rows are kept in <report name>_parts/ until the report is written.")
 @threads_option
@@ -104,41 +105,21 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @statistics_options
 @geometry_options
 @report_options
-def process_command(input: Path, output: Path, with_mesh: bool, mesh_dir: Path | None, resume: bool, threads: int | None, mesh_workers: int | None, scheduler: str | None,
+def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: bool, mesh_dir: Path | None, resume: bool, threads: int | None, mesh_workers: int | None, scheduler: str | None,
                     **options) -> None:
     """Measure a batch and write the report.
 
     INPUT is a folder of objects, or a folder with a source.json that names a Zarr or N5 store.
     """
     started = time.time()
+    with_mesh = with_mesh or geometry_only
     check_structures(input, options["groups"], skeletons=options["skeletons"], baseline_exclude=options["baseline_exclude"])
     samples = source_from(input, options)
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
-    sink = ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
-    measurements = (Statistics(),) if options["no_instances"] else DEFAULT
+    sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
+    measurements = (Statistics(),) if options["no_instances"] or geometry_only else DEFAULT
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(samples, measurements, sink,
-                           settings_from(options, geometry=with_mesh), geometry, parts_for(output, resume))
-    _finish(failures, _summary(output, started, meshes if with_mesh else None))
-
-
-@main.command("mesh")
-@click.argument("input", type=click.Path(exists=True, path_type=Path))
-@click.option("-o", "--out-dir", required=True, type=click.Path(path_type=Path), help="Folder that receives <object>/geometry.parquet for every object.")
-@threads_option
-@mesh_workers_option
-@scheduler_option
-@source_options
-@measure_options
-@geometry_options
-def mesh_command(input: Path, out_dir: Path, threads: int | None, mesh_workers: int | None, scheduler: str | None, **options) -> None:
-    """Write only the geometry of a batch.
-
-    For an existing report. Nothing else is measured and no report is written.
-    """
-    check_structures(input, options["groups"], skeletons=options["skeletons"])
-    with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
-        failures = process(source_from(input, options), (Statistics(),), None, settings_from(options, geometry=True),
-                           GeometryWriter(out_dir, options["reuse_geometry"]))
-    _finish(failures)
+                           settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume))
+    _finish(failures, f"Geometry in {meshes}/" if geometry_only else _summary(output, started, meshes if with_mesh else None))

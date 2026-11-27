@@ -230,7 +230,7 @@ report_meshes/<object>/settings.json           # fingerprint for --reuse-geometr
 | --- | --- |
 | `organella cells STORE OUTDIR` | Cut the cells of a chunked volume apart, one object folder each. |
 | `organella dry-run DIR` | What would be analysed, reading image headers only. |
-| `organella process DIR -o REPORT` | Analyse a batch, write the report. |
+| `organella process DIR -o REPORT` | Analyse a batch, write the report. `--geometry-only` redoes just the 3D geometry of a report you already have. |
 | `organella view REPORT` | Serve the report, its geometry and the page, and open it. `--port N` (default 8052), `--no-browser`. |
 | `organella page [FILE]` | Write the standalone page (default `organella_report.html`) and print its path. |
 
@@ -238,11 +238,9 @@ report_meshes/<object>/settings.json           # fingerprint for --reuse-geometr
 
 | | |
 | --- | --- |
-| `organella mesh DIR -o OUTDIR` | Write only the geometry, for a report you already have. |
 | `organella merge REPORTS... -o OUT` | Join the reports of objects measured in separate runs, e.g. one Slurm job per cell. An object in two reports is refused. |
-| `organella colours REPORT PALETTE` | Recolour a report. |
 | `organella pyramids FOLDER...` | Add coarser levels of detail to finished geometry, so a structure of thousands of small instances draws far away at a fraction of the cost. |
-| `organella describe REPORT TEXT` | Add a description to an existing report, shown at the top of the report. |
+| `organella edit REPORT` | Change the `--description` or the `--colours` of a finished report. |
 
 `organella --version` prints the version. Exit code 0 is success, 1 means an object failed or `dry-run` found a problem,
 2 is a usage error.

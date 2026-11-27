@@ -14,22 +14,13 @@
 | `--voxel-size-um Z,Y,X` | Voxel size in µm (Z,Y,X, or Y,X for a plane), for images that do not store it. The files' own value is used when left out. Default Sentinel.UNSET. |
 | `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. Default Sentinel.UNSET. |
 | `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. Default Sentinel.UNSET. |
-| `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. Default Sentinel.UNSET. |
 
 ## What gets measured
 
 |  |  |
 | --- | --- |
-| `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
 | `--no-instances` | Measure whole structures only: no per-instance, distance or baseline rows. Much faster for large label images. |
-| `--no-contacts` | Skip finding instances of one structure that touch each other. |
-| `--contact-max-um T` | Two instances of one structure count as touching when the gap between them is at most this, in µm. Default 0.5. |
 | `--skeletons NAMES` | Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for. Default Sentinel.UNSET. |
-| `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
-| `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
-| `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
-| `--skeleton-prune R` | Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all. Default 2 |
-| `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
 | `--distance-histograms` | For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close. |
 | `--baseline-exclude NAMES` | Structures excluded from the baseline, the distance read at every point of the object that instances are compared with. Name structures an instance cannot sit in, e.g. nucleus. Default Sentinel.UNSET. |
 | `--colours FILE`, `--colors` | JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way. Default Sentinel.UNSET. |
@@ -42,14 +33,11 @@ All of it only with `--with-mesh`.
 | --- | --- |
 | `--with-mesh` | Also write the surfaces the viewer draws in 3D, into a folder beside the report. |
 | `--geometry-as NAME=KIND,...` | How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. Add +skeleton to also trace one; * stands for every structure not named. Those not named get what fits their shape. Measurements are the same. |
+| `--geometry-only` | Write only the geometry, for a report that exists: nothing else is measured and no report is written. `-o` names that report, so the geometry lands where `--with-mesh` put it. |
 | `--mesh-dir DIR` | Folder for the geometry. Default: the report name without .parquet, plus _meshes. |
-| `--mesh-max-vertices N` | Upper limit on the vertices of one surface; 0 is no limit. Default 0: no cap. |
 | `--mesh-smooth-sigma SIGMA` | Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none. Default 0.7. |
-| `--mesh-step-size N` | Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser. Default 1. |
 | `--mesh-target-reduction F` | Share of triangles removed after extraction to keep files small, from 0 up to but not including 1: 0.8 removes four in five. Default 0.8. |
-| `--mesh-level L` | Where the surface sits relative to the edge of the segmentation, in µm: 0 is on the edge, positive moves it inwards, negative outwards. Default 0. |
 | `--multires-min-vertices N` | Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none. Default 6000; 0 writes none. |
-| `--multires-fragment-vertices N` | About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece. Default 12000. |
 | `--mesh-workers N` | Processes that extract and simplify surfaces. Meshing cannot share threads, so it runs in separate processes. Default: one per thread; 0 meshes in the main process. |
 | `--reuse-geometry` | Skip rebuilding an object's geometry when an earlier run already made it with the same settings. |
 
@@ -72,6 +60,27 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 | `--resume` | Continue an interrupted run: objects already measured with the same settings are not measured again. Each object's rows are kept in <report name>_parts/ until the report is written. |
 
 
+## Advanced
+
+Accepted by `organella process` but not listed in its `--help`: the defaults are meant to work.
+
+| | |
+| --- | --- |
+| `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. Default Sentinel.UNSET. |
+| `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
+| `--no-contacts` | Skip finding instances of one structure that touch each other. |
+| `--contact-max-um T` | Two instances of one structure count as touching when the gap between them is at most this, in µm. Default 0.5. |
+| `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
+| `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
+| `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
+| `--skeleton-prune R` | Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all. Default 2 |
+| `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
+| `--mesh-max-vertices N` | Upper limit on the vertices of one surface; 0 is no limit. Default 0: no cap. |
+| `--mesh-step-size N` | Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser. Default 1. |
+| `--mesh-level L` | Where the surface sits relative to the edge of the segmentation, in µm: 0 is on the edge, positive moves it inwards, negative outwards. Default 0. |
+| `--multires-fragment-vertices N` | About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece. Default 12000. |
+
+
 # Parameters of `organella cells`
 
 `organella cells --help` lists the same options. The ones every run needs are `--source`, `--entity`, `--membrane`, `--seed` and `--scale`.
@@ -89,6 +98,14 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 | `--mask-scale LEVEL` | The level the cells are found at, e.g. s4. It is read whole into memory, so choose one that fits; the cells are then measured at --scale. Default: --scale. |
 | `--name WORD` | The name of the cell mask that is written for each cell. Default `cell`. |
 | `--prefix WORD` | The cell folders are named <prefix>_01, <prefix>_02, and so on. Default `cell`. |
+
+
+## Advanced
+
+Accepted by `organella cells` but not listed in its `--help`: the defaults are meant to work.
+
+| | |
+| --- | --- |
 | `--min-seed-um3 V` | Blobs smaller than this, in µm³, are not taken as a cell. Default 40. |
 | `--wall-voxels N` | How much the membrane is thickened before cells are separated, in voxels at --mask-scale, so that gaps in it do not let cells run together. Default 3. |
 | `--max-membrane-um D` | Voxels farther than this from any membrane, in µm, are left out of a cell. Off by default because it cuts into the middle of a cell the volume cuts off. Default 0: off, because it clips the middle of a cell the volume cuts off. |
@@ -100,7 +117,7 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 | | |
 | --- | --- |
 | `organella dry-run DIR` | `-p`, `--object-mask` and `--voxel-size-um` as for `process`. |
-| `organella mesh DIR -o OUTDIR` | The input, skeleton and geometry options of `process` (everything under *Geometry*, `--skeletons` and its tuning, `--threads`, `--mesh-workers`, `--scheduler`). It measures nothing else and writes no report. |
+| `organella edit REPORT` | `--description` and `--colours` as for `process`; at least one. |
 | `organella merge REPORTS... -o FILE` | `-o` only. |
 | `organella pyramids FOLDER...` | `-j, --jobs N`: objects worked on at once. Default 1. |
 | `organella view REPORT` | `--port N`, default 8052; `--no-browser`. |
