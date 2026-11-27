@@ -6,7 +6,7 @@ from pathlib import Path
 import dask.array as da
 import numpy as np
 
-from organella.model.chunks import DEFAULT_CHUNK_EDGE
+from organella.model.settings import DEFAULT_CHUNK_EDGE
 
 
 class _Upsampled:

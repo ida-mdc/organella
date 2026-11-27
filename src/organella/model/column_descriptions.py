@@ -6,14 +6,13 @@ import re
 
 DESCRIPTIONS: dict[str, str] = {
     'area_um2': (
-        'Area of the whole structure in µm², where it was segmented as one thing.'
+        'Area of the whole structure in µm².'
     ),
     'aspect_ratio_major_minor': (
-        'Longest principal axis ÷ shortest, for the whole structure. 1 is a sphere, or a disc in a plane; higher is '
-        'more elongated, flatter, or both.'
+        'Longest principal axis ÷ shortest, for the whole structure.'
     ),
     'baseline_excluded': (
-        'Structures left out of the region, from --baseline-exclude, comma separated. The target itself is always out '
+        'Structures left out of the region, from --baseline-exclude. The target itself is always out '
         'of it, since its distance to itself is zero. Null where nothing else was excluded.'
     ),
     'baseline_hist_counts': (
