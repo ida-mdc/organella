@@ -101,6 +101,9 @@ distance_options = _group(
 measure_options = _group(
     click.option("--chunk-edge", default=Settings.chunk_edge, show_default=True,
                  help="Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread."),
+    click.option("--min-voxels", type=click.IntRange(min=0), default=Settings.min_voxels, show_default=True,
+                 help="Treat labels with fewer voxels than this as background: they get no row and count for nothing, not even as a "
+                      "target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label."),
     click.option("--no-clip", hidden=True, is_flag=True, help="Also measure what lies outside the object mask. By default everything is clipped to it."),
     click.option("--no-contacts", hidden=True, is_flag=True, help="Skip finding instances of one structure that touch each other."),
     click.option("--contact-max-um", hidden=True, default=Settings.contact_max_um, show_default=True,
@@ -166,6 +169,7 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
         reach_um=o.get("reach_um", defaults.reach_um),
         instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
         contacts=not o["no_contacts"],
+        min_voxels=o["min_voxels"],
         polarity_spread=o.get("polarity_spread", defaults.polarity_spread),
         distance_histograms=o.get("distance_histograms", defaults.distance_histograms),
         baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),

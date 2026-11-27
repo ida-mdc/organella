@@ -292,3 +292,16 @@ def test_union_excludes_object_mask():
     sample = sample_of({"cell": cell, "part": part}, {"cell": Kind.MASK, "part": Kind.MASK}, (0.1,) * 3, mask="cell")
     row = measure_all(sample, Settings(reach_um=0.3, chunk_edge=8)).filter(pl.col("row_type") == "object").row(0, named=True)
     assert row["segmented_volume_um3"] == pytest.approx(8 * 1e-3)
+
+
+def test_labels_below_min_voxels_are_background():
+    labels = np.zeros((8, 8, 8), np.uint16)
+    labels[0, 0, 0] = 1            # one voxel
+    labels[3:5, 3:5, 3:5] = 2      # eight voxels
+    labels[6, 6, 5:8] = 3          # three voxels
+    sample = sample_of({"m": labels, "t": (labels == 2)}, {"m": Kind.LABEL, "t": Kind.MASK}, (1.0, 1.0, 1.0))
+    def kept(minimum):
+        rows = measure_all(sample, Settings(min_voxels=minimum), (Statistics(),)).filter(pl.col("row_type") == "instance")
+        return sorted(rows["instance_label"].to_list()) if rows.height else []
+
+    assert kept(0) == [1, 2, 3] and kept(1) == [1, 2, 3] and kept(2) == [2, 3] and kept(4) == [2] and kept(9) == []

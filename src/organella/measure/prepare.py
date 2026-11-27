@@ -3,15 +3,19 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import dask
 import dask.array as da
+import numpy as np
 
+from organella.measure.per_label import counts_and_centroids
 from organella.model.settings import Settings
-from organella.model import Sample
+from organella.model import Kind, Sample
 
 
 def prepared(sample: Sample, settings: Settings) -> Sample:
     sample = _on_one_chunk_grid(sample, settings.chunk_edge)
-    return _clipped_to_region(sample) if settings.clip_to_object_mask else sample
+    sample = _clipped_to_region(sample) if settings.clip_to_object_mask else sample
+    return _without_specks(sample, settings.min_voxels)
 
 
 def _on_one_chunk_grid(sample: Sample, edge: int) -> Sample:
@@ -30,3 +34,22 @@ def _clipped_to_region(sample: Sample) -> Sample:
         name: s if name == sample.object_mask else replace(s, data=da.where(region, s.data, 0))
         for name, s in sample.structures.items()
     })
+
+
+def _without_specks(sample: Sample, minimum: int) -> Sample:
+    """Labels of fewer than ``minimum`` voxels, counted after clipping, become background. Costs one more pass over each label structure."""
+    if minimum <= 1:
+        return sample
+    structures = {}
+    for name, s in sample.structures.items():
+        if s.kind is not Kind.LABEL:
+            structures[name] = s
+            continue
+        found = dask.compute(counts_and_centroids(s.data))[0]
+        small = found.filter(found["count"] < minimum)["id"].to_numpy()
+        structures[name] = replace(s, data=s.data.map_blocks(_zeroed, small, dtype=s.data.dtype)) if small.size else s
+    return replace(sample, structures=structures)
+
+
+def _zeroed(chunk: np.ndarray, ids: np.ndarray) -> np.ndarray:
+    return np.where(np.isin(chunk, ids), 0, chunk).astype(chunk.dtype)

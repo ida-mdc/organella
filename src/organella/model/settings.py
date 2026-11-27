@@ -55,6 +55,7 @@ class Settings:
     reach_um: float = 1.0
     instances: bool = True  # a row per instance, their distances and baselines; off leaves the per-structure rows
     contacts: bool = True
+    min_voxels: int = 0  # labels with fewer voxels than this are treated as background; 0 keeps every label
     polarity_spread: bool = False  # the angular spread of each instance's voxels as seen from the object centre
     distance_histograms: bool = False  # per instance and target, a histogram of its voxels' distances, not only the nearest
     baseline_exclude: frozenset[str] = frozenset()  # normalised names of structures left out of the region the baseline is read over
