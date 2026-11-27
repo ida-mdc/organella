@@ -15,7 +15,7 @@ class UserError(click.ClickException):
 
 @click.group()
 @click.version_option(__version__, prog_name="organella")
-@click.option("-v", "--verbose", is_flag=True, envvar="ORGANELLA_VERBOSE", help="Print a traceback for every failed object.")
+@click.option("-v", "--verbose", is_flag=True, envvar="ORGANELLA_VERBOSE", help="Print the full error trace for every object that failed.")
 def main(verbose: bool) -> None:
     """Measure segmented objects and read the report."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")

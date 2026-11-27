@@ -6,33 +6,33 @@
 
 |  |  |
 | --- | --- |
-| `-o, --output FILE` | Where to write the report. Required. |
-| `-p, --paths TEXT` | Subdirectory to import as its own group, repeatable. Becomes the default grouping in every chart. |
-| `--object-mask NAME` | The mask that bounds each object. Other labels and masks are clipped to it. Polarity is measured from its centroid. |
-| `--description TEXT` | What this data is and who it credits. The report page shows it above the first section. |
-| `--object-noun WORD` | What one measured thing is called in the report, e.g. `cell`, or `nucleus/nuclei` for an irregular plural. Presentation only. |
-| `--voxel-size-um Z,Y,X` | Voxel size in µm; `y,x` for a plane. Inferred from the source metadata when omitted. |
-| `--entities NAMES` | Measure only these structures (entities), plus the object mask. |
-| `--label-map FILE` | JSON of `{"1": "liver"}`, splitting one volume whose ids each mean a different structure into a structure per id. Only named ids become structures. |
-| `--label-map-entity NAME` | Which structure `--label-map` splits. Needed only when a folder has more than one labelled structure. |
+| `-o, --output FILE` | The report file to write. Default Sentinel.UNSET. |
+| `-p, --paths TEXT` | A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups. Default Sentinel.UNSET. |
+| `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. Default Sentinel.UNSET. |
+| `--description TEXT` | Text shown at the top of the report: what the data is, who made it, how to cite it. |
+| `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. Default Sentinel.UNSET. |
+| `--voxel-size-um Z,Y,X` | Voxel size in µm (Z,Y,X, or Y,X for a plane), for images that do not store it. The files' own value is used when left out. Default Sentinel.UNSET. |
+| `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. Default Sentinel.UNSET. |
+| `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. Default Sentinel.UNSET. |
+| `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. Default Sentinel.UNSET. |
 
 ## What gets measured
 
 |  |  |
 | --- | --- |
-| `--no-clip` | Measure outside the object mask too. Clipped to it by default. |
-| `--no-instances` | Per-structure rows only: no instance, distance or baseline rows. |
-| `--no-contacts` | Do not look for instances of one structure that touch. |
-| `--contact-max-um T` | Largest gap between two instances of one structure that still counts as a contact. Default 0.5 |
-| `--skeletons NAMES` | Structures to skeletonise, for branches, length and tortuosity. Opt-in: it is the most expensive thing in a run. |
-| `--max-skeleton-voxels N` | Skip skeletons for instances above this voxel count. Default 500000 |
-| `--skeleton-scale R` | How far around a traced path the skeleton reaches, in local radii. Default 3 |
-| `--skeleton-const-voxels N` | Extra reach in voxels of the coarsest axis. Default 6 |
-| `--skeleton-prune R` | Cut terminal branches shorter than R radii. 0 keeps all. Default 2 |
-| `--polarity-spread` | Measure how widely each instance's voxels spread around its direction from the object centre. |
-| `--distance-histograms` | Measure per-instance distance distributions, not just the minimum. |
-| `--baseline-exclude NAMES` | Structures left out of the region that distances are compared against, e.g. `nucleus`, which an instance can never sit inside. |
-| `--colours FILE` | Also spelled `--colors`. JSON of `{"mito": "#d62728"}`. The colours are stored in the report, so every chart draws that structure the same. Unnamed structures keep the built-in palette. |
+| `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
+| `--no-instances` | Measure whole structures only: no per-instance, distance or baseline rows. Much faster for large label images. |
+| `--no-contacts` | Skip finding instances of one structure that touch each other. |
+| `--contact-max-um T` | Two instances of one structure count as touching when the gap between them is at most this, in µm. Default 0.5. |
+| `--skeletons NAMES` | Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for. Default Sentinel.UNSET. |
+| `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
+| `--skeleton-scale R` | How far around a path already found, in the instance's local radii, counts as covered before the next path is searched for. Larger gives fewer side branches. Default 3 |
+| `--skeleton-const-voxels N` | Voxels added to that distance, so that thin parts are covered as well. Default 6 |
+| `--skeleton-prune R` | Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all. Default 2 |
+| `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
+| `--distance-histograms` | For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close. |
+| `--baseline-exclude NAMES` | Structures excluded from the baseline, the distance read at every point of the object that instances are compared with. Name structures an instance cannot sit in, e.g. nucleus. Default Sentinel.UNSET. |
+| `--colours FILE` | JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way. Default Sentinel.UNSET. |
 
 ## Geometry
 
@@ -40,18 +40,18 @@ All of it only with `--with-mesh`.
 
 |  |  |
 | --- | --- |
-| `--with-mesh` | Write per-object geometry for the 3D views and Blender. Goes to `<output without .parquet>_meshes/` (`report_meshes/` for `report.parquet`), or to `--mesh-dir DIR`. |
-| `--geometry-as NAME=KIND,...` | How a surface is stored: `mesh`, `ellipsoid` or `tube`, e.g. `vesicle=ellipsoid`. `+skeleton` also skeletonises. `*` stands for every structure not named, e.g. `*=mesh`. A structure not named is stored as whatever fits its shape. Measurements do not change. |
-| `--mesh-dir DIR` | Where the geometry goes. Default `<output without .parquet>_meshes`. |
-| `--mesh-max-vertices N` | Max number of vertices per surface. Default 0: no cap. |
-| `--mesh-smooth-sigma SIGMA` | Gaussian sigma in voxels of the finest axis before marching cubes, or `Z,Y,X`. Default 0.7. 0 turns it off. |
-| `--mesh-step-size N` | Marching-cubes step size; 1 is full resolution. Default 1. |
-| `--mesh-target-reduction F` | Fraction of faces removed by decimation, from 0 up to but not including 1. Default 0.8. |
-| `--mesh-level L` | Iso-surface level on the signed distance field. Default 0. |
-| `--multires-min-vertices N` | Meshes with this many vertices or more are also written as levels of detail, which the viewer loads by range as the camera moves in. Default 6000; 0 writes none. |
-| `--multires-fragment-vertices N` | Vertices a fragment of those levels aims at. Default 12000. |
-| `--mesh-workers N` | Worker processes that mesh and simplify surfaces, which threads cannot do in parallel. Default: one per thread; 0 does it all in the main process. |
-| `--reuse-geometry` | Keep a geometry file from an earlier run if it was made with the same settings. |
+| `--with-mesh` | Also write the surfaces the viewer draws in 3D, into a folder beside the report. |
+| `--geometry-as NAME=KIND,...` | How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. Add +skeleton to also trace one; * stands for every structure not named. Those not named get what fits their shape. Measurements are the same. |
+| `--mesh-dir DIR` | Folder for the geometry. Default: the report name without .parquet, plus _meshes. |
+| `--mesh-max-vertices N` | Upper limit on the vertices of one surface; 0 is no limit. Default 0: no cap. |
+| `--mesh-smooth-sigma SIGMA` | Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none. Default 0.7. |
+| `--mesh-step-size N` | Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser. Default 1. |
+| `--mesh-target-reduction F` | Share of triangles removed after extraction to keep files small, from 0 up to but not including 1: 0.8 removes four in five. Default 0.8. |
+| `--mesh-level L` | Where the surface sits relative to the edge of the segmentation, in µm: 0 is on the edge, positive moves it inwards, negative outwards. Default 0. |
+| `--multires-min-vertices N` | Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none. Default 6000; 0 writes none. |
+| `--multires-fragment-vertices N` | About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece. Default 12000. |
+| `--mesh-workers N` | Processes that extract and simplify surfaces. Meshing cannot share threads, so it runs in separate processes. Default: one per thread; 0 meshes in the main process. |
+| `--reuse-geometry` | Skip rebuilding an object's geometry when an earlier run already made it with the same settings. |
 
 ## Volumes too big to hold
 
@@ -59,17 +59,17 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 
 |  |  |
 | --- | --- |
-| `--chunk-edge N` | Voxels along an edge of the chunks the volume is read in. Must exceed the reach in voxels; memory per thread grows with its cube. Default 128. |
-| `--reach-um D` | How far a distance to another structure is exact, in µm. Default 1. Past it a distance reads as the reach. |
-| `--cache-gb G` | Memory in GB for decoded chunks of a Zarr or N5 store. Default 2. |
+| `--chunk-edge N` | Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Default 128. |
+| `--reach-um D` | How far to look for the nearest instance of another structure, in µm. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory. Default 1. |
+| `--cache-gb G` | Memory kept for chunks of a Zarr or N5 store already read, in GB. More means fewer repeated reads. Default 2. |
 
 ## The run
 
 |  |  |
 | --- | --- |
-| `--threads N` | Most threads the run uses. Default: one per core. |
-| `--scheduler ADDRESS` | Run the work on a dask.distributed cluster whose scheduler is at `ADDRESS` (`tcp://host:8786`), not on this machine's threads. Needs the `distributed` extra: `pip install 'organella[distributed]'`, or `uv sync --extra distributed` in a clone. |
-| `--resume` | Skip objects an interrupted run already measured. Each object's rows go to `<output without .parquet>_parts/` as it finishes and are removed once the report is written. |
+| `--threads N` | How many threads work at once. Default: one per core. |
+| `--scheduler ADDRESS` | Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines; without it the work runs on this machine's threads. Needs the 'distributed' extra: pip install 'organella[distributed]'. Default Sentinel.UNSET. |
+| `--resume` | Continue an interrupted run: objects already measured with the same settings are not measured again. Each object's rows are kept in <report name>_parts/ until the report is written. |
 
 
 # Parameters of `organella cells`
@@ -78,21 +78,21 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 
 |  |  |
 | --- | --- |
-| `--source ARRAY` | The image array, without a scale level, e.g. `em/fibsem-uint16`. |
-| `--membrane ARRAY` | The plasma membrane, e.g. `labels/pm_seg`. A thin surface is enough. |
-| `--seed ARRAY` | One blob per cell, e.g. `labels/nucleus_seg`. |
-| `--outside ARRAY` | The space around the cells, e.g. `labels/ecs_seg`. Optional. |
-| `--entity NAME=ARRAY` | A structure to measure in every cell, repeatable, without a scale level. |
-| `--instances NAMES` | Structures that are sets of instances (labels in every cell). |
-| `--masks NAMES` | Structures that are one region each, not a set of instances. |
-| `--scale LEVEL` | The scale level every cell is measured at. |
-| `--mask-scale LEVEL` | The level the label arrays are read at to derive the cells. They must fit in memory. Default: `--scale`. |
-| `--name WORD` | What the derived mask is called. Default `cell`. |
-| `--prefix WORD` | Folders are `<prefix>_01`, `<prefix>_02`, ... Default `cell`. |
-| `--min-seed-um3 V` | Smallest seed that counts as a cell, in µm³. Default 40. |
-| `--wall-voxels N` | How far the membrane is thickened, in voxels at `--mask-scale`. Default 3. |
-| `--max-membrane-um D` | Nothing further than this from a membrane is part of a cell. Default 0: off, because it clips the middle of a cell the volume cuts off. |
-| `--drop-edge` | Leave out cells the volume cuts off. They are kept and marked in their manifest by default. |
+| `--source ARRAY` | The image array in the store, without the scale level, e.g. em/fibsem-uint16. Default Sentinel.UNSET. |
+| `--membrane ARRAY` | The plasma membrane array, e.g. labels/pm_seg. Marks where one cell ends and the next begins; a thin surface is enough. Default Sentinel.UNSET. |
+| `--seed ARRAY` | An array with one blob inside each cell, e.g. labels/nucleus_seg. Every cell grows from one of them. Default Sentinel.UNSET. |
+| `--outside ARRAY` | The space between and around the cells, e.g. labels/ecs_seg. Optional; it stops cells from growing into it. Default Sentinel.UNSET. |
+| `--entity NAME=ARRAY` | A structure to measure in every cell, as NAME=ARRAY, e.g. mito=labels/mito_seg. Repeat it for each structure; give the array without the scale level. Default Sentinel.UNSET. |
+| `--instances NAMES` | Which of the --entity names are label images, with one value per instance, e.g. mito,er. Default Sentinel.UNSET. |
+| `--masks NAMES` | Which of the --entity names are one region each, e.g. nucleus. Default Sentinel.UNSET. |
+| `--scale LEVEL` | The resolution level every cell is measured at, e.g. s3. Higher levels are coarser and faster. Default Sentinel.UNSET. |
+| `--mask-scale LEVEL` | The level the cells are found at, e.g. s4. It is read whole into memory, so choose one that fits; the cells are then measured at --scale. Default: --scale. |
+| `--name WORD` | The name of the cell mask that is written for each cell. Default `cell`. |
+| `--prefix WORD` | The cell folders are named <prefix>_01, <prefix>_02, and so on. Default `cell`. |
+| `--min-seed-um3 V` | Blobs smaller than this, in µm³, are not taken as a cell. Default 40. |
+| `--wall-voxels N` | How much the membrane is thickened before cells are separated, in voxels at --mask-scale, so that gaps in it do not let cells run together. Default 3. |
+| `--max-membrane-um D` | Voxels farther than this from any membrane, in µm, are left out of a cell. Off by default because it cuts into the middle of a cell the volume cuts off. Default 0: off, because it clips the middle of a cell the volume cuts off. |
+| `--drop-edge` | Leave out cells that touch the edge of the volume. By default they are kept and marked in their manifest. |
 
 
 # The other commands

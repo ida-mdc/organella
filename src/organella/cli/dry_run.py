@@ -16,9 +16,9 @@ def _list(names: list[str], mask: str | None) -> str:
 
 @main.command("dry-run")
 @click.argument("input", type=click.Path(exists=True, file_okay=False, path_type=Path))
-@click.option("-p", "--paths", "groups", multiple=True, help="Subfolder to import as a group, repeatable.")
-@click.option("--object-mask", help="With it, every object is checked to have it; without, the masks are listed to pick from.")
-@click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm: Z,Y,X, or Y,X for a plane. Give it as you would to process.")
+@click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects. Repeat it for each group.")
+@click.option("--object-mask", help="Check that every object has this mask. Without it, the masks found are listed so you can pick one.")
+@click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm (Z,Y,X, or Y,X for a plane), as you would give it to process; without it, objects whose files do not store one are reported.")
 def dry_run_command(input: Path, groups, object_mask: str | None, voxel_size_um) -> None:
     """Show what would be analysed (reads headers only).
 

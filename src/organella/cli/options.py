@@ -83,65 +83,65 @@ def _group(*options: Callable) -> Callable:
 
 
 source_options = _group(
-    click.option("-p", "--paths", "groups", multiple=True, help="Subfolder to import as a group, repeatable."),
-    click.option("--object-mask", help="Mask that bounds each object; everything else is clipped to it."),
-    click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm: Z,Y,X, or Y,X for a plane. Read from the files when left out."),
-    click.option("--entities", callback=_names, help="Structures (entities) to measure: NAME,NAME. The object mask is always included."),
+    click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
+    click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre."),
+    click.option("--voxel-size-um", callback=parse_voxel_size, help="Voxel size in µm (Z,Y,X, or Y,X for a plane), for images that do not store it. The files' own value is used when left out."),
+    click.option("--entities", callback=_names, help="Measure only these structures, e.g. mito,er. The object mask is always included."),
     click.option("--label-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
-                 help='JSON of {"1": "liver"}: split one volume whose ids each mean a different structure; only named ids become structures.'),
-    click.option("--label-map-entity", help="Which structure --label-map splits; needed only when more than one structure is labelled."),
+                 help='JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own.'),
+    click.option("--label-map-entity", help="The structure --label-map splits, when the folder has more than one label image."),
     click.option("--cache-gb", default=DEFAULT_CACHE_BYTES / 2**30, show_default=True,
-                 help="Memory for decoded chunks of a Zarr or N5 store, shared by the sample's arrays."),
+                 help="Memory kept for chunks of a Zarr or N5 store already read, in GB. More means fewer repeated reads."),
 )
 
 distance_options = _group(
-    click.option("--reach-um", default=Settings.reach_um, show_default=True, help="Distances are exact up to this many µm."),
+    click.option("--reach-um", default=Settings.reach_um, show_default=True, help="How far to look for the nearest instance of another structure, in µm. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory."),
 )
 
 measure_options = _group(
     click.option("--chunk-edge", default=Settings.chunk_edge, show_default=True,
-                 help="Voxels along an edge of the cubes the volume is read in; must exceed the reach in voxels."),
-    click.option("--no-clip", is_flag=True, help="Measure outside the object mask too. Clipped to it by default."),
-    click.option("--no-contacts", is_flag=True, help="Do not look for instances of one structure that touch."),
+                 help="Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread."),
+    click.option("--no-clip", is_flag=True, help="Also measure what lies outside the object mask. By default everything is clipped to it."),
+    click.option("--no-contacts", is_flag=True, help="Skip finding instances of one structure that touch each other."),
     click.option("--contact-max-um", default=Settings.contact_max_um, show_default=True,
-                 help="The largest gap between two instances of one structure that still counts as a contact."),
-    click.option("--skeletons", callback=_names, help="Structures to trace a skeleton of, for branches, length and tortuosity: NAME,NAME. The costliest option."),
-    click.option("--max-skeleton-voxels", default=Settings.max_skeleton_voxels, show_default=True, help="Instances above this many voxels are not traced."),
-    click.option("--skeleton-scale", default=SkeletonParams.scale, show_default=True, help="Reach around a traced path, in local radii."),
-    click.option("--skeleton-const-voxels", default=SkeletonParams.const_voxels, show_default=True, help="Reach added to it, in voxels of the coarsest axis."),
-    click.option("--skeleton-prune", default=SkeletonParams.prune, show_default=True, help="Cut terminal branches shorter than this many radii; 0 keeps all."),
+                 help="Two instances of one structure count as touching when the gap between them is at most this, in µm."),
+    click.option("--skeletons", callback=_names, help="Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for."),
+    click.option("--max-skeleton-voxels", default=Settings.max_skeleton_voxels, show_default=True, help="Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time."),
+    click.option("--skeleton-scale", default=SkeletonParams.scale, show_default=True, help="How far around a path already found, in the instance's local radii, counts as covered before the next path is searched for. Larger gives fewer side branches."),
+    click.option("--skeleton-const-voxels", default=SkeletonParams.const_voxels, show_default=True, help="Voxels added to that distance, so that thin parts are covered as well."),
+    click.option("--skeleton-prune", default=SkeletonParams.prune, show_default=True, help="Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all."),
 )
 
 statistics_options = _group(
-    click.option("--no-instances", is_flag=True, help="Per-structure rows only: no instance, distance or baseline rows."),
-    click.option("--polarity-spread", is_flag=True, help="Measure how widely each instance's voxels spread around its direction from the object centre."),
-    click.option("--distance-histograms", is_flag=True, help="Per instance and target, a histogram of its voxels' distances, not only the nearest."),
-    click.option("--baseline-exclude", callback=_names, help="Structures left out of the region every distance is read against, e.g. nucleus: NAME,NAME."),
+    click.option("--no-instances", is_flag=True, help="Measure whole structures only: no per-instance, distance or baseline rows. Much faster for large label images."),
+    click.option("--polarity-spread", is_flag=True, help="Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre."),
+    click.option("--distance-histograms", is_flag=True, help="For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close."),
+    click.option("--baseline-exclude", callback=_names, help="Structures excluded from the baseline, the distance read at every point of the object that instances are compared with. Name structures an instance cannot sit in, e.g. nucleus."),
 )
 
 geometry_options = _group(
     click.option("--geometry-as", default="", callback=_geometry_as,
-                 help="How a surface is stored: NAME=KIND,... with KIND one of mesh, ellipsoid, tube; * stands for the rest; "
-                      "+skeleton also traces one. Unnamed: decided from the shape."),
+                 help="How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. "
+                      "Add +skeleton to also trace one; * stands for every structure not named. Those not named get what fits their shape. Measurements are the same."),
     click.option("--mesh-smooth-sigma", default="0.7", show_default=True, callback=_sigma,
-                 help="Smoothing before marching cubes: one number in voxels of the finest axis, or Z,Y,X; 0 is none."),
-    click.option("--mesh-step-size", default=Settings.mesh_step_size, show_default=True, help="Marching-cubes step; 1 is full resolution."),
+                 help="Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none."),
+    click.option("--mesh-step-size", default=Settings.mesh_step_size, show_default=True, help="Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser."),
     click.option("--mesh-target-reduction", default=Settings.mesh_target_reduction, show_default=True,
-                 type=click.FloatRange(0, 1, max_open=True), help="Fraction of faces removed by decimation, from 0 up to but not including 1."),
-    click.option("--mesh-level", type=float, help="Iso-surface level on the signed distance field. [default: 0]"),
-    click.option("--mesh-max-vertices", default=Settings.mesh_max_vertices, show_default=True, help="Most vertices per surface; 0 is no cap."),
+                 type=click.FloatRange(0, 1, max_open=True), help="Share of triangles removed after extraction to keep files small, from 0 up to but not including 1: 0.8 removes four in five."),
+    click.option("--mesh-level", type=float, help="Where the surface sits relative to the edge of the segmentation, in µm: 0 is on the edge, positive moves it inwards, negative outwards. [default: 0]"),
+    click.option("--mesh-max-vertices", default=Settings.mesh_max_vertices, show_default=True, help="Upper limit on the vertices of one surface; 0 is no limit."),
     click.option("--multires-min-vertices", default=Settings.multires_min_vertices, show_default=True,
-                 help="Meshes with this many vertices or more are also written as levels of detail the viewer loads by range; 0 writes none."),
+                 help="Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none."),
     click.option("--multires-fragment-vertices", default=Settings.multires_fragment_vertices, show_default=True,
-                 help="Vertices a fragment of those levels aims at."),
-    click.option("--reuse-geometry", is_flag=True, help="Keep a geometry file from an earlier run if it was made with the same settings."),
+                 help="About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece."),
+    click.option("--reuse-geometry", is_flag=True, help="Skip rebuilding an object's geometry when an earlier run already made it with the same settings."),
 )
 
 report_options = _group(
-    click.option("--object-noun", help="What one measured thing is called in the report, e.g. cell, or nucleus/nuclei."),
-    click.option("--description", default="", help="What this data is and who it credits; the report page shows it above the first section."),
+    click.option("--object-noun", help="The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei."),
+    click.option("--description", default="", help="Text shown at the top of the report: what the data is, who made it, how to cite it."),
     click.option("--colours", "--colors", "colours", type=click.Path(exists=True, dir_okay=False, path_type=Path),
-                 help='JSON of {"mito": "#d62728"}: structures drawn in that colour in every chart.'),
+                 help='JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way.'),
 )
 
 

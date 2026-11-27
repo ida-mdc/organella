@@ -10,8 +10,8 @@ from organella.cli.options import read_colours
 
 @main.command("view")
 @click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("--port", default=8052, show_default=True, help="Port for the local server.")
-@click.option("--no-browser", is_flag=True, help="Print the address, do not open it.")
+@click.option("--port", default=8052, show_default=True, help="The port the local server listens on.")
+@click.option("--no-browser", is_flag=True, help="Print the address instead of opening a browser.")
 def view_command(report: Path, port: int, no_browser: bool) -> None:
     """Serve a report, its geometry and the page, and open it."""
     from organella.viewer.server import serve
@@ -47,7 +47,7 @@ def colours_command(report: Path, palette: Path) -> None:
 
 @main.command("merge")
 @click.argument("reports", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("-o", "--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="Where the merged report goes.")
+@click.option("-o", "--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="The merged report file to write.")
 def merge_command(reports: tuple[Path, ...], output: Path) -> None:
     """Join reports of objects measured in separate runs.
 
@@ -81,7 +81,7 @@ def describe_command(report: Path, text: str) -> None:
 
 @main.command("pyramids")
 @click.argument("folders", nargs=-1, required=True, type=click.Path(exists=True, file_okay=False, path_type=Path))
-@click.option("-j", "--jobs", default=1, show_default=True, help="Objects to work on at once.")
+@click.option("-j", "--jobs", default=1, show_default=True, help="How many objects are worked on at once.")
 def pyramids_command(folders: tuple[Path, ...], jobs: int) -> None:
     """Improve the levels of detail of finished geometry.
 
