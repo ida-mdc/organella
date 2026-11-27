@@ -243,7 +243,7 @@ function sceneWedgeRail(ctx) {
   var show = function() {
     var w2 = scene.state.wedge || 0;
     buttons.forEach(function(bar, i){ bar.classList.toggle('on', i === w2); });
-    play.textContent = scene.state.wedgePaused ? '▶' : '❚❚';
+    play.innerHTML = scene.state.wedgePaused ? '<i class="bi bi-play-fill"></i>' : '<i class="bi bi-pause-fill"></i>';
     play.title = scene.state.wedgePaused ? 'Play: step through the wedges' : 'Pause';
     play.setAttribute('aria-label', play.title);
   };

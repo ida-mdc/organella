@@ -29,6 +29,27 @@ function renderPolarity() {
   polarWherePanels(ctx);
   polarPoolPanels(ctx);
   polarMaps(ctx);
+  polarHideEmptyRows();
+}
+
+/** The rows of panels, each with the ids of its heading, text, legend and charts. A row that drew nothing for this report is not shown at all. */
+var POLAR_ROWS = [
+  { charts: 'pol-angle-charts', parts: ['pol-angle-label', 'pol-angle-desc', 'pol-legend', 'pol-angle-fold'] },
+  { charts: 'pol-index-charts', parts: ['pol-index-label', 'pol-index-desc', 'pol-index-legend'] },
+  { charts: 'pol-where-charts', parts: ['pol-where-label', 'pol-where-desc', 'pol-where-legend'] },
+  { charts: 'pol-pool-charts', parts: ['pol-pool-label', 'pol-pool-desc', 'pol-pool-legend'] },
+  { charts: 'pol-map-charts', parts: ['pol-map-label', 'pol-map-desc', 'pol-radius-wrap', 'pol-map-legend', 'pol-map-fold'] }
+];
+
+function polarHideEmptyRows() {
+  POLAR_ROWS.forEach(function(row) {
+    var charts = document.getElementById(row.charts);
+    var empty = !charts || !charts.querySelector('.chart-cell, .js-plotly-plot, canvas, svg');
+    [row.charts].concat(row.parts).forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.classList.toggle('d-none', empty);
+    });
+  });
 }
 
 /** The reference and the words that say what it is: the dropdown, the subtitle, and a note where some objects lack it. Starts with the most off-centre structure. */

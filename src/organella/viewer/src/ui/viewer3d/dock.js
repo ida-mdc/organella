@@ -310,7 +310,7 @@ function sceneBuildControls(ctx, summary) {
     }));
   }
 
-  // One row per structure: whether it is drawn, and how solid. The slider is the structure's opacity (full where it was never touched).
+  // One chip per structure: whether it is drawn.
   var chips = document.createElement('div');
   chips.className = 'scene-structures';
   summary.entities.forEach(function(entity) {
@@ -333,19 +333,7 @@ function sceneBuildControls(ctx, summary) {
     swatch.className = 'dot';
     swatch.style.background = litEntColour(entity.name);
     label.className = 'scene-chip';
-    var opacity = document.createElement('input');
-    opacity.type = 'range';
-    opacity.className = 'chip-opacity';
-    opacity.min = 0.1; opacity.max = 1; opacity.step = 0.05;
-    opacity.value = opacityOf(entity.name);
-    opacity.title = 'Opacity of ' + entity.name;
-    opacity.setAttribute('aria-label', 'Opacity of ' + entity.name);
-    var frame = 0;
-    opacity.addEventListener('input', function() {
-      scene.state.opacity[entity.name] = Number(opacity.value);
-      if (!frame) frame = requestAnimationFrame(function(){ frame = 0; scenePaint(ctx); });
-    });
-    label.append(box, swatch, entity.name, opacity);
+    label.append(box, swatch, entity.name);
     chips.appendChild(label);
   });
   ctx.controls.appendChild(chips);
@@ -358,7 +346,7 @@ function sceneRotateButton() {
   button.className = 'btn btn-sm scene-rotate';
   var show = function() {
     button.setAttribute('aria-pressed', scene.state.spin ? 'true' : 'false');
-    button.textContent = scene.state.spin ? '⏸ Rotate' : '▶ Rotate';
+    button.textContent = 'Rotate';
     button.title = scene.state.spin ? 'Stop turning the cell' : 'Turn the cell slowly';
   };
   show();

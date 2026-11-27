@@ -314,7 +314,6 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
   background: var(--surface-2); }
 .scene-chip:has(input[type=checkbox]:checked) .dot { opacity: 1; }
 .scene-chip input.chip-opacity { position: static; opacity: 1; pointer-events: auto; width: 3.4rem; height: .9rem; margin: 0; cursor: pointer; accent-color: var(--ink-3); }
-.scene-chip:not(:has(input[type=checkbox]:checked)) input.chip-opacity { opacity: .35; }
 .scene-structures { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .scene-rotate { font-size: .78rem; padding: .1rem .6rem; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface); color: var(--ink-3); }
 .scene-rotate[aria-pressed=true] { color: var(--ink); border-color: var(--ink-3); background: var(--surface-2); }
