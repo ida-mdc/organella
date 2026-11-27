@@ -67,42 +67,6 @@ function cellValue(id, key) {
   return v != null && isFinite(v) ? v : null;
 }
 
-/** The middle and the spread that outliers do not move: median and median absolute deviation. */
-function medianAndMad(xs) {
-  var s = xs.slice().sort(function(a, b){ return a - b; });
-  var med = quantileSorted(s, 0.5);
-  var dev = s.map(function(x){ return Math.abs(x - med); }).sort(function(a, b){ return a - b; });
-  return { median: med, mad: quantileSorted(dev, 0.5) };
-}
-
-var UNUSUAL_Z = 3.5;
-var UNUSUAL_MIN_OBJECTS = 6;
-
-/**
- * The objects that sit far from the others on the quantities that say what an object is (size, how much is segmented, each structure's share):
- * `{ id: [{ key, label, z }] }`, the biggest departures first. Modified z (median and MAD), size on a log scale. Empty below six objects.
- */
-function unusualCells() {
-  var table = cellTable(), ids = Object.keys(table.values), out = {};
-  if (ids.length < UNUSUAL_MIN_OBJECTS) return out;
-  table.list.filter(function(f){ return f.varies && (f.key === 'size' || f.key === 'coverage' || /^share:/.test(f.key)); }).forEach(function(f) {
-    var scale = f.key === 'size' ? Math.log : function(x){ return x; };
-    var xs = [];
-    ids.forEach(function(id){ var v = cellValue(id, f.key); if (v != null && (f.key !== 'size' || v > 0)) xs.push(scale(v)); });
-    if (xs.length < UNUSUAL_MIN_OBJECTS) return;
-    var m = medianAndMad(xs);
-    if (!(m.mad > 0)) return;
-    ids.forEach(function(id) {
-      var v = cellValue(id, f.key);
-      if (v == null || (f.key === 'size' && v <= 0)) return;
-      var z = 0.6745 * (scale(v) - m.median) / m.mad;
-      if (Math.abs(z) >= UNUSUAL_Z) (out[id] = out[id] || []).push({ key: f.key, label: f.label, z: z });
-    });
-  });
-  Object.keys(out).forEach(function(id){ out[id].sort(function(a, b){ return Math.abs(b.z) - Math.abs(a.z); }); });
-  return out;
-}
-
 /** How a set of values compares with another, in one line per measurement: `{ test, medianA, medianB }`, null where a side has fewer than two numbers. */
 function contrastValues(valuesA, valuesB) {
   var a = valuesA.filter(isFinite), b = valuesB.filter(isFinite);

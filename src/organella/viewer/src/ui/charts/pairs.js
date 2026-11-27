@@ -180,16 +180,19 @@ function facetsOf(rows) {
      */
     valuesOf: function(subset, column, fallback) {
       return this.split(subset, fallback).map(function(f) {
-        var values = [], valueIds = [], byObject = {};
+        var values = [], valueIds = [], valueRefs = [], byObject = {};
         f.rows.forEach(function(r) {
           var value = r[column];
           if (value == null || !isFinite(value)) return;
           values.push(value);
           var id = String(r.object_id == null ? '' : r.object_id);
           valueIds.push(id);
+          valueRefs.push({ id: id, entity: r.entity_name, label: r.label_id });
           (byObject[id] = byObject[id] || []).push(value);
         });
         return { name: f.name, label: f.label, color: f.color, values: values, valueIds: valueIds,
+                 // One reference per value; an instance row also says which structure and label it is.
+                 valueRefs: f.rows.some(function(r){ return r.label_id != null; }) ? valueRefs : undefined,
                  unitIds: Object.keys(byObject),
                  units: Object.keys(byObject).map(function(id) {
                    return quantileSorted(

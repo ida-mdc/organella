@@ -65,10 +65,8 @@ var view = {
   // Mann-Whitney between facets, on the objects behind a facet (see pairwiseSignificance).
   significance: true,
   // Objects picked on the cells plot (ids), and, once "only these" is pressed, the set everything else is narrowed to (null: all).
-  selected: [],
-  subset: null,
-  // What "where do they differ" compares: two groups, or the selected objects against the rest.
-  contrast: { mode: 'groups', a: '', b: '' },
+  // What "where do they differ" compares: one group against another, or against all the others.
+  contrast: { a: '', b: '' },
   statsEntity: null,
   polarRef: null,
   polarRef: null,

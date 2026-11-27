@@ -251,9 +251,7 @@ function renderOverview() {
   setHtml('overview-warnings', warnings.map(function(w) {
     return '<p class="callout callout-warn">' + w + '</p>';
   }).join(''));
-  renderCells();
   renderGlance();
-  renderSubsetChip();
   setText('fact-cells-label', Noun(summary.objects !== 1));
   setText('fact-cells', String(summary.objects || 1));
   var resolution = resolutionText();

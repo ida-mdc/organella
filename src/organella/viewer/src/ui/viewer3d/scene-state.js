@@ -6,6 +6,8 @@ var scene = {
            // The chart the viewer explains (see pinToViewer) and the two sliders that show how the 3D feeds it.
            explain: null, wedgePaused: null, pinnedIndex: 0, threshold: null, wedge: null, t: 0,
            groupAt: null,
+           // One instance a chart's dot picked out ({object, entity, label}); everything else in that object is faint.
+           focus: null,
            // The distance in µm each structure's connected-or-not chart is set to, written by that chart and read by the viewer.
            connectGaps: {},
            // What the reader set on the viewer's own controls: each structure's opacity (1 where unset), the colour map a metric is drawn on,

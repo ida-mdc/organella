@@ -258,7 +258,9 @@ function opacityOf(entity) {
 function sceneStyle(ctx, colouring) {
   var explain = ctx.explain, colourOf = colouring.colourOf, offFocus = colouring.offFocus;
   // Faint where the chart is not about it: structures it only measures against, and whatever a slider put out of play.
+  var focus = scene.state.focus && scene.state.focus.object === scene.state.objectId ? scene.state.focus : null;
   var ghostly = function(item) {
+    if (focus && !(item.entity === focus.entity && String(item.label) === focus.label)) return true;
     return !!explain && (!ctx.shown.has(item.entity) || item.dim === true || offFocus(item));
   };
   var asItem = function(item) {

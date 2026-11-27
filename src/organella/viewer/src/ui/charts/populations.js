@@ -33,20 +33,32 @@ var FEW_VALUES = 4;
 // The outliers drawn are an even sample of those beyond the whiskers, extremes included.
 var BOX_OUTLIERS_SHOWN = 120;
 
+/** What a dot is called on hover: the object, and for an instance its structure and label. */
+function pointText(ref) {
+  if (ref === null || typeof ref !== 'object') return noun() + ' ' + ref;
+  return noun() + ' ' + ref.id + (ref.label != null ? ' · ' + ref.entity + ' ' + ref.label : '');
+}
+
+/** A dot was pressed: its object is shown, and an instance is the one picked out in it. */
+function showPointInViewer(ref) {
+  if (ref !== null && typeof ref === 'object') showCellInViewer(ref.id, ref.label != null ? ref : null);
+  else showCellInViewer(ref);
+}
+
 /** A box from quartiles computed here: Plotly's own box would draw every outlier as a node, and could not say whose each is.
  *  The outliers are dots of their own; where the series knows which object each value is from (`valueIds`), a dot is that
  *  object and pressing it shows it in the viewer. */
 function boxTraces(f) {
-  var sum = boxSummary(f.values, BOX_OUTLIERS_SHOWN, f.valueIds);
+  var refs = f.valueRefs, ids = refs || f.valueIds;
+  var sum = boxSummary(f.values, BOX_OUTLIERS_SHOWN, ids);
   var tip = '%{y:.3g}<extra>' + f.name + '</extra>';
   if (sum.n <= 1) return [{ type:'box', name:f.label, y:f.values, boxpoints:false, marker:{ color:f.color },
     line:{ color:f.color }, showlegend:false, hovertemplate:tip }];
   // Quartiles of a handful of numbers say nothing: draw the numbers themselves, and the median as a bar across them.
   if (sum.n <= FEW_VALUES) {
-    var ids = f.valueIds;
     var sorted = f.values.slice().sort(function(a, b){ return a - b; });
     return [{ type:'scatter', mode:'markers', x:f.values.map(function(){ return f.label; }), y:f.values,
-      customdata: ids, text: ids ? ids.map(function(id){ return noun() + ' ' + id; }) : undefined,
+      customdata: ids, text: ids ? ids.map(pointText) : undefined,
       marker:{ color:f.color, size:9, line:{ color:CS.ink, width:1 } }, showlegend:false,
       hovertemplate: ids ? '%{text}: %{y:.3g}<extra>' + f.name + ' (click to show)</extra>' : '%{y:.3g}<extra>' + f.name + '</extra>' },
       { type:'scatter', mode:'markers', x:[f.label], y:[quantileSorted(sorted, 0.5)], showlegend:false, hoverinfo:'skip',
@@ -60,7 +72,7 @@ function boxTraces(f) {
     var named = !!f.valueIds;
     traces.push({ type:'scatter', mode:'markers', x:sum.outliers.map(function(){ return f.label; }), y:sum.outliers,
       customdata: named ? sum.outlierIds : undefined,
-      text: named ? sum.outlierIds.map(function(id){ return noun() + ' ' + id; }) : undefined,
+      text: named ? sum.outlierIds.map(pointText) : undefined,
       marker:{ color:f.color, size:6 }, showlegend:false,
       hovertemplate: named ? '%{text}: %{y:.3g}<extra>' + f.name + ' (click to show)</extra>' : undefined,
       hoverinfo: named ? undefined : 'skip' });
@@ -207,7 +219,7 @@ function distributionPanel(host, opts) {
       var point = event.points && event.points[0];
       if (!point || !point.data) return;
       if (point.data.xaxis === 'x2' && typeof point.text === 'string') showCellInViewer(point.text);
-      else if (point.customdata != null) showCellInViewer(point.customdata);
+      else if (point.customdata != null) showPointInViewer(point.customdata);
     });
     plotEl.classList.add('has-cells');
   }

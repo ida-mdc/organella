@@ -19,31 +19,20 @@ function goToChart(ent, col) {
 }
 
 /**
- * Who is set against whom: two groups; one group (or one of many) against the others; or the cells picked on the plot against the rest.
- * `{ mode, a: { label, ids, colour }, b: { label, ids, colour } }`, or null when nothing can be compared yet.
+ * Who is set against whom: two groups, or one group (of several) against all the others.
+ * `{ a: { label, ids, colour }, b: { label, ids, colour } }`, or null when nothing can be compared yet.
  */
 function contrastSides() {
   var objects = scopedObjectNames();
   var groupOf = groupOfObject();
   var groups = uniq(objects.map(function(id){ return groupOf[id]; }).filter(Boolean));
-  var picked = view.selected.map(String).filter(function(id){ return objects.indexOf(id) >= 0; });
-  var rest = objects.filter(function(id){ return picked.indexOf(id) < 0; });
-  var canSelect = picked.length >= 2 && rest.length >= 2;
-  var mode = view.contrast.mode;
-  if (mode === 'selection' && !canSelect) mode = 'groups';
-  if (mode === 'groups' && groups.length < 2 && canSelect) mode = 'selection';
-  if (mode === 'selection') {
-    return { mode: mode, canSelect: canSelect, groups: groups,
-      a: { label: picked.length + ' selected', ids: picked, colour: CS.ink },
-      b: { label: 'the other ' + rest.length, ids: rest, colour: CS.grey } };
-  }
   if (groups.length < 2) return null;
   var a = groups.indexOf(view.contrast.a) >= 0 ? view.contrast.a : groups[0];
   var b = view.contrast.b === '__rest__' && groups.length > 2 ? '__rest__'
     : groups.indexOf(view.contrast.b) >= 0 && view.contrast.b !== a ? view.contrast.b
     : groups.filter(function(g){ return g !== a; })[0];
   var members = function(g){ return objects.filter(function(id){ return groupOf[id] === g; }); };
-  return { mode: 'groups', canSelect: canSelect, groups: groups, pickA: a, pickB: b,
+  return { groups: groups, pickA: a, pickB: b,
     a: { label: a, ids: members(a), colour: groupColor(a) },
     b: b === '__rest__' ? { label: 'all the others', ids: objects.filter(function(id){ return groupOf[id] !== a; }), colour: CS.grey }
                         : { label: b, ids: members(b), colour: groupColor(b) } };
@@ -74,9 +63,6 @@ function renderDifferences() {
   var sides = contrastSides();
   var N = noun(true);
   if (!sides) {
-    if (cellTable().list.some(function(f){ return f.varies; }) && Object.keys(cellTable().values).length >= 5) {
-      host.innerHTML = '<p class="diff-hint">Open “Compare the ' + escHtml(N) + '” above and select some to see how they differ from the rest.</p>';
-    }
     return;
   }
   var A = sides.a, B = sides.b;
@@ -125,7 +111,7 @@ function renderDifferences() {
     var side = t.delta >= 0 ? A : B;
     var medians = item.medians.map(function(m){ return fmtValue(m); });
     return '<div class="diff-row" data-kind="' + item.kind + '" data-ent="' + escHtml(ent || item.ent || '') + '" data-col="' + escHtml(item.key)
-      + '" role="button" tabindex="0" title="' + escHtml('Go to the chart. ' + diffLabel(item) + ': median ' + A.label + ' ' + medians[0] + ' vs ' + B.label + ' ' + medians[1]
+      + '"' + (item.kind === 'cell' ? '' : ' role="button" tabindex="0"') + ' title="' + escHtml((item.kind === 'cell' ? '' : 'Go to the chart. ') + diffLabel(item) + ': median ' + A.label + ' ' + medians[0] + ' vs ' + B.label + ' ' + medians[1]
         + (t.floor ? '' : ', ' + formatP(t.p) + ', ' + t.n1 + ' vs ' + t.n2 + ' ' + N)) + '">'
       + '<span class="diff-label">' + escHtml(diffLabel(item)) + (unit ? ' <span class="unit">(' + escHtml(unit) + ')</span>' : '') + '</span>'
       + '<span class="diff-bar"><span style="' + bar + ';background:' + side.colour + '"></span></span>'
@@ -136,15 +122,7 @@ function renderDifferences() {
     if (event.type === 'keydown' && event.key !== 'Enter') return;
     var row = event.target.closest && event.target.closest('.diff-row');
     if (!row) return;
-    if (row.dataset.kind === 'cell') {
-      // An object-level number is drawn on the cells plot, against the size.
-      cellsAxes.y = row.dataset.col === cellsAxes.x ? cellsAxes.y : row.dataset.col;
-      showCellsPlot();
-      var plot = document.getElementById('cells-panel');
-      if (plot) plot.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      goToChart(row.dataset.ent, row.dataset.col);
-    }
+    if (row.dataset.kind !== 'cell') goToChart(row.dataset.ent, row.dataset.col);
   };
 
   // What can be said about this many objects, and what the ordering means.
@@ -162,12 +140,7 @@ function renderDifferences() {
 
   // The controls: which sets.
   var controls = '';
-  if (sides.canSelect && sides.groups.length >= 2) {
-    controls += '<span class="diff-switch">'
-      + '<button type="button" data-mode="groups" class="' + (sides.mode === 'groups' ? 'active' : '') + '">Groups</button>'
-      + '<button type="button" data-mode="selection" class="' + (sides.mode === 'selection' ? 'active' : '') + '">Selection</button></span>';
-  }
-  if (sides.mode === 'groups' && sides.groups.length > 2) {
+  if (sides.groups.length > 2) {
     var opt = function(list, current, extra) {
       return list.map(function(g){ return '<option value="' + escHtml(g) + '"' + (g === current ? ' selected' : '') + '>' + escHtml(g) + '</option>'; }).join('') + (extra || '');
     };
@@ -189,13 +162,9 @@ function renderDifferences() {
         return '<div class="diff-block"><h4>' + (ent === '' ? 'The whole ' + escHtml(noun()) : dataName(ent)) + '</h4>' + head + first
           + (rest ? '<details class="per-object diff-more"><summary>Show the other ' + (items.length - 6) + '</summary>' + rest + '</details>' : '') + '</div>';
       }).join('') + '</div>'
-    + '<p class="diff-note">Press a row to go to its chart (an object-level number is drawn on the plot above). The bar is Cliff’s delta between the two sets, from −1 to +1.</p>';
-  host.querySelectorAll('.diff-switch button').forEach(function(b) {
-    b.onclick = function(){ view.contrast.mode = b.dataset.mode; renderDifferences(); };
-  });
+    + '<p class="diff-note">Press a row to go to its chart. The bar is Cliff’s delta between the two sets, from −1 to +1.</p>';
   host.querySelectorAll('.diff-pick select').forEach(function(sel) {
     sel.onchange = function(){
-      view.contrast.mode = 'groups';
       view.contrast[sel.dataset.side] = sel.value;
       if (sel.dataset.side === 'a' && view.contrast.b === sel.value) view.contrast.b = '';
       renderDifferences();

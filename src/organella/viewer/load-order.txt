@@ -55,7 +55,6 @@ ui/charts/populations
 ui/charts/significance-marks
 
 # ui/sections: one file per section of the page
-ui/sections/cells
 ui/sections/overview
 ui/sections/connected
 ui/sections/contacts

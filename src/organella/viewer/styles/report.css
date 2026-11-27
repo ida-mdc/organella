@@ -725,33 +725,9 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 #landing.landing-over #landing-commands, #landing.landing-over #landing-form { display: none !important; }
 #landing.landing-over .landing-inner { grid-template-columns: minmax(0, 28rem); justify-content: center; grid-template-areas: "form"; }
 
-/* Comparing the cells: the plot with a pick, the chips for who is picked, and the comparison's own controls. */
-.cells-panel { margin: 0 0 1.4rem; }
-.cells-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.1rem; margin: 0 0 .5rem; }
-.cells-controls label { display: flex; flex-direction: column; gap: .15rem; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
-.cells-controls label select { width: auto; max-width: 17rem; font-size: .82rem; letter-spacing: 0; text-transform: none; }
-.cells-controls label.cells-mark { flex-direction: row; align-items: center; gap: .4rem; font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--ink-2); padding-bottom: .3rem; }
-.cells-plot { height: 320px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); padding: .3rem .4rem 0; }
-.cells-select, .cells-unusual { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; margin: .55rem 0 0; font-size: .82rem; }
-.cells-label { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-right: .2rem; }
-.cells-hint, .cell-more, .diff-hint { color: var(--ink-3); font-size: .82rem; }
-.cell-chip, .cells-btn, .cell-step, .subset-chip { font: inherit; font-size: .78rem; color: var(--ink-2); background: var(--surface);
-  border: 1px solid var(--rule-2); border-radius: 999px; padding: .12rem .65rem; cursor: pointer; }
-.cell-chip small { color: var(--ink-3); font-size: .7rem; margin-left: .2rem; }
-.cell-chip:hover, .cells-btn:hover, .cell-step:hover { border-color: var(--ink-3); color: var(--ink); }
-.cells-btn { background: var(--ink); border-color: var(--ink); color: #fff; }
-.cells-btn:hover { color: #fff; opacity: .88; }
-.cells-btn.quiet { background: none; color: var(--ink-2); border-color: var(--rule-2); }
-.cells-btn.quiet:hover { color: var(--ink); }
-.cell-step { padding: .05rem .55rem; font-size: 1rem; line-height: 1.2; align-self: center; }
-.subset-chip { background: var(--ink); border-color: var(--ink); color: #fff; white-space: nowrap; }
-.diff-hint { margin: .2rem 0 1.2rem; }
 .diff-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: -.2rem 0 .7rem; font-size: .82rem; color: var(--ink-3); }
 .diff-controls select { width: auto; max-width: 14rem; font-size: .82rem; display: inline-block; }
 .diff-pick { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
-.diff-switch { display: inline-flex; border: 1px solid var(--rule-2); border-radius: 999px; overflow: hidden; }
-.diff-switch button { font: inherit; font-size: .78rem; padding: .15rem .8rem; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
-.diff-switch button.active { background: var(--ink); color: #fff; }
 .diff-notes p { margin: 0 0 .4rem; font-size: .84rem; color: var(--ink-2); border-left: 2px solid var(--rule-2); padding-left: .7rem; }
 /* The distance a "connected" or "touching" is decided at: the slider, the ends it spans, and a box to type it. */
 .gap-control { min-width: 260px; max-width: 380px; flex: 1 1 260px; }
@@ -780,10 +756,6 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
   50% { transform: translateY(-7px) scale(1.035); filter: drop-shadow(0 12px 38px rgba(19, 178, 122, .42)); }
 }
 @media (prefers-reduced-motion: reduce) { #landing.loading .masthead-figure { animation: none; } }
-
-/* The cells comparison is one folded line until asked for. */
-.cells-fold { margin: .2rem 0 1rem; }
-.cells-fold > .subsection-desc { margin-top: .5rem; }
 
 .diff-key { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem 1.5rem; font-size: .8rem; color: var(--ink-2); margin: 0 0 .8rem; }
 .diff-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: .35rem; }

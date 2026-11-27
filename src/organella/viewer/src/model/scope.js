@@ -1,7 +1,6 @@
 /** The objects whose geometry the filter leaves, so what is drawn is what the rest of the page is about. */
 function filteredGeometry() {
   return report.geometry.filter(function(o) {
-    if (view.subset && !view.subset.has(String(o.id))) return false;
     return !view.only || (view.groupBy === 'group' ? o.group : o.id) === view.only;
   });
 }
@@ -16,7 +15,6 @@ function facetChoices() {
 
 /** The global filter: everything, or one group / one object. */
 function inScope(r) {
-  if (view.subset && !view.subset.has(String(r.object_id))) return false;
   return !view.only || r[facetKey()] === view.only;
 }
 

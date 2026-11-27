@@ -20,11 +20,17 @@ function explainButton(cell, spec) {
   markPinned();
 }
 
-/** Show one cell in the viewer, as a diamond in a chart was pressed. */
-function showCellInViewer(id) {
+/** Show one cell in the viewer, as a diamond in a chart was pressed. With an instance (`{entity, label}`) that one is picked
+ *  out and the rest drawn faint; pressing the same instance again lets go. */
+function showCellInViewer(id, instance) {
   var object = hasGeometry() && report.geometry.find(function(o){ return String(o.id) === String(id); });
   if (!object) return;
+  var focus = instance ? { object: object.id, entity: instance.entity, label: String(instance.label) } : null;
+  var same = focus && scene.state.focus && scene.state.focus.object === focus.object
+    && scene.state.focus.entity === focus.entity && scene.state.focus.label === focus.label;
+  scene.state.focus = same ? null : focus;
   scene.state.objectId = object.id;
+  if (focus && scene.state.entities) scene.state.entities.add(focus.entity);
   if (scene.state.explain) scene.state.entities = new Set(explainEntities(scene.state.explain));
   scene.state.maxGap = null;
   var dock = document.getElementById('s-3d');

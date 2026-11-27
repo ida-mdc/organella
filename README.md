@@ -115,8 +115,6 @@ and List of files. The header, with the controls below, stays in view while you 
 
 - **Group plots by** splits the charts by group, by object, or pools everything (the default for a report without groups and
   more than eight objects).
-- The Overview plots one point per object against any two of its numbers. Drag a box or lasso to select some, see them in 3D,
-  compare them with the rest, or narrow the whole report to them.
 - **Show as** switches the charts between boxes and histograms. **Significance** adds Mann-Whitney brackets.
 - Boxes are every instance of a group. Diamonds are one cell's median, and only those enter a p-value.
 - Each chart has a **3D** button that shows what it measures on one cell, and a *Where this comes from* fold.
