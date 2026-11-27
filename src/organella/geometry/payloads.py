@@ -13,6 +13,8 @@ import numpy as np
 
 # Vertex count up to which indices are stored in 2 bytes.
 NARROW_INDEX_LIMIT = 65536
+# Vertices are stored as 16-bit integers across their bounding box: 0 is its low corner, this is its high corner.
+QUANTISED_MAX = 65535
 
 # Longest radius allowed relative to the equal-volume sphere; more is a failed moment, not a thin ellipsoid.
 # Across 47,414 real ellipsoids the legitimate ones reached 1.95 and the collapsed ones 338 to 1182.
@@ -33,7 +35,7 @@ def quantised_payload(vertices_xyz: np.ndarray, indices: np.ndarray) -> bytes:
     low = vertices_xyz.min(axis=0)
     scale = vertices_xyz.max(axis=0) - low
     scale[scale == 0] = 1.0
-    quantised = np.clip((vertices_xyz - low) / scale * 65535 + 0.5, 0, 65535).astype(np.uint16)
+    quantised = np.clip((vertices_xyz - low) / scale * QUANTISED_MAX + 0.5, 0, QUANTISED_MAX).astype(np.uint16)
     header = np.array([len(vertices_xyz), len(indices)], dtype=np.uint32)
     box = np.concatenate([low, scale]).astype(np.float32)
     narrowed = np.asarray(indices).astype(index_dtype(len(vertices_xyz)), copy=False)
@@ -49,7 +51,7 @@ def decode_quantised(payload: bytes, per_element: int = 3) -> tuple[np.ndarray, 
     quantised = np.frombuffer(payload, dtype=np.uint16, count=n_vertices * 3, offset=start).reshape(-1, 3)
     start += n_vertices * 6
     indices = np.frombuffer(payload, dtype=index_dtype(n_vertices), count=n_elements * per_element, offset=start)
-    return (box[:3] + quantised.astype(np.float32) / 65535.0 * box[3:],
+    return (box[:3] + quantised.astype(np.float32) / QUANTISED_MAX * box[3:],
             indices.astype(np.uint32).reshape(-1, per_element))
 
 

@@ -19,7 +19,7 @@ from scipy.ndimage import gaussian_filter
 from skimage.measure import find_contours, marching_cubes
 
 from organella.geometry import levels
-from organella.geometry.levels import DECIMATION_AGGRESSION, decimated, pieces
+from organella.geometry.levels import DECIMATION_AGGRESSION, MAX_PIECES_GROWTH, MIN_FACES_TO_SIMPLIFY, PIECES_SLACK, decimated, pieces
 from organella.geometry.payloads import quantised_payload
 
 log = logging.getLogger(__name__)
@@ -38,9 +38,6 @@ TUBE_MIN_ASPECT = 3.0
 ASPECT_FLOOR = 1.0
 # A marching-cubes mesh past this many vertices is sampled on a wider grid instead of decimated.
 RAW_VERTICES = 4_000_000
-# A coarse level on the true surface may have this many times the finest level's pieces, plus a slack, before it is taken outside.
-COARSE_PIECES_GROWTH = 1.1
-COARSE_PIECES_SLACK = 5
 # What marching cubes and contour tracing raise when a field has no surface to give.
 _MESHING_ERRORS = (ValueError, RuntimeError)
 
@@ -169,9 +166,9 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_ed
             step *= 2
             xyz, faces = mesh_at(step, _grown(step, first, finest))
         decimating = target_reduction > 0 and step == first
-        if decimating and len(faces) > 100:
+        if decimating and len(faces) > MIN_FACES_TO_SIMPLIFY:
             xyz, faces = decimated(xyz, faces, target_reduction, agg=DECIMATION_AGGRESSION)
-        if max_vertices and len(xyz) > max_vertices and len(faces) > 100:
+        if max_vertices and len(xyz) > max_vertices and len(faces) > MIN_FACES_TO_SIMPLIFY:
             xyz, faces = decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
         payload = quantised_payload(xyz, faces.astype(np.uint32))
     except _MESHING_ERRORS as error:   # marching cubes and the distance transform refuse a speck that encloses no surface
@@ -187,7 +184,7 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_ed
             # Not decimated: collapsing thin sheets leaves folds and needles.
             # The level is the field's zero level; only when it falls apart is it taken a little outside.
             cx, cf = mesh_at(stride, 0.0)
-            if pieces(cx, cf) > COARSE_PIECES_GROWTH * finest_pieces + COARSE_PIECES_SLACK:
+            if pieces(cx, cf) > MAX_PIECES_GROWTH * finest_pieces + PIECES_SLACK:
                 cx, cf = mesh_at(stride, _grown(stride, first, finest))
         except _MESHING_ERRORS as error:   # a level the field cannot give (nothing left at this step) ends the ladder
             log.warning("no coarser mesh at step %d (%s)", stride, error)

@@ -1,6 +1,6 @@
 # What every column of a report means
 
-Generated from `src/organella/model/column_descriptions.py`; the report page shows the same text under each chart.
+Generated from `src/organella/model/column_descriptions.py`; the report page shows the same text under each chart. Lengths are in the unit the report's footer names (`organella_unit`, `um` unless the run said otherwise), areas in its square and volumes in its cube; the text below is written in µm, the default, and the page and the report file read it in the report's own unit.
 
 ## Every row
 

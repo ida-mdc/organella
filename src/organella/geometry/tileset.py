@@ -19,6 +19,8 @@ from organella.geometry import archive
 
 # Position bits of a tile's Draco stream, on the box of the fragment: at the sizes of a fragment this is well below a voxel.
 POSITION_BITS = 14
+# A tile's box is this much wider than what it holds, so a vertex lying on its edge is inside.
+TILE_MARGIN = 1.01
 COMPRESSION_LEVEL = 7
 # The id the Draco stream gives the instance attribute (the positions are 0).
 FEATURE_ID_ATTRIBUTE = 1
@@ -90,7 +92,7 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str], ex
             lo = np.array(level.origin) + np.array(fragment.cell) * np.array(level.cell_edge)
             hi = lo + np.array(level.cell_edge)
             low, high = np.minimum(low, lo), np.maximum(high, hi)
-            mid, half = (lo + hi) / 2, (hi - lo) / 2 * 1.01
+            mid, half = (lo + hi) / 2, (hi - lo) / 2 * TILE_MARGIN
             nodes[(l, fragment.cell)] = {
                 "boundingVolume": {"box": [*mid, half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]]},
                 "geometricError": float(errors[l]), "refine": "REPLACE", "content": {"uri": names[(l, fragment.cell)]}, "children": []}

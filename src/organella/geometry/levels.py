@@ -39,6 +39,10 @@ ERROR_PERCENTILE = 95
 # A thin double-sided sheet (ER) simplified until its two sides meet loses both.
 MIN_AREA_KEPT = 0.85
 MAX_PIECES_GROWTH = 1.1
+# A level may also have this many pieces more than that growth allows, so a surface of a handful of pieces is not held to a fraction of one.
+PIECES_SLACK = 5
+# A mesh of fewer faces than this is not simplified: there is nothing to save.
+MIN_FACES_TO_SIMPLIFY = 100
 # A level has at most this share of the previous level's vertices. A stalled simplifier would give 24k, 18k, 16k.
 MAX_LEVEL_SIZE = 0.6
 # A level sampled from the volume keeps at least this share of the finest level's area. A sheet thinner than the grid step loses most of it.
@@ -137,7 +141,7 @@ def _still_the_same_surface(xyz: np.ndarray, faces: np.ndarray, smaller_xyz: np.
         return False
     if len(smaller_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(smaller_xyz, smaller_faces) > MAX_FOLDED:
         return False
-    return pieces(smaller_xyz, smaller_faces) <= MAX_PIECES_GROWTH * pieces(xyz, faces) + 5
+    return pieces(smaller_xyz, smaller_faces) <= MAX_PIECES_GROWTH * pieces(xyz, faces) + PIECES_SLACK
 
 
 def _level_size_limit(vertices: int) -> float:
@@ -200,7 +204,7 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
         levels.append((xyz, faces))
         stored = stored or ((xyz, faces) if len(xyz) <= stored_vertices else None)
     # With meshes from the volume the ladder is theirs; decimating the last one would add folds.
-    while not coarser and len(xyz) > coarsest_vertices and len(levels) < MAX_LEVELS and len(faces) > 100:
+    while not coarser and len(xyz) > coarsest_vertices and len(levels) < MAX_LEVELS and len(faces) > MIN_FACES_TO_SIMPLIFY:
         smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - LEVEL_KEEP, agg=DECIMATION_AGGRESSION)
         if len(smaller_xyz) >= len(xyz) * _level_size_limit(len(xyz)) or not _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
             break      # the simplifier stalls or wrecks the surface: this is the coarsest level
@@ -367,7 +371,7 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
             break
         if len(smaller_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(smaller_xyz, smaller_faces) > COARSE_MAX_FOLDED:
             break
-        if pieces(smaller_xyz, smaller_faces) > MAX_PIECES_GROWTH * pieces(*current) + 5:
+        if pieces(smaller_xyz, smaller_faces) > MAX_PIECES_GROWTH * pieces(*current) + PIECES_SLACK:
             break
         current = (smaller_xyz, smaller_faces)
         add(*current)

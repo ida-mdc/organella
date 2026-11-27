@@ -21,7 +21,7 @@ from organella.geometry import workers
 from organella.geometry.levels import (COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level, cut_levels,
                                              level_meshes, merged_levels, simplified_levels)
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.geometry.tileset import read_glb, tileset, write_tileset
+from organella.geometry.tileset import TILE_MARGIN, read_glb, tileset, write_tileset
 
 DIRNAME = "tiles"
 # Row key for the coarser meshes made from the distance field, until the levels are built.
@@ -136,8 +136,8 @@ def _old_levels(cells: dict, errors: dict, boxes: dict, top: int) -> tuple[list[
     A tile's box is its cell widened by 1%, so the origin and the width follow from one tile of the top level."""
     cell = cells[top][0]
     box = boxes[(top, cell)]
-    width = 2 * box[3] / 1.01
-    origin = np.array([box[0], box[1], box[2]]) - box[3] / 1.01 - np.array(cell) * width
+    width = 2 * box[3] / TILE_MARGIN
+    origin = np.array([box[0], box[1], box[2]]) - box[3] / TILE_MARGIN - np.array(cell) * width
     side = width / 2 ** top
     old = [Level(error_phys=errors[l], origin=tuple(origin), cell_edge=(side * 2 ** l,) * 3,
                  fragments=[Fragment(c, b"", 0, 0) for c in sorted(cells[l])]) for l in sorted(cells)]

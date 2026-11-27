@@ -93,7 +93,8 @@ function exactUCounts(n1, n2) {
 }
 
 function normalCdf(z) {
-  // Abramowitz & Stegun 7.1.26 on |z|, mirrored: enough for a p-value shown to three places.
+  // Abramowitz & Stegun 26.2.17 on |z|, mirrored: the upper tail from a degree-5 polynomial in t = 1 / (1 + 0.2316419 |z|),
+  // with an absolute error under 7.5e-8, enough for a p-value shown to three places.
   var t = 1 / (1 + 0.2316419 * Math.abs(z));
   var poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937
     + t * (-1.821255978 + t * 1.330274429))));
