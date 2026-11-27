@@ -3,6 +3,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 import tifffile
+from organella.control.run.process import process
+from organella.model.core.settings import Settings
+from organella.model.measure import DEFAULT
+from organella.control.run.sink import ParquetSink
+from organella.model.sources import FolderSource
+from click.testing import CliRunner
+import synthetic
+from organella.cli import main
+from organella.control.run import multires
 
 VOXEL_UM = (0.1, 0.02, 0.02)
 SHAPE = (48, 96, 96)
@@ -44,11 +53,6 @@ def object_folder(tmp_path_factory, arrays) -> Path:
 
 @pytest.fixture(scope="module")
 def report_path(object_folder, tmp_path_factory) -> Path:
-    from organella.control.run.process import process
-    from organella.model.core.settings import Settings
-    from organella.model.measure import DEFAULT
-    from organella.control.run.sink import ParquetSink
-    from organella.model.sources import FolderSource
 
     out = tmp_path_factory.mktemp("report") / "report.parquet"
     assert process(FolderSource(object_folder.parent, object_mask="cell"), DEFAULT, ParquetSink(out), Settings(reach_um=0.4)) == {}
@@ -58,10 +62,7 @@ def report_path(object_folder, tmp_path_factory) -> Path:
 @pytest.fixture(scope="session")
 def synthetic_reports(tmp_path_factory) -> dict[str, Path]:
     """The 2D and the 3D batch of ``tests/synthetic.py``, measured through the command line with geometry."""
-    from click.testing import CliRunner
 
-    import synthetic
-    from organella.cli import main
 
     reports = {}
     for ndim in (2, 3):
@@ -77,10 +78,7 @@ def synthetic_reports(tmp_path_factory) -> dict[str, Path]:
 @pytest.fixture(scope="session")
 def multires_report(synthetic_reports, tmp_path_factory) -> Path:
     """The 3D synthetic batch measured again with the thresholds so low that its mid-sized meshes get levels of detail."""
-    from click.testing import CliRunner
 
-    from organella.cli import main
-    from organella.control.run import multires
 
     source = synthetic_reports["3d"]
     folder = tmp_path_factory.mktemp("multires3d")

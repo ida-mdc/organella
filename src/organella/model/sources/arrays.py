@@ -10,6 +10,10 @@ import dask.array as da
 import SimpleITK as sitk
 import tensorstore as ts
 import tifffile
+import zarr
+from obstore.exceptions import GenericError
+from obstore.store import HTTPStore
+from zarr.errors import GroupNotFoundError
 
 from organella.model.core.chunks import DEFAULT_CHUNK_EDGE
 
@@ -122,12 +126,8 @@ def _open_with_zarr(url: str, array_path: str) -> da.Array:
     """Read by zarr-python the arrays that tensorstore's zarr driver refuses.
 
     The driver rejects metadata it does not know, such as a ``checksum`` on a zstd compressor."""
-    import zarr
-    from zarr.errors import GroupNotFoundError
-
     where = kvstore_spec(url)
     if where["driver"] == "http":
-        from obstore.store import HTTPStore
         # A body that breaks halfway is not retried by the HTTP client, so reads are retried below; a slow chunk gets time.
         store = zarr.storage.ObjectStore(HTTPStore.from_url(where["base_url"].rstrip("/"), client_options={"timeout": "120s"}), read_only=True)
     else:
@@ -147,8 +147,6 @@ class _Retried:
         self.shape, self.ndim, self.dtype, self.chunks = array.shape, array.ndim, array.dtype, array.chunks
 
     def __getitem__(self, index):
-        from obstore.exceptions import GenericError
-
         for attempt in range(self._attempts):
             try:
                 return self._array[index]

@@ -12,6 +12,8 @@ from organella.model.core.settings import Settings
 from organella.model.measure import DEFAULT
 from organella.control.run.sink import ParquetSink
 from organella.model.sources import FolderSource
+import shutil
+from organella.control.run.geometry import GeometryWriter
 
 
 @pytest.fixture(scope="module")
@@ -65,10 +67,7 @@ def test_no_column_has_null_type(report_path):
 
 def test_masks_alone_are_measured_with_geometry(tmp_path, object_folder):
     """No labelled structure means no instance, distance or contact rows: frames with columns and no rows."""
-    import shutil
 
-    from organella.control.run.geometry import GeometryWriter
-    from organella.model.sources import FolderSource
     parent = tmp_path / "batch"
     shutil.copytree(object_folder, parent / "cell_m")
     (parent / "cell_m" / "sample_mito_label.tif").unlink()

@@ -9,7 +9,7 @@ import click
 from organella.model.core.settings import Settings, SkeletonParams, parse_geometry_as
 from organella.model.core import normalised
 from organella.cli.group import UserError
-from organella.cli.colours import colours_from_file
+from organella.cli.colours import read_colours  # noqa: F401  (commands import it from here)
 from organella.model.sources import open_source
 from organella.model.sources.arrays import DEFAULT_CACHE_BYTES
 from organella.model.sources.survey import survey
@@ -143,14 +143,6 @@ report_options = _group(
     click.option("--colours", "--colors", "colours", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                  help='JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way.'),
 )
-
-
-def read_colours(path: Path | None) -> dict[str, str]:
-    """The colours of a ``--colours`` file; none without one. A bad file is a usage error."""
-    try:
-        return colours_from_file(path) if path else {}
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
 
 
 def source_from(path: Path, o: dict):

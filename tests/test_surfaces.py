@@ -4,6 +4,7 @@ import pytest
 from organella.model.geometry.rows import ellipsoid_of
 from organella.model.geometry.surfaces import ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
 from test_payloads import decode
+from concurrent.futures import ThreadPoolExecutor
 
 
 def generate_mesh(binary, origin, voxel, **options):
@@ -64,7 +65,6 @@ def test_smoothing_scales_with_roundness():
 
 def test_threaded_meshes_equal_serial_meshes():
     """Mesh decimation shares state between threads: without a lock around it some meshes came back wrong."""
-    from concurrent.futures import ThreadPoolExecutor
 
     rng = np.random.default_rng(11)
     masks = []

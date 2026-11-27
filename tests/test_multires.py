@@ -16,6 +16,20 @@ from organella.control.run import multires
 from organella.model.geometry.archive import INDEX_NAME, read_3tz, write_3tz
 from organella.model.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.model.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
+import dask.array as da
+from test_geometry import OneSample
+from organella.control.run.process import process
+from organella.model.core.settings import Settings, parse_geometry_as
+from organella.model.core import Kind, Sample, Structure, VoxelSize
+from organella.control.run.geometry import FILENAME, GeometryWriter
+from organella.model.measure import DEFAULT
+from organella.control.run.sink import ParquetSink
+from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from organella.model.geometry.surfaces import generate_mesh_levels
+import hashlib
+import zipfile
 
 
 def read_glb(data: bytes):
@@ -185,14 +199,6 @@ def test_instances_share_one_tileset(mesh, tmp_path):
 
 
 def test_run_writes_levels_unless_off(tmp_path):
-    import dask.array as da
-    from test_geometry import OneSample
-    from organella.control.run.process import process
-    from organella.model.core.settings import Settings, parse_geometry_as
-    from organella.model.core import Kind, Sample, Structure, VoxelSize
-    from organella.control.run.geometry import FILENAME, GeometryWriter
-    from organella.model.measure import DEFAULT
-    from organella.control.run.sink import ParquetSink
 
     z, y, x = np.indices((70, 70, 70))
     ball = ((z - 35) ** 2 + (y - 35) ** 2 + (x - 35) ** 2 <= 30 ** 2) * (1 + 0.15 * np.sin(z / 2.0) * np.cos(y / 2.5) > 0)
@@ -229,7 +235,6 @@ def test_no_level_has_folded_over_triangles():
 
 def sheet_mesh():
     """A wavy sheet two voxels thick with holes in it, like ER: closed, but its two sides are a voxel or two apart."""
-    from scipy import ndimage
     grid = np.mgrid[0:100, 0:100, 0:36].astype(np.float32)
     middle = 16 + 6 * np.sin(grid[0] / 7) * np.cos(grid[1] / 9)
     holes = ndimage.gaussian_filter(np.random.default_rng(2).normal(size=(100, 100, 36)).astype(np.float32), 4) > -0.012
@@ -244,8 +249,6 @@ def surface_area(xyz, faces):
 
 
 def pieces(xyz, faces):
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
     n = len(xyz)
     graph = coo_matrix((np.ones(len(faces) * 3), (np.r_[faces[:, 0], faces[:, 1], faces[:, 2]], np.r_[faces[:, 1], faces[:, 2], faces[:, 0]])), shape=(n, n))
     labels = connected_components(graph, directed=False)[1]
@@ -263,7 +266,6 @@ def test_thin_sheet_levels_are_not_wrecked():
 
 def sheet_mask():
     """The mask ``sheet_mesh`` is the surface of: a wavy sheet about three voxels thick with holes in it."""
-    from scipy import ndimage
     grid = np.mgrid[0:100, 0:100, 0:36].astype(np.float32)
     middle = 16 + 6 * np.sin(grid[0] / 7) * np.cos(grid[1] / 9)
     holes = ndimage.gaussian_filter(np.random.default_rng(2).normal(size=(100, 100, 36)).astype(np.float32), 4) > -0.012
@@ -271,7 +273,6 @@ def sheet_mask():
 
 
 def test_thin_sheet_levels_come_from_field():
-    from organella.model.geometry.surfaces import generate_mesh_levels
     payload, coarser = generate_mesh_levels(sheet_mask(), (0, 0, 0), (0.02,) * 3, coarser=4, coarsest_vertices=500, min_vertices=1000)
     xyz, faces = decode_quantised(payload)
     assert len(coarser) >= 2
@@ -293,7 +294,6 @@ def open_edges(faces):
 
 
 def test_full_box_mask_levels_are_closed():
-    from organella.model.geometry.surfaces import generate_mesh_levels
     mask = sheet_mask()
     mask[:, :, 0] = True            # touching the box on every side, as a structure cut off by the volume does
     mask[0], mask[-1], mask[:, 0], mask[:, -1] = True, True, True, True
@@ -303,7 +303,6 @@ def test_full_box_mask_levels_are_closed():
 
 
 def test_a_small_mask_gets_no_coarser_meshes():
-    from organella.model.geometry.surfaces import generate_mesh_levels
     ball = np.zeros((20, 20, 20), bool)
     ball[5:15, 5:15, 5:15] = True
     assert generate_mesh_levels(ball, (0, 0, 0), (0.1,) * 3, coarser=4)[1] == []
@@ -318,9 +317,6 @@ def test_stored_surface_is_finest_within_limit(mesh):
 
 
 def test_archive_is_indexed_zip_and_repeatable(tmp_path):
-    import hashlib
-    import struct
-    import zipfile
     files = {"0_0_0_0.glb": b"a" * 5000, "tileset.json": b"{}", "1_0_0_0.glb": b"b" * 300, "1_0_1_0.glb": b""}
     write_3tz(tmp_path / "one.3tz", files)
     write_3tz(tmp_path / "two.3tz", dict(reversed(list(files.items()))))

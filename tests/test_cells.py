@@ -7,6 +7,9 @@ import zarr
 from organella.model.cells.cut import cut_cells, declared_entities
 from organella.model.cells.derive import cells_at_scale, derive_cell_labels
 from organella.model.sources import open_source
+from click.testing import CliRunner
+import organella.cli.cells as command
+from organella.cli import main
 
 
 def two_touching_cells(shape=(24, 40, 80)):
@@ -76,10 +79,7 @@ def test_cut_cells_write_openable_folders(tmp_path):
 
 
 def test_cells_command_passes_every_option(monkeypatch, tmp_path):
-    from click.testing import CliRunner
 
-    import organella.cli.cells as command
-    from organella.cli import main
 
     seen = {}
     monkeypatch.setattr(command, "cut_cells", lambda *args, **options: seen.update(options) or [])

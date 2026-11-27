@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import click
+
 _HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
@@ -22,3 +24,11 @@ def colours_from_file(path: Path) -> dict[str, str]:
         name, value = next(iter(wrong.items()))
         raise ValueError(f"{path}: {name!r} is {value!r}, which is not a colour like #d62728")
     return dict(chosen)
+
+
+def read_colours(path: Path | None) -> dict[str, str]:
+    """The colours of a ``--colours`` file; none without one. A bad file is a usage error."""
+    try:
+        return colours_from_file(path) if path else {}
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error

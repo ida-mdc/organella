@@ -6,6 +6,11 @@ from click.testing import CliRunner
 
 from organella.cli import main
 from organella.model.report.file import read_report
+import numpy as np, tifffile
+import organella
+import dask
+import shutil
+import distributed
 
 
 def run(*args):
@@ -39,7 +44,6 @@ def test_mesh_writes_the_geometry_alone(object_folder, tmp_path):
 def test_process_names_the_failed_object(tmp_path, object_folder, caplog):
     broken = tmp_path / "batch" / "x_broken"
     broken.mkdir(parents=True)
-    import numpy as np, tifffile
     tifffile.imwrite(broken / "x_cell_mask.tif", np.ones((4, 4, 4), np.uint8))
     result = CliRunner().invoke(main, ["process", str(broken.parent), "-o", str(tmp_path / "r.parquet")])
     assert result.exit_code == 1 and "failed x_broken" in result.output and "Traceback" not in result.output
@@ -55,7 +59,6 @@ def test_process_prints_report_path_and_count(object_folder, tmp_path):
 
 
 def test_version_is_printed():
-    import organella
     assert organella.__version__ in run("--version").output
 
 
@@ -91,7 +94,6 @@ def test_dry_run_lists_objects(object_folder):
 
 
 def test_dry_run_fails_on_bad_object(tmp_path, object_folder):
-    import numpy as np, tifffile
     odd = tmp_path / "batch" / "odd"
     odd.mkdir(parents=True)
     tifffile.imwrite(odd / "o_a_mask.tif", np.ones((4, 4, 4), np.uint8))
@@ -108,7 +110,6 @@ def test_dry_run_empty_folder_fails(tmp_path):
 
 
 def test_threads_caps_dask_workers(object_folder, tmp_path, monkeypatch):
-    import dask
     seen = []
     real = dask.config.set
     monkeypatch.setattr("organella.cli.process.dask.config.set", lambda *a, **k: (seen.append(k), real(*a, **k))[1])
@@ -139,7 +140,6 @@ def test_missing_group_folder_is_refused(tmp_path, object_folder):
 
 
 def test_dry_run_names_unreadable_image(tmp_path, object_folder):
-    import shutil
     batch = tmp_path / "batch"
     shutil.copytree(object_folder, batch / "cell_a")
     (batch / "cell_a" / "notes.tif").write_bytes(b"")
@@ -149,7 +149,6 @@ def test_dry_run_names_unreadable_image(tmp_path, object_folder):
 
 
 def test_unreachable_scheduler_is_refused(object_folder, tmp_path, monkeypatch):
-    import distributed
 
     def unreachable(address, **_):
         raise OSError(f"Timed out trying to connect to {address} after 30 s")
@@ -178,7 +177,6 @@ def test_mesh_reduction_must_be_in_zero_to_one(object_folder, tmp_path):
 
 
 def test_label_map_without_entity_counts_labels(tmp_path):
-    import numpy as np, tifffile
     folder = tmp_path / "batch" / "x"
     folder.mkdir(parents=True)
     labels = np.zeros((4, 4, 4), np.uint8)

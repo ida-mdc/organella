@@ -48,7 +48,7 @@ def _scheduler(address: str | None):
         yield
         return
     try:
-        from distributed import Client
+        from distributed import Client   # an optional extra: not imported unless --scheduler is used
     except ImportError:
         raise UserError("--scheduler needs the distributed extra: pip install 'organella[distributed]', or uv sync --extra distributed in a clone") from None
     try:

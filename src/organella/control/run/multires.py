@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+import pyarrow.parquet as pq
 
 from organella.model.geometry import archive
 from organella.model.geometry import workers
@@ -162,8 +163,6 @@ def add_merged_levels(folder: Path) -> int:
     Built from what the folder already holds: each instance's coarsest mesh, which is the ``surface`` its geometry file keeps, and the
     grid of the tileset's own tiles. The tiles that are there stay as they are; levels are added above them and the tileset is written
     again. A tileset that has them already is left alone. A tileset of one mesh (a mask) gets levels made by simplifying its stored surface."""
-    import pyarrow.parquet as pq
-
     table = pq.read_table(folder / "geometry.parquet", columns=["multires", "surface"]).to_pylist()
     groups: dict[str, dict[int, bytes]] = {}
     for row in table:

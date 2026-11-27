@@ -5,6 +5,9 @@ from scipy import ndimage
 
 from organella.model.measure.chunks import combined, over_chunks, tree_merged
 from organella.model.measure.per_label import counts_and_centroids, minimised, minimum_in_chunk, smallest
+import time
+from organella.model.measure.chunks import merged_chunk_reports
+from dask.delayed import Delayed
 
 
 def labels_across_chunks():
@@ -60,7 +63,6 @@ def test_no_instance_gives_empty_results():
 
 
 def test_minimum_matches_scipy():
-    from scipy import ndimage
     rng = np.random.default_rng(5)
     labels = np.where(rng.random((20, 22, 18)) < 0.15, rng.integers(1, 9, size=(20, 22, 18)), 0).astype(np.uint32)
     field = rng.random(labels.shape).astype(np.float32)
@@ -72,9 +74,6 @@ def test_minimum_matches_scipy():
 
 
 def test_chunk_reports_merge_to_the_whole_and_build_fast():
-    import time
-    from organella.model.measure.chunks import merged_chunk_reports
-    from dask.delayed import Delayed
     data = np.arange(14 ** 3).reshape(14, 14, 14)
     array = da.from_array(data, chunks=1)            # 2744 chunks, three levels of merging
     began = time.time()

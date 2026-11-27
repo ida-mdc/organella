@@ -5,6 +5,16 @@ import zarr
 
 import pytest
 from organella.model.sources import StoreSource, open_source
+import tifffile
+import struct
+from organella.model.sources.arrays import open_store_array
+from organella.model.measure.prepare import prepared
+from organella.model.core.settings import Settings
+from obstore.exceptions import GenericError
+from organella.model.sources.arrays import _Retried
+from click.testing import CliRunner
+from organella.cli import main
+from organella.model.report.file import read_report
 
 
 def test_a_store_manifest_opens_a_cropped_sample(tmp_path):
@@ -35,7 +45,6 @@ def test_manifest_group_is_the_samples_group(tmp_path):
 
 
 def test_older_manifest_form_opens(tmp_path):
-    import tifffile
     root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
     labels = np.zeros((6, 8, 8), np.uint16)
     labels[1:3, 2:4, 2:4] = 4
@@ -57,7 +66,6 @@ def test_older_manifest_form_opens(tmp_path):
 
 def write_n5(root, array_path, zyx):
     """A one-block raw N5 array. N5 lists dimensions fastest-varying first: x, y, z."""
-    import struct
     array_dir = root / array_path
     (array_dir / "0" / "0").mkdir(parents=True)
     (root / "attributes.json").write_text(json.dumps({"n5": "2.0.0"}))
@@ -69,7 +77,6 @@ def write_n5(root, array_path, zyx):
 
 
 def test_n5_array_is_zyx(tmp_path):
-    from organella.model.sources.arrays import open_store_array
     zyx = np.arange(4 * 6 * 8, dtype=np.uint16).reshape(4, 6, 8)
     write_n5(tmp_path / "cell.n5", "labels/mito", zyx)
     got = open_store_array(str(tmp_path / "cell.n5"), "labels/mito")
@@ -79,9 +86,6 @@ def test_n5_array_is_zyx(tmp_path):
 
 def test_n5_manifest_clips_right_axes(tmp_path):
     """The mask and the crop are z, y, x. With the store's axes swapped the clip keeps the wrong voxels."""
-    import tifffile
-    from organella.model.measure.prepare import prepared
-    from organella.model.core.settings import Settings
 
     z, y, x = 4, 6, 8
     labels = np.zeros((z, y, x), np.uint16)
@@ -103,12 +107,8 @@ def test_n5_manifest_clips_right_axes(tmp_path):
 
 def test_zarr_python_fallback(tmp_path):
     """Published stores carry members tensorstore's zarr driver does not know, such as a checksum on a zstd compressor."""
-    import json
 
-    import numpy as np
-    import zarr
 
-    from organella.model.sources.arrays import open_store_array
 
     data = np.arange(6 * 8 * 10, dtype=np.uint16).reshape(6, 8, 10)
     zarr.create_array(str(tmp_path), name="labels/mito", data=data, chunks=(4, 4, 4), zarr_format=2)
@@ -123,7 +123,6 @@ def test_zarr_python_fallback(tmp_path):
 
 
 def test_crop_accepts_open_ends(tmp_path):
-    import zarr
     root = zarr.open_group(tmp_path / "c.zarr", mode="w")
     root.create_array("a", data=np.ones((8, 8, 8), np.uint8), chunks=(4, 4, 4))
     def sample(crop):
@@ -147,10 +146,7 @@ def test_the_cache_size_reaches_the_store_source(tmp_path):
 
 
 def test_dropped_reads_are_retried():
-    import numpy as np
-    from obstore.exceptions import GenericError
 
-    from organella.model.sources.arrays import _Retried
 
     class Flaky:
         shape, ndim, dtype, chunks = (4, 4), 2, np.dtype("uint8"), (2, 2)
@@ -174,9 +170,6 @@ def test_dropped_reads_are_retried():
 
 def test_separate_cell_jobs_join_into_one_report(tmp_path):
     """What the job array does: ``process`` on one cell's source.json into a shared geometry folder, then ``merge``."""
-    import tifffile
-    from click.testing import CliRunner
-    from organella.cli import main
 
     root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
     labels = np.zeros((12, 16, 16), np.uint16)
@@ -201,7 +194,6 @@ def test_separate_cell_jobs_join_into_one_report(tmp_path):
     merged = tmp_path / "merged.parquet"
     result = CliRunner().invoke(main, ["merge", str(tmp_path / "reports" / "cell_a.parquet"), str(tmp_path / "reports" / "cell_b.parquet"), "-o", str(merged)])
     assert result.exit_code == 0, result.output
-    from organella.model.report.file import read_report
     rows, _ = read_report(merged)
     assert sorted(rows["object_id"].unique().to_list()) == ["cell_a", "cell_b"]
     assert all((meshes / name / "geometry.parquet").is_file() for name in ("cell_a", "cell_b"))

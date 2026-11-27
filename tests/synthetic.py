@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import tifffile
 from scipy import ndimage
+import polars as pl
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
 REACH_UM = 1.0
@@ -141,7 +142,6 @@ def _contacts(labels: np.ndarray, voxel: np.ndarray) -> dict[tuple[int, int], fl
 def check(report: Path, ndim: int) -> None:
     """Assert that ``report``, measured from this batch with ``--object-mask pm --skeletons mito`` and geometry, says what the
     arrays say."""
-    import polars as pl
 
     spec, rows = SPEC[ndim], pl.read_parquet(report)
     voxel, cell = np.array(spec["voxel"]), float(np.prod(spec["voxel"]))

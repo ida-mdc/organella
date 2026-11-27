@@ -15,6 +15,8 @@ from organella.control.run.geometry import FILENAME, GeometryWriter
 from organella.model.measure import DEFAULT
 from organella.model.measure.per_label import counts_and_centroids
 from organella.control.run.sink import ParquetSink
+from test_payloads import decode
+from organella.control.run import geometry as writer
 
 
 class OneSample:
@@ -155,7 +157,6 @@ def test_row_holds_its_own_surface(tmp_path):
 
 
 def test_instance_over_cap_is_meshed_coarser(tmp_path):
-    from test_payloads import decode
 
     def kinked_extent(coarse_voxels):
         settings = Settings(reach_um=0.5, chunk_edge=32, contact_max_um=0.3, mesh_target_reduction=0.0, coarse_voxels=coarse_voxels)
@@ -174,7 +175,6 @@ def test_instance_over_cap_is_meshed_coarser(tmp_path):
 
 
 def test_other_mesh_code_version_is_rewritten(tmp_path, monkeypatch):
-    from organella.control.run import geometry as writer
 
     settings = Settings(reach_um=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     destination = tmp_path / "m" / "cell_a" / FILENAME

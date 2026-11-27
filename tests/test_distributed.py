@@ -7,6 +7,9 @@ from click.testing import CliRunner
 
 from organella.cli import main
 from organella.model.report.file import read_report
+from distributed import Client, LocalCluster
+from polars.testing import assert_frame_equal
+import sys
 
 distributed = pytest.importorskip("distributed")
 
@@ -31,8 +34,6 @@ def make_cell(tmp_path):
 
 def test_distributed_run_matches_threads(tmp_path):
     """The chunks go to worker processes, which read the store themselves; what comes back is the same report."""
-    from distributed import Client, LocalCluster
-    from polars.testing import assert_frame_equal
 
     manifest = make_cell(tmp_path)
     options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach-um", "0.05", "--mesh-workers", "0"]
@@ -52,7 +53,6 @@ def test_distributed_run_matches_threads(tmp_path):
 
 
 def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
-    import sys
     monkeypatch.setitem(sys.modules, "distributed", None)
     result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--scheduler", "tcp://127.0.0.1:1"])
     assert result.exit_code != 0 and "uv sync --extra distributed" in result.output

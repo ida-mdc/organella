@@ -13,6 +13,8 @@ from organella.model.measure import DEFAULT
 from organella.control.run.sink import ParquetSink
 from organella.model.sources import FolderSource
 from organella.model.sources.label_map import read_label_map
+from organella.model.sources.folder import object_files
+from organella.model.sources.arrays import open_tiff
 
 
 def write_nifti(path, array, spacing_mm=(2.0, 0.5, 0.5)):
@@ -109,7 +111,6 @@ def test_prefixes_match_longest_first(tmp_path):
     folder.mkdir()
     for name in ("a.tif", "a_b.tif", "a_b_m_label.tif"):
         tifffile.imwrite(folder / name, np.zeros((4, 4, 4), np.uint8))
-    from organella.model.sources.folder import object_files
     assert [e.name for e in object_files(folder).entities] == ["m"]
     tifffile.imwrite(folder / "a_m_label.tif", np.zeros((4, 4, 4), np.uint8))
     with pytest.raises(ValueError, match="'m'"):
@@ -117,7 +118,6 @@ def test_prefixes_match_longest_first(tmp_path):
 
 
 def test_compressed_tiff_opens_and_slices(tmp_path):
-    from organella.model.sources.arrays import open_tiff
 
     volume = np.random.default_rng(4).integers(0, 9, (6, 20, 24)).astype(np.uint16)
     for name, kwargs in (("plain.tif", {}), ("packed.tif", {"compression": "zlib"})):
@@ -126,7 +126,6 @@ def test_compressed_tiff_opens_and_slices(tmp_path):
 
 
 def test_only_named_structures_are_measured(object_folder):
-    from organella.model.sources import FolderSource
     (ref,) = FolderSource(object_folder.parent, object_mask="cell", entities=frozenset({"mito"})).samples()
     assert sorted(ref.open().structures) == ["cell", "mito"]
     with pytest.raises(ValueError, match="nothing.*does not have|--entities names nothing"):
@@ -153,7 +152,6 @@ def test_group_prefixes_every_id(tmp_path):
 
 
 def test_structure_names_ignore_case(tmp_path):
-    from organella.model.sources.folder import object_files
     for obj, name in (("o1", "ER_label.tif"), ("o2", "er_label.tif")):
         (tmp_path / obj).mkdir()
         tifffile.imwrite(tmp_path / obj / name, np.zeros((4, 4, 4), np.uint8))

@@ -1,6 +1,7 @@
 import pytest
 
 from organella.model.core.settings import Settings, parse_geometry_as
+from organella.cli.options import settings_from
 
 
 def test_geometry_choices_parse():
@@ -27,7 +28,6 @@ def test_malformed_choice_is_an_error(raw, message):
 
 
 def test_settings_from_options():
-    from organella.cli.options import settings_from
     options = {
         "chunk_edge": 128, "no_clip": True, "no_contacts": False, "contact_max_um": 0.5, "skeletons": frozenset({"er"}),
         "max_skeleton_voxels": 500_000, "skeleton_scale": 3.0, "skeleton_const_voxels": 6.0, "skeleton_prune": 2.0,

@@ -23,7 +23,7 @@ Dependencies point inward, layer by layer (the model and control folders hold th
 - `core` imports nothing of ours.
 - `measure`, `sources` and `report` import `core`.
 - `cells` and `geometry` import those.
-- `run` imports all of the above; `cli` and `viewer` come last.
+- `run` imports all of the above; `viewer` comes after it, and `cli`, which starts everything, last.
 
 A package imports only packages of an earlier layer, never a sibling in its own layer, and there are no import cycles.
 `tests/test_layers.py` fails on an import that breaks this (`python tools/import_graph.py --graph` prints the edges).

@@ -3,7 +3,8 @@
     python tools/import_graph.py          prints the problems and exits 1 if there are any
     python tools/import_graph.py --graph  prints every package-to-package edge as well
 
-Only imports that run when the module loads count: imports under ``if TYPE_CHECKING`` and inside functions are skipped.
+Only imports that run when the module loads count: imports under ``if TYPE_CHECKING`` and inside functions are skipped (the package has
+one such import, ``distributed``, an optional extra).
 """
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ LAYERS = [
     ["measure", "sources", "report"],
     ["cells", "geometry"],
     ["run"],
-    ["cli", "viewer"],
+    ["viewer"],
+    ["cli"],
 ]
 RANK = {package: rank for rank, group in enumerate(LAYERS) for package in group}
 
