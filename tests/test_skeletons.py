@@ -19,8 +19,8 @@ def tube(shape, points, radius):
     return mask
 
 
-def traced(mask, params=SkeletonParams(), voxel=VOXEL, max_voxels=None):
-    labels = mask.astype(np.uint16)
+def traced(mask, params=SkeletonParams(), voxel=VOXEL, max_voxels=None, dtype=np.uint16):
+    labels = mask.astype(dtype)
     where = np.argwhere(labels == 1)
     return dask.compute(lazy_skeleton(da.from_array(labels, chunks=16), where.min(axis=0), where.max(axis=0), 1,
                                       voxel, params, max_voxels))[0]
@@ -32,6 +32,11 @@ def test_straight_tube_is_one_branch():
     assert result.length_um == pytest.approx((47 + 2 * 3.5) * 0.1, rel=0.06)   # a skeleton runs into the rounded ends
     assert 1.0 <= result.tortuosity < 1.05
     assert len(result.tips) == 2
+
+
+def test_labels_stored_as_floats_are_traced_like_integers():
+    mask = tube((16, 16, 60), [(8, 8, 6), (8, 8, 53)], 3.5)
+    assert traced(mask, dtype=np.float32).branches == traced(mask).branches == 1
 
 
 def test_y_has_three_branches_and_tips():

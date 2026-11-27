@@ -199,6 +199,8 @@ def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: 
     """One instance's centre line, in the volume's frame. The window is grown by a voxel wherever the volume has one
     to spare, so only an instance that really reaches the volume's face is anchored there."""
     crop = np.asfortranarray(window)
+    if crop.dtype.kind not in "iu":     # labels stored as floats (a TIFF written that way): kimimaro takes integer ids only
+        crop = crop.astype(np.uint32)
     crop[crop != label] = 0  # the box holds whatever else passes through it, and kimimaro traces every id
     skeleton = kimimaro.skeletonize(
         crop, teasar_params=_teasar(params, voxel_um), anisotropy=voxel_um, dust_threshold=DUST_VOXELS,
