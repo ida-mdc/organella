@@ -150,3 +150,17 @@ def test_group_prefixes_every_id(tmp_path):
     ungrouped = FolderSource(tmp_path / "control", object_mask="pm", voxel_size_um=(0.1,) * 3)
     assert sorted(ref.id for ref in ungrouped.samples()) == ["cell1", "cell2"]
     assert all(ref.open().id == ref.id for ref in source.samples())
+
+
+def test_structure_names_ignore_case(tmp_path):
+    from organella.model.sources.folder import object_files
+    for obj, name in (("o1", "ER_label.tif"), ("o2", "er_label.tif")):
+        (tmp_path / obj).mkdir()
+        tifffile.imwrite(tmp_path / obj / name, np.zeros((4, 4, 4), np.uint8))
+        tifffile.imwrite(tmp_path / obj / "Cell_mask.tif", np.ones((4, 4, 4), np.uint8))
+    assert [[e.name for e in object_files(tmp_path / o).entities] for o in ("o1", "o2")] == [["cell", "er"]] * 2
+    for ref in FolderSource(tmp_path, object_mask="Cell", voxel_size_um=(0.1,) * 3).samples():
+        assert set(ref.open().structures) == {"cell", "er"}
+    tifffile.imwrite(tmp_path / "o1" / "er_label.tif", np.zeros((4, 4, 4), np.uint8))
+    with pytest.raises(ValueError, match="'er'"):
+        object_files(tmp_path / "o1")

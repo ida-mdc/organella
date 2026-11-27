@@ -54,11 +54,11 @@ def object_files(folder: Path) -> ObjectFiles:
             continue
         body = match["body"]
         prefix = max((pre for pre in prefixes if body.startswith(pre)), key=len, default="")
-        found.append(EntityFile(body.removeprefix(prefix), _kind_of(match["kind"]), path))
+        found.append(EntityFile(body.removeprefix(prefix).lower(), _kind_of(match["kind"]), path))
     for name in SEGMENTATION_DIRS:
         for path in sorted(p for p in (folder / name).glob("*") if p.is_file() and image_suffix(p)) if (folder / name).is_dir() else ():
             match = _ENTITY_FILE.match(image_stem(path))
-            found.append(EntityFile(match["body"], _kind_of(match["kind"]), path) if match else EntityFile(image_stem(path), None, path))
+            found.append(EntityFile(match["body"].lower(), _kind_of(match["kind"]), path) if match else EntityFile(image_stem(path).lower(), None, path))
     names = [f.name for f in found]
     if len(set(names)) != len(names):
         clash = sorted({n for n in names if names.count(n) > 1})
@@ -96,6 +96,11 @@ class FolderSource:
     entities: frozenset[str] = frozenset()
     label_map: Mapping[int, str] | None = None
     label_map_entity: str | None = None
+
+    def __post_init__(self) -> None:
+        # Structure names are lower case, so `ER_label.tif` in one object and `er_label.tif` in another are one structure.
+        if self.object_mask:
+            object.__setattr__(self, "object_mask", self.object_mask.lower())
 
     def samples(self) -> Iterator[SampleRef]:
         for folder, group in object_folders(self.root, self.groups):

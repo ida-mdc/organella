@@ -53,7 +53,7 @@ def survey(root: Path, groups: Sequence[str] = (), object_mask: str | None = Non
         shapes = {shape for _, shape, _ in entry.entities.values()}
         if len(shapes) > 1:
             entry.errors.append("structures differ in shape: " + ", ".join(f"{n} {s}" for n, (_, s, _) in sorted(entry.entities.items())))
-        if object_mask and object_mask not in entry.entities:
+        if object_mask and object_mask.lower() not in entry.entities:
             entry.errors.append(f"no object mask named '{object_mask}' (the structures are {', '.join(sorted(entry.entities)) or 'none'})")
         if not voxel_size_given and not _has_voxel_size(files, entry):
             entry.errors.append("no voxel size in the files: pass --voxel-size-um")
