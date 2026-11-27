@@ -1,6 +1,7 @@
 model/state
 model/report
 model/
+analysis/
 io/
 ui/text
 ui/colour

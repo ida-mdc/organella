@@ -24,11 +24,7 @@ var report = {
   // Where the report was read from, when it came from a URL. Geometry is resolved against it.
   url: null,
   // What the run says the data is: credits, a citation, a licence.
-  description: '',
-  // Cache: an offset is asked per object x structure by several panels.
-  polarOffsets: {},
-  shapeCounts: {},   // each object's count of its voxels per direction, parsed once
-  shapeReach: {}     // and how far out they reach in each, parsed once
+  description: ''
 };
 
 /** The report's unit as it is written on screen: a length, and its square and cube. Read whenever a label is built, so it follows the report on show. */

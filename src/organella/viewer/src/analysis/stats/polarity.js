@@ -1,3 +1,11 @@
+// What is worked out once per report and asked for again by several panels: each object's counts of voxels per direction and how far
+// they reach, and each object's offsets. A new report has a new `report.ents`, which starts them over.
+var _polar = null;
+function polarCache() {
+  if (!_polar || _polar.of !== report.ents) _polar = { of: report.ents, counts: {}, reach: {}, offsets: {} };
+  return _polar;
+}
+
 // Polarity columns are measured from the object mask's centroid.
 // An azimuth means nothing across objects; an angle to a structure inside the object does.
 // 0° is the direction from the object centre to that structure's centre.
@@ -43,11 +51,11 @@ function polarWeights(rows) {
  * Null for a report without the voxel counts per direction.
  */
 function polarShapeShare(objectId, axis) {
-  var counts = report.shapeCounts[objectId];
+  var counts = polarCache().counts[objectId];
   if (counts === undefined) {
     var row = report.objects.find(function(o){ return o.object_id === String(objectId); });
     try { counts = row && row.polar_shape_counts ? JSON.parse(row.polar_shape_counts) : null; } catch (error) { counts = null; }
-    report.shapeCounts[objectId] = counts;
+    polarCache().counts[objectId] = counts;
   }
   if (!counts || !axis) return null;
   var share = new Array(POLAR_ANGLE_BINS).fill(0), total = 0;
@@ -88,11 +96,11 @@ function polarShapeShare(objectId, axis) {
  * Null for a report without the reach per direction.
  */
 function polarOutline(objectId, axis, bins) {
-  var reach = report.shapeReach[objectId];
+  var reach = polarCache().reach[objectId];
   if (reach === undefined) {
     var row = report.objects.find(function(o){ return o.object_id === String(objectId); });
     try { reach = row && row.polar_shape_reach ? JSON.parse(row.polar_shape_reach) : null; } catch (error) { reach = null; }
-    report.shapeReach[objectId] = reach;
+    polarCache().reach[objectId] = reach;
   }
   if (!reach || !axis) return null;
   var best = new Array(bins).fill(0);
@@ -140,7 +148,7 @@ function polarSignedDeg(unit, axis) {
 /** `polarShapeShare` for a plane, on the full circle in `bins` equal parts, in the angles `polarSignedDeg` gives. */
 function polarShapeShareFull(objectId, axis, bins) {
   polarShapeShare(objectId, axis);   // reads the object's counts into the cache
-  var counts = report.shapeCounts[objectId];
+  var counts = polarCache().counts[objectId];
   if (!counts || Array.isArray(counts[0])) return null;
   var share = new Array(bins).fill(0), total = 0, here = Math.atan2(axis[0], axis[1]);
   counts.forEach(function(n, i) {
@@ -186,7 +194,7 @@ function polarUnit(row) {
  */
 function polarOffset(objectId, structure) {
   var key = objectId + '|' + structure;
-  if (key in report.polarOffsets) return report.polarOffsets[key];
+  if (key in polarCache().offsets) return polarCache().offsets[key];
   var rows = [], offsets = [];
   report.instances.forEach(function(r) {
     if (r.object_id !== objectId || r.entity_name !== structure) return;
@@ -217,7 +225,7 @@ function polarOffset(objectId, structure) {
       }
     });
   }
-  report.polarOffsets[key] = found;
+  polarCache().offsets[key] = found;
   return found;
 }
 

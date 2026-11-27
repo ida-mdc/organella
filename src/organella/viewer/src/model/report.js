@@ -165,9 +165,6 @@ function adapt(rows) {
   // The chance distributions, by object and structure. One per object x target, so a map of their own.
   report.chance = {};
   // Per object x structure, and both change with the report.
-  report.polarOffsets = {};
-  report.shapeCounts = {};
-  report.shapeReach = {};
   baselineRows.forEach(function(r) {
     if (r.baseline_target == null) return;
     var id = String(r.object_id);
