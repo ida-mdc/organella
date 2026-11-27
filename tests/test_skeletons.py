@@ -30,7 +30,7 @@ def traced(mask, params=SkeletonParams(), voxel=VOXEL, max_voxels=None, dtype=np
 def test_straight_tube_is_one_branch():
     result = traced(tube((16, 16, 60), [(8, 8, 6), (8, 8, 53)], 3.5))
     assert result.branches == 1
-    assert result.length_um == pytest.approx((47 + 2 * 3.5) * 0.1, rel=0.06)   # a skeleton runs into the rounded ends
+    assert result.length_phys == pytest.approx((47 + 2 * 3.5) * 0.1, rel=0.06)   # a skeleton runs into the rounded ends
     assert 1.0 <= result.tortuosity < 1.05
     assert len(result.tips) == 2
 
@@ -55,8 +55,8 @@ def test_bent_tube_is_less_straight():
 class Hand:
     """A skeleton written down by hand: a 5-vertex path with a stub off its middle."""
 
-    def __init__(self, stub_at_um):
-        self.vertices = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 0, 4], [stub_at_um, 0, 2]], dtype=np.float32)
+    def __init__(self, stub_at):
+        self.vertices = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 0, 4], [stub_at, 0, 2]], dtype=np.float32)
         self.edges = np.array([[0, 1], [1, 2], [2, 3], [3, 4], [2, 5]])
         self.radii = np.full(6, 1.0)
 
@@ -69,11 +69,11 @@ def test_short_stub_is_pruned():
 
 def test_size_cap_and_speck():
     big = traced(tube((16, 16, 60), [(8, 8, 6), (8, 8, 53)], 3.5), max_voxels=100)
-    assert np.isnan(big.branches) and np.isnan(big.length_um)
+    assert np.isnan(big.branches) and np.isnan(big.length_phys)
     speck = np.zeros((16, 16, 16), bool)
     speck[8, 8, 8] = True
     result = traced(speck)
-    assert result.branches == 0 and result.length_um == 0.0 and np.isnan(result.tortuosity)
+    assert result.branches == 0 and result.length_phys == 0.0 and np.isnan(result.tortuosity)
 
 
 def test_plane_instance_has_one_branch():
@@ -82,4 +82,4 @@ def test_plane_instance_has_one_branch():
     where = np.argwhere(labels == 1)
     result = dask.compute(lazy_skeleton(da.from_array(labels, chunks=16), where.min(axis=0), where.max(axis=0), 1,
                                         (0.1, 0.1), SkeletonParams(), None))[0]
-    assert result.branches == 1 and result.length_um == pytest.approx(4.9, rel=0.1)
+    assert result.branches == 1 and result.length_phys == pytest.approx(4.9, rel=0.1)

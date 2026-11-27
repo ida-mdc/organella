@@ -70,9 +70,9 @@ class Fragment:
 
 @dataclass
 class Level:
-    error_um: float
+    error_phys: float
     origin: tuple[float, float, float]
-    cell_um: tuple[float, float, float]
+    cell_edge: tuple[float, float, float]
     fragments: list[Fragment] = field(default_factory=list)
     merged: bool = False        # made by merged_levels, not from the instances' own ladders
 
@@ -156,7 +156,7 @@ def _grid(xyz: np.ndarray, faces: np.ndarray, fragment_vertices: int) -> tuple[n
 
 
 def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float, ids: np.ndarray | None = None,
-               error_um: float | None = None) -> Level:
+               error_phys: float | None = None) -> Level:
     """One level cut on the grid at ``origin``. ``ids`` is the instance of each vertex."""
     centroids = xyz[faces].astype(np.float64).mean(axis=1)
     cells = np.clip(np.floor((centroids - origin) / side), 0, 2 ** 20 - 1).astype(np.int64)
@@ -165,7 +165,7 @@ def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: flo
     keys, faces, cells = keys[order], faces[order], cells[order]
     starts = np.flatnonzero(np.r_[True, keys[1:] != keys[:-1]])
     stops = np.r_[starts[1:], len(keys)]
-    level = Level(error_um=_edge_error(xyz, faces) if error_um is None else error_um, origin=tuple(float(v) for v in origin), cell_um=(side, side, side))
+    level = Level(error_phys=_edge_error(xyz, faces) if error_phys is None else error_phys, origin=tuple(float(v) for v in origin), cell_edge=(side, side, side))
     for start, stop in zip(starts, stops):
         used, local = np.unique(faces[start:stop], return_inverse=True)
         level.fragments.append(Fragment(tuple(int(v) for v in cells[start]), glb(xyz[used], local.reshape(-1, 3), None if ids is None else ids[used]), len(used), int(stop - start)))
@@ -287,14 +287,14 @@ def deviation(fine_xyz: np.ndarray, coarse_xyz: np.ndarray, coarse_faces: np.nda
     return float(np.percentile(cKDTree(points).query(fine_xyz)[0], ERROR_PERCENTILE))
 
 
-def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarray, side: float, first: int, error_um: float = 0.0) -> list[Level]:
+def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarray, side: float, first: int, error_phys: float = 0.0) -> list[Level]:
     """The levels above a structure's last one, which is ``meshes`` (each instance's coarsest) together.
 
     Each level has a quarter of the vertices of the one before, shared out among the instances by their surface area: a big one is
     simplified, a small one becomes an ellipsoid, and one whose share is too small to be a surface is left out. The vertex ids are the
     instances' positions in ``meshes``. ``first`` is the position of the first of them in the ladder, which sets the width of its cells
     on the nested grids. The ladder stops at about ``MERGED_COARSEST_VERTICES``, or where a level is no smaller than the one before.
-    The error of a level is that of the one before, ``error_um`` for the first, plus how far the finer surface is from it (see ``deviation``):
+    The error of a level is that of the one before, ``error_phys`` for the first, plus how far the finer surface is from it (see ``deviation``):
     not the length of its edges, which for an ellipsoid standing in for a mitochondrion is far more than it is off by."""
     out: list[Level] = []
     current = {i: (np.asarray(x, dtype=np.float32), np.asarray(f, dtype=np.int64)) for i, (x, f) in enumerate(meshes)}
@@ -322,8 +322,8 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         starts = np.cumsum([0] + [len(x) for x, _ in current.values()])[:-1]
         xyz = np.concatenate([x for x, _ in current.values()])
         faces = np.concatenate([f + start for (_, f), start in zip(current.values(), starts)])
-        error_um += deviation(fine, xyz, faces)
-        out.append(_fragments(xyz, faces, origin, side * 2 ** (first + len(out)), ids, error_um))
+        error_phys += deviation(fine, xyz, faces)
+        out.append(_fragments(xyz, faces, origin, side * 2 ** (first + len(out)), ids, error_phys))
         out[-1].merged = True
     return out
 
@@ -336,7 +336,7 @@ COARSE_MAX_FOLDED = 0.05
 STORED_AS_LEVEL = 0.7
 
 
-def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float, first: int, error_um: float,
+def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: float, first: int, error_phys: float,
                       below_xyz: np.ndarray, below_vertices: int) -> list[Level]:
     """The levels above a single mesh's last (a whole-structure mask, say): ``xyz``/``faces`` is the surface it keeps, which is on
     the ladder of the volume's grids and may be much smaller than its last level, ``below_xyz`` (a sample of) the vertices of that level
@@ -344,11 +344,11 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
 
     The kept surface is a level of its own if it is much smaller than the one below; then it is simplified in steps of a quarter of
     its vertices while that keeps the surface (its area, its pieces, no more than ``COARSE_MAX_FOLDED`` of its edges folded) down to
-    about ``MERGED_COARSEST_VERTICES``. ``first`` is the position of the first in the ladder and ``error_um`` the error of the level below;
+    about ``MERGED_COARSEST_VERTICES``. ``first`` is the position of the first in the ladder and ``error_phys`` the error of the level below;
     each level has the error of the one before plus how far the finer is from it."""
     out: list[Level] = []
     current = (np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64))
-    state = {"error": error_um, "previous": np.asarray(below_xyz, dtype=np.float32)}
+    state = {"error": error_phys, "previous": np.asarray(below_xyz, dtype=np.float32)}
 
     def add(mesh_xyz: np.ndarray, mesh_faces: np.ndarray) -> None:
         state["error"] += deviation(state["previous"], mesh_xyz, mesh_faces)
@@ -403,5 +403,5 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
         levels.append(_fragments(xyz, faces, origin, side * 2 ** k, ids, error))
         last = meshes
     if len(instances) > 1 and last is not None:
-        levels += merged_levels(last, origin, side, len(levels), levels[-1].error_um)
+        levels += merged_levels(last, origin, side, len(levels), levels[-1].error_phys)
     return levels

@@ -30,7 +30,7 @@ class Traced:
     """What one instance's skeleton comes to: its metrics and its tips (µm, array order). Opaque to dask."""
 
     branches: float
-    length_um: float
+    length_phys: float
     tortuosity: float
     tips: np.ndarray
     # The whole skeleton, kept only when it is drawn.
@@ -180,7 +180,7 @@ def graph_metrics(skeleton) -> tuple[float, float, float]:
     return len(segments), float(skeleton.cable_length()), weighted / total_arc if total_arc > 0 else np.nan
 
 
-def tips_um(skeleton) -> np.ndarray:
+def tips_phys(skeleton) -> np.ndarray:
     """Where a skeleton stops: its degree-1 vertices. A closed loop, or a lone vertex, has none."""
     vertices, edges = np.asarray(skeleton.vertices, dtype=np.float64), np.asarray(skeleton.edges)
     if not len(vertices) or not edges.size:
@@ -188,13 +188,13 @@ def tips_um(skeleton) -> np.ndarray:
     return vertices[np.bincount(edges.reshape(-1).astype(np.int64), minlength=len(vertices)) == 1]
 
 
-def _teasar(params: SkeletonParams, voxel_um: tuple[float, ...]) -> dict:
+def _teasar(params: SkeletonParams, voxel_edge: tuple[float, ...]) -> dict:
     """kimimaro's parameters for this resolution; its soma handling targets neurons, not organelles."""
-    return {"scale": params.scale, "const": params.const_voxels * max(voxel_um), "pdrf_scale": 100000,
+    return {"scale": params.scale, "const": params.const_voxels * max(voxel_edge), "pdrf_scale": 100000,
             "pdrf_exponent": 4, "soma_detection_threshold": 1e9, "soma_acceptance_threshold": 1e9}
 
 
-def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...],
+def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...],
                   params: SkeletonParams):
     """One instance's centre line, in the volume's frame. The window is grown by a voxel wherever the volume has one
     to spare, so only an instance that really reaches the volume's face is anchored there."""
@@ -203,20 +203,20 @@ def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: 
         crop = crop.astype(np.uint32)
     crop[crop != label] = 0  # the box holds whatever else passes through it, and kimimaro traces every id
     skeleton = kimimaro.skeletonize(
-        crop, teasar_params=_teasar(params, voxel_um), anisotropy=voxel_um, dust_threshold=DUST_VOXELS,
+        crop, teasar_params=_teasar(params, voxel_edge), anisotropy=voxel_edge, dust_threshold=DUST_VOXELS,
         fix_branching=True, fix_borders=True, progress=False, parallel=1, in_place=True,
     ).get(label)
     if skeleton is None:
         return None
     # Into the volume's frame in voxels first: a vertex is a voxel centre, so the micrometres that come back are the
     # ones a trace of the whole volume would have given.
-    anisotropy = np.asarray(voxel_um, dtype=np.float32)
+    anisotropy = np.asarray(voxel_edge, dtype=np.float32)
     voxels = np.rint(np.asarray(skeleton.vertices, dtype=np.float64) / anisotropy) + origin
     skeleton.vertices = voxels.astype(np.float32) * anisotropy
     return prune_spurs(skeleton, params.prune)
 
 
-def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...]):
+def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...]):
     """One instance's medial axis in a plane: TEASAR is 3D only, so a plane gets a thinning.
     It has an edge between every 8-connected pair, so a diagonal step costs the square root of two pixels."""
     region = window == label
@@ -228,35 +228,35 @@ def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: t
     index = {(int(y), int(x)): i for i, (y, x) in enumerate(coords)}
     edges = [(i, index[(int(y) + dy, int(x) + dx)]) for i, (y, x) in enumerate(coords)
              for dy, dx in _PLANAR_NEIGHBOURS if (int(y) + dy, int(x) + dx) in index]
-    vertices = (coords + origin).astype(np.float64) * np.asarray(voxel_um, dtype=float)
+    vertices = (coords + origin).astype(np.float64) * np.asarray(voxel_edge, dtype=float)
     return _Polyline(vertices, np.asarray(edges, dtype=int).reshape(-1, 2))
 
 
-def _summarise(window: np.ndarray, label: int, origin: np.ndarray, voxel_um: tuple[float, ...],
+def _summarise(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...],
                params: SkeletonParams, max_voxels: int | None, keep: bool) -> Traced:
-    ndim = len(voxel_um)
+    ndim = len(voxel_edge)
     if max_voxels is not None and np.count_nonzero(window == label) > max_voxels:
         return _unmeasured(ndim)   # over the size cap: not measured, which is not the same as no branches
-    traced = _trace_volume(window, label, origin, voxel_um, params) if ndim == 3 else _trace_plane(window, label, origin, voxel_um)
+    traced = _trace_volume(window, label, origin, voxel_edge, params) if ndim == 3 else _trace_plane(window, label, origin, voxel_edge)
     branches, length, tortuosity = graph_metrics(traced)
     if traced is None:
         return Traced(branches, length, tortuosity, np.zeros((0, ndim)))
     whole = (np.asarray(traced.vertices), np.asarray(traced.edges), traced.radii) if keep else (None,) * 3
-    return Traced(branches, length, tortuosity, tips_um(traced), *whole)
+    return Traced(branches, length, tortuosity, tips_phys(traced), *whole)
 
 
-def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_um: tuple[float, ...],
+def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_edge: tuple[float, ...],
                   params: SkeletonParams, max_voxels: int | None, keep: bool = False) -> Delayed:
     pad = 1 if len(low) == 3 else 0
     origin = np.maximum(low - pad, 0)
-    return windowed(box(data, low, high, pad=pad), _summarise, label, origin, voxel_um, params, max_voxels, keep)
+    return windowed(box(data, low, high, pad=pad), _summarise, label, origin, voxel_edge, params, max_voxels, keep)
 
 
 def trace_all(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, list[Traced]]:
     """A skeleton traced for each instance of the structures asked for, in the order of their rows in ``per_structure``."""
-    voxel_um = tuple(sample.voxel_size.size)
+    voxel_edge = tuple(sample.voxel_size.size)
     return {s.name: over_instances(s.data, per_structure[s.name],
-                                   lambda data, low, high, label: lazy_skeleton(data, low, high, label, voxel_um, settings.skeleton_params,
+                                   lambda data, low, high, label: lazy_skeleton(data, low, high, label, voxel_edge, settings.skeleton_params,
                                                                                 settings.max_skeleton_voxels, settings.keep_skeletons),
                                    settings.surface_batch)
             for s in sample.labelled()

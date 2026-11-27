@@ -20,7 +20,7 @@ from scipy import ndimage as ndi
 from skimage.segmentation import watershed
 
 
-def derive_cell_labels(membrane: np.ndarray, outside: np.ndarray | None, seed: np.ndarray, voxel_um: Sequence[float], *,
+def derive_cell_labels(membrane: np.ndarray, outside: np.ndarray | None, seed: np.ndarray, voxel_edge: Sequence[float], *,
                        min_seed_um3: float = 40.0, wall_voxels: int = 3, max_membrane_um: float | None = None) -> np.ndarray:
     """One id per cell, 0 elsewhere, from the cell with the largest nucleus down.
 
@@ -28,8 +28,8 @@ def derive_cell_labels(membrane: np.ndarray, outside: np.ndarray | None, seed: n
     """
     membrane = membrane > 0
     outside_mask = (outside > 0) if outside is not None else np.zeros_like(membrane)
-    voxel_volume = float(np.prod(voxel_um))
-    anisotropy = tuple(float(v) for v in voxel_um)
+    voxel_volume = float(np.prod(voxel_edge))
+    anisotropy = tuple(float(v) for v in voxel_edge)
 
     seed_labels, _ = ndi.label(seed > 0)
     sizes = np.bincount(seed_labels.ravel())
@@ -73,14 +73,14 @@ class Cell:
         return self.coarse[np.ix_(*self.picks)]
 
 
-def cells_at_scale(labels: np.ndarray, coarse_um: Sequence[float], work_um: Sequence[float], work_shape: Sequence[int], *,
+def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel: Sequence[float], work_shape: Sequence[int], *,
                    drop_edge: bool = False) -> list[Cell]:
     """Each cell's window and mask at the working scale.
 
     A working voxel takes the value of the coarse voxel that contains its centre. The scale ratio need not be whole.
     A boundary moves by at most one coarse voxel.
     """
-    ratio = np.array(work_um, float) / np.array(coarse_um, float)       # coarse voxels per fine one
+    ratio = np.array(work_voxel, float) / np.array(coarse_voxel, float)       # coarse voxels per fine one
     cells: list[Cell] = []
     for number in range(1, int(labels.max()) + 1):
         found = labels == number
@@ -103,5 +103,5 @@ def cells_at_scale(labels: np.ndarray, coarse_um: Sequence[float], work_um: Sequ
         weights = [np.bincount(pick, minlength=n) for pick, n in zip(picks, coarse.shape)]
         voxels = float(np.einsum("ijk,i,j,k->", coarse.astype(np.float64), *weights)) if coarse.ndim == 3 else \
             float(np.einsum("ij,i,j->", coarse.astype(np.float64), *weights))
-        cells.append(Cell(number, tuple(window), coarse, tuple(picks), edge, voxels * float(np.prod(work_um))))
+        cells.append(Cell(number, tuple(window), coarse, tuple(picks), edge, voxels * float(np.prod(work_voxel))))
     return cells

@@ -145,8 +145,10 @@ class FolderSource:
     def _voxel_size(self, files: ObjectFiles) -> VoxelSize:
         if self.voxel_size is not None:
             return VoxelSize(self.voxel_size, self.unit)
-        candidates = [files.source_image, *(f.path for f in files.entities)]
-        for path in filter(None, candidates):
+        # The label and mask files say it first, or --voxel-size does. The raw image beside them is only asked when they do not;
+        # it is never measured.
+        candidates = [*(f.path for f in files.entities), *([files.source_image] if files.source_image else [])]
+        for path in candidates:
             if (found := voxel_size_from_file(path)) is not None:
                 return found
-        raise ValueError(f"{candidates[-1].parent}: no voxel size in the files; pass --voxel-size-um")
+        raise ValueError(f"{candidates[-1].parent}: no voxel size in the files; pass --voxel-size")

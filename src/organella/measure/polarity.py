@@ -30,31 +30,31 @@ def _direction_bins(units: np.ndarray, ndim: int) -> tuple[np.ndarray, tuple[int
     return z * VOLUME_BINS + azimuth, (VOLUME_BINS, VOLUME_BINS)
 
 
-def _binned(offsets_um: np.ndarray) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
+def _binned(offsets_phys: np.ndarray) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
     """The distance of each offset, the direction bin of each offset that has one, and the shape of the bin grid."""
-    dist = np.linalg.norm(offsets_um, axis=1)
-    bins, shape = _direction_bins(offsets_um[dist > 0] / dist[dist > 0, None], offsets_um.shape[1])
+    dist = np.linalg.norm(offsets_phys, axis=1)
+    bins, shape = _direction_bins(offsets_phys[dist > 0] / dist[dist > 0, None], offsets_phys.shape[1])
     return dist, bins, shape
 
 
-def direction_counts(offsets_um: np.ndarray) -> np.ndarray:
+def direction_counts(offsets_phys: np.ndarray) -> np.ndarray:
     """How many of the offsets ``(n, ndim)`` point into each bin of an equal-share grid of directions: ``(360,)`` for a
     plane, ``(32, 32)`` (z, azimuth) for a volume. An offset of 0 has no direction and is not counted."""
-    _, bins, shape = _binned(offsets_um)
+    _, bins, shape = _binned(offsets_phys)
     return np.bincount(bins, minlength=int(np.prod(shape))).reshape(shape)
 
 
-def direction_reach(offsets_um: np.ndarray) -> np.ndarray:
+def direction_reach(offsets_phys: np.ndarray) -> np.ndarray:
     """The furthest offset in µm in each bin of the same grid as `direction_counts`, 0 where a bin has none: the outline of
     whatever the offsets are of, seen from the centre."""
-    dist, bins, shape = _binned(offsets_um)
+    dist, bins, shape = _binned(offsets_phys)
     reach = np.zeros(int(np.prod(shape)))
     np.maximum.at(reach, bins, dist[dist > 0])
     return reach.reshape(shape)
 
 
-def _block_directions(origin: np.ndarray, block: np.ndarray, voxel_um: np.ndarray, centre_um: np.ndarray) -> np.ndarray:
-    offsets = (np.argwhere(block) + origin) * voxel_um - centre_um
+def _block_directions(origin: np.ndarray, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> np.ndarray:
+    offsets = (np.argwhere(block) + origin) * voxel_edge - centre_phys
     return np.stack([direction_counts(offsets), direction_reach(offsets)])
 
 
@@ -62,23 +62,23 @@ def _merged_directions(parts: list[np.ndarray]) -> np.ndarray:
     return np.stack([sum(p[0] for p in parts), np.maximum.reduce([p[1] for p in parts])])
 
 
-def direction_profile(region: da.Array, voxel_um: np.ndarray, centre_um: np.ndarray) -> Delayed:
+def direction_profile(region: da.Array, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> Delayed:
     """The directions the object's own voxels lie in as seen from its centre, and how far out they reach in each.
 
     This is what a structure scattered anywhere in the object would be spread over.
     The two grids are stacked: the counts, then the reach in µm."""
-    return tree_merged([part for _, part in over_chunks(_block_directions, [region], voxel_um, centre_um)], _merged_directions)
+    return tree_merged([part for _, part in over_chunks(_block_directions, [region], voxel_edge, centre_phys)], _merged_directions)
 
 
-def polarity(offsets_um: np.ndarray) -> dict[str, np.ndarray]:
+def polarity(offsets_phys: np.ndarray) -> dict[str, np.ndarray]:
     """From offsets ``(n, ndim)`` in array order: distance, unit vector, and azimuth and elevation (a plane: one angle).
 
     A point at the centre has distance 0 and NaN direction.
     """
-    dist = np.linalg.norm(offsets_um, axis=1)
+    dist = np.linalg.norm(offsets_phys, axis=1)
     with np.errstate(invalid="ignore", divide="ignore"):
-        units = np.where(dist[:, None] > 0, offsets_um / dist[:, None], np.nan)
-    if offsets_um.shape[1] == 2:
+        units = np.where(dist[:, None] > 0, offsets_phys / dist[:, None], np.nan)
+    if offsets_phys.shape[1] == 2:
         ny, nx = units.T
         return {"polar_dist": dist, "polar_ny": ny, "polar_nx": nx,
                 "polar_angle_deg": np.degrees(np.arctan2(ny, nx))}
@@ -88,12 +88,12 @@ def polarity(offsets_um: np.ndarray) -> dict[str, np.ndarray]:
             "polar_el_deg": np.degrees(np.arcsin(np.clip(nz, -1.0, 1.0)))}
 
 
-def spread_deg(coords_voxels: np.ndarray, voxel_um: np.ndarray, centre_um: np.ndarray) -> float:
+def spread_deg(coords_voxels: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> float:
     """How wide a range of directions an instance covers as seen from the object centre, in degrees: a compact granule
     reads near zero, a strand wrapping the object reads large. NaN for fewer than three voxels at distinct directions."""
     if len(coords_voxels) < 3:
         return float("nan")
-    offsets = coords_voxels * voxel_um - centre_um
+    offsets = coords_voxels * voxel_edge - centre_phys
     radius = np.linalg.norm(offsets, axis=1)
     keep = radius > 0
     if keep.sum() < 3:
@@ -105,21 +105,21 @@ def spread_deg(coords_voxels: np.ndarray, voxel_um: np.ndarray, centre_um: np.nd
     return float(np.degrees(np.arccos(np.clip(unit @ mean, -1.0, 1.0))).std())
 
 
-def aspect_ratio(covariance_um: np.ndarray) -> np.ndarray:
+def aspect_ratio(covariance: np.ndarray) -> np.ndarray:
     """Longest principal axis over shortest, from covariances ``(n, ndim, ndim)``; NaN for a degenerate shape."""
-    eigenvalues = np.linalg.eigvalsh(covariance_um)
+    eigenvalues = np.linalg.eigvalsh(covariance)
     shortest, longest = eigenvalues[:, 0], eigenvalues[:, -1]
     flat = shortest <= longest * DEGENERATE  # a point, a line or a plane has no shortest axis to divide by
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(flat, np.nan, np.sqrt(longest / shortest))
 
 
-def _spread_of(window: np.ndarray, label: int, low: np.ndarray, voxel_um: np.ndarray, centre_um: np.ndarray) -> float:
-    return spread_deg(np.argwhere(window == label) + low, voxel_um, centre_um)
+def _spread_of(window: np.ndarray, label: int, low: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> float:
+    return spread_deg(np.argwhere(window == label) + low, voxel_edge, centre_phys)
 
 
-def lazy_spread(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_um: np.ndarray, centre_um: np.ndarray) -> Delayed:
-    return windowed(box(data, low, high), _spread_of, label, low, voxel_um, centre_um)
+def lazy_spread(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> Delayed:
+    return windowed(box(data, low, high), _spread_of, label, low, voxel_edge, centre_phys)
 
 
 def spreads(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings, centre: np.ndarray | None) -> dict[str, np.ndarray]:

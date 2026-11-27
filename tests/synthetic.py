@@ -111,8 +111,8 @@ def make_batch(root: Path, ndim: int) -> None:
         for name in names:
             folder = root / group / name
             folder.mkdir(parents=True, exist_ok=True)
-            y_um, x_um = spec["voxel"][-2:]
-            tifffile.imwrite(folder / "sample.tif", np.zeros(spec["shape"], np.uint8), imagej=True, resolution=(1 / x_um, 1 / y_um),
+            y_size, x_size = spec["voxel"][-2:]
+            tifffile.imwrite(folder / "sample.tif", np.zeros(spec["shape"], np.uint8), imagej=True, resolution=(1 / x_size, 1 / y_size),
                              metadata={"unit": "micron", **({"spacing": spec["voxel"][0]} if ndim == 3 else {})})
             for structure, array in arrays_of(ndim, group, name).items():
                 tifffile.imwrite(folder / f"sample_{structure}_{'label' if structure in LABELLED else 'mask'}.tif", array)

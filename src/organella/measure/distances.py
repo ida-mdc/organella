@@ -149,10 +149,10 @@ def _baseline_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Set
     return pl.concat(frames) if frames else pl.DataFrame()
 
 
-def _tip_voxels(sample: Sample, tips_um: dict) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+def _tip_voxels(sample: Sample, tips_phys: dict) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """Each skeletonised structure's tips as voxels ``(n, ndim)``, and which instance each belongs to."""
     edge, shape, found = np.array(sample.voxel_size.size), np.array(sample.shape), {}
-    for name, by_label in tips_um.items():
+    for name, by_label in tips_phys.items():
         owned = [(label, t) for label, t in by_label.items() if len(t)]
         if owned:
             voxels = np.concatenate([np.clip(np.rint(t / edge).astype(np.int64), 0, shape - 1) for _, t in owned])

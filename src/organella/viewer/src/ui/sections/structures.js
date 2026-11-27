@@ -152,7 +152,7 @@ function renderEntityStats() {
       reveal('end-label'); reveal('end-desc');
       var ecEl = slot('end');
       orderDistDims(eCols).forEach(function(col) {
-        var endTarget = col.replace(/^distance_to_/, '').replace(/_end_um$/, '');
+        var endTarget = col.replace(/^distance_to_/, '').replace(/_end$/, '');
         distributionPanel(ecEl, {
           series: facets.valuesOf(rows, col, fallback),
           title: panelTitle(ent, 'end to ' + endTarget.replace(/_/g, ' ')), unit: U.len,
@@ -169,7 +169,7 @@ function renderEntityStats() {
       var dims = orderDistDims(d2cols);
       pairPanels(slot('both'), {
         series: facets.split(rows, fallback), dims: dims, noun: ent, entity: ent,
-        allMean: dims.every(function(c){ return /_mean_um$/.test(c); })
+        allMean: dims.every(function(c){ return /_mean$/.test(c); })
       });
     }
 

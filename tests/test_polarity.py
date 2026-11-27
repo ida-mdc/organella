@@ -2,7 +2,7 @@ import dask.array as da
 import numpy as np
 from scipy import ndimage
 
-from organella.measure.depth import boundary_voxels, depth_um
+from organella.measure.depth import boundary_voxels, depth_phys
 from organella.measure.polarity import aspect_ratio, polarity
 
 
@@ -36,4 +36,4 @@ def test_depth_matches_nearest_outside_voxel():
     inside = np.argwhere(mask)[::37]
     expected = ndimage.distance_transform_edt(mask, sampling=voxel)[tuple(inside.T)]
     boundary = boundary_voxels(da.from_array(mask, chunks=7)).compute()
-    np.testing.assert_allclose(depth_um(boundary, voxel, inside.astype(float)), expected, atol=1e-9)
+    np.testing.assert_allclose(depth_phys(boundary, voxel, inside.astype(float)), expected, atol=1e-9)

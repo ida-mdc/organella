@@ -16,8 +16,8 @@ from organella.measure.polarity import direction_counts
 from organella.measure.polarity import direction_reach
 
 
-def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_um, mask=None) -> Sample:
-    return Sample("s", None, VoxelSize(voxel_um),
+def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_edge, mask=None) -> Sample:
+    return Sample("s", None, VoxelSize(voxel_edge),
                   {n: Structure(n, kinds[n], da.from_array(a, chunks=a.shape)) for n, a in arrays.items()}, mask)
 
 

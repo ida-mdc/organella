@@ -61,10 +61,10 @@ def choose_surface(sphericity: float | None, aspect: float | None, branches: flo
     return "mesh"
 
 
-def ellipsoid_fit(binary: np.ndarray, origin_zyx: Sequence[float], voxel_um: Sequence[float], payload: bytes) -> float:
+def ellipsoid_fit(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], payload: bytes) -> float:
     """Intersection over union of an ellipsoid payload and one instance's voxels; 0 for no usable payload.
 
-    ``binary`` is the instance's bounding box in (Z, Y, X), ``origin_zyx`` its first voxel in voxels of ``voxel_um``.
+    ``binary`` is the instance's bounding box in (Z, Y, X), ``origin_zyx`` its first voxel in voxels of ``voxel_edge``.
     The part of the ellipsoid outside the box is counted from its volume.
     """
     if len(payload) != 60:
@@ -72,7 +72,7 @@ def ellipsoid_fit(binary: np.ndarray, origin_zyx: Sequence[float], voxel_um: Seq
     centre, radii, axes = (np.array(v, dtype=float) for v in (struct.unpack_from("<3f", payload, 0),
                                                               struct.unpack_from("<3f", payload, 12),
                                                               struct.unpack_from("<9f", payload, 24)))
-    spacing = np.asarray(voxel_um, dtype=float)
+    spacing = np.asarray(voxel_edge, dtype=float)
     grid = np.meshgrid(*[(np.arange(n) + o) * s for n, o, s in zip(binary.shape, origin_zyx, spacing)], indexing="ij")
     offset = np.stack(grid[::-1], axis=-1) - centre          # x, y, z, as the payload is
     inside = (((offset @ axes.reshape(3, 3).T) / radii) ** 2).sum(axis=-1) <= 1.0
@@ -109,7 +109,7 @@ def _grown(stride: int, first: int, finest: float) -> float:
     return 0.5 * (stride - first) * finest
 
 
-def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um: Sequence[float], step_size: int = 1,
+def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_edge: Sequence[float], step_size: int = 1,
                          smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
                          coarsest_vertices: int = levels.COARSEST_VERTICES, min_vertices: int = levels.MIN_VERTICES) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
@@ -123,31 +123,31 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
     if binary.sum() < 8:
         return b"", []
     try:
-        spacing = tuple(float(v) for v in voxel_um)
+        spacing = tuple(float(v) for v in voxel_edge)
         finest, coarsest = min(spacing), max(spacing)
         # One sigma is in the finest voxel: the same blur in µm along every axis. Three are each in voxels of their axis.
         if isinstance(smooth_sigma, (int, float)):
-            sigma_um = (max(0.0, float(smooth_sigma)) * finest,) * len(spacing)
+            sigma_phys = (max(0.0, float(smooth_sigma)) * finest,) * len(spacing)
         else:
-            sigma_um = tuple(max(0.0, float(v)) * s for v, s in zip(smooth_sigma, spacing))
+            sigma_phys = tuple(max(0.0, float(v)) * s for v, s in zip(smooth_sigma, spacing))
         # Padded with background so the field settles to "outside" before the border.
-        pads = tuple(1 if su <= 0 else int(math.ceil(3.0 * su / s)) + 1 for su, s in zip(sigma_um, spacing))
+        pads = tuple(1 if su <= 0 else int(math.ceil(3.0 * su / s)) + 1 for su, s in zip(sigma_phys, spacing))
         padded = np.pad(binary.astype(bool), [(p, p) for p in pads])
         inside = _distance_to_background(padded, spacing)
         field = inside - _distance_to_background(~padded, spacing)
         # Limit the kernel to half the inscribed radius and the step to the radius.
-        radius_um = float(inside.max())
+        radius_phys = float(inside.max())
         del inside, padded
-        sigma_um = tuple(min(su, radius_um / 2.0) for su in sigma_um)
-        step = max(1, min(step_size, int(radius_um / coarsest) - 1))
-        if any(su > 0 for su in sigma_um):
-            field = gaussian_filter(field, sigma=tuple(su / s for su, s in zip(sigma_um, spacing)))
+        sigma_phys = tuple(min(su, radius_phys / 2.0) for su in sigma_phys)
+        step = max(1, min(step_size, int(radius_phys / coarsest) - 1))
+        if any(su > 0 for su in sigma_phys):
+            field = gaussian_filter(field, sigma=tuple(su / s for su, s in zip(sigma_phys, spacing)))
         base = 0.0 if level is None else level
         origin = np.asarray(origin_zyx)
 
-        def mesh_at(stride: int, grow_um: float) -> tuple[np.ndarray, np.ndarray]:
-            iso = base - grow_um
-            if grow_um > 0:
+        def mesh_at(stride: int, grow: float) -> tuple[np.ndarray, np.ndarray]:
+            iso = base - grow
+            if grow > 0:
                 # A rim of "outside" one step wide closes a surface that reaches the array's edge.
                 rim = stride
                 grid = np.pad(field, rim, mode="constant", constant_values=min(float(field.min()), iso) - 1.0)
@@ -199,14 +199,14 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_um
     return payload, levels
 
 
-def generate_outline(binary: np.ndarray, origin_yx: Sequence[int], voxel_um: Sequence[float]) -> bytes:
+def generate_outline(binary: np.ndarray, origin_yx: Sequence[int], voxel_edge: Sequence[float]) -> bytes:
     """Trace a (Y, X) mask's boundary as closed line loops, in the skeleton payload with z at 0. Holes are loops."""
     if binary.sum() < 1:
         return b""
     try:
         loops = find_contours(np.pad(binary.astype(float), 1), level=0.5)  # padded so a box-filling instance still closes
         oy, ox = origin_yx
-        sy, sx = (float(v) for v in voxel_um)
+        sy, sx = (float(v) for v in voxel_edge)
         vertices, edges, offset = [], [], 0
         for loop in loops:
             loop = loop - 1.0

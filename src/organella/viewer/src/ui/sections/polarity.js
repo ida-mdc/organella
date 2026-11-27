@@ -108,7 +108,7 @@ function polarContext(ref, angles) {
     ref: ref, relative: angles.relative, kinds: angles.kinds, structures: angles.structures,
     refDepth: angles.refDepth, mask: angles.mask, masksHaveDepth: angles.masksHaveDepth,
     toMask: toMask,
-    radiusOf: function(r){ return toMask ? r.depth_um : r.dist_um; },
+    radiusOf: function(r){ return toMask ? r.mask_depth : r.centre_dist; },
     groupOfObject: byObject.groupOf, mapObjects: byObject.objects, groups: byObject.groups,
     facetsFor: function(name){ return facetsOf(angles.relative[name]); }
   };
@@ -441,7 +441,7 @@ function polarWherePanels(ctx) {
     var card = polarCard(host, {});
     var traces = [];
     ctx.facetsFor(name).split(ctx.relative[name], fallback).forEach(function(f) {
-      var points = f.rows.map(function(r){ return [r.angle_deg, r.dist_um]; });
+      var points = f.rows.map(function(r){ return [r.angle_deg, r.centre_dist]; });
       var trend = binnedTrend(points, 9);
       if (trend) {
         traces = traces.concat(trendTraces(trend, f.label, f.color,
@@ -475,7 +475,7 @@ function polarPoolPanels(ctx) {
   var host = document.getElementById('pol-pool-charts');
   var poolReach = 0;
   ctx.structures.forEach(function(name) {
-    ctx.relative[name].forEach(function(r){ if (r.dist_um > poolReach) poolReach = r.dist_um; });
+    ctx.relative[name].forEach(function(r){ if (r.centre_dist > poolReach) poolReach = r.centre_dist; });
   });
   if (!(poolReach > 0)) return;
   ctx.structures.filter(function(name){ return ctx.kinds[name] === 'label'; }).forEach(function(name) {
@@ -483,7 +483,7 @@ function polarPoolPanels(ctx) {
       var cells = entry.ids.map(function(id) {
         var rows = ctx.relative[name].filter(function(r){ return r.object_id === id; });
         return rows.length ? { angles: rows.map(function(r){ return r.angle_deg; }),
-                               dists: rows.map(function(r){ return r.dist_um; }),
+                               dists: rows.map(function(r){ return r.centre_dist; }),
                                weights: polarWeights(rows) } : null;
       }).filter(Boolean);
       return { entry: entry, field: polarPooledDensity(cells, poolReach * 1.05, 52, 26, poolReach * 0.07, report.planar) };

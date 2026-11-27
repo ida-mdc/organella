@@ -83,12 +83,12 @@ def read_glb(data: bytes) -> tuple[np.ndarray, np.ndarray]:
 def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str], extras: dict | None = None) -> dict:
     """The tileset of a mesh's levels (finest first). ``names`` maps (level, cell) to a tile's file. ``extras`` go into the asset."""
     nodes, roots = {}, []
-    errors = np.maximum.accumulate([max(level.error_um, 1e-9) for level in levels])    # a coarser level never has less error
+    errors = np.maximum.accumulate([max(level.error_phys, 1e-9) for level in levels])    # a coarser level never has less error
     low, high = np.full(3, np.inf), np.full(3, -np.inf)
     for l, level in enumerate(levels):
         for fragment in level.fragments:
-            lo = np.array(level.origin) + np.array(fragment.cell) * np.array(level.cell_um)
-            hi = lo + np.array(level.cell_um)
+            lo = np.array(level.origin) + np.array(fragment.cell) * np.array(level.cell_edge)
+            hi = lo + np.array(level.cell_edge)
             low, high = np.minimum(low, lo), np.maximum(high, hi)
             mid, half = (lo + hi) / 2, (hi - lo) / 2 * 1.01
             nodes[(l, fragment.cell)] = {

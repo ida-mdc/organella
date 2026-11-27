@@ -158,14 +158,14 @@ def _object_row(sample: Sample, centre_stats: pl.DataFrame, centre, contacts: pl
 def _instance_rows(structure: Structure, stats: pl.DataFrame, surface: pl.DataFrame, skeletons: dict, spread: np.ndarray | None,
                    sample: Sample, centre, edge) -> pl.DataFrame:
     ndim = len(edge)
-    centroid_um = stats.select(f"c{i}" for i in range(ndim)).to_numpy() * edge
-    nearest = (cKDTree(centroid_um).query(centroid_um, k=2)[0][:, 1] if stats.height > 1
+    centroid_coords = stats.select(f"c{i}" for i in range(ndim)).to_numpy() * edge
+    nearest = (cKDTree(centroid_coords).query(centroid_coords, k=2)[0][:, 1] if stats.height > 1
                else np.full(stats.height, np.nan))
-    polar = {} if centre is None else {f"instance_{k}": v for k, v in polarity(centroid_um - centre).items()}
+    polar = {} if centre is None else {f"instance_{k}": v for k, v in polarity(centroid_coords - centre).items()}
     shape = {}
     if skeletons:  # a column for every structure once any was traced; NaN where this one was not
         traced = skeletons.get(structure.name)
-        for column, attribute in (("branches", "branches"), ("length", "length_um"), ("tortuosity", "tortuosity")):
+        for column, attribute in (("branches", "branches"), ("length", "length_phys"), ("tortuosity", "tortuosity")):
             shape[f"instance_{column}"] = (np.array([getattr(t, attribute) for t in traced], dtype=np.float64)
                                            if traced is not None else np.full(stats.height, np.nan))
     return pl.DataFrame({
@@ -176,7 +176,7 @@ def _instance_rows(structure: Structure, stats: pl.DataFrame, surface: pl.DataFr
         f"instance_{columns.roundness(ndim)}": surface["roundness"],
         "instance_aspect_ratio_major_minor": aspect_ratio(_covariance(stats, edge)),
         "instance_distance_to_closest_same_type": nearest,
-        **{f"instance_centroid_{a}": centroid_um[:, i] for i, a in enumerate(sample.voxel_size.axes)},
+        **{f"instance_centroid_{a}": centroid_coords[:, i] for i, a in enumerate(sample.voxel_size.axes)},
         **shape,
         **({"instance_polar_spread_deg": spread} if spread is not None else {}),
         **polar,

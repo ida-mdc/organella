@@ -98,7 +98,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                 levels = cut_levels([ladder for _, ladder, _ in kept], fragment_vertices)
                 if len(kept) == 1:         # a mask, or one instance alone: its levels end where the volume's grids do, which can be big
                     below = kept[0][1][min(len(levels), len(kept[0][1])) - 1][0]
-                    levels += simplified_levels(*kept[0][2], np.array(levels[0].origin), levels[0].cell_um[0], len(levels), levels[-1].error_um,
+                    levels += simplified_levels(*kept[0][2], np.array(levels[0].origin), levels[0].cell_edge[0], len(levels), levels[-1].error_phys,
                                                 below, len(below))
                 store_levels([row for row, _, _ in kept], [sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
                 for row, _, (coarse_xyz, coarse_faces) in kept:
@@ -139,7 +139,7 @@ def _old_levels(cells: dict, errors: dict, boxes: dict, top: int) -> tuple[list[
     width = 2 * box[3] / 1.01
     origin = np.array([box[0], box[1], box[2]]) - box[3] / 1.01 - np.array(cell) * width
     side = width / 2 ** top
-    old = [Level(error_um=errors[l], origin=tuple(origin), cell_um=(side * 2 ** l,) * 3,
+    old = [Level(error_phys=errors[l], origin=tuple(origin), cell_edge=(side * 2 ** l,) * 3,
                  fragments=[Fragment(c, b"", 0, 0) for c in sorted(cells[l])]) for l in sorted(cells)]
     return old, origin, side
 
@@ -240,7 +240,7 @@ def remeasure_errors(folder: Path) -> int:
             faces = np.concatenate([f + start for (_, f), start in zip(parts, starts)])
             measured[level] = measured[level - 1] + deviation(fine_xyz, xyz, faces)
         for level, error in measured.items():
-            old[level].error_um = error
+            old[level].error_phys = error
         names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, lv in enumerate(old) for f in lv.fragments}
         extras = {**described["asset"].get("extras", {}), "errors": "deviation"}
         files["tileset.json"] = json.dumps(tileset(old, names, extras), separators=(",", ":")).encode()

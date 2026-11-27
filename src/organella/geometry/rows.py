@@ -36,31 +36,31 @@ class SurfaceJob:
     voxels: float      # voxels in the box that is read for it: what it will cost
 
 
-def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_um: np.ndarray, voxels: int) -> bytes:
+def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_edge: np.ndarray, voxels: int) -> bytes:
     """Ellipsoid payload: centre, diameters, axes (x, y, z; rows, ascending diameter).
 
     Diameters come from the second moments (variance r²/5 per axis), scaled to the instance's volume."""
-    if len(voxel_um) != 3:
+    if len(voxel_edge) != 3:
         return b""
-    values, vectors = np.linalg.eigh(covariance_voxels * np.outer(voxel_um, voxel_um))
+    values, vectors = np.linalg.eigh(covariance_voxels * np.outer(voxel_edge, voxel_edge))
     diameters = 2.0 * np.sqrt(5.0 * np.maximum(values, 0.0))
     implied = np.pi / 6.0 * np.prod(diameters)
     if implied > 0:
-        diameters = diameters * (voxels * np.prod(voxel_um) / implied) ** (1.0 / 3.0)
-    return ellipsoid_payload((centroid_voxels * voxel_um)[::-1], diameters, vectors.T[:, ::-1].ravel())
+        diameters = diameters * (voxels * np.prod(voxel_edge) / implied) ** (1.0 / 3.0)
+    return ellipsoid_payload((centroid_voxels * voxel_edge)[::-1], diameters, vectors.T[:, ::-1].ravel())
 
 
-def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxel_um: tuple[float, ...], settings: Settings,
+def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxel_edge: tuple[float, ...], settings: Settings,
                  sigma, step: int, ellipsoid: bytes = b"") -> tuple[str, bytes, list]:
     """One instance's (or mask's) surface as (kind, payload, coarser meshes): a mesh in a volume, an outline in a plane.
 
     A given ellipsoid is kept if it fits the voxels, else the instance is meshed. A speck too small to mesh keeps the ellipsoid.
     """
     binary = window > 0 if label is None else window == label
-    spacing = tuple(v * step for v in voxel_um)
+    spacing = tuple(v * step for v in voxel_edge)
     if ellipsoid and ellipsoid_fit(binary, origin / step, spacing, ellipsoid) >= ELLIPSOID_MIN_FIT:
         return "ellipsoid", ellipsoid, []
-    if len(voxel_um) == 2:
+    if len(voxel_edge) == 2:
         mesh, coarser = generate_outline(binary, origin / step, spacing), []
     else:
         mesh, coarser = generate_mesh_levels(

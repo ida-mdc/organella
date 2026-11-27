@@ -13,7 +13,7 @@ def box_string(window: tuple[slice, ...]) -> str:
     return ",".join(f"{s.start}:{s.stop}" for s in window)
 
 
-def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, source: str, entities: dict, object_name: str,
+def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, source: str | None, entities: dict, object_name: str,
                       derived_from: dict, voxel_size_um: tuple[float, ...] | None = None) -> Path:
     """A folder ``organella process`` reads: a manifest naming the store and the cell's window, and the cell's mask."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -22,11 +22,13 @@ def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, sourc
     # The mask at the working scale is rebuilt from them a chunk at a time, so a cell is never held whole, however fine the scale.
     np.savez_compressed(folder / mask_file, coarse=cell.coarse, **{f"pick{axis}": pick for axis, pick in enumerate(cell.picks)})
     manifest = {
-        "store": store, "scale": scale, "crop": box_string(cell.window), "source": source, "entities": entities,
+        "store": store, "scale": scale, "crop": box_string(cell.window), "entities": entities,
         "masks": {object_name: mask_file}, "object_mask": object_name,
         "derived": {**derived_from, "cell": cell.number, "touches_volume_edge": cell.touches_edge or None,
                     "volume_um3": round(cell.volume_um3, 1)},
     }
+    if source:                          # recorded, never read
+        manifest["source"] = source
     if voxel_size_um is not None:      # for arrays whose store records no voxel size of its own
         manifest["voxel_size_um"] = list(voxel_size_um)
     (folder / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")

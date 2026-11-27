@@ -29,11 +29,11 @@ def boundary_voxels(mask: da.Array) -> Delayed:
     return merged_chunk_reports(touching, _coordinates, np.concatenate)
 
 
-def depth_um(boundary: np.ndarray, voxel_um: np.ndarray, at_voxel: np.ndarray) -> np.ndarray:
+def depth_phys(boundary: np.ndarray, voxel_edge: np.ndarray, at_voxel: np.ndarray) -> np.ndarray:
     """Distance from each voxel in ``at_voxel`` to the nearest boundary voxel; NaN when nothing is outside."""
     if not len(boundary):
         return np.full(len(at_voxel), np.nan)
-    return cKDTree(boundary * voxel_um).query(at_voxel * voxel_um)[0]
+    return cKDTree(boundary * voxel_edge).query(at_voxel * voxel_edge)[0]
 
 
 def centroid_depths(sample: Sample, boundary: np.ndarray | None, centroids: dict[str, np.ndarray | None]) -> dict[str, float]:
@@ -43,4 +43,4 @@ def centroid_depths(sample: Sample, boundary: np.ndarray | None, centroids: dict
         return {}
     at = np.clip(np.rint(np.array(list(located.values()))).astype(np.int64), 0, np.array(sample.shape) - 1)
     inside = sample.structures[sample.object_mask].foreground.vindex[tuple(at.T)].compute()
-    return dict(zip(located, np.where(inside, depth_um(boundary, np.array(sample.voxel_size.size), at.astype(float)), 0.0)))
+    return dict(zip(located, np.where(inside, depth_phys(boundary, np.array(sample.voxel_size.size), at.astype(float)), 0.0)))

@@ -585,8 +585,8 @@ function polarAngles(ref) {
     // A mask has no distance row to the bounding mask; its row holds the depth of its centre.
     (relative[name] = relative[name] || []).push({
       object_id: row.object_id, group_id: row.group_id, unit: unit, weight: polarWeight(row),
-      angle_deg: polarConeDeg(unit, axis.unit), dist_um: row.polar_dist,
-      depth_um: polarDepth(row, mask)
+      angle_deg: polarConeDeg(unit, axis.unit), centre_dist: row.polar_dist,
+      mask_depth: polarDepth(row, mask)
     });
   };
   // The depth of the reference's centre, for the marker at 0°.
@@ -609,7 +609,7 @@ function polarAngles(ref) {
     return (kinds[a] === kinds[b]) ? a.localeCompare(b) : (kinds[a] === 'label' ? -1 : 1);
   });
   var hasDepthIn = function(names) {
-    return names.some(function(name){ return relative[name].some(function(r){ return r.depth_um != null; }); });
+    return names.some(function(name){ return relative[name].some(function(r){ return r.mask_depth != null; }); });
   };
   return { relative: relative, kinds: kinds, structures: structures, refDepth: refDepth, mask: mask,
            hasDepth: hasDepthIn(structures),

@@ -86,7 +86,7 @@ def test_big_mesh_gets_coarser_levels(mesh):
     levels, (coarse_xyz, _) = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     counts = [sum(f.vertices for f in level.fragments) for level in levels]
     assert len(levels) >= 3 and counts == sorted(counts, reverse=True)
-    errors = [level.error_um for level in levels]
+    errors = [level.error_phys for level in levels]
     assert errors == sorted(errors) and errors[-1] > errors[0]      # coarser means a longer edge
     assert len(coarse_xyz) < len(xyz) / 4
     assert len(levels[-1].fragments) < len(levels[0].fragments)     # a coarser level is cut into fewer, wider cells
@@ -97,7 +97,7 @@ def test_grids_are_nested(mesh):
     levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
     assert len({level.origin for level in levels}) == 1
     for finer, coarser in zip(levels, levels[1:]):
-        assert coarser.cell_um[0] == pytest.approx(2 * finer.cell_um[0])
+        assert coarser.cell_edge[0] == pytest.approx(2 * finer.cell_edge[0])
     # A level's triangles are its own after decimation, so what nests is the grid: the cell of a coarse fragment is
     # the cell of its eight children, whichever of them hold anything.
     for level in levels[1:]:
@@ -139,7 +139,7 @@ def test_tileset_holds_each_fragment_once(mesh, tmp_path):
     assert sorted(seen) == sorted(p.name for p in tmp_path.glob("*.glb")) and len(seen) == sum(len(l.fragments) for l in levels)
     first = levels[0].fragments[3]
     vertices, tri = read_glb((tmp_path / f"0_{'_'.join(map(str, first.cell))}.glb").read_bytes())
-    origin, side = np.array(levels[0].origin), levels[0].cell_um[0]
+    origin, side = np.array(levels[0].origin), levels[0].cell_edge[0]
     centroids = vertices[tri].mean(axis=1)
     cell = np.array(first.cell)
     assert np.all(centroids >= origin + cell * side - 2e-3) and np.all(centroids <= origin + (cell + 1) * side + 2e-3)
@@ -166,11 +166,11 @@ def test_too_coarse_levels_are_not_cut(mesh):
     ladder, _ = mesh_levels.level_meshes(xyz, faces, coarsest_vertices=300)
     everything = mesh_levels.cut_levels([ladder], 400, error_share=None)
     extent = float((xyz.max(axis=0) - xyz.min(axis=0)).max())
-    assert len(everything) >= 4 and everything[-1].error_um > 0.01 * extent
+    assert len(everything) >= 4 and everything[-1].error_phys > 0.01 * extent
     limited = mesh_levels.cut_levels([ladder], 400)
     assert 2 <= len(limited) < len(everything)
-    assert all(level.error_um <= 0.01 * extent for level in limited[2:])
-    assert [l.error_um for l in limited] == [l.error_um for l in everything[:len(limited)]]      # the same levels, only fewer
+    assert all(level.error_phys <= 0.01 * extent for level in limited[2:])
+    assert [l.error_phys for l in limited] == [l.error_phys for l in everything[:len(limited)]]      # the same levels, only fewer
     assert len(mesh_levels.cut_levels([ladder], 400, error_share=1e-9)) == 2
 
 

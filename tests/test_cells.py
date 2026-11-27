@@ -88,3 +88,15 @@ def test_cells_command_passes_every_option(monkeypatch, tmp_path):
                                        "--prefix", "zz", "--wall-voxels", "7"])
     assert result.exit_code == 0, result.output
     assert seen["prefix"] == "zz" and seen["wall_voxels"] == 7
+
+
+def test_cut_cells_without_a_source_array(tmp_path):
+    membrane, nuclei = two_touching_cells()
+    root = zarr.open_group(tmp_path / "volume.zarr", mode="w")
+    for path, data in (("labels/pm", membrane), ("labels/nuc", nuclei), ("labels/mito", nuclei.astype(np.uint16))):
+        array = root.create_array(f"{path}/s0", data=data, chunks=(12, 20, 40))
+        array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [100.0] * 3, "units": ["nm"] * 3}
+    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", entities={"mito": "labels/mito"}, membrane="labels/pm",
+                      seed="labels/nuc", scale="s0", min_seed_um3=0.1, wall_voxels=1, prefix="vol")
+    manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
+    assert [c.number for c in cells] == [1, 2] and "source" not in manifest

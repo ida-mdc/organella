@@ -11,7 +11,7 @@ from organella.cli.group import UserError, main
 @main.command("cells")
 @click.argument("store")
 @click.argument("out_dir", type=click.Path(file_okay=False, path_type=Path))
-@click.option("--source", required=True, metavar="ARRAY", help="The image array in the store, without the scale level, e.g. em/fibsem-uint16.")
+@click.option("--source", metavar="ARRAY", help="The raw image array, e.g. em/fibsem-uint16. Optional and not read: it is only written into each cell's manifest. Voxel size and shape come from the --entity arrays.")
 @click.option("--entity", "entities", multiple=True, required=True, metavar="NAME=ARRAY",
               help="A structure to measure in every cell, as NAME=ARRAY, e.g. mito=labels/mito_seg. Repeat it for each structure; give the array without the scale level.")
 @click.option("--instances", metavar="NAMES", help="Which of the --entity names are label images, with one value per instance, e.g. mito,er.")

@@ -25,39 +25,39 @@ WHOLE_WINDOW_VOXELS = 50_000_000
 TILE_EDGE = 128
 
 
-def _gaps_around(window: np.ndarray, label: int, spacing_um: tuple[float, ...], max_gap_um: float) -> pl.DataFrame:
-    """Gaps from instance ``label`` to every other instance in a window that reaches ``max_gap_um`` past it."""
+def _gaps_around(window: np.ndarray, label: int, spacing_phys: tuple[float, ...], max_gap: float) -> pl.DataFrame:
+    """Gaps from instance ``label`` to every other instance in a window that reaches ``max_gap`` past it."""
     others = (window > 0) & (window != label)
     if not others.any():
         return pl.DataFrame(schema=_PAIRS)
-    to_this_one = distance_to_voxels(window == label, spacing_um)
+    to_this_one = distance_to_voxels(window == label, spacing_phys)
     nearest = pl.DataFrame({"b": window[others], "gap": to_this_one[others].astype(np.float64)}).group_by("b").min()
     # The limit is rounded to float32 like the distances (three 0.1 µm voxels give 0.30000001).
-    return nearest.filter(pl.col("gap") <= float(np.float32(max_gap_um)) * (1 + 1e-6)).select(
+    return nearest.filter(pl.col("gap") <= float(np.float32(max_gap)) * (1 + 1e-6)).select(
         pl.min_horizontal(pl.lit(label), pl.col("b")).cast(pl.Int64).alias("a"),
         pl.max_horizontal(pl.lit(label), pl.col("b")).cast(pl.Int64).alias("b"),
         "gap",
     )
 
 
-def _gaps_in_tile(window: np.ndarray, label: int, spacing_um: tuple[float, ...], max_gap_um: float) -> pl.DataFrame:
+def _gaps_in_tile(window: np.ndarray, label: int, spacing_phys: tuple[float, ...], max_gap: float) -> pl.DataFrame:
     if not (window == label).any():
         return pl.DataFrame(schema=_PAIRS)
-    return _gaps_around(window, label, spacing_um, max_gap_um)
+    return _gaps_around(window, label, spacing_phys, max_gap)
 
 
 def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_size: VoxelSize,
-              max_gap_um: float) -> Delayed:
+              max_gap: float) -> Delayed:
     """The pairs instance ``label`` is in contact with, as a frame of ``a``, ``b`` and ``gap``.
 
     A big instance is searched in tiles, each widened by the contact distance. The closest gap is kept when the frames are merged.
     """
-    pad = np.array(voxel_size.voxels_within(max_gap_um))
+    pad = np.array(voxel_size.voxels_within(max_gap))
     spacing = tuple(voxel_size.size)
     if np.prod(high - low + 1 + 2 * pad, dtype=np.float64) <= WHOLE_WINDOW_VOXELS:
-        return windowed(box(data, low, high, pad=pad), _gaps_around, label, spacing, max_gap_um)
+        return windowed(box(data, low, high, pad=pad), _gaps_around, label, spacing, max_gap)
     tiles = [windowed(box(data, np.array(start), np.minimum(np.array(start) + TILE_EDGE - 1, high), pad=pad),
-                      _gaps_in_tile, label, spacing, max_gap_um)
+                      _gaps_in_tile, label, spacing, max_gap)
              for start in product(*(range(int(lo), int(hi) + 1, TILE_EDGE) for lo, hi in zip(low, high)))]
     return tree_merged(tiles, pl.concat)
 

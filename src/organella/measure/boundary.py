@@ -13,13 +13,13 @@ from organella.measure.chunks import windowed
 from organella.measure.windows import box, over_instances
 
 
-def _crofton(window: np.ndarray, label: int | None, spacing_um: tuple[float, ...]) -> pl.DataFrame:
+def _crofton(window: np.ndarray, label: int | None, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
     """The estimate for one region, padded with background so a region at the edge is bounded like any other."""
     region = np.pad(window == label if label is not None else window > 0, 1)
     if not region.any():
         return pl.DataFrame({"boundary": [np.nan], "roundness": [np.nan]})
     image = sitk.GetImageFromArray(region.astype(np.uint8))
-    image.SetSpacing(tuple(float(s) for s in reversed(spacing_um)))  # ITK orders x, y, z
+    image.SetSpacing(tuple(float(s) for s in reversed(spacing_phys)))  # ITK orders x, y, z
     statistics = sitk.LabelShapeStatisticsImageFilter()
     statistics.SetComputePerimeter(True)
     statistics.Execute(image)
@@ -27,13 +27,13 @@ def _crofton(window: np.ndarray, label: int | None, spacing_um: tuple[float, ...
 
 
 def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int | None,
-                 spacing_um: tuple[float, ...], max_voxels: int) -> Delayed:
+                 spacing_phys: tuple[float, ...], max_voxels: int) -> Delayed:
     """The estimate for the box ``low``..``high`` (inclusive), as a one-row frame.
 
     A box over ``max_voxels`` is read every n-th voxel along each axis, with the spacing grown to match.
     """
     step = max(1, int(np.ceil((np.prod(high - low + 1) / max_voxels) ** (1 / len(low)))))
-    return windowed(box(data, low, high, step=step), _crofton, label, tuple(s * step for s in spacing_um))
+    return windowed(box(data, low, high, step=step), _crofton, label, tuple(s * step for s in spacing_phys))
 
 
 def boundaries(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, pl.DataFrame]:

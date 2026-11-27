@@ -41,24 +41,21 @@ function spanUnion(a, b) {
 // The score is the share of the C(n, k) subsets the group beats by reaching closer; 50% under the null. Exact, no simulation.
 // P(a random k-subset stays beyond reach) = C(n - closer - equal, k) / C(n, k). Ties are split evenly.
 
-// Lanczos log-gamma. Everything is in logs: C(8000, 4000) does not fit a float.
-var LANCZOS = [676.5203681218851, -1259.1392167224028, 771.32342877765313,
-  -176.61502916214059, 12.507343278686905, -0.13857109526572012,
-  9.9843695780195716e-6, 1.5056327351493116e-7];
+// "n choose k", the number of ways to pick k of n, is n! / (k! (n-k)!). It is far too big for a float once n is in the thousands
+// (C(8000, 4000) has about 2400 digits), so everything here is a logarithm: ln n! is the running sum ln 1 + ln 2 + ... + ln n,
+// kept in a table that grows as larger n are asked for, and ln C(n, k) is ln n! - ln k! - ln (n-k)!.
+var _logFactorials = [0];
 
-function logGamma(z) {
-  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
-  z -= 1;
-  var x = 0.99999999999980993;
-  for (var i = 0; i < LANCZOS.length; i++) x += LANCZOS[i] / (z + i + 1);
-  var t = z + LANCZOS.length - 0.5;
-  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+function logFactorial(n) {
+  for (var i = _logFactorials.length; i <= n; i++) _logFactorials.push(_logFactorials[i - 1] + Math.log(i));
+  return _logFactorials[n];
 }
 
+/** ln C(n, k): the logarithm of the number of ways to pick k of n; minus infinity where there is no way (k outside 0..n). */
 function logChoose(n, k) {
   if (k < 0 || k > n || n < 0) return -Infinity;
   if (k === 0 || k === n) return 0;
-  return logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
+  return logFactorial(n) - logFactorial(k) - logFactorial(n - k);
 }
 
 /** The share of same-size groups this one beats, 0..1. `distances` is the pool (one object's instances measured to one target), `k` the group's size, `reach` its closest approach. */
