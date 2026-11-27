@@ -32,7 +32,7 @@
 | `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
 | `--distance-histograms` | For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close. |
 | `--baseline-exclude NAMES` | Structures excluded from the baseline, the distance read at every point of the object that instances are compared with. Name structures an instance cannot sit in, e.g. nucleus. Default Sentinel.UNSET. |
-| `--colours FILE` | JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way. Default Sentinel.UNSET. |
+| `--colours FILE`, `--colors` | JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way. Default Sentinel.UNSET. |
 
 ## Geometry
 
