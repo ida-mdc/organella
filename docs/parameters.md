@@ -26,8 +26,8 @@
 | `--contact-max-um T` | Two instances of one structure count as touching when the gap between them is at most this, in µm. Default 0.5. |
 | `--skeletons NAMES` | Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for. Default Sentinel.UNSET. |
 | `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
-| `--skeleton-scale R` | How far around a path already found, in the instance's local radii, counts as covered before the next path is searched for. Larger gives fewer side branches. Default 3 |
-| `--skeleton-const-voxels N` | Voxels added to that distance, so that thin parts are covered as well. Default 6 |
+| `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
+| `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
 | `--skeleton-prune R` | Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all. Default 2 |
 | `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
 | `--distance-histograms` | For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close. |
