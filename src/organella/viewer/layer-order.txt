@@ -1,6 +1,5 @@
 model/state
 model/
-vocab/
 analysis/
 io/
 ui/text

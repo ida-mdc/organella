@@ -6,15 +6,13 @@
 # Layers, lowest first (layer-order.txt): a file reads from its own layer or one below, never above, and files never
 # read each other in a circle. tools/viewer/dependencies.mjs --check enforces all of that.
 
-# model: what the report holds and what the reader has chosen, the names of its columns, and how to ask for its objects and structures (no page, no DOM)
+# model: what the page holds and what it calls things (no page, no DOM): the report and the reader's choices (state), the names of the columns
+# (schema), asking for its objects and structures (queries), the object noun and the unit (words), what each column is called on screen (labels)
 model/state
 model/schema
 model/queries
-
-# vocab: the words for what the report holds: the object noun, the unit, what the columns are called (read-only)
-vocab/words
-vocab/columns
-vocab/extent
+model/words
+model/labels
 
 # analysis: what is computed from the model: which columns to ask about, how big an object is, which objects a filter leaves,
 # contact groups, the table of objects, statistics

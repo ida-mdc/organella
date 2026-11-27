@@ -40,7 +40,7 @@ const environment = new Set([
 // Exceptions to "a global is written only by its declaring file", as `name <- writer file`. Empty: the shared state
 // is the objects `report`, `view` and `scene`, and a reset goes through a function in the file that owns the state.
 const WRITTEN_ELSEWHERE = new Set([]);
-// What the model, vocab and analysis layers must not touch: the page, the plotting library and the 3D library belong to the views.
+// What the model and analysis layers must not touch: the page, the plotting library and the 3D library belong to the views.
 const BROWSER_ONLY = new Set(['document', 'window', 'Plotly', 'THREE', 'requestAnimationFrame']);
 
 // The shared objects and who may write into them (`report.x = ...`): a file whose name starts with one of the prefixes.
@@ -114,8 +114,8 @@ const result = files.map((f) => {
   }
   return { file: f.name, defines: Object.fromEntries(f.defines), uses };
 });
-// model/, vocab/ and analysis/ are the report and what is computed from it: they do not reach for the page or a drawing library.
-for (const f of files) if (/^(model|vocab|analysis)\//.test(f.name))
+// model/ and analysis/ are the report and what is computed from it: they do not reach for the page or a drawing library.
+for (const f of files) if (/^(model|analysis)\//.test(f.name))
   for (const id of f.browserReads) problems.push(`${f.name} reads '${id}', which ${f.name.split('/')[0]}/ must not use`);
 // A global is written only by the file that declares it, except where the exceptions below list it.
 for (const f of files) for (const [id, count] of f.writes) {
