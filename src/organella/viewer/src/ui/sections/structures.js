@@ -43,17 +43,54 @@ function renderEntityStats() {
     : presentLabels.filter(function(e){ return e === view.statsEntity; });
   var showMasks = view.statsEntity === '__all__' ? presentMasks
     : presentMasks.filter(function(e){ return e === view.statsEntity; });
-
   showLabels.forEach(function(ent) {
-    var rows = instRows.filter(function(r){ return r.entity_name === ent; });
-    var color = entColor(ent);
-    var named = dataName(ent);
-    var fallback = { name: ent, color: color };
-    var block = document.createElement('div');
-    block.className = 'entity-block';
-    block.dataset.entity = ent;
-    block.style.borderLeftColor = color;
-    block.innerHTML = '<div class="entity-title"><span>' + named + '</span>'
+    renderLabelStructure(container, ent, instRows.filter(function(r){ return r.entity_name === ent; }), facets);
+  });
+
+  // Whole-structure masks: one shape, measured once per object.
+  showMasks.forEach(function(ent) {
+    renderMaskStructure(container, ent, entRows.filter(function(r){ return r.entity_name === ent && r.entity_kind === 'mask'; }), terms);
+  });
+
+  if (!showLabels.length && !showMasks.length) {
+    container.innerHTML = '<div class="text-muted small">No structure matches the current'
+      + ' filters.</div>';
+  }
+}
+
+/** The charts of one label structure: its size and shape, its gallery, and how near it lies to the other structures. */
+function renderLabelStructure(container, ent, rows, facets) {
+  var color = entColor(ent);
+  var named = dataName(ent);
+  var block = document.createElement('div');
+  block.className = 'entity-block';
+  block.dataset.entity = ent;
+  block.style.borderLeftColor = color;
+  block.innerHTML = labelBlockHtml(named, ent);
+  container.appendChild(block);
+  // What each chart section needs of the structure; a slot is a place in the block, shown only when there is data for it.
+  var part = {
+    ent: ent, rows: rows, color: color, named: named, facets: facets, fallback: { name: ent, color: color },
+    slot: function(name){ return block.querySelector('[data-slot="' + name + '"]'); },
+    reveal: function(name) {
+      var el = block.querySelector('[data-slot="' + name + '"]');
+      if (el) el.style.display = '';
+    },
+    dCols: distCols(rows)
+  };
+  drawSizeAndShape(part);
+  galleryOrPointer(part.slot('gallery'), ent);
+  drawDistances(part);
+  drawEndDistances(part);
+  drawDistancePairs(part);
+  drawConnected(part);
+  drawBodyHistograms(part);
+  drawCorrelation(part);
+}
+
+/** The headings, descriptions and empty slots of a label structure's block. */
+function labelBlockHtml(named, ent) {
+  return '<div class="entity-title"><span>' + named + '</span>'
         + '<span class="cs-chip cs-chip-label">label</span></div>'
       + '<div class="subsection-label">Inspecting individual ' + named + ' instances</div>'
       + '<div data-slot="gallery"></div>'
@@ -99,254 +136,256 @@ function renderEntityStats() {
         + ' instances are drawn with a dotted fitted line through them. R² is given across all'
         + ' instances.</p>'
       + '<div class="charts-row" data-slot="corr"></div>';
-    container.appendChild(block);
-    var slot = function(name){ return block.querySelector('[data-slot="' + name + '"]'); };
-    var reveal = function(name) {
-      var el = slot(name);
-      if (el) el.style.display = '';
-    };
+}
 
-    // Size and shape.
-    var mcEl = slot('metrics');
-    nonDistMetricCols(rows).forEach(function(metric) {
-      distributionPanel(mcEl, {
-        series: facets.valuesOf(rows, metric, fallback),
-        title: panelTitle(ent, axisColLabel(metric)),
-        unit: axisColUnit(metric) || null,
-        help: metricHelp(metric, 'instance_'),
-        noun: ent,
-        explain: metricSpec(ent, metric),
-        showFacetTicks: !facets.many
-      });
-    });
-
-    // The instances.
-    galleryOrPointer(slot('gallery'), ent);
-
-    // Which objects each facet is made of; a chance distribution is per object.
-    var allObjects = uniq(rows.map(function(r){ return r.object_id; }));
-    var objectsOf = {}, rowsOf = {};
-    facets.split(rows, fallback).forEach(function(f) {
-      objectsOf[f.name] = uniq(f.rows.map(function(r){ return r.object_id; }));
-      rowsOf[f.name] = f.rows;
-    });
-    // Distance to other structures.
-    var dCols = distCols(rows);
-    if (dCols.length) {
-      reveal('dist-label'); reveal('dist-desc');
-      var dcEl = slot('dist');
-      orderDistDims(dCols).forEach(function(col) {
-        var title = distColLabel(col);
-        distributionPanel(dcEl, {
-          series: facets.valuesOf(rows, col, fallback),
-          title: panelTitle(ent, 'to ' + title), unit: U.len,
-          noun: ent, showFacetTicks: !facets.many,
-          explain: distanceSpec(ent, col)
-        });
-      });
-    }
-
-    // Distance of the ends, for structures with ends.
-    var eCols = endDistCols(rows);
-    if (eCols.length) {
-      reveal('end-label'); reveal('end-desc');
-      var ecEl = slot('end');
-      orderDistDims(eCols).forEach(function(col) {
-        var endTarget = col.replace(/^distance_to_/, '').replace(/_end$/, '');
-        distributionPanel(ecEl, {
-          series: facets.valuesOf(rows, col, fallback),
-          title: panelTitle(ent, 'end to ' + endTarget.replace(/_/g, ' ')), unit: U.len,
-          noun: ent, showFacetTicks: !facets.many,
-          explain: distanceSpec(ent, col)
-        });
-      });
-    }
-
-    // Close to two structures at once.
-    var d2cols = scatterDistCols(rows);
-    if (d2cols.length >= 2) {
-      reveal('both-label'); reveal('both-desc');
-      var dims = orderDistDims(d2cols);
-      pairPanels(slot('both'), {
-        series: facets.split(rows, fallback), dims: dims, noun: ent, entity: ent,
-        allMean: dims.every(function(c){ return /_mean$/.test(c); })
-      });
-    }
-
-    // Connected to a structure within a distance the reader sets.
-    var cCols = dCols.filter(function(c){ return c !== 'distance_to_closest_same_type'; });
-    if (cCols.length) {
-      reveal('connect-label'); reveal('connect-desc');
-      renderConnected(slot('connect'), rows, ent, cCols, facets);
-    }
-
-    // Share of the body near a structure.
-    var hTargets = histTargets(rows);
-    if (!hTargets.length && dCols.length) {
-      // Not recorded in this run; say so.
-      reveal('hist-label'); reveal('hist-desc');
-      slot('hist-desc').innerHTML =
-        'Distance histograms were not recorded in this run. Re-run with'
-        + ' <code>--distance-histograms</code>.';
-    }
-    if (hTargets.length) {
-      reveal('hist-label'); reveal('hist-desc');
-      var dhEl = slot('hist');
-      var unbinnable = [];
-      var drewChance = false;
-      hTargets.forEach(function(target) {
-        var el = chartCell(dhEl);
-        var histEl = document.createElement('div');
-        el.appendChild(histEl);
-        // One grid for all facets, wide enough for the chance distribution, which reaches further than any population.
-        var measuredSpan = histSpan(rows, target);
-        var span = spanUnion(measuredSpan,
-                             histSpan(chanceRows(allObjects, target), target));
-        var traces = [];
-        // The same distances over the whole object, dotted.
-        var addChance = function(objects, name, colour) {
-          var curve = chanceCurve(objects, target, span);
-          if (!curve) return;
-          drewChance = true;
-          traces.push({ type:'scatter', mode:'lines', name:name + ' (chance)',
-            x:curve.centers, y:curve.density,
-            line:{color:colour, width:1.5, dash:'dot', shape:'hv'},
-            hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>anywhere in ' + name + '</extra>' });
-        };
-        if (facets.many) {
-          facets.values.forEach(function(v) {
-            var agg = aggregateHistograms(
-              rows.filter(function(r){ return r[facets.key] === v; }), target, 30, span);
-            if (!agg) return;
-            traces.push({ type:'scatter', mode:'lines', name:facets.labelOf(v),
-              x:agg.centers, y:agg.density, line:{color:gColor(v), width:2, shape:'hv'},
-              hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>' + v + '</extra>' });
-            addChance(objectsOf[String(v)], String(v), gColor(v));
-          });
-        } else {
-          var agg = aggregateHistograms(rows, target, 30, span);
-          if (agg) {
-            traces.push({ type:'scatter', mode:'lines', name:ent, fill:'tozeroy',
-              x:agg.centers, y:agg.density, line:{color:color, width:2, shape:'hv'},
-              fillcolor: withAlpha(color, 0.22),
-              hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra></extra>' });
-            addChance(allObjects, noun(), CS.ink3);
-          }
-        }
-        if (!traces.length) {
-          // The column exists but cannot be binned; say so.
-          unbinnable.push(target);
-          el.remove();
-          return;
-        }
-        drawPlot(histEl, traces, {
-          margin:{l:54,r:6,t:36,b:50}, height:270,
-          title:{text:ent + ' body to ' + target + ', every voxel'},
-          xaxis:{title:'distance to ' + target + ' (' + U.len + ')', rangemode:'tozero'},
-          yaxis:{title:'voxel density', rangemode:'tozero'},
-          showlegend:false   // facets are named by the block's shared legend
-        });
-      });
-      if (drewChance) {
-        // Ground excluded with --baseline-exclude is not in the dotted distribution; name those structures.
-        var leftOut = {};
-        hTargets.forEach(function(t) {
-          chanceRows(allObjects, t).forEach(function(r) {
-            String(r.chance_excluded || '').split(',').forEach(function(n) {
-              if (n.trim()) leftOut[n.trim()] = true;
-            });
-          });
-        });
-        var leftOutNames = Object.keys(leftOut);
-        var withoutWords = leftOutNames.length ? ', without the ' + escHtml(leftOutNames.join(', ')) : '';
-        if (leftOutNames.length) {
-          slot('hist-desc').insertAdjacentHTML('beforeend',
-            ' That reference leaves out the ' + escHtml(leftOutNames.join(', '))
-            + ', where no ' + named + ' can be.');
-        }
-        var key = function(swatch, words) {
-          return '<span class="d-inline-flex align-items-center gap-1">' + swatch + words + '</span>';
-        };
-        slot('hist-legend').innerHTML = '<div class="chart-legend">'
-          + (facets.many ? facets.values.map(function(v) {
-              return key(dotHtml(gColor(v)), escHtml(v));
-            }).join('') : '')
-          + key('<span style="display:inline-block;width:20px;border-top:2px dotted ' + CS.ink3 + '"></span>',
-                'every voxel of the ' + escHtml(noun()) + withoutWords) + '</div>';
-      }
-      if (unbinnable.length) {
-        var trouble = document.createElement('div');
-        trouble.className = 'chart-note';
-        trouble.innerHTML = 'No distribution could be drawn to '
-          + unbinnable.map(dataName).join(', ')
-          + ': the recorded histograms for it are all at one distance, so there is no range '
-          + 'to bin over.';
-        dhEl.appendChild(trouble);
-      }
-    }
-
-    // Free exploration.
-    var axisCols = correlationAxisCols(rows);
-    if (axisCols.length >= 2) {
-      reveal('corr-label'); reveal('corr-desc');
-      renderCorrelation(slot('corr'), rows, ent, color, {
-        axisCols: axisCols, facets: facets
-      });
-    }
-  });
-
-  // Whole-structure masks: one shape, measured once per object.
-  showMasks.forEach(function(ent) {
-    var mRows = entRows.filter(function(r) {
-      return r.entity_name === ent && r.entity_kind === 'mask';
-    });
-    var color = entColor(ent);
-    var named = dataName(ent);
-    var maskFacets = facetsOf(mRows);
-    var block = document.createElement('div');
-    block.className = 'entity-block';
-    block.dataset.entity = ent;
-    block.style.borderLeftColor = color;
-    block.innerHTML = '<div class="entity-title"><span>' + named + '</span>'
-        + '<span class="cs-chip cs-chip-mask">mask</span></div>'
-      + '<div class="subsection-label">How big and what shape is the whole ' + named + '?</div>'
-      + '<p class="subsection-desc">A mask has no instances to distribute, so this is one'
-        + ' measurement per ' + noun() + '.</p>'
-      + '<div class="charts-row" data-slot="mask"></div>'
-      + '<div class="subsection-label">What does each ' + named + ' look like?</div>'
-      + '<p class="subsection-desc">The shape behind each measurement above, one card per '
-        + noun() + ', with the value under it. Click one to look at it properly.</p>'
-      + '<div data-slot="mask-gallery"></div>';
-    container.appendChild(block);
-    galleryOrPointer(block.querySelector('[data-slot="mask-gallery"]'), ent, 'file');
-    if (!mRows.length) return;
-    var mkEl = block.querySelector('[data-slot="mask"]');
-
-    [
-      { col:terms.total, label:terms.word.charAt(0).toUpperCase() + terms.word.slice(1),
-        unit:terms.unit },
-      { col:terms.boundary, label:terms.boundaryLabel.replace(/ \(.*\)$/, ''),
-        unit:terms.boundaryUnit },
-      { col:terms.round, label:terms.roundLabel, unit:'' },
-      { col:'aspect_ratio_major_minor', label:'Aspect ratio', unit:'' },
-      { col:'polar_dist', label:'Distance from ' + noun() + ' centre', unit:U.len }
-    ].forEach(function(m) {
-      if (!hasValue(mRows, m.col)) return;
-      distributionPanel(mkEl, {
-        series: maskFacets.valuesOf(mRows, m.col, { name: ent, color: color }),
-        title: panelTitle(ent, m.label.toLowerCase()), unit: m.unit || null,
-        help: metricHelp(m.col), noun: noun(), width: 280,
-        explain: structureSpec(ent),
-        showFacetTicks: !maskFacets.many
-      });
+/** Size and shape: one panel per measurement of the structure's instances. */
+function drawSizeAndShape(part) {
+  var ent = part.ent, rows = part.rows, facets = part.facets, fallback = part.fallback, slot = part.slot;
+  var mcEl = slot('metrics');
+  nonDistMetricCols(rows).forEach(function(metric) {
+    distributionPanel(mcEl, {
+      series: facets.valuesOf(rows, metric, fallback),
+      title: panelTitle(ent, axisColLabel(metric)),
+      unit: axisColUnit(metric) || null,
+      help: metricHelp(metric, 'instance_'),
+      noun: ent,
+      explain: metricSpec(ent, metric),
+      showFacetTicks: !facets.many
     });
   });
+}
 
-  if (!showLabels.length && !showMasks.length) {
-    container.innerHTML = '<div class="text-muted small">No structure matches the current'
-      + ' filters.</div>';
+/** How far each instance is from the other structures. */
+function drawDistances(part) {
+  var ent = part.ent, rows = part.rows, facets = part.facets, fallback = part.fallback, dCols = part.dCols, slot = part.slot, reveal = part.reveal;
+  if (dCols.length) {
+    reveal('dist-label'); reveal('dist-desc');
+    var dcEl = slot('dist');
+    orderDistDims(dCols).forEach(function(col) {
+      var title = distColLabel(col);
+      distributionPanel(dcEl, {
+        series: facets.valuesOf(rows, col, fallback),
+        title: panelTitle(ent, 'to ' + title), unit: U.len,
+        noun: ent, showFacetTicks: !facets.many,
+        explain: distanceSpec(ent, col)
+      });
+    });
   }
 }
+
+/** The distance of the ends, for structures with ends. */
+function drawEndDistances(part) {
+  var ent = part.ent, rows = part.rows, facets = part.facets, fallback = part.fallback, slot = part.slot, reveal = part.reveal;
+  var eCols = endDistCols(rows);
+  if (eCols.length) {
+    reveal('end-label'); reveal('end-desc');
+    var ecEl = slot('end');
+    orderDistDims(eCols).forEach(function(col) {
+      var endTarget = col.replace(/^distance_to_/, '').replace(/_end$/, '');
+      distributionPanel(ecEl, {
+        series: facets.valuesOf(rows, col, fallback),
+        title: panelTitle(ent, 'end to ' + endTarget.replace(/_/g, ' ')), unit: U.len,
+        noun: ent, showFacetTicks: !facets.many,
+        explain: distanceSpec(ent, col)
+      });
+    });
+  }
+}
+
+/** Whether an instance is close to two structures at once. */
+function drawDistancePairs(part) {
+  var ent = part.ent, rows = part.rows, facets = part.facets, fallback = part.fallback, slot = part.slot, reveal = part.reveal;
+  var d2cols = scatterDistCols(rows);
+  if (d2cols.length >= 2) {
+    reveal('both-label'); reveal('both-desc');
+    var dims = orderDistDims(d2cols);
+    pairPanels(slot('both'), {
+      series: facets.split(rows, fallback), dims: dims, noun: ent, entity: ent,
+      allMean: dims.every(function(c){ return /_mean$/.test(c); })
+    });
+  }
+}
+
+/** Connected to a structure within a distance the reader sets. */
+function drawConnected(part) {
+  var ent = part.ent, rows = part.rows, facets = part.facets, slot = part.slot, reveal = part.reveal;
+  var cCols = part.dCols.filter(function(c){ return c !== 'distance_to_closest_same_type'; });
+  if (cCols.length) {
+    reveal('connect-label'); reveal('connect-desc');
+    renderConnected(slot('connect'), rows, ent, cCols, facets);
+  }
+}
+
+/** The share of the structure's body near another structure, against the same distances over the whole object. */
+function drawBodyHistograms(part) {
+  var ent = part.ent, rows = part.rows, color = part.color, named = part.named, facets = part.facets, fallback = part.fallback, slot = part.slot, reveal = part.reveal;
+  var allObjects = uniq(rows.map(function(r){ return r.object_id; }));
+  var objectsOf = {}, rowsOf = {};
+  facets.split(rows, fallback).forEach(function(f) {
+    objectsOf[f.name] = uniq(f.rows.map(function(r){ return r.object_id; }));
+    rowsOf[f.name] = f.rows;
+  });
+  var hTargets = histTargets(rows);
+  if (!hTargets.length && part.dCols.length) {
+    // Not recorded in this run; say so.
+    reveal('hist-label'); reveal('hist-desc');
+    slot('hist-desc').innerHTML =
+      'Distance histograms were not recorded in this run. Re-run with'
+      + ' <code>--distance-histograms</code>.';
+  }
+  if (hTargets.length) {
+    reveal('hist-label'); reveal('hist-desc');
+    var dhEl = slot('hist');
+    var unbinnable = [];
+    var drewChance = false;
+    hTargets.forEach(function(target) {
+      var el = chartCell(dhEl);
+      var histEl = document.createElement('div');
+      el.appendChild(histEl);
+      // One grid for all facets, wide enough for the chance distribution, which reaches further than any population.
+      var measuredSpan = histSpan(rows, target);
+      var span = spanUnion(measuredSpan,
+                           histSpan(chanceRows(allObjects, target), target));
+      var traces = [];
+      // The same distances over the whole object, dotted.
+      var addChance = function(objects, name, colour) {
+        var curve = chanceCurve(objects, target, span);
+        if (!curve) return;
+        drewChance = true;
+        traces.push({ type:'scatter', mode:'lines', name:name + ' (chance)',
+          x:curve.centers, y:curve.density,
+          line:{color:colour, width:1.5, dash:'dot', shape:'hv'},
+          hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>anywhere in ' + name + '</extra>' });
+      };
+      if (facets.many) {
+        facets.values.forEach(function(v) {
+          var agg = aggregateHistograms(
+            rows.filter(function(r){ return r[facets.key] === v; }), target, 30, span);
+          if (!agg) return;
+          traces.push({ type:'scatter', mode:'lines', name:facets.labelOf(v),
+            x:agg.centers, y:agg.density, line:{color:gColor(v), width:2, shape:'hv'},
+            hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>' + v + '</extra>' });
+          addChance(objectsOf[String(v)], String(v), gColor(v));
+        });
+      } else {
+        var agg = aggregateHistograms(rows, target, 30, span);
+        if (agg) {
+          traces.push({ type:'scatter', mode:'lines', name:ent, fill:'tozeroy',
+            x:agg.centers, y:agg.density, line:{color:color, width:2, shape:'hv'},
+            fillcolor: withAlpha(color, 0.22),
+            hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra></extra>' });
+          addChance(allObjects, noun(), CS.ink3);
+        }
+      }
+      if (!traces.length) {
+        // The column exists but cannot be binned; say so.
+        unbinnable.push(target);
+        el.remove();
+        return;
+      }
+      drawPlot(histEl, traces, {
+        margin:{l:54,r:6,t:36,b:50}, height:270,
+        title:{text:ent + ' body to ' + target + ', every voxel'},
+        xaxis:{title:'distance to ' + target + ' (' + U.len + ')', rangemode:'tozero'},
+        yaxis:{title:'voxel density', rangemode:'tozero'},
+        showlegend:false   // facets are named by the block's shared legend
+      });
+    });
+    if (drewChance) {
+      // Ground excluded with --baseline-exclude is not in the dotted distribution; name those structures.
+      var leftOut = {};
+      hTargets.forEach(function(t) {
+        chanceRows(allObjects, t).forEach(function(r) {
+          String(r.chance_excluded || '').split(',').forEach(function(n) {
+            if (n.trim()) leftOut[n.trim()] = true;
+          });
+        });
+      });
+      var leftOutNames = Object.keys(leftOut);
+      var withoutWords = leftOutNames.length ? ', without the ' + escHtml(leftOutNames.join(', ')) : '';
+      if (leftOutNames.length) {
+        slot('hist-desc').insertAdjacentHTML('beforeend',
+          ' That reference leaves out the ' + escHtml(leftOutNames.join(', '))
+          + ', where no ' + named + ' can be.');
+      }
+      var key = function(swatch, words) {
+        return '<span class="d-inline-flex align-items-center gap-1">' + swatch + words + '</span>';
+      };
+      slot('hist-legend').innerHTML = '<div class="chart-legend">'
+        + (facets.many ? facets.values.map(function(v) {
+            return key(dotHtml(gColor(v)), escHtml(v));
+          }).join('') : '')
+        + key('<span style="display:inline-block;width:20px;border-top:2px dotted ' + CS.ink3 + '"></span>',
+              'every voxel of the ' + escHtml(noun()) + withoutWords) + '</div>';
+    }
+    if (unbinnable.length) {
+      var trouble = document.createElement('div');
+      trouble.className = 'chart-note';
+      trouble.innerHTML = 'No distribution could be drawn to '
+        + unbinnable.map(dataName).join(', ')
+        + ': the recorded histograms for it are all at one distance, so there is no range '
+        + 'to bin over.';
+      dhEl.appendChild(trouble);
+    }
+  }
+}
+
+/** Free exploration: any two measurements of the instances against each other. */
+function drawCorrelation(part) {
+  var rows = part.rows, ent = part.ent, color = part.color, facets = part.facets, slot = part.slot, reveal = part.reveal;
+  var axisCols = correlationAxisCols(rows);
+  if (axisCols.length >= 2) {
+    reveal('corr-label'); reveal('corr-desc');
+    renderCorrelation(slot('corr'), rows, ent, color, {
+      axisCols: axisCols, facets: facets
+    });
+  }
+}
+
+/** A whole-structure mask: one shape, measured once per object. */
+function renderMaskStructure(container, ent, mRows, terms) {
+  var color = entColor(ent);
+  var named = dataName(ent);
+  var maskFacets = facetsOf(mRows);
+  var block = document.createElement('div');
+  block.className = 'entity-block';
+  block.dataset.entity = ent;
+  block.style.borderLeftColor = color;
+  block.innerHTML = '<div class="entity-title"><span>' + named + '</span>'
+      + '<span class="cs-chip cs-chip-mask">mask</span></div>'
+    + '<div class="subsection-label">How big and what shape is the whole ' + named + '?</div>'
+    + '<p class="subsection-desc">A mask has no instances to distribute, so this is one'
+      + ' measurement per ' + noun() + '.</p>'
+    + '<div class="charts-row" data-slot="mask"></div>'
+    + '<div class="subsection-label">What does each ' + named + ' look like?</div>'
+    + '<p class="subsection-desc">The shape behind each measurement above, one card per '
+      + noun() + ', with the value under it. Click one to look at it properly.</p>'
+    + '<div data-slot="mask-gallery"></div>';
+  container.appendChild(block);
+  galleryOrPointer(block.querySelector('[data-slot="mask-gallery"]'), ent, 'file');
+  if (!mRows.length) return;
+  var mkEl = block.querySelector('[data-slot="mask"]');
+
+  [
+    { col:terms.total, label:terms.word.charAt(0).toUpperCase() + terms.word.slice(1),
+      unit:terms.unit },
+    { col:terms.boundary, label:terms.boundaryLabel.replace(/ \(.*\)$/, ''),
+      unit:terms.boundaryUnit },
+    { col:terms.round, label:terms.roundLabel, unit:'' },
+    { col:'aspect_ratio_major_minor', label:'Aspect ratio', unit:'' },
+    { col:'polar_dist', label:'Distance from ' + noun() + ' centre', unit:U.len }
+  ].forEach(function(m) {
+    if (!hasValue(mRows, m.col)) return;
+    distributionPanel(mkEl, {
+      series: maskFacets.valuesOf(mRows, m.col, { name: ent, color: color }),
+      title: panelTitle(ent, m.label.toLowerCase()), unit: m.unit || null,
+      help: metricHelp(m.col), noun: noun(), width: 280,
+      explain: structureSpec(ent),
+      showFacetTicks: !maskFacets.many
+    });
+  });
+}
+
 
 /** What the panels in this block are showing, given the style and the faceting. */
 function panelStyleSentence(ent) {
