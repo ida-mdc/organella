@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -27,46 +28,65 @@ def declared_entities(named: Mapping[str, str], instances: str | None, mask_name
     return {name: ({"array": array, "kind": kinds[name]} if name in kinds else array) for name, array in named.items()}
 
 
-def cut_cells(store: str, out_dir: Path, *, source: str | None = None, entities: Mapping[str, str], instances: str | None = None,
-              mask_names: str | None = None, membrane: str, seed: str, outside: str | None = None, scale: str,
-              mask_scale: str | None = None, object_name: str = "cell", min_seed_um3: float = 40.0,
-              max_membrane_um: float | None = None, prefix: str = "cell", wall_voxels: int = 3, drop_edge: bool = False,
-              say: Callable[[str], None] = lambda _: None) -> list[Cell]:
+@dataclass(frozen=True)
+class CutSpec:
+    """Which arrays of a store the cells are cut from, at which scales, and how they are told apart."""
+
+    entities: Mapping[str, str]            # structure name -> array, measured in every cell
+    membrane: str
+    seed: str
+    scale: str                             # the cells are measured at this level
+    instances: str | None = None           # NAME,NAME of the entities that are label images
+    mask_names: str | None = None          # NAME,NAME of the entities that are one region each
+    outside: str | None = None
+    source: str | None = None              # recorded in each manifest, never read
+    mask_scale: str | None = None          # the cells are found at this level; default ``scale``
+    object_name: str = "cell"
+    prefix: str = "cell"
+    min_seed_um3: float = 40.0
+    wall_voxels: int = 3
+    max_membrane_um: float | None = None   # None for no limit
+    drop_edge: bool = False
+
+
+def cut_cells(store: str, out_dir: Path, spec: CutSpec, say: Callable[[str], None] = lambda _: None) -> list[Cell]:
     """Cut the cells of a chunked volume apart, one object folder each (a manifest and a mask).
 
-    The three label arrays are downloaded at ``mask_scale``, which has to fit in memory.
-    ``max_membrane_um`` is None for no limit. ``say`` gets one progress line at a time.
+    The three label arrays are downloaded at ``spec.mask_scale``, which has to fit in memory. ``say`` gets one progress line at a time.
     """
     if "://" not in store and not Path(store).exists():
         raise FileNotFoundError(f"No N5 or Zarr store at {store}.")
     # Array paths without surrounding slashes, as a store lists them.
-    membrane, seed = (_array_path(a) for a in (membrane, seed))
-    source = _array_path(source) if source else None
-    outside = _array_path(outside) if outside else None
-    declared = declared_entities({name: _array_path(array) for name, array in entities.items()}, instances, mask_names)
-    coarse = mask_scale or scale
-    read = lambda array, level: open_store_array(store, f"{array}/{level}").compute()
+    membrane, seed = _array_path(spec.membrane), _array_path(spec.seed)
+    outside = _array_path(spec.outside) if spec.outside else None
+    declared = declared_entities({name: _array_path(array) for name, array in spec.entities.items()}, spec.instances, spec.mask_names)
+    coarse = spec.mask_scale or spec.scale
     coarse_voxel = voxel_size_from_store(store, f"{seed}/{coarse}")
-    # The working scale's voxel size and shape are those of the first structure measured: the raw image is not needed.
-    first = next(iter(declared.values()))
-    reference = first["array"] if isinstance(first, dict) else first
-    work_voxel = voxel_size_from_store(store, f"{reference}/{scale}")
+    work_voxel, work_shape = _working_grid(store, declared, spec.scale)
     if coarse_voxel is None or work_voxel is None:
         raise ValueError("the arrays carry no voxel size (a 'transform' attribute) to cut cells at")
-    work_shape = open_store_array(store, f"{reference}/{scale}").shape
     say(f"reading {membrane}, {seed}" + (f", {outside}" if outside else "") + f" at {coarse} ({coarse_voxel.size[1] * 1000:.0f} nm)")
-    labels = derive_cell_labels(read(membrane, coarse), read(outside, coarse) if outside else None, read(seed, coarse),
-                                coarse_voxel.size, min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um)
-    found = cells_at_scale(labels, coarse_voxel.size, work_voxel.size, work_shape, drop_edge=drop_edge)
+    read = lambda array: open_store_array(store, f"{array}/{coarse}").compute()
+    labels = derive_cell_labels(read(membrane), read(outside) if outside else None, read(seed), coarse_voxel.size,
+                                min_seed_um3=spec.min_seed_um3, wall_voxels=spec.wall_voxels, max_membrane_um=spec.max_membrane_um)
+    found = cells_at_scale(labels, coarse_voxel.size, work_voxel.size, work_shape, drop_edge=spec.drop_edge)
     if not found:
-        raise ValueError(f"No cell found: no {seed} blob of at least {min_seed_um3:g} µm³. "
+        raise ValueError(f"No cell found: no {seed} blob of at least {spec.min_seed_um3:g} µm³. "
                          "Lower --min-seed-um3 or check the three arrays have the same crop.")
-    derived = {"membrane": membrane, "outside": outside, "seed": seed, "mask_scale": coarse, "min_seed_um3": min_seed_um3,
-               "wall_voxels": wall_voxels, "max_membrane_um": max_membrane_um, "method": "organella.cells.derive_cell_labels"}
+    derived = {"membrane": membrane, "outside": outside, "seed": seed, "mask_scale": coarse, "min_seed_um3": spec.min_seed_um3,
+               "wall_voxels": spec.wall_voxels, "max_membrane_um": spec.max_membrane_um, "method": "organella.cells.derive_cell_labels"}
+    source = _array_path(spec.source) if spec.source else None
     for cell in found:
-        folder = write_cell_folder(out_dir / f"{prefix}_{cell.number:02d}", cell, store=store, scale=scale, source=source,
-                                   entities=declared, object_name=object_name, derived_from=derived)
+        folder = write_cell_folder(out_dir / f"{spec.prefix}_{cell.number:02d}", cell, store=store, scale=spec.scale, source=source,
+                                   entities=declared, object_name=spec.object_name, derived_from=derived)
         say(f"{folder.name}: {cell.volume_um3:8.0f} µm³  window {box_string(cell.window)}"
             + (f"  cut off at {cell.touches_edge}" if cell.touches_edge else "  whole"))
     say(f"{len(found)} cell(s) -> {out_dir}")
     return found
+
+
+def _working_grid(store: str, declared: Mapping[str, str | dict], scale: str):
+    """The voxel size and shape the cells are measured on: those of the first structure, since the raw image is not needed."""
+    first = next(iter(declared.values()))
+    reference = first["array"] if isinstance(first, dict) else first
+    return voxel_size_from_store(store, f"{reference}/{scale}"), open_store_array(store, f"{reference}/{scale}").shape

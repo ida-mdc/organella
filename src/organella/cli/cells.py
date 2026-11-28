@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from organella.cells.cut import cut_cells
+from organella.cells.cut import CutSpec, cut_cells
 from organella.cli.group import UserError, main
 
 
@@ -41,11 +41,11 @@ def cells_command(store, out_dir, source, entities, instances, mask_names, membr
         if not separator or not key.strip() or not array.strip():
             raise click.ClickException(f"--entity needs NAME=ARRAY, got {item!r}")
         named[key.strip()] = array.strip()
+    spec = CutSpec(entities=named, membrane=membrane, seed=seed, scale=scale, instances=instances, mask_names=mask_names,
+                   outside=outside, source=source, mask_scale=mask_scale, object_name=object_name, prefix=prefix,
+                   min_seed_um3=min_seed_um3, wall_voxels=wall_voxels, max_membrane_um=max_membrane_um or None,   # 0 is no limit
+                   drop_edge=drop_edge)
     try:
-        # --max-membrane-um 0 is off.
-        cut_cells(store, out_dir, source=source, entities=named, instances=instances, mask_names=mask_names, membrane=membrane,
-                  seed=seed, outside=outside, scale=scale, mask_scale=mask_scale, object_name=object_name,
-                  min_seed_um3=min_seed_um3, max_membrane_um=max_membrane_um or None,
-                  prefix=prefix, wall_voxels=wall_voxels, drop_edge=drop_edge, say=click.echo)
+        cut_cells(store, out_dir, spec, say=click.echo)
     except (ValueError, FileNotFoundError) as error:
         raise UserError(str(error)) from error

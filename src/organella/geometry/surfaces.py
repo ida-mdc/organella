@@ -106,6 +106,97 @@ def _grown(stride: int, first: int, finest: float) -> float:
     return 0.5 * (stride - first) * finest
 
 
+class _SurfaceField:
+    """The field a mask is meshed from: inside minus outside distance at the voxel boundary, smoothed, with where its voxels sit in space."""
+
+    def __init__(self, binary: np.ndarray, origin_zyx: Sequence[int], voxel_edge: Sequence[float], smooth_sigma: float | Sequence[float],
+                 step_size: int, level: float | None) -> None:
+        self.spacing = tuple(float(v) for v in voxel_edge)
+        self.finest, coarsest = min(self.spacing), max(self.spacing)
+        # One sigma is in the finest voxel: the same blur in µm along every axis. Three are each in voxels of their axis.
+        if isinstance(smooth_sigma, (int, float)):
+            sigma_phys = (max(0.0, float(smooth_sigma)) * self.finest,) * len(self.spacing)
+        else:
+            sigma_phys = tuple(max(0.0, float(v)) * s for v, s in zip(smooth_sigma, self.spacing))
+        # Padded with background so the field settles to "outside" before the border.
+        self.pads = tuple(1 if su <= 0 else int(math.ceil(3.0 * su / s)) + 1 for su, s in zip(sigma_phys, self.spacing))
+        padded = np.pad(binary.astype(bool), [(p, p) for p in self.pads])
+        inside = _distance_to_background(padded, self.spacing)
+        self.values = inside - _distance_to_background(~padded, self.spacing)
+        # Limit the kernel to half the inscribed radius and the step to the radius.
+        radius_phys = float(inside.max())
+        sigma_phys = tuple(min(su, radius_phys / 2.0) for su in sigma_phys)
+        self.first_step = max(1, min(step_size, int(radius_phys / coarsest) - 1))
+        if any(su > 0 for su in sigma_phys):
+            self.values = gaussian_filter(self.values, sigma=tuple(su / s for su, s in zip(sigma_phys, self.spacing)))
+        self.iso = 0.0 if level is None else level
+        self.origin = np.asarray(origin_zyx)
+
+    def room_for(self, stride: int, voxels: int) -> bool:
+        """Whether the field is wider than ``voxels`` steps of ``stride`` along every axis."""
+        return min(self.values.shape) > voxels * stride
+
+    def mesh(self, stride: int, grow: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        """The surface sampled every ``stride`` voxels, ``grow`` µm outside the field's zero level, as (vertices in µm x, y, z, faces)."""
+        iso = self.iso - grow
+        if grow > 0:
+            # A rim of "outside" one step wide closes a surface that reaches the array's edge.
+            rim = stride
+            grid = np.pad(self.values, rim, mode="constant", constant_values=min(float(self.values.min()), iso) - 1.0)
+        else:
+            rim, grid = 0, self.values
+        vertices, faces, _, _ = marching_cubes(grid, level=iso, step_size=stride)
+        vertices = vertices - np.asarray(self.pads) - rim
+        oz, oy, ox = self.origin
+        sz, sy, sx = self.spacing
+        xyz = np.column_stack([(vertices[:, 2] + ox) * sx, (vertices[:, 1] + oy) * sy, (vertices[:, 0] + oz) * sz]).astype(np.float32)
+        return xyz, faces
+
+    def grown(self, stride: int) -> float:
+        """How far outside the surface a level at ``stride`` is taken when it falls apart on the true surface."""
+        return _grown(stride, self.first_step, self.finest)
+
+
+def _finest_mesh(field: _SurfaceField, target_reduction: float, max_vertices: int) -> tuple[np.ndarray, np.ndarray, int]:
+    """The mesh the object is drawn with, and the step it was sampled at."""
+    step = field.first_step
+    xyz, faces = field.mesh(step)
+    # Decimating a big mask takes minutes (10 million vertices, one thread). A grid twice as wide gives a quarter of the vertices in seconds.
+    # A surface past RAW_VERTICES is sampled at the next step up, a little outside, and is not decimated.
+    while len(xyz) > RAW_VERTICES and field.room_for(step, 16):
+        step *= 2
+        xyz, faces = field.mesh(step, field.grown(step))
+    if target_reduction > 0 and step == field.first_step and len(faces) > MIN_FACES_TO_SIMPLIFY:
+        xyz, faces = decimated(xyz, faces, target_reduction, agg=DECIMATION_AGGRESSION)
+    if max_vertices and len(xyz) > max_vertices and len(faces) > MIN_FACES_TO_SIMPLIFY:
+        xyz, faces = decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
+    return xyz, faces, step
+
+
+def _coarser_meshes(field: _SurfaceField, finest: tuple[np.ndarray, np.ndarray], step: int, count: int,
+                    coarsest_vertices: int) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Up to ``count`` meshes, each sampled on a grid twice as wide as the one before, until one has ``coarsest_vertices`` or fewer."""
+    xyz, faces = finest
+    finest_pieces = pieces(xyz, faces)
+    levels, previous, stride = [], len(xyz), step
+    while len(levels) < count and previous > coarsest_vertices and field.room_for(stride, 8):
+        stride *= 2
+        try:
+            # Not decimated: collapsing thin sheets leaves folds and needles.
+            # The level is the field's zero level; only when it falls apart is it taken a little outside.
+            cx, cf = field.mesh(stride)
+            if pieces(cx, cf) > MAX_PIECES_GROWTH * finest_pieces + PIECES_SLACK:
+                cx, cf = field.mesh(stride, field.grown(stride))
+        except _MESHING_ERRORS as error:   # a level the field cannot give (nothing left at this step) ends the ladder
+            log.warning("no coarser mesh at step %d (%s)", stride, error)
+            break
+        if len(cx) < 4 or len(cx) >= previous * 0.7:
+            continue
+        levels.append((cx, cf.astype(np.uint32)))
+        previous = len(cx)
+    return levels
+
+
 def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_edge: Sequence[float], step_size: int = 1,
                          smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
@@ -120,80 +211,15 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_ed
     if binary.sum() < 8:
         return b"", []
     try:
-        spacing = tuple(float(v) for v in voxel_edge)
-        finest, coarsest = min(spacing), max(spacing)
-        # One sigma is in the finest voxel: the same blur in µm along every axis. Three are each in voxels of their axis.
-        if isinstance(smooth_sigma, (int, float)):
-            sigma_phys = (max(0.0, float(smooth_sigma)) * finest,) * len(spacing)
-        else:
-            sigma_phys = tuple(max(0.0, float(v)) * s for v, s in zip(smooth_sigma, spacing))
-        # Padded with background so the field settles to "outside" before the border.
-        pads = tuple(1 if su <= 0 else int(math.ceil(3.0 * su / s)) + 1 for su, s in zip(sigma_phys, spacing))
-        padded = np.pad(binary.astype(bool), [(p, p) for p in pads])
-        inside = _distance_to_background(padded, spacing)
-        field = inside - _distance_to_background(~padded, spacing)
-        # Limit the kernel to half the inscribed radius and the step to the radius.
-        radius_phys = float(inside.max())
-        del inside, padded
-        sigma_phys = tuple(min(su, radius_phys / 2.0) for su in sigma_phys)
-        step = max(1, min(step_size, int(radius_phys / coarsest) - 1))
-        if any(su > 0 for su in sigma_phys):
-            field = gaussian_filter(field, sigma=tuple(su / s for su, s in zip(sigma_phys, spacing)))
-        base = 0.0 if level is None else level
-        origin = np.asarray(origin_zyx)
-
-        def mesh_at(stride: int, grow: float) -> tuple[np.ndarray, np.ndarray]:
-            iso = base - grow
-            if grow > 0:
-                # A rim of "outside" one step wide closes a surface that reaches the array's edge.
-                rim = stride
-                grid = np.pad(field, rim, mode="constant", constant_values=min(float(field.min()), iso) - 1.0)
-            else:
-                rim, grid = 0, field
-            vertices, faces, _, _ = marching_cubes(grid, level=iso, step_size=stride)
-            vertices = vertices - np.asarray(pads) - rim
-            oz, oy, ox = origin
-            sz, sy, sx = spacing
-            xyz = np.column_stack([(vertices[:, 2] + ox) * sx, (vertices[:, 1] + oy) * sy,
-                                   (vertices[:, 0] + oz) * sz]).astype(np.float32)
-            return xyz, faces
-
-        first = step
-        xyz, faces = mesh_at(step, 0.0)
-        # Decimating a big mask takes minutes (10 million vertices, one thread). A grid twice as wide gives a quarter of the vertices in seconds.
-        # A surface past RAW_VERTICES is sampled at the next step up, a little outside, and is not decimated.
-        while len(xyz) > RAW_VERTICES and min(field.shape) > 16 * step:
-            step *= 2
-            xyz, faces = mesh_at(step, _grown(step, first, finest))
-        decimating = target_reduction > 0 and step == first
-        if decimating and len(faces) > MIN_FACES_TO_SIMPLIFY:
-            xyz, faces = decimated(xyz, faces, target_reduction, agg=DECIMATION_AGGRESSION)
-        if max_vertices and len(xyz) > max_vertices and len(faces) > MIN_FACES_TO_SIMPLIFY:
-            xyz, faces = decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
+        field = _SurfaceField(binary, origin_zyx, voxel_edge, smooth_sigma, step_size, level)
+        xyz, faces, step = _finest_mesh(field, target_reduction, max_vertices)
         payload = quantised_payload(xyz, faces.astype(np.uint32))
     except _MESHING_ERRORS as error:   # marching cubes and the distance transform refuse a speck that encloses no surface
         log.warning("meshing failed (%s); emitting no geometry", error)
         return b"", []
-    finest_pieces = pieces(xyz, faces)
-    levels, previous, stride = [], len(xyz), step
-    if previous < min_vertices:
-        coarser = 0
-    while len(levels) < coarser and previous > coarsest_vertices and min(field.shape) > 4 * stride * 2:
-        stride *= 2
-        try:
-            # Not decimated: collapsing thin sheets leaves folds and needles.
-            # The level is the field's zero level; only when it falls apart is it taken a little outside.
-            cx, cf = mesh_at(stride, 0.0)
-            if pieces(cx, cf) > MAX_PIECES_GROWTH * finest_pieces + PIECES_SLACK:
-                cx, cf = mesh_at(stride, _grown(stride, first, finest))
-        except _MESHING_ERRORS as error:   # a level the field cannot give (nothing left at this step) ends the ladder
-            log.warning("no coarser mesh at step %d (%s)", stride, error)
-            break
-        if len(cx) < 4 or len(cx) >= previous * 0.7:
-            continue
-        levels.append((cx, cf.astype(np.uint32)))
-        previous = len(cx)
-    return payload, levels
+    if len(xyz) < min_vertices:
+        return payload, []
+    return payload, _coarser_meshes(field, (xyz, faces), step, coarser, coarsest_vertices)
 
 
 def generate_outline(binary: np.ndarray, origin_yx: Sequence[int], voxel_edge: Sequence[float]) -> bytes:

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import zarr
 
-from organella.cells.cut import cut_cells, declared_entities
+from organella.cells.cut import CutSpec, cut_cells, declared_entities
 from organella.cells.derive import cells_at_scale, derive_cell_labels
 from organella.sources import open_source
 from click.testing import CliRunner
@@ -67,8 +67,9 @@ def test_cut_cells_write_openable_folders(tmp_path):
         array = root.create_array(f"{path}/s0", data=data, chunks=(12, 20, 40))
         array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [100.0] * 3, "units": ["nm"] * 3}
     say = []
-    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", source="em", entities={"mito": "labels/mito"},
-                      membrane="labels/pm", seed="labels/nuc", scale="s0", min_seed_um3=0.1, wall_voxels=1, prefix="vol", say=say.append)
+    spec = CutSpec(entities={"mito": "labels/mito"}, membrane="labels/pm", seed="labels/nuc", scale="s0", source="em",
+                   min_seed_um3=0.1, wall_voxels=1, prefix="vol")
+    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec, say.append)
     assert [c.number for c in cells] == [1, 2] and sorted(p.name for p in (tmp_path / "cells").iterdir()) == ["vol_01", "vol_02"]
     manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
     assert manifest["object_mask"] == "cell" and manifest["derived"]["touches_volume_edge"] == "z" and manifest["scale"] == "s0"
@@ -79,10 +80,8 @@ def test_cut_cells_write_openable_folders(tmp_path):
 
 
 def test_cells_command_passes_every_option(monkeypatch, tmp_path):
-
-
     seen = {}
-    monkeypatch.setattr(command, "cut_cells", lambda *args, **options: seen.update(options) or [])
+    monkeypatch.setattr(command, "cut_cells", lambda store, out_dir, spec, say=None: seen.update(vars(spec)) or [])
     result = CliRunner().invoke(main, ["cells", "s.n5", str(tmp_path), "--source", "em/x", "--entity", "mito=labels/mito",
                                        "--membrane", "labels/pm", "--seed", "labels/nuc", "--scale", "s3",
                                        "--prefix", "zz", "--wall-voxels", "7"])
@@ -96,7 +95,8 @@ def test_cut_cells_without_a_source_array(tmp_path):
     for path, data in (("labels/pm", membrane), ("labels/nuc", nuclei), ("labels/mito", nuclei.astype(np.uint16))):
         array = root.create_array(f"{path}/s0", data=data, chunks=(12, 20, 40))
         array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [100.0] * 3, "units": ["nm"] * 3}
-    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", entities={"mito": "labels/mito"}, membrane="labels/pm",
-                      seed="labels/nuc", scale="s0", min_seed_um3=0.1, wall_voxels=1, prefix="vol")
+    spec = CutSpec(entities={"mito": "labels/mito"}, membrane="labels/pm", seed="labels/nuc", scale="s0", min_seed_um3=0.1,
+                   wall_voxels=1, prefix="vol")
+    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec)
     manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
     assert [c.number for c in cells] == [1, 2] and "source" not in manifest

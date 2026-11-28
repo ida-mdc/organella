@@ -74,35 +74,8 @@ def prune_spurs(skeleton, factor: float):
         neighbours[int(b)].add(int(a))
 
     removed: set[int] = set()
-    while True:
-        spurs = []
-        for tip in range(len(neighbours)):
-            if len(neighbours[tip]) != 1 or tip in removed:
-                continue
-            path, previous, here, length = [tip], None, tip, 0.0
-            while len(neighbours[here]) <= 2:
-                step = [n for n in neighbours[here] if n != previous]
-                if not step:
-                    break
-                previous, here = here, step[0]
-                length += float(np.linalg.norm(pos[here] - pos[previous]))
-                path.append(here)
-            if len(neighbours[here]) >= 3 and length < factor * radius[here]:
-                spurs.append((length, path))
-        cut = False
-        for _, path in sorted(spurs, key=lambda spur: spur[0]):
-            junction = path[-1]
-            if len(neighbours[junction]) < 3:
-                continue
-            for vertex in path[:-1]:
-                for n in neighbours[vertex]:
-                    neighbours[n].discard(vertex)
-                neighbours[vertex] = set()
-                removed.add(vertex)
-            cut = True
-        if not cut:
-            break
-
+    while _cut_shortest_spurs(neighbours, pos, radius, factor, removed):
+        pass
     if not removed:
         return skeleton
     keep = np.array([v for v in range(len(vertices)) if v not in removed])
@@ -113,6 +86,41 @@ def prune_spurs(skeleton, factor: float):
     if getattr(skeleton, "vertex_types", None) is not None:
         skeleton.vertex_types = np.asarray(skeleton.vertex_types)[keep]
     return skeleton
+
+
+def _terminal_branch(neighbours: list[set[int]], pos: np.ndarray, tip: int) -> tuple[float, list[int]]:
+    """The length of the branch from ``tip`` to the first junction (or the end of the path), and the vertices on it, junction last."""
+    path, previous, here, length = [tip], None, tip, 0.0
+    while len(neighbours[here]) <= 2:
+        step = [n for n in neighbours[here] if n != previous]
+        if not step:
+            break
+        previous, here = here, step[0]
+        length += float(np.linalg.norm(pos[here] - pos[previous]))
+        path.append(here)
+    return length, path
+
+
+def _cut_shortest_spurs(neighbours: list[set[int]], pos: np.ndarray, radius: np.ndarray, factor: float, removed: set[int]) -> bool:
+    """One round: cut every terminal branch shorter than ``factor`` radii at its junction, shortest first. Whether any was cut."""
+    spurs = []
+    for tip in range(len(neighbours)):
+        if len(neighbours[tip]) != 1 or tip in removed:
+            continue
+        length, path = _terminal_branch(neighbours, pos, tip)
+        if len(neighbours[path[-1]]) >= 3 and length < factor * radius[path[-1]]:
+            spurs.append((length, path))
+    cut = False
+    for _, path in sorted(spurs, key=lambda spur: spur[0]):
+        if len(neighbours[path[-1]]) < 3:   # an earlier cut this round left it a plain bend
+            continue
+        for vertex in path[:-1]:
+            for n in neighbours[vertex]:
+                neighbours[n].discard(vertex)
+            neighbours[vertex] = set()
+            removed.add(vertex)
+        cut = True
+    return cut
 
 
 def _branch_segments(adjacent: list[list[int]], degree: np.ndarray) -> list[list[int]]:

@@ -9,7 +9,7 @@ from typing import Sequence
 import polars as pl
 
 from organella.model import RowType, Sample
-from organella.model.source import SampleSource
+from organella.model.source import SampleRef, SampleSource
 from organella.run.geometry import GeometryWriter
 from organella.measure.protocol import Measurement
 from organella.measure.prepare import prepared
@@ -43,17 +43,7 @@ def process(
         # Kept rows are reused only if the sample's own files and the way they are read are unchanged too.
         fingerprint = settings.fingerprint(run_fingerprint, ref.signature) if ref.signature else run_fingerprint
         try:
-            kept = parts.load(ref.id, fingerprint) if parts else None
-            if kept is not None:
-                log.info("%s: reusing the rows an earlier run measured", ref.id)
-            else:
-                sample = ref.open()
-                if sample.voxel_size.unit != settings.unit:
-                    raise ValueError(f"its voxel size is in {sample.voxel_size.unit} but the run is in {settings.unit}: pass --unit {sample.voxel_size.unit}")
-                kept = _measure(sample, measurements, settings, geometry)
-                if parts:
-                    parts.save(ref.id, fingerprint, kept)
-            frames.extend(kept)
+            frames.extend(_rows_of(ref, fingerprint, measurements, settings, geometry, parts))
             seconds[ref.id] = time.time() - began
         except Exception as error:  # a failed sample is listed; the others are kept
             log.debug("%s failed", ref.id, exc_info=True)   # `-v` shows this traceback
@@ -65,6 +55,22 @@ def process(
         if parts and not failures:
             parts.discard()   # kept after a failure, for the next attempt
     return failures
+
+
+def _rows_of(ref: SampleRef, fingerprint: str, measurements: Sequence[Measurement], settings: Settings,
+             geometry: GeometryWriter | None, parts: ParquetParts | None) -> list[pl.DataFrame]:
+    """The rows of one sample: the ones an earlier run kept, or measured now and kept for the next."""
+    kept = parts.load(ref.id, fingerprint) if parts else None
+    if kept is not None:
+        log.info("%s: reusing the rows an earlier run measured", ref.id)
+        return kept
+    sample = ref.open()
+    if sample.voxel_size.unit != settings.unit:
+        raise ValueError(f"its voxel size is in {sample.voxel_size.unit} but the run is in {settings.unit}: pass --unit {sample.voxel_size.unit}")
+    rows = _measure(sample, measurements, settings, geometry)
+    if parts:
+        parts.save(ref.id, fingerprint, rows)
+    return rows
 
 
 def _measure(sample: Sample, measurements: Sequence[Measurement], settings: Settings,
