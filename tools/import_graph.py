@@ -19,6 +19,7 @@ SOURCE = Path(__file__).resolve().parent.parent / "src"
 # package of its own group or a later one. This is the rule DEVELOPING.md states.
 LAYERS = [
     ["model", "progress"],
+    ["blocks"],
     ["measure", "sources", "report"],
     ["cells", "geometry"],
     ["run"],

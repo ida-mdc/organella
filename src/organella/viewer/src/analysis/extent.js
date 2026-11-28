@@ -1,6 +1,6 @@
 // How big an object is, from the rows that say so, whichever dimensionality it was measured in, and what a batch of this dimensionality calls its size and shape.
 
-/** What a batch of this dimensionality calls its size and shape metrics. */
+/** What a batch of this dimensionality calls its size and shape metrics. The same names as `measure/columns.py` on the Python side. */
 function extentTerms() {
   return report.planar
     ? { total:'total_area', one:'area', unit:U.area, word:'area',

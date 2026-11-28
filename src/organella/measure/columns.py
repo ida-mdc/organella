@@ -1,4 +1,6 @@
-"""What the size and shape columns are called: a volume and its surface, or a plane and its outline."""
+"""What the size and shape columns are called: a volume and its surface, or a plane and its outline.
+
+The report page has the same rule in ``extentTerms`` (viewer/src/analysis/extent.js); a rename here is a rename there."""
 from __future__ import annotations
 
 

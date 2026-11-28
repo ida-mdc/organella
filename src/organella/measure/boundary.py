@@ -9,8 +9,8 @@ from dask.delayed import Delayed
 
 from organella.model.settings import Settings
 from organella.model import Kind, Sample
-from organella.measure.chunks import windowed
-from organella.measure.windows import box, over_instances
+from organella.blocks.chunks import windowed
+from organella.blocks.windows import box, over_instances
 
 
 def _crofton(window: np.ndarray, label: int | None, spacing_phys: tuple[float, ...]) -> pl.DataFrame:

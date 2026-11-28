@@ -14,8 +14,8 @@ from organella.model import Sample, Structure
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline,
                                          instance_sigma)
-from organella.measure.chunks import windowed
-from organella.measure.windows import box
+from organella.blocks.chunks import windowed
+from organella.blocks.windows import box
 
 CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
            "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",

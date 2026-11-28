@@ -11,7 +11,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from organella.model.column_descriptions import descriptions_for
+from organella.report.column_descriptions import descriptions_for
 
 FOOTER = "organella_"
 DESCRIPTIONS_KEY = FOOTER + "column_descriptions"

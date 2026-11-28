@@ -1,6 +1,6 @@
 # What every column of a report means
 
-Generated from `src/organella/model/column_descriptions.py`; the report page shows the same text under each chart. Lengths are in the unit the report's footer names (`organella_unit`, `um` unless the run said otherwise), areas in its square and volumes in its cube; the text below is written in µm, the default, and the page and the report file read it in the report's own unit.
+Generated from `src/organella/report/column_descriptions.py`; the report page shows the same text under each chart. Lengths are in the unit the report's footer names (`organella_unit`, `um` unless the run said otherwise), areas in its square and volumes in its cube; the text below is written in µm, the default, and the page and the report file read it in the report's own unit.
 
 ## Every row
 
@@ -33,7 +33,7 @@ The report table has these columns on every row.
 | `segmented_area` | Area in µm² covered by at least one structure: where structures overlap (an ER mask and the sheets inside it) it counts the overlap once, which the sum of the structures' totals does not. |
 | `segmented_volume` | Volume in µm³ covered by at least one structure: where structures overlap (an ER mask and the sheets inside it) it counts the overlap once, which the sum of the structures' totals does not. |
 | `spatial_dims` | 3 for a volume, 2 for a plane. Which size and shape metrics the object's rows carry follows from it. |
-| `pixel_size_[zyx]` | Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it. |
+| `pixel_size_[zyx]` | Physical size of one sample along this axis, in the unit of the report. Every measurement in the report is in that unit because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size overrode it. |
 | `size_[zyx]` | Extent of the analysed region along this axis, in samples. |
 
 ## Structure rows

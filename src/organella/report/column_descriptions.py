@@ -345,7 +345,7 @@ for _row, _title, _intro, _columns in SECTIONS:
 # Columns named by a pattern: one entry covers every axis. They are on the object rows.
 PATTERNS: list[tuple[str, str]] = [
     ('^pixel_size_[zyx]$',
-     'Physical size of one sample along this axis, in µm. Every measurement in the report is in µm because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size-um overrode it.'),
+     'Physical size of one sample along this axis, in the unit of the report. Every measurement in the report is in that unit because of it, so it is worth checking: it comes from the TIFF metadata unless --voxel-size overrode it.'),
     ('^size_[zyx]$',
      'Extent of the analysed region along this axis, in samples.'),
 ]
@@ -393,7 +393,7 @@ def descriptions_for(columns, noun: str | None = None, planar: bool = False, uni
 
 def metrics_markdown() -> str:
     """Every column and what it means, as the page ``docs/metrics.md``."""
-    text = ("# What every column of a report means\n\nGenerated from `src/organella/model/column_descriptions.py`; "
+    text = ("# What every column of a report means\n\nGenerated from `src/organella/report/column_descriptions.py`; "
             "the report page shows the same text under each chart. Lengths are in the unit the report's footer names (`organella_unit`, "
             "`um` unless the run said otherwise), areas in its square and volumes in its cube; the text below is written in µm, the default, "
             "and the page and the report file read it in the report's own unit.\n")
@@ -405,7 +405,7 @@ def metrics_markdown() -> str:
     return text
 
 
-if __name__ == "__main__":   # python -m organella.model.column_descriptions docs/metrics.md
+if __name__ == "__main__":   # python -m organella.report.column_descriptions docs/metrics.md
     import sys
     from pathlib import Path
     Path(sys.argv[1]).write_text(metrics_markdown())

@@ -14,9 +14,9 @@ from dask.delayed import Delayed
 
 from organella.model.settings import Settings
 from organella.model import Sample, VoxelSize
-from organella.measure.transform import distance_to_voxels
-from organella.measure.chunks import tree_merged, windowed
-from organella.measure.windows import box, over_instances
+from organella.measure.distance_field import distance_to_voxels
+from organella.blocks.chunks import tree_merged, windowed
+from organella.blocks.windows import box, over_instances
 
 _PAIRS = {"a": pl.Int64, "b": pl.Int64, "gap": pl.Float64}
 # An instance whose box, widened by the contact distance, has more than this many voxels is searched a tile at a time.

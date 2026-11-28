@@ -16,8 +16,8 @@ from skimage.morphology import skeletonize
 
 from organella.model.settings import Settings, SkeletonParams
 from organella.model import Sample
-from organella.measure.chunks import windowed
-from organella.measure.windows import box, over_instances
+from organella.blocks.chunks import windowed
+from organella.blocks.windows import box, over_instances
 
 # Below this many voxels there is nothing to trace.
 DUST_VOXELS = 2

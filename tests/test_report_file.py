@@ -10,7 +10,7 @@ from organella.measure import DEFAULT
 from organella.run.sink import ParquetSink
 from organella.sources import FolderSource
 from pathlib import Path
-from organella.model.column_descriptions import description_of, metrics_markdown
+from organella.report.column_descriptions import description_of, metrics_markdown
 from organella.cli.colours import colours_from_file
 from organella.report.file import read_report, set_description
 from organella.report.file import read_report, recolour
@@ -52,7 +52,7 @@ def test_column_meanings_in_footer_and_field(written):
 def test_every_column_is_described(written):
     assert [c for c in pl.read_parquet(written).columns if not description_of(c)] == []
     assert (Path(__file__).parent.parent / "docs" / "metrics.md").read_text() == metrics_markdown(), \
-        "regenerate it: python -m organella.model.column_descriptions docs/metrics.md"
+        "regenerate it: python -m organella.report.column_descriptions docs/metrics.md"
 
 
 def test_colour_file_colours_named_structures(written):
@@ -135,7 +135,7 @@ def test_a_report_with_the_unit_in_its_column_names_is_upgraded(written, tmp_pat
 
 
 def test_descriptions_read_in_the_reports_unit():
-    from organella.model.column_descriptions import descriptions_for
+    from organella.report.column_descriptions import descriptions_for
     assert "µm³" in descriptions_for(["volume"], unit="um")["volume"]
     said = descriptions_for(["volume", "distance"], unit="nm")
     assert "nm³" in said["volume"] and "µm" not in said["distance"] and "nm" in said["distance"]

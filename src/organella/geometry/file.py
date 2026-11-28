@@ -21,7 +21,6 @@ GEOMETRY_SCHEMA = {
     "outline_vertices": _INT, "outline_edges": _INT,
     "surface": _BLOB, "skeleton": _BLOB, "outline": _BLOB, "multires": _BLOB,
 }
-GEOMETRY_COLUMNS = list(GEOMETRY_SCHEMA)
 # The columns the writer counts from the payload headers, each with the payload and the count it reads.
 _COUNTED = {"surface_vertices": ("surface", 0), "surface_elements": ("surface", 1), "skeleton_vertices": ("skeleton", 0),
             "skeleton_edges": ("skeleton", 1), "outline_vertices": ("outline", 0), "outline_edges": ("outline", 1)}

@@ -4,7 +4,7 @@ from scipy import ndimage
 
 from organella.model import VoxelSize
 from organella.measure.contacts import lazy_gaps, merged
-from organella.measure.windows import compute_in_batches
+from organella.blocks.windows import compute_in_batches
 from organella.measure import contacts
 from organella.measure.contacts import _gaps_around
 

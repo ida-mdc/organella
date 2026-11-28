@@ -2,12 +2,12 @@
 
 ```text
 src/organella/
-  model/      the nouns and what passes between steps: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef and SampleSource,
-              and the text of every column (column_descriptions.py). No files, no formats, no algorithms.
+  model/      the nouns and what passes between steps: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef and SampleSource. No files, no formats, no algorithms.
   progress.py the lines in the log that say where a long run is
-  measure/    the analysis: one module per thing measured; per_label.py, distance_field.py and chunks.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
+  blocks/     running a function over the chunks or windows of a dask array (chunks.py, windows.py)
+  measure/    the analysis: one module per thing measured; per_label.py and distance_field.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
   sources/    reading: folders of TIFFs, Zarr/N5 stores, the cell masks `organella cells` writes, and what a batch holds from its headers -> Sample
-  report/     the report file: read, write, merge, and its footer
+  report/     the report file: read, write, merge, its footer, and the text of every column (column_descriptions.py)
   cells/      cutting the cells of a volume apart (derive.py), and the object folders that describe them
   geometry/   the geometry file, surfaces, levels of detail, tilesets (multires.py builds them), skeleton and tube payloads, the meshing workers
   run/        what starts a run: process() and the parts that let it resume; sink.py writes the report, geometry.py the geometry
@@ -21,6 +21,7 @@ examples/     the synthetic demo only; the public datasets, cluster scripts and 
 Dependencies point inward, layer by layer:
 
 - `model` imports nothing of ours, and neither does `progress`.
+- `blocks` imports those.
 - `measure`, `sources` and `report` import those.
 - `cells` and `geometry` import those.
 - `run` imports all of the above; `viewer` comes after it, and `cli`, which starts everything, last.
@@ -44,14 +45,14 @@ clipped to its object mask, handed to every `Measurement` in turn, and the rows 
 | `contact_*` | `measure/contacts.py` | `statistics.py` |
 | `distance_*`, `baseline_*` | `measure/distances.py` on `distance_field.py` | `distances.py` |
 
-What each column means for a reader is in `model/column_descriptions.py`; `docs/metrics.md` is generated from it
-(`python -m organella.model.column_descriptions docs/metrics.md`).
+What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
+(`python -m organella.report.column_descriptions docs/metrics.md`).
 
 ## Adding a metric per instance
 
 1. In `measure/<name>.py`, write `lazy_<name>(data, low, high, label, ...)`, a `dask.delayed` function of the box around
    one instance (`polarity.lazy_spread` is the smallest example), and a function `<name>s(sample, per_structure,
-   settings)` that runs it with `over_instances` (`measure/windows.py`).
+   settings)` that runs it with `over_instances` (`blocks/windows.py`).
 2. Call it in `Statistics.measure` and put its column in `_instance_rows`.
 3. Describe the column in `column_descriptions.py`: a test fails for a column without a description.
 4. If it takes an option, add a field to `Settings` and a click option of the same name in `cli/options.py`; nothing

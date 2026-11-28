@@ -1,12 +1,29 @@
+"""Voxel size from an image file, whatever its format. A size is read in micrometres: a file that says nanometres or millimetres is converted, which is the unit a run uses unless it is given another."""
 from __future__ import annotations
 
 from pathlib import Path
 
+import SimpleITK as sitk
 import tifffile
 
 from organella.model import VoxelSize
+from organella.sources.arrays import TIFF_SUFFIXES, image_suffix
 
 _TO_UM = {"micron": 1.0, "um": 1.0, "µm": 1.0, "nm": 1e-3, "nanometer": 1e-3, "mm": 1e3}
+
+# NIfTI spacing is millimetres unless it says otherwise, and its unit field is very often 0 ("unknown"), as in
+# TotalSegmentator. Assuming mm is what every reader of these does; --voxel-size overrides it.
+_MM_TO_UM = 1000.0
+
+
+def voxel_size_from_file(path: Path) -> VoxelSize | None:
+    if image_suffix(path) in TIFF_SUFFIXES:
+        return voxel_size_from_tiff(path)
+    reader = sitk.ImageFileReader()
+    reader.SetFileName(str(path))
+    reader.ReadImageInformation()
+    spacing = tuple(s * _MM_TO_UM for s in reversed(reader.GetSpacing()))     # (x, y, z) to (z, y, x)
+    return VoxelSize(spacing[1:] if tuple(reader.GetSize()[2:]) == (1,) else spacing)
 
 
 def voxel_size_from_tiff(path: Path) -> VoxelSize | None:

@@ -14,9 +14,8 @@ import dask.array as da
 from organella.model.source import SampleRef
 from organella.model import Kind, Sample, Structure, VoxelSize
 from organella.sources.arrays import image_stem, image_suffix, open_image
-from organella.sources.image_metadata import voxel_size_from_file
-from organella.sources.label_map import split_label_map
-from organella.sources.selection import selected
+from organella.sources.voxel_size import voxel_size_from_file
+from organella.sources.label_map import selected, split_label_map
 
 _ENTITY_FILE = re.compile(r"^(?P<body>.+)_(?P<kind>labels?|mask)$", re.IGNORECASE)
 SEGMENTATION_DIRS = ("segmentations", "segmentation", "masks", "labels")

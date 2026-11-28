@@ -1,3 +1,5 @@
+function esc(v) { return "'" + String(v).replace(/'/g, "''") + "'"; }
+
 // One database for the page: the report and the geometry files are registered in it.
 var _duckdbPromise = null;
 

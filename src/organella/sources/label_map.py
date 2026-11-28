@@ -36,3 +36,15 @@ def split_label_map(structures: Mapping[str, Structure], label_map: Mapping[int,
     if len(rest) == len(structures) - 1:
         raise ValueError(f"--label-map named no id present in {target.name} (ids in the volume: {sorted(v for v in present if v)[:10]})")
     return rest
+
+
+def selected(structures: Mapping[str, Structure], wanted: frozenset[str], object_mask: str | None) -> dict[str, Structure]:
+    """Only the structures named (compared normalised), plus the object mask. Nothing named keeps them all."""
+    if not wanted:
+        return dict(structures)
+    kept = {n: s for n, s in structures.items() if normalised(n) in wanted or n == object_mask}
+    missing = wanted - {normalised(n) for n in structures}
+    if missing:
+        raise ValueError(f"--entities names {', '.join(sorted(missing))}, which this object does not have "
+                         f"(it has {', '.join(sorted(structures))})")
+    return kept

@@ -3,7 +3,7 @@ import numpy as np
 import SimpleITK as sitk
 
 from organella.measure.boundary import lazy_boundary
-from organella.measure.windows import compute_in_batches
+from organella.blocks.windows import compute_in_batches
 
 
 def itk_on_the_whole_volume(labels, spacing):

@@ -32,7 +32,6 @@ analysis/cells
 io/report-rows
 io/duckdb
 io/geometry-files
-io/sql
 io/tiles3tz
 
 # ui, the part every later ui file reads: text, colour, theme, navigation

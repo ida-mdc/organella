@@ -12,7 +12,7 @@ from organella.progress import Counter, phase
 from organella.model.settings import Settings
 from organella.model.findings import Shared
 from organella.model import RowType, Sample, Structure, normalised
-from organella.measure.chunks import over_chunks
+from organella.blocks.chunks import over_chunks
 from organella.measure.distance_field import distance_to, reach_cap
 from organella.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)

@@ -8,8 +8,8 @@ from dask.delayed import Delayed
 
 from organella.model.settings import Settings
 from organella.model import Sample
-from organella.measure.chunks import over_chunks, tree_merged, windowed
-from organella.measure.windows import box, over_instances
+from organella.blocks.chunks import over_chunks, tree_merged, windowed
+from organella.blocks.windows import box, over_instances
 
 # Below this share of the longest axis' variance an axis is rounding noise, not a shape.
 DEGENERATE = 1e-9

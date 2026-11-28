@@ -9,7 +9,7 @@ from typing import Sequence
 from organella.model import Kind
 from organella.sources.arrays import image_header
 from organella.sources.folder import object_files, object_folders
-from organella.sources.image_metadata import voxel_size_from_file
+from organella.sources.voxel_size import voxel_size_from_file
 
 
 @dataclass
@@ -42,8 +42,6 @@ def survey(root: Path, groups: Sequence[str] = (), object_mask: str | None = Non
             entry.errors.append(str(error))
             continue
         entry.source = files.source_image.name if files.source_image else None
-        if entry.source is None:
-            entry.warnings.append("no source image: the voxel size comes from the entity files, or --voxel-size-um")
         for file in files.entities:
             try:
                 shape, dtype = image_header(file.path)
@@ -56,7 +54,7 @@ def survey(root: Path, groups: Sequence[str] = (), object_mask: str | None = Non
         if object_mask and object_mask.lower() not in entry.entities:
             entry.errors.append(f"no object mask named '{object_mask}' (the structures are {', '.join(sorted(entry.entities)) or 'none'})")
         if not voxel_size_given and not _has_voxel_size(files, entry):
-            entry.errors.append("no voxel size in the files: pass --voxel-size-um")
+            entry.errors.append("no voxel size in the files: pass --voxel-size")
     return found
 
 
