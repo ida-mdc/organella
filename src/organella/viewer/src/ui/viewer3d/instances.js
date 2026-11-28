@@ -210,133 +210,161 @@ function renderGallery(container, entity, rowType, opts) {
   var metrics = geometryMetrics();
   var state = { metric: metrics[0], order: 'highest',
                 rows: (opts && opts.rows) || GALLERY_ROWS[0] };
-  var bar = document.createElement('div');
-  bar.className = 'ctrl-bar';
-  var grid = document.createElement('div');
-  grid.className = 'gallery-grid';
-  // Under the cards, filled once they are read and the scale's ends are known.
-  var rampHost = document.createElement('div');
-  rampHost.className = 'metric-scale';
-  var footer = document.createElement('div');
-  footer.className = 'chart-note';
-  // What the border of a card means: the group (or cell) it belongs to, in the colour the charts give it.
-  var borderKey = document.createElement('div');
-  borderKey.className = 'chart-legend';
-  container.append(bar, borderKey, grid, rampHost, footer);
-
-  var wanted = function() {
-    var columns = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ')
-      .filter(Boolean).length);
-    return thumbsWanted(columns, state.rows);
+  var shell = galleryShell(container);
+  var draw = function() {
+    return drawGallery(shell, { entity: entity, rowType: rowType, masks: masks, thing: thing, objects: objects, state: state });
   };
-
-  var draw = async function() {
-    grid.replaceChildren();
-    var loading = document.createElement('p');
-    loading.className = 'chart-note';
-    loading.textContent = 'Reading geometry…';
-    grid.appendChild(loading);
-    try {
-      // Objects whose geometry has levels of detail give the look at one instance its finest level.
-      var hasLevels = await Promise.all(objects.map(async function(o) {
-        if (o.hasLevels === undefined) o.hasLevels = await geometryHasColumn(o.path, 'multires');
-        return o.hasLevels;
-      }));
-      var withLevels = hasLevels.some(Boolean);
-      var source = sourceOf(objects, withLevels && !hasLevels.every(Boolean));
-      var totals = await queryRows(
-        galleryCountSql(source, entity, state.metric, rowType));
-      var rows = await queryRows(
-        gallerySql(source, entity, state.metric, state.order, wanted(), rowType, withLevels));
-
-      grid.replaceChildren();
-      if (!rows.length) {
-        footer.textContent = 'No ' + entity + ' ' + thing + ' has a '
-          + labelFor(state.metric) + '.';
-        return;
-      }
-      // Two encodings: the shape's colour is the sort metric on the 3D scene's scale; the border is the object or group, in the charts' colour.
-      // The scale spans the whole population of the structure, not the cards on screen; scaled to each other the largest cards would span the full range.
-      var scale = metricSpan(entity, objects, state.metric, rows);
-      var colourFor = function(value) {
-        return isFinite(value) ? viridisHexAt((value - scale.low) / (scale.high - scale.low))
-                               : '#9aa0a6';
-      };
-      rampHost.replaceChildren();
-      rampHost.appendChild(colourRamp({ label: labelFor(state.metric),
-                                        low: scale.low, high: scale.high }));
-      // A mask card is named after its object. Object names are paths that differ in the middle, so the shared prefix and suffix come off, as on the chart ticks.
-      var owners = uniq(rows.map(function(r){ return String(r.object_id); }));
-      var shortOwner = {};
-      shortFacetLabels(owners).forEach(function(short, i){ shortOwner[owners[i]] = short; });
-      var seenBorders = {};
-      borderKey.replaceChildren();
-      for (const row of rows) {
-        var drawable = decodeDrawable(row);
-        if (!drawable) continue;
-        var owner = String(row.object_id);
-        var object = objects.find(function(o){ return o.id === owner; });
-        var card = document.createElement('figure');
-        card.className = 'gallery-card';
-        card.style.borderColor = gColor(view.groupBy === 'group' && object
-          ? object.group : owner);
-        var thumb = document.createElement('canvas');
-        thumb.width = THUMB_PX * 2;
-        thumb.height = THUMB_PX * 2;
-        var caption = document.createElement('figcaption');
-        var value = numOrNull(row.value);
-        var meshHex = colourFor(value);
-        // A mask card is named by its object, an instance by its label number. The full name is the hover.
-        var name = masks ? shortOwner[owner] : '#' + row.label;
-        caption.textContent = name + ' · ' + (isFinite(value) ? value.toPrecision(3) : '-');
-        caption.title = owner + ': ' + labelFor(state.metric) + ' ' + value;
-        card.append(thumb, caption);
-        var skeleton = decodePayload(row.skeleton, 2);
-        var item = { geometry: drawable.geometry, flat: drawable.flat, skeleton: skeleton,
-                     levels: levelsOf(row.multires), meshes: object && object.meshes };
-        card.addEventListener('click', (function(item, title, value) {
-          return function() {
-            openInstance(Object.assign({ hex: meshHex }, item),
-              title + ' · ' + labelFor(state.metric) + ' '
-              + (isFinite(value) ? value.toPrecision(4) : '-'));
-          };
-        })(item, owner + ' · ' + entity + (masks ? '' : ' #' + row.label), value));
-        grid.appendChild(card);
-        var borderOwner = view.groupBy === 'group' && object ? object.group : owner;
-        if (!seenBorders[borderOwner]) {
-          seenBorders[borderOwner] = true;
-          borderKey.insertAdjacentHTML('beforeend', '<span class="d-inline-flex align-items-center gap-1">'
-            + '<span style="display:inline-block;width:11px;height:11px;border-radius:3px;border:2px solid '
-            + gColor(borderOwner) + '"></span>' + escHtml(view.groupBy === 'group' ? String(borderOwner) : shortOwner[owner]) + '</span>');
-        }
-        // Sequential: one WebGL stage draws them all.
-        await paintThumb(thumb, item, meshHex);
-      }
-      footer.textContent = rows.length + ' of '
-        + Number((totals[0] || {}).n || 0).toLocaleString() + ' ' + entity + ' '
-        + thing + 's, '
-        + (state.order === 'random' ? 'a random sample' : state.order) + ' by '
-        + labelFor(state.metric).toLowerCase() + ', across ' + objects.length + ' '
-        + noun(objects.length !== 1) + '. Click one to look at it properly'
-        // Only instances are skeletonised, so only their strip is worth the caveat.
-        + (masks ? '.' : '; one with a skeleton is drawn see-through.');
-    } catch (error) {
-      grid.replaceChildren();
-      footer.textContent = 'Could not read the geometry: ' + (error && error.message ? error.message : String(error));
-    }
-  };
-
-  bar.appendChild(selector('Sort by', metrics, state.metric, function(value) {
+  shell.bar.appendChild(selector('Sort by', metrics, state.metric, function(value) {
     state.metric = value;
     draw();
   }, new Map(metrics.map(function(m){ return [m, labelFor(m)]; }))));
-  bar.appendChild(selector('Pick', ['highest', 'lowest', 'random'], state.order, function(value) {
+  shell.bar.appendChild(selector('Pick', ['highest', 'lowest', 'random'], state.order, function(value) {
     state.order = value;
     draw();
   }));
-  bar.appendChild(selector('Rows', GALLERY_ROWS, state.rows, function(value) {
+  shell.bar.appendChild(selector('Rows', GALLERY_ROWS, state.rows, function(value) {
     state.rows = Number(value);
     draw();
   }));
   draw();
+}
+
+/** The parts of a gallery in `container`: the controls, what a card's border means, the cards, the colour scale and a line of text. */
+function galleryShell(container) {
+  var shell = {};
+  shell.bar = document.createElement('div');
+  shell.bar.className = 'ctrl-bar';
+  shell.grid = document.createElement('div');
+  shell.grid.className = 'gallery-grid';
+  // Under the cards, filled once they are read and the scale's ends are known.
+  shell.rampHost = document.createElement('div');
+  shell.rampHost.className = 'metric-scale';
+  shell.footer = document.createElement('div');
+  shell.footer.className = 'chart-note';
+  // What the border of a card means: the group (or cell) it belongs to, in the colour the charts give it.
+  shell.borderKey = document.createElement('div');
+  shell.borderKey.className = 'chart-legend';
+  container.append(shell.bar, shell.borderKey, shell.grid, shell.rampHost, shell.footer);
+  return shell;
+}
+
+/** Read the cards the controls ask for and draw them, one at a time. */
+async function drawGallery(shell, g) {
+  var grid = shell.grid, state = g.state;
+  grid.replaceChildren();
+  var loading = document.createElement('p');
+  loading.className = 'chart-note';
+  loading.textContent = 'Reading geometry…';
+  grid.appendChild(loading);
+  try {
+    var read = await readGalleryRows(shell, g);
+    grid.replaceChildren();
+    if (!read.rows.length) {
+      shell.footer.textContent = 'No ' + g.entity + ' ' + g.thing + ' has a '
+        + labelFor(state.metric) + '.';
+      return;
+    }
+    // Two encodings: the shape's colour is the sort metric on the 3D scene's scale; the border is the object or group, in the charts' colour.
+    // The scale spans the whole population of the structure, not the cards on screen; scaled to each other the largest cards would span the full range.
+    var scale = metricSpan(g.entity, g.objects, state.metric, read.rows);
+    var colourFor = function(value) {
+      return isFinite(value) ? viridisHexAt((value - scale.low) / (scale.high - scale.low))
+                             : '#9aa0a6';
+    };
+    shell.rampHost.replaceChildren();
+    shell.rampHost.appendChild(colourRamp({ label: labelFor(state.metric),
+                                            low: scale.low, high: scale.high }));
+    // A mask card is named after its object. Object names are paths that differ in the middle, so the shared prefix and suffix come off, as on the chart ticks.
+    var owners = uniq(read.rows.map(function(r){ return String(r.object_id); }));
+    var shortOwner = {};
+    shortFacetLabels(owners).forEach(function(short, i){ shortOwner[owners[i]] = short; });
+    var seenBorders = {};
+    shell.borderKey.replaceChildren();
+    for (const row of read.rows) {
+      var drawable = decodeDrawable(row);
+      if (!drawable) continue;
+      var card = galleryCard(row, drawable, g, colourFor, shortOwner);
+      grid.appendChild(card.element);
+      addBorderKey(shell.borderKey, seenBorders, card.borderOwner, shortOwner[card.owner]);
+      // Sequential: one WebGL stage draws them all.
+      await paintThumb(card.thumb, card.item, card.hex);
+    }
+    shell.footer.textContent = galleryFooter(read, g);
+  } catch (error) {
+    grid.replaceChildren();
+    shell.footer.textContent = 'Could not read the geometry: ' + (error && error.message ? error.message : String(error));
+  }
+}
+
+/** The cards the controls ask for, and how many there are in all. */
+async function readGalleryRows(shell, g) {
+  var state = g.state;
+  var columns = Math.max(1, getComputedStyle(shell.grid).gridTemplateColumns.split(' ')
+    .filter(Boolean).length);
+  var wanted = thumbsWanted(columns, state.rows);
+  // Objects whose geometry has levels of detail give the look at one instance its finest level.
+  var hasLevels = await Promise.all(g.objects.map(async function(o) {
+    if (o.hasLevels === undefined) o.hasLevels = await geometryHasColumn(o.path, 'multires');
+    return o.hasLevels;
+  }));
+  var withLevels = hasLevels.some(Boolean);
+  var source = sourceOf(g.objects, withLevels && !hasLevels.every(Boolean));
+  var totals = await queryRows(
+    galleryCountSql(source, g.entity, state.metric, g.rowType));
+  var rows = await queryRows(
+    gallerySql(source, g.entity, state.metric, state.order, wanted, g.rowType, withLevels));
+  return { rows: rows, total: Number((totals[0] || {}).n || 0) };
+}
+
+/** One card: a canvas for the thumbnail and a caption, with what pressing it opens. */
+function galleryCard(row, drawable, g, colourFor, shortOwner) {
+  var state = g.state;
+  var owner = String(row.object_id);
+  var object = g.objects.find(function(o){ return o.id === owner; });
+  var element = document.createElement('figure');
+  element.className = 'gallery-card';
+  element.style.borderColor = gColor(view.groupBy === 'group' && object
+    ? object.group : owner);
+  var thumb = document.createElement('canvas');
+  thumb.width = THUMB_PX * 2;
+  thumb.height = THUMB_PX * 2;
+  var caption = document.createElement('figcaption');
+  var value = numOrNull(row.value);
+  var hex = colourFor(value);
+  // A mask card is named by its object, an instance by its label number. The full name is the hover.
+  var name = g.masks ? shortOwner[owner] : '#' + row.label;
+  caption.textContent = name + ' · ' + (isFinite(value) ? value.toPrecision(3) : '-');
+  caption.title = owner + ': ' + labelFor(state.metric) + ' ' + value;
+  element.append(thumb, caption);
+  var item = { geometry: drawable.geometry, flat: drawable.flat, skeleton: decodePayload(row.skeleton, 2),
+               levels: levelsOf(row.multires), meshes: object && object.meshes };
+  var title = owner + ' · ' + g.entity + (g.masks ? '' : ' #' + row.label);
+  element.addEventListener('click', function() {
+    openInstance(Object.assign({ hex: hex }, item),
+      title + ' · ' + labelFor(state.metric) + ' ' + (isFinite(value) ? value.toPrecision(4) : '-'));
+  });
+  return { element: element, thumb: thumb, item: item, hex: hex, owner: owner,
+           borderOwner: view.groupBy === 'group' && object ? object.group : owner };
+}
+
+/** One entry in the key to the card borders, the first time its group or object comes up. */
+function addBorderKey(borderKey, seen, borderOwner, shortName) {
+  if (seen[borderOwner]) return;
+  seen[borderOwner] = true;
+  borderKey.insertAdjacentHTML('beforeend', '<span class="d-inline-flex align-items-center gap-1">'
+    + '<span style="display:inline-block;width:11px;height:11px;border-radius:3px;border:2px solid '
+    + gColor(borderOwner) + '"></span>' + escHtml(view.groupBy === 'group' ? String(borderOwner) : shortName) + '</span>');
+}
+
+/** The line under the cards: how many of how many, how they were picked, and what a click does. */
+function galleryFooter(read, g) {
+  var state = g.state;
+  return read.rows.length + ' of '
+    + read.total.toLocaleString() + ' ' + g.entity + ' '
+    + g.thing + 's, '
+    + (state.order === 'random' ? 'a random sample' : state.order) + ' by '
+    + labelFor(state.metric).toLowerCase() + ', across ' + g.objects.length + ' '
+    + noun(g.objects.length !== 1) + '. Click one to look at it properly'
+    // Only instances are skeletonised, so only their strip is worth the caveat.
+    + (g.masks ? '.' : '; one with a skeleton is drawn see-through.');
 }

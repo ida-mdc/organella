@@ -27,31 +27,12 @@ function connectRows(rows, col, gap) {
  *   facets   facetsOf(rows)
  */
 function renderConnected(host, rows, ent, dCols, facets) {
-  var named = dataName(ent);
   var choice = _connectChoice[ent] = _connectChoice[ent] || {};
   if (dCols.indexOf(choice.target) < 0) choice.target = orderDistDims(dCols)[0];
   var metrics = nonDistMetricCols(rows);
   if (metrics.indexOf(choice.metric) < 0) choice.metric = metrics[0] || null;
 
-  host.innerHTML = '<div class="d-flex flex-wrap align-items-end gap-3 mb-2">'
-    + '<div><label class="form-label small mb-1">Connected to</label>'
-    + '<select class="form-select form-select-sm" data-role="target">'
-    + orderDistDims(dCols).map(function(c) {
-        return '<option value="' + escHtml(c) + '">' + escHtml(distColLabel(c)) + '</option>';
-      }).join('') + '</select></div>'
-    + '<div class="gap-control"><label class="form-label small mb-1">'
-    + 'if closer than <b data-role="gap-value">–</b> ' + U.len + '</label>'
-    + '<input type="range" class="form-range" data-role="gap">'
-    + '<div class="gap-scale"><span>0 ' + U.len + ', touching</span><span data-role="gap-max"></span></div></div>'
-    + '<div><label class="form-label small mb-1">or type it</label><input type="number" min="0" step="any" class="form-control form-control-sm gap-num" data-role="gap-num"></div>'
-    + (metrics.length
-        ? '<div><label class="form-label small mb-1">Compare</label>'
-          + '<select class="form-select form-select-sm" data-role="metric">'
-          + metrics.map(function(c) {
-              return '<option value="' + escHtml(c) + '">' + escHtml(axisColLabel(c)) + '</option>';
-            }).join('') + '</select></div>' : '')
-    + '</div><div class="chart-note mb-2" data-role="summary"></div>'
-    + '<div class="charts-row" data-role="charts"></div>';
+  host.innerHTML = connectedControlsHtml(dCols, metrics);
   var pick = function(role){ return host.querySelector('[data-role="' + role + '"]'); };
   var targetEl = pick('target'), gapEl = pick('gap'), metricEl = pick('metric');
   targetEl.value = choice.target;
@@ -82,58 +63,7 @@ function renderConnected(host, rows, ent, dCols, facets) {
       scenePaint(scene.ctx);
       sceneWriteExplain(scene.ctx);
     }
-    var col = choice.target;
-    var label = distColLabel(col);
-    var measured = connectRows(rows, col, choice.gap);
-    var charts = pick('charts');
-    charts.innerHTML = '';
-    if (!measured.length) { pick('summary').textContent = 'No distances to ' + label + ' recorded.'; return; }
-    var connected = measured.filter(function(r){ return r.__connected; }).length;
-    pick('summary').innerHTML = '<b>' + fmtCount(connected) + '</b> of '
-      + fmtCount(measured.length) + ' ' + named + ' ('
-      + fmtPct(connected, measured.length) + ') are within ' + fmtGap(choice.gap) + ' ' + U.len + ' of '
-      + dataName(label) + '. ' + reachSentence()
-      + (connected === 0 ? ' None is connected at this distance: widen it.' : connected === measured.length ? ' Every one is connected at this distance: narrow it.' : '');
-
-    var fallback = { name: ent, color: entColor(ent) };
-    // One share per object: the level a condition has replicates at.
-    var objects = uniq(measured.map(function(r){ return r.object_id; }));
-    var groupOf = {};
-    measured.forEach(function(r){ groupOf[r.object_id] = r.group_id; });
-    var perObject = objects.map(function(id) {
-      var mine = measured.filter(function(r){ return r.object_id === id; });
-      return { object_id: id, group_id: groupOf[id],
-               share: 100 * mine.filter(function(r){ return r.__connected; }).length / mine.length };
-    });
-    distributionPanel(charts, {
-      series: facets.valuesOf(perObject, 'share', fallback),
-      title: '% of ' + ent + ' connected to ' + label, unit: '%', noun: noun(),
-      width: 300, height: 268, showFacetTicks: !facets.many, range: [0, 104], explain: connectedSpec(ent, choice.target)
-    });
-
-    // A measurement of the two kinds side by side: is what is connected different?
-    if (choice.metric) {
-      // Connected and not connected side by side; with groups (or objects) as facets, one such pair per facet, the not-connected one paler.
-      var metric = choice.metric;
-      var withState = function(flag) {
-        return facets.valuesOf(measured.filter(function(r){ return r.__connected === flag; }), metric, fallback);
-      };
-      var yes = withState(1), no = withState(0), parts = [];
-      if (facets.many) {
-        facets.split(measured, fallback).forEach(function(f) {
-          var a = yes.find(function(x){ return x.name === f.name; }), b = no.find(function(x){ return x.name === f.name; });
-          if (a) parts.push(Object.assign({}, a, { label: f.label + ' connected', tick: f.label + '<br>connected', color: f.color }));
-          if (b) parts.push(Object.assign({}, b, { label: f.label + ' not connected', tick: f.label + '<br>not', color: withAlpha(f.color, 0.5) }));
-        });
-      } else {
-        yes.forEach(function(a){ parts.push(Object.assign({}, a, { name: 'connected', label: 'connected', color: CS.ink })); });
-        no.forEach(function(b){ parts.push(Object.assign({}, b, { name: 'not connected', label: 'not connected', color: CS.ink3 })); });
-      }
-      distributionPanel(charts, {
-        series: parts, title: panelTitle(ent, axisColLabel(choice.metric)) + ': connected vs not',
-        unit: axisColUnit(choice.metric) || null, noun: ent, width: 300, height: 268, explain: connectedSpec(ent, choice.target)
-      });
-    }
+    drawConnectedCharts(pick('charts'), pick('summary'), rows, ent, choice, facets);
   };
 
   var frame = 0;
@@ -155,4 +85,83 @@ function renderConnected(host, rows, ent, dCols, facets) {
   if (metricEl) metricEl.onchange = function(){ choice.metric = metricEl.value; draw(); };
   fitSlider();
   draw();
+}
+
+/** The picker of the structure connected to, the distance as a slider and a box, and, with measurements to compare, which one. */
+function connectedControlsHtml(dCols, metrics) {
+  return '<div class="d-flex flex-wrap align-items-end gap-3 mb-2">'
+    + '<div><label class="form-label small mb-1">Connected to</label>'
+    + '<select class="form-select form-select-sm" data-role="target">'
+    + orderDistDims(dCols).map(function(c) {
+        return '<option value="' + escHtml(c) + '">' + escHtml(distColLabel(c)) + '</option>';
+      }).join('') + '</select></div>'
+    + '<div class="gap-control"><label class="form-label small mb-1">'
+    + 'if closer than <b data-role="gap-value">–</b> ' + U.len + '</label>'
+    + '<input type="range" class="form-range" data-role="gap">'
+    + '<div class="gap-scale"><span>0 ' + U.len + ', touching</span><span data-role="gap-max"></span></div></div>'
+    + '<div><label class="form-label small mb-1">or type it</label><input type="number" min="0" step="any" class="form-control form-control-sm gap-num" data-role="gap-num"></div>'
+    + (metrics.length
+        ? '<div><label class="form-label small mb-1">Compare</label>'
+          + '<select class="form-select form-select-sm" data-role="metric">'
+          + metrics.map(function(c) {
+              return '<option value="' + escHtml(c) + '">' + escHtml(axisColLabel(c)) + '</option>';
+            }).join('') + '</select></div>' : '')
+    + '</div><div class="chart-note mb-2" data-role="summary"></div>'
+    + '<div class="charts-row" data-role="charts"></div>';
+}
+
+/** The sentence and the charts for the distance and target on show: the share connected, and a measurement of the two kinds. */
+function drawConnectedCharts(charts, summaryEl, rows, ent, choice, facets) {
+  var named = dataName(ent);
+  var col = choice.target;
+  var label = distColLabel(col);
+  var measured = connectRows(rows, col, choice.gap);
+  charts.innerHTML = '';
+  if (!measured.length) { summaryEl.textContent = 'No distances to ' + label + ' recorded.'; return; }
+  var connected = measured.filter(function(r){ return r.__connected; }).length;
+  summaryEl.innerHTML = '<b>' + fmtCount(connected) + '</b> of '
+    + fmtCount(measured.length) + ' ' + named + ' ('
+    + fmtPct(connected, measured.length) + ') are within ' + fmtGap(choice.gap) + ' ' + U.len + ' of '
+    + dataName(label) + '. ' + reachSentence()
+    + (connected === 0 ? ' None is connected at this distance: widen it.' : connected === measured.length ? ' Every one is connected at this distance: narrow it.' : '');
+
+  var fallback = { name: ent, color: entColor(ent) };
+  // One share per object: the level a condition has replicates at.
+  var objects = uniq(measured.map(function(r){ return r.object_id; }));
+  var groupOf = {};
+  measured.forEach(function(r){ groupOf[r.object_id] = r.group_id; });
+  var perObject = objects.map(function(id) {
+    var mine = measured.filter(function(r){ return r.object_id === id; });
+    return { object_id: id, group_id: groupOf[id],
+             share: 100 * mine.filter(function(r){ return r.__connected; }).length / mine.length };
+  });
+  distributionPanel(charts, {
+    series: facets.valuesOf(perObject, 'share', fallback),
+    title: '% of ' + ent + ' connected to ' + label, unit: '%', noun: noun(),
+    width: 300, height: 268, showFacetTicks: !facets.many, range: [0, 104], explain: connectedSpec(ent, col)
+  });
+  if (choice.metric) connectedMetricPanel(charts, measured, ent, choice, facets, fallback);
+}
+
+/** A measurement of the two kinds side by side: is what is connected different? With groups (or objects) as facets, one such pair per facet, the not-connected one paler. */
+function connectedMetricPanel(charts, measured, ent, choice, facets, fallback) {
+  var metric = choice.metric;
+  var withState = function(flag) {
+    return facets.valuesOf(measured.filter(function(r){ return r.__connected === flag; }), metric, fallback);
+  };
+  var yes = withState(1), no = withState(0), parts = [];
+  if (facets.many) {
+    facets.split(measured, fallback).forEach(function(f) {
+      var a = yes.find(function(x){ return x.name === f.name; }), b = no.find(function(x){ return x.name === f.name; });
+      if (a) parts.push(Object.assign({}, a, { label: f.label + ' connected', tick: f.label + '<br>connected', color: f.color }));
+      if (b) parts.push(Object.assign({}, b, { label: f.label + ' not connected', tick: f.label + '<br>not', color: withAlpha(f.color, 0.5) }));
+    });
+  } else {
+    yes.forEach(function(a){ parts.push(Object.assign({}, a, { name: 'connected', label: 'connected', color: CS.ink })); });
+    no.forEach(function(b){ parts.push(Object.assign({}, b, { name: 'not connected', label: 'not connected', color: CS.ink3 })); });
+  }
+  distributionPanel(charts, {
+    series: parts, title: panelTitle(ent, axisColLabel(metric)) + ': connected vs not',
+    unit: axisColUnit(metric) || null, noun: ent, width: 300, height: 268, explain: connectedSpec(ent, choice.target)
+  });
 }

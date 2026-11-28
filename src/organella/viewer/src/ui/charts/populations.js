@@ -117,92 +117,10 @@ function distributionPanel(host, opts) {
 
   var comparisons = opts.noSignificance ? [] : pairwiseSignificance(series);
   var bars = isSingleValued(series);
-  var bracketed = false, dotsDrawn = false;
-  var traces, layout;
-  var dataSpan = seriesSpan(series);
-
-  if (bars) {
-    traces = [{ type:'bar', width: series.map(function(){ return 0.4; }),
-      x: series.map(function(f){ return f.tick || f.label; }),
-      customdata: series.map(function(f){ return f.name; }),
-      y: series.map(function(f){ return f.values[0]; }),
-      marker:{ color: series.map(function(f){ return f.color; }) },
-      showlegend:false,
-      hovertemplate:'%{customdata}: %{y:.3g}<extra></extra>' }];
-    layout = { margin:{l:54,r:6,t:28,b:opts.showFacetTicks ? 52 : 22}, height:opts.height || PANEL_HEIGHT,
-      title:{ text: opts.title }, showlegend:false,
-      xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' },
-      yaxis:{ title: opts.unit || null, rangemode:'tozero',
-              range: opts.range ? opts.range.slice() : undefined } };
-  } else if (view.plotStyle === 'histogram') {
-    // Every facet binned on one grid, as a share of its own population.
-    var grid = histogramOf(series, 24);
-    traces = grid ? series.map(function(f) {
-      var binned = grid.of(f.values);
-      return { type:'scatter', mode:'lines', name:f.label + ' (n=' + f.values.length + ')',
-        x: binned.x, y: binned.y,
-        line:{ color:f.color, width: series.length > 4 ? 1.5 : 2, shape:'hv' },
-        fill: series.length === 1 ? 'tozeroy' : undefined,
-        fillcolor: series.length === 1 ? withAlpha(f.color, 0.22) : undefined,
-        showlegend:false,
-        hovertemplate:'%{x:.3g}: %{y:.1f}% of ' + f.name + '<extra></extra>' };
-    }) : [];
-    var histSpanOf = seriesSpan(series);
-    layout = { margin:{l:54,r:6,t:28,b:44}, height:opts.height || PANEL_HEIGHT,
-      title:{ text: opts.title }, showlegend:false,
-      xaxis:{ title: opts.unit || null, rangemode:'tozero',
-              range: flatRange(histSpanOf, opts)
-                || (opts.range ? opts.range.slice() : undefined) },
-      yaxis:{ title:'% of ' + (opts.noun ? pluralise(opts.noun) : 'them'), rangemode:'tozero',
-              ticksuffix:'%' } };
-    if (!traces.length) {
-      // Nothing to bin: fall back to the boxes, which can always draw a single value.
-      traces = series.map(function(f) {
-        return { type:'box', name:f.label, y:f.values, marker:{ color:f.color },
-                 line:{ color:f.color }, showlegend:false };
-      });
-      layout.xaxis = { type:'category', showticklabels:false, ticks:'' };
-      layout.yaxis = { title: opts.unit || null,
-                       range: flatRange(histSpanOf, opts) || undefined };
-    }
-  } else {
-    traces = [];
-    series.forEach(function(f){ boxTraces(f).forEach(function(t){ traces.push(t); }); });
-    // Cells drawn over the boxes, on their own axis so they can spread round the centre line.
-    series.forEach(function(f, at) {
-      if (!f.units || f.units.length >= f.values.length || isUngrouped(series)) return;
-      dotsDrawn = true;
-      traces.push({ type:'scatter', mode:'markers', xaxis:'x2', showlegend:false,
-        x: f.units.map(function(_, k) {
-          return at + (f.units.length > 1 ? (k / (f.units.length - 1) - 0.5) * 0.4 : 0);
-        }),
-        y: f.units, text: f.unitIds || f.units.map(function(_, k){ return noun() + ' ' + (k + 1); }),
-        // Past a couple of dozen the diamonds are small and see-through, so a crowd reads as density and not as a block.
-        marker: f.units.length > 25 ? { symbol:'diamond', size:5, color:f.color, opacity:0.55, line:{ width:0 } }
-                                    : { symbol:'diamond', size:9, color:f.color, line:{ color:CS.ink, width:1.2 } },
-        hovertemplate:'%{text}: %{y:.3g}<extra>median of one ' + noun() + '</extra>' });
-    });
-    var span = dataSpan;
-    // Category axis: Plotly would read group names such as "6" and "7" as numbers and misplace the diamonds.
-    layout = { margin:{l:54,r:6,t:28,b:opts.showFacetTicks ? 52 : 22}, height:opts.height || PANEL_HEIGHT,
-      title:{ text: opts.title }, showlegend:false,
-      xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' },
-      yaxis:{ title: opts.unit || null,
-              range: flatRange(span, opts)
-                || (opts.range ? opts.range.slice() : undefined) } };
-    if (dotsDrawn) {
-      layout.xaxis2 = { overlaying:'x', range:[-0.5, series.length - 0.5], visible:false,
-                        fixedrange:true };
-    }
-    // Brackets only on boxes, only while they fit, and only for pairs with p <= 0.05; all pairs stay in the tooltips and in "Where this comes from".
-    // A bracket sets the range itself; a panel with an explicit range states the comparison in text.
-    // No bracket where this many cells cannot reach 0.05.
-    var forBrackets = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
-    if (!layout.yaxis.range && comparisons.length && bracketRungs(forBrackets) <= MAX_BRACKETS) {
-      if (forBrackets.length) bracketLayout(layout, forBrackets, span);
-      bracketed = true;
-    }
-  }
+  var plot = bars ? barPlot(series, opts)
+    : view.plotStyle === 'histogram' ? histogramPlot(series, opts)
+    : boxPlot(series, opts, comparisons);
+  var layout = plot.layout;
 
   // The reference line (50% for baseline scores), drawn before the brackets append to the same list.
   if (opts.reference != null) {
@@ -211,10 +129,10 @@ function distributionPanel(host, opts) {
                          y0:opts.reference, y1:opts.reference,
                          line:{ color:CS.ink3, width:1, dash:'dot' } });
   }
-  drawPlot(plotEl, traces, layout);
+  drawPlot(plotEl, plot.traces, layout);
   // A diamond is a cell, and so is an outlier dot whose series knows its object: press either and the viewer shows that cell.
   var dotsNamed = series.some(function(f){ return f.valueIds && !bars && view.plotStyle !== 'histogram'; });
-  if ((dotsDrawn || dotsNamed) && plotEl.on) {
+  if ((plot.dotsDrawn || dotsNamed) && plotEl.on) {
     plotEl.on('plotly_click', function(event) {
       var point = event.points && event.points[0];
       if (!point || !point.data) return;
@@ -223,6 +141,108 @@ function distributionPanel(host, opts) {
     });
     plotEl.classList.add('has-cells');
   }
+  addPanelNotes(el, opts, series, comparisons, plot.dotsDrawn);
+  // No bracket (histogram: shared x axis; single-value bars: nothing to test): the comparison goes underneath as text.
+  if (!plot.bracketed) significanceNote(el, comparisons, opts.unit);
+  return el;
+}
+
+/** What bars and boxes share: a category axis, with the facets' names under it only when nothing else names them. */
+function categoryLayout(opts) {
+  return { margin:{l:54,r:6,t:28,b:opts.showFacetTicks ? 52 : 22}, height:opts.height || PANEL_HEIGHT,
+    title:{ text: opts.title }, showlegend:false,
+    xaxis: opts.showFacetTicks ? { type:'category', automargin:true } : { type:'category', showticklabels:false, ticks:'' } };
+}
+
+/** One value per facet: a bar each. */
+function barPlot(series, opts) {
+  var layout = categoryLayout(opts);
+  layout.yaxis = { title: opts.unit || null, rangemode:'tozero',
+                   range: opts.range ? opts.range.slice() : undefined };
+  return { layout: layout, traces: [{ type:'bar', width: series.map(function(){ return 0.4; }),
+    x: series.map(function(f){ return f.tick || f.label; }),
+    customdata: series.map(function(f){ return f.name; }),
+    y: series.map(function(f){ return f.values[0]; }),
+    marker:{ color: series.map(function(f){ return f.color; }) },
+    showlegend:false,
+    hovertemplate:'%{customdata}: %{y:.3g}<extra></extra>' }] };
+}
+
+/** Every facet binned on one grid, as a share of its own population; boxes where there is nothing to bin. */
+function histogramPlot(series, opts) {
+  var grid = histogramOf(series, 24);
+  var traces = grid ? series.map(function(f) {
+    var binned = grid.of(f.values);
+    return { type:'scatter', mode:'lines', name:f.label + ' (n=' + f.values.length + ')',
+      x: binned.x, y: binned.y,
+      line:{ color:f.color, width: series.length > 4 ? 1.5 : 2, shape:'hv' },
+      fill: series.length === 1 ? 'tozeroy' : undefined,
+      fillcolor: series.length === 1 ? withAlpha(f.color, 0.22) : undefined,
+      showlegend:false,
+      hovertemplate:'%{x:.3g}: %{y:.1f}% of ' + f.name + '<extra></extra>' };
+  }) : [];
+  var span = seriesSpan(series);
+  var layout = { margin:{l:54,r:6,t:28,b:44}, height:opts.height || PANEL_HEIGHT,
+    title:{ text: opts.title }, showlegend:false,
+    xaxis:{ title: opts.unit || null, rangemode:'tozero',
+            range: flatRange(span, opts)
+              || (opts.range ? opts.range.slice() : undefined) },
+    yaxis:{ title:'% of ' + (opts.noun ? pluralise(opts.noun) : 'them'), rangemode:'tozero',
+            ticksuffix:'%' } };
+  if (!traces.length) {
+    // Nothing to bin: fall back to the boxes, which can always draw a single value.
+    traces = series.map(function(f) {
+      return { type:'box', name:f.label, y:f.values, marker:{ color:f.color },
+               line:{ color:f.color }, showlegend:false };
+    });
+    layout.xaxis = { type:'category', showticklabels:false, ticks:'' };
+    layout.yaxis = { title: opts.unit || null,
+                     range: flatRange(span, opts) || undefined };
+  }
+  return { traces: traces, layout: layout };
+}
+
+/** A box per facet, the cells over it as diamonds, and brackets for the pairs that differ while they fit. */
+function boxPlot(series, opts, comparisons) {
+  var traces = [], dotsDrawn = false, bracketed = false;
+  series.forEach(function(f){ boxTraces(f).forEach(function(t){ traces.push(t); }); });
+  // Cells drawn over the boxes, on their own axis so they can spread round the centre line.
+  series.forEach(function(f, at) {
+    if (!f.units || f.units.length >= f.values.length || isUngrouped(series)) return;
+    dotsDrawn = true;
+    traces.push({ type:'scatter', mode:'markers', xaxis:'x2', showlegend:false,
+      x: f.units.map(function(_, k) {
+        return at + (f.units.length > 1 ? (k / (f.units.length - 1) - 0.5) * 0.4 : 0);
+      }),
+      y: f.units, text: f.unitIds || f.units.map(function(_, k){ return noun() + ' ' + (k + 1); }),
+      // Past a couple of dozen the diamonds are small and see-through, so a crowd reads as density and not as a block.
+      marker: f.units.length > 25 ? { symbol:'diamond', size:5, color:f.color, opacity:0.55, line:{ width:0 } }
+                                  : { symbol:'diamond', size:9, color:f.color, line:{ color:CS.ink, width:1.2 } },
+      hovertemplate:'%{text}: %{y:.3g}<extra>median of one ' + noun() + '</extra>' });
+  });
+  var span = seriesSpan(series);
+  // Category axis: Plotly would read group names such as "6" and "7" as numbers and misplace the diamonds.
+  var layout = categoryLayout(opts);
+  layout.yaxis = { title: opts.unit || null,
+                   range: flatRange(span, opts)
+                     || (opts.range ? opts.range.slice() : undefined) };
+  if (dotsDrawn) {
+    layout.xaxis2 = { overlaying:'x', range:[-0.5, series.length - 0.5], visible:false,
+                      fixedrange:true };
+  }
+  // Brackets only on boxes, only while they fit, and only for pairs with p <= 0.05; all pairs stay in the tooltips and in "Where this comes from".
+  // A bracket sets the range itself; a panel with an explicit range states the comparison in text.
+  // No bracket where this many cells cannot reach 0.05.
+  var forBrackets = comparisons.filter(function(c){ return !c.test || (!c.test.floor && c.test.p <= 0.05); });
+  if (!layout.yaxis.range && comparisons.length && bracketRungs(forBrackets) <= MAX_BRACKETS) {
+    if (forBrackets.length) bracketLayout(layout, forBrackets, span);
+    bracketed = true;
+  }
+  return { traces: traces, layout: layout, dotsDrawn: dotsDrawn, bracketed: bracketed };
+}
+
+/** Under a chart: how many it is made of, where it comes from, a footnote, and what the measurement is. */
+function addPanelNotes(el, opts, series, comparisons, dotsDrawn) {
   // Size line on the chart, so a panel reads alone.
   if (!opts.noSizeLine) el.appendChild(sizeLine(series, opts.noun, dotsDrawn));
   var from = sourceFold(opts, series, comparisons);
@@ -240,9 +260,6 @@ function distributionPanel(host, opts) {
     help.innerHTML = opts.help;
     el.appendChild(help);
   }
-  // No bracket (histogram: shared x axis; single-value bars: nothing to test): the comparison goes underneath as text.
-  if (!bracketed) significanceNote(el, comparisons, opts.unit);
-  return el;
 }
 
 /** "Where this comes from", folded under a chart: the rows and column it is made of, what a box and a diamond are, what was compared. */

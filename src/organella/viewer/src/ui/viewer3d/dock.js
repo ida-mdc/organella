@@ -233,6 +233,41 @@ async function sceneDraw(ctx, refit) {
 /** The controls above the viewer: which object, its group, and, when no chart is pinned, how to colour it. */
 function sceneBuildControls(ctx, summary) {
   ctx.controls.replaceChildren();
+  sceneObjectControls(ctx);
+  // Turning a flat picture round is not what a 2D image needs.
+  if (!report.planar) ctx.controls.appendChild(sceneRotateButton());
+  var connectable = connectChoices();
+  ctx.controls.appendChild(sceneColourSelector(ctx, summary, connectable));
+  if (ctx.explain && ctx.explain.connected && connectable[ctx.explain.entity]) {
+    sceneConnectedControls(ctx, connectable);
+  }
+  if (scene.state.colourBy === 'metric') sceneMetricControls(ctx);
+  if (scene.state.colourBy === 'group' && scene.state.maxGap) {
+    ctx.controls.appendChild(slider('Gap ≤', {
+      min: 0, max: scene.state.maxGap, step: scene.state.maxGap / 100, value: scene.state.gap,
+      format: function(v){ return v.toFixed(3) + ' ' + U.len; }
+    }, function(value) {
+      scene.state.gap = value;
+      sceneDraw(ctx, false);
+    }));
+  }
+  // Exploding needs each instance's direction, which is in the geometry file; older files have none.
+  if (!report.planar && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
+      || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
+    ctx.controls.appendChild(slider('Explode', {
+      min: 0, max: 2, step: 0.1, value: scene.state.explode,
+      format: function(v){ return v.toFixed(1) + '×'; }
+    }, function(value) {
+      scene.state.explode = value;
+      scenePaint(ctx);
+      if (scene.stage) scene.stage.fit();
+    }));
+  }
+  ctx.controls.appendChild(sceneStructureChips(ctx, summary));
+}
+
+/** Which object is on show: previous and next buttons and a picker when there is more than one, and the group it belongs to, in the colour the charts give that group. */
+function sceneObjectControls(ctx) {
   if (ctx.objects.length > 1) {
     // In the order the report lists them (by id), with nothing added to the name: a cell is found by its name, and the cells plot is where size is read.
     var ordered = ctx.objects.slice();
@@ -256,7 +291,6 @@ function sceneBuildControls(ctx, summary) {
     ctx.controls.appendChild(selector(Noun(), ordered.map(function(o){ return o.id; }), ctx.current.id, show, shortOf));
     ctx.controls.appendChild(step('›', 1, 'The next ' + noun()));
   }
-  // Which group the cell on show belongs to, in the colour the charts give that group.
   var currentRow = report.objects.find(function(o){ return String(o.object_id) === String(ctx.current.id); });
   if (currentRow && currentRow.group_id) {
     var badge = document.createElement('span');
@@ -264,21 +298,23 @@ function sceneBuildControls(ctx, summary) {
     badge.innerHTML = dotHtml(groupColor(currentRow.group_id)) + escHtml(currentRow.group_id);
     ctx.controls.appendChild(badge);
   }
+}
 
-  // The options are always here. A chart's "Show in 3D" has only set them (and the explanation under the viewer says what it set);
-  // changing one that the chart chose lets the chart go, and what is on screen is the reader's from then on.
-  var changed = function(afterwards) {
-    var wasPinned = !!scene.state.explain;
-    if (wasPinned) { scene.state.explain = null; scene.state.pinnedIndex = 0; markPinned(); }
-    if (wasPinned) renderScene(); else afterwards();
-  };
-  // Turning a flat picture round is not what a 2D image needs.
-  if (!report.planar) ctx.controls.appendChild(sceneRotateButton());
+/** The options are always here. A chart's "Show in 3D" has only set them (and the explanation under the viewer says what it set);
+ *  changing one that the chart chose lets the chart go, and what is on screen is the reader's from then on. */
+function sceneChanged(afterwards) {
+  var wasPinned = !!scene.state.explain;
+  if (wasPinned) { scene.state.explain = null; scene.state.pinnedIndex = 0; markPinned(); }
+  if (wasPinned) renderScene(); else afterwards();
+}
+
+/** "Colour by": structure, a metric, contact group, or, where a structure has distances, connected or not. */
+function sceneColourSelector(ctx, summary, connectable) {
+  var connectables = Object.keys(connectable);
   var colourings = ['entity', 'metric'];
   if (summary.widestGap !== null) colourings.push('group');
-  var connectable = connectChoices(), connectables = Object.keys(connectable);
   if (connectables.length) colourings.push('connected');
-  ctx.controls.appendChild(selector('Colour by', colourings, scene.state.colourBy, function(value) {
+  return selector('Colour by', colourings, scene.state.colourBy, function(value) {
     if (value === 'connected') {
       var entity = ctx.explain && connectable[ctx.explain.entity] ? ctx.explain.entity : connectables[0];
       var target = ctx.explain && ctx.explain.connected && connectable[entity].indexOf(targetOfColumn(ctx.explain.metric)) >= 0
@@ -288,65 +324,49 @@ function sceneBuildControls(ctx, summary) {
       return;
     }
     scene.state.colourBy = value;
-    changed(function() {
+    sceneChanged(function() {
       sceneBuildControls(ctx, summary);
       if (value === 'group') sceneDraw(ctx, false);
       else scenePaint(ctx);
     });
-  }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group'], ['connected', 'connected or not']])));
+  }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group'], ['connected', 'connected or not']]));
+}
 
-  if (ctx.explain && ctx.explain.connected && connectable[ctx.explain.entity]) {
-    var from = ctx.explain.entity, to = targetOfColumn(ctx.explain.metric);
-    ctx.controls.appendChild(selector('Structure', connectables, from, function(value) {
-      showConnected(value, connectable[value].indexOf(to) >= 0 ? to : connectable[value][0]);
-    }));
-    ctx.controls.appendChild(selector('Connected to', connectable[from], to, function(value){ showConnected(from, value); }));
-    var top = connectTop(from, to);
-    ctx.controls.appendChild(slider('Within', {
-      min: 0, max: top, step: top / 200 || 0.001, value: Math.min(top, scene.state.connectGaps[from] || 0),
-      format: function(v){ return v.toPrecision(3) + ' ' + U.len; }
-    }, function(value) {
-      scene.state.connectGaps[from] = value;
-      scenePaint(ctx);
-      sceneWriteExplain(ctx);
-      saveUrlState();
-    }));
-  }
-  if (scene.state.colourBy === 'metric') {
-    var metrics = ctx.metrics.indexOf(scene.state.metric) < 0 ? ctx.metrics.concat([scene.state.metric]) : ctx.metrics;
-    ctx.controls.appendChild(selector('Metric', metrics, scene.state.metric, function(value) {
-      scene.state.metric = value;
-      changed(function(){ sceneDraw(ctx, false); });
-    }, new Map(metrics.map(function(m){ return [m, labelFor(m)]; }))));
-    ctx.controls.appendChild(selector('Colours', Array.from(COLOURMAP_LABELS.keys()), scene.state.colormap, function(value) {
-      scene.state.colormap = value;
-      scenePaint(ctx);
-    }, COLOURMAP_LABELS));
-  }
-  if (scene.state.colourBy === 'group' && scene.state.maxGap) {
-    ctx.controls.appendChild(slider('Gap ≤', {
-      min: 0, max: scene.state.maxGap, step: scene.state.maxGap / 100, value: scene.state.gap,
-      format: function(v){ return v.toFixed(3) + ' ' + U.len; }
-    }, function(value) {
-      scene.state.gap = value;
-      sceneDraw(ctx, false);
-    }));
-  }
+/** With "connected or not" on: which structure, connected to which, and how close counts. */
+function sceneConnectedControls(ctx, connectable) {
+  var connectables = Object.keys(connectable);
+  var from = ctx.explain.entity, to = targetOfColumn(ctx.explain.metric);
+  ctx.controls.appendChild(selector('Structure', connectables, from, function(value) {
+    showConnected(value, connectable[value].indexOf(to) >= 0 ? to : connectable[value][0]);
+  }));
+  ctx.controls.appendChild(selector('Connected to', connectable[from], to, function(value){ showConnected(from, value); }));
+  var top = connectTop(from, to);
+  ctx.controls.appendChild(slider('Within', {
+    min: 0, max: top, step: top / 200 || 0.001, value: Math.min(top, scene.state.connectGaps[from] || 0),
+    format: function(v){ return v.toPrecision(3) + ' ' + U.len; }
+  }, function(value) {
+    scene.state.connectGaps[from] = value;
+    scenePaint(ctx);
+    sceneWriteExplain(ctx);
+    saveUrlState();
+  }));
+}
 
-  // Exploding needs each instance's direction, which is in the geometry file; older files have none.
-  if (!report.planar && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
-      || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
-    ctx.controls.appendChild(slider('Explode', {
-      min: 0, max: 2, step: 0.1, value: scene.state.explode,
-      format: function(v){ return v.toFixed(1) + '×'; }
-    }, function(value) {
-      scene.state.explode = value;
-      scenePaint(ctx);
-      if (scene.stage) scene.stage.fit();
-    }));
-  }
+/** With "a metric" on: which one, and the colour map it is shown in. */
+function sceneMetricControls(ctx) {
+  var metrics = ctx.metrics.indexOf(scene.state.metric) < 0 ? ctx.metrics.concat([scene.state.metric]) : ctx.metrics;
+  ctx.controls.appendChild(selector('Metric', metrics, scene.state.metric, function(value) {
+    scene.state.metric = value;
+    sceneChanged(function(){ sceneDraw(ctx, false); });
+  }, new Map(metrics.map(function(m){ return [m, labelFor(m)]; }))));
+  ctx.controls.appendChild(selector('Colours', Array.from(COLOURMAP_LABELS.keys()), scene.state.colormap, function(value) {
+    scene.state.colormap = value;
+    scenePaint(ctx);
+  }, COLOURMAP_LABELS));
+}
 
-  // One chip per structure: whether it is drawn.
+/** One chip per structure: whether it is drawn. */
+function sceneStructureChips(ctx, summary) {
   var chips = document.createElement('div');
   chips.className = 'scene-structures';
   summary.entities.forEach(function(entity) {
@@ -372,7 +392,7 @@ function sceneBuildControls(ctx, summary) {
     label.append(box, swatch, entity.name);
     chips.appendChild(label);
   });
-  ctx.controls.appendChild(chips);
+  return chips;
 }
 
 /** The Rotate button: the cell turns while it is pressed in, and the reader's hand on the cell only pauses it. */

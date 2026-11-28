@@ -62,17 +62,10 @@ function checkReadable(rows, label) {
 }
 
 function adapt(rows) {
-  var objectRows = [], entityRows = [], instanceRows = [], distanceRows = [], contactRows = [];
-  var baselineRows = [];
+  var byType = { object: [], entity: [], instance: [], distance: [], contact: [], baseline: [] };
+  rows.forEach(function(r) { if (byType[r.row_type]) byType[r.row_type].push(r); });
+  var objectRows = byType.object;
   report.dropped = 0;
-  rows.forEach(function(r) {
-    if (r.row_type === 'object') objectRows.push(r);
-    else if (r.row_type === 'entity') entityRows.push(r);
-    else if (r.row_type === 'instance') instanceRows.push(r);
-    else if (r.row_type === 'distance') distanceRows.push(r);
-    else if (r.row_type === 'contact') contactRows.push(r);
-    else if (r.row_type === 'baseline') baselineRows.push(r);
-  });
 
   // What every deep row needs joined back on.
   var groupOf = {}, dimsOf = {}, maskOf = {};
@@ -82,7 +75,7 @@ function adapt(rows) {
     maskOf[r.object_id] = r.object_mask_name != null ? String(r.object_mask_name) : null;
   });
   var kindOf = {};   // structures are one kind throughout a batch
-  entityRows.forEach(function(r) { if (r.entity_kind) kindOf[r.entity_name] = r.entity_kind; });
+  byType.entity.forEach(function(r) { if (r.entity_kind) kindOf[r.entity_name] = r.entity_kind; });
 
   var dims = uniq(objectRows.map(dimsOfObject).filter(function(d){ return d != null; }));
   report.planar = dims.length > 0 && dims.every(function(d){ return d === 2; });
@@ -100,10 +93,10 @@ function adapt(rows) {
     });
   });
 
-  var beforeDrop = entityRows.length + instanceRows.length + contactRows.length;
-  entityRows = named(entityRows, 'entity_name', 'entity');
-  instanceRows = named(instanceRows, 'instance_entity', 'instance');
-  contactRows = named(contactRows, 'contact_entity', 'contact');
+  var beforeDrop = byType.entity.length + byType.instance.length + byType.contact.length;
+  var entityRows = named(byType.entity, 'entity_name', 'entity');
+  var instanceRows = named(byType.instance, 'instance_entity', 'instance');
+  var contactRows = named(byType.contact, 'contact_entity', 'contact');
   report.dropped = beforeDrop - (entityRows.length + instanceRows.length + contactRows.length);
 
   report.ents = entityRows.map(function(r) {
@@ -115,74 +108,11 @@ function adapt(rows) {
     });
   });
 
-  // Instances, with instance_* read as the metric.
   var instanceCols = {};
-  report.instances = instanceRows.map(function(r) {
-    var out = {
-      object_id: String(r.object_id),
-      group_id: groupOf[r.object_id],
-      entity_name: nameOf(r.instance_entity),
-      entity_kind: kindOf[r.instance_entity] || 'label',
-      label_id: r.instance_label,
-      spatial_dims: dimsOf[r.object_id]
-    };
-    for (var key in r) {
-      if (key.indexOf(INSTANCE_PREFIX) !== 0) continue;
-      var name = key.slice(INSTANCE_PREFIX.length);
-      if (name === 'entity' || name === 'label') continue;
-      if (r[key] === null || r[key] === undefined) continue;
-      out[name] = r[key];
-      instanceCols[name] = 1;
-    }
-    return out;
-  });
-
-  // Distances, widened onto their instance.
-  var byInstance = {};
-  report.instances.forEach(function(r) { byInstance[r.object_id + '|' + r.entity_name + '|' + r.label_id] = r; });
-  var targets = {};
-  distanceRows.forEach(function(d) {
-    var host = byInstance[d.object_id + '|' + d.distance_entity + '|' + d.distance_label];
-    if (!host) return;                       // a distance whose instance was not measured
-    var target = String(d.distance_target);
-    targets[target] = 1;
-    var col = distColumnsFor(target);
-    if (d.distance != null) { host[col.min] = d.distance; instanceCols[col.min] = 1; }
-    if (d.distance_mean != null) { host[col.mean] = d.distance_mean; instanceCols[col.mean] = 1; }
-    if (d.distance_end_min != null) {
-      host[col.end] = d.distance_end_min; instanceCols[col.end] = 1;
-    }
-    if (d.distance_end_max != null) {
-      host[col.endFar] = d.distance_end_max; instanceCols[col.endFar] = 1;
-    }
-    if (d.distance_hist_counts != null) {
-      host[col.hist] = d.distance_hist_counts;
-      host[col.histMin] = d.distance_hist_min;
-      host[col.histMax] = d.distance_hist_max;
-      instanceCols[col.hist] = 1;
-      instanceCols[col.histMin] = 1;
-      instanceCols[col.histMax] = 1;
-    }
-  });
-  report.distTargets = Object.keys(targets).sort();
+  report.instances = instanceRows.map(function(r) { return adaptInstance(r, groupOf, dimsOf, kindOf, instanceCols); });
+  widenDistances(byType.distance, instanceCols);
   report.cols = Object.keys(instanceCols);
-
-  // The chance distributions, by object and structure. One per object x target, so a map of their own.
-  report.chance = {};
-  // Per object x structure, and both change with the report.
-  baselineRows.forEach(function(r) {
-    if (r.baseline_target == null) return;
-    var id = String(r.object_id);
-    (report.chance[id] = report.chance[id] || {})[String(r.baseline_target)] = {
-      counts: r.baseline_hist_counts,
-      min: r.baseline_hist_min,
-      max: r.baseline_hist_max,
-      mean: r.baseline_mean,
-      median: r.baseline_median,
-      voxels: r.baseline_voxels,
-      excluded: r.baseline_excluded != null ? String(r.baseline_excluded) : null
-    };
-  });
+  report.chance = chanceByObject(byType.baseline);
 
   // Contacts: both instances of a pair are of one structure.
   report.contacts = contactRows.map(function(r) {
@@ -195,7 +125,71 @@ function adapt(rows) {
       gap: r.contact_gap
     };
   });
+}
 
+/** An instance row with its `instance_*` columns read as the metric, the names of those that have a value added to `columns`. */
+function adaptInstance(r, groupOf, dimsOf, kindOf, columns) {
+  var out = {
+    object_id: String(r.object_id),
+    group_id: groupOf[r.object_id],
+    entity_name: nameOf(r.instance_entity),
+    entity_kind: kindOf[r.instance_entity] || 'label',
+    label_id: r.instance_label,
+    spatial_dims: dimsOf[r.object_id]
+  };
+  for (var key in r) {
+    if (key.indexOf(INSTANCE_PREFIX) !== 0) continue;
+    var name = key.slice(INSTANCE_PREFIX.length);
+    if (name === 'entity' || name === 'label') continue;
+    if (r[key] === null || r[key] === undefined) continue;
+    out[name] = r[key];
+    columns[name] = 1;
+  }
+  return out;
+}
+
+/** Distances, widened onto their instance as a column per target; sets the report's list of targets. */
+function widenDistances(distanceRows, columns) {
+  var byInstance = {};
+  report.instances.forEach(function(r) { byInstance[r.object_id + '|' + r.entity_name + '|' + r.label_id] = r; });
+  var targets = {};
+  distanceRows.forEach(function(d) {
+    var host = byInstance[d.object_id + '|' + d.distance_entity + '|' + d.distance_label];
+    if (!host) return;                       // a distance whose instance was not measured
+    var target = String(d.distance_target);
+    targets[target] = 1;
+    var col = distColumnsFor(target);
+    var put = function(name, value) { host[name] = value; columns[name] = 1; };
+    if (d.distance != null) put(col.min, d.distance);
+    if (d.distance_mean != null) put(col.mean, d.distance_mean);
+    if (d.distance_end_min != null) put(col.end, d.distance_end_min);
+    if (d.distance_end_max != null) put(col.endFar, d.distance_end_max);
+    if (d.distance_hist_counts != null) {
+      put(col.hist, d.distance_hist_counts);
+      put(col.histMin, d.distance_hist_min);
+      put(col.histMax, d.distance_hist_max);
+    }
+  });
+  report.distTargets = Object.keys(targets).sort();
+}
+
+/** The chance distributions, by object and structure: one per object x target, so a map of their own. */
+function chanceByObject(baselineRows) {
+  var chance = {};
+  baselineRows.forEach(function(r) {
+    if (r.baseline_target == null) return;
+    var id = String(r.object_id);
+    (chance[id] = chance[id] || {})[String(r.baseline_target)] = {
+      counts: r.baseline_hist_counts,
+      min: r.baseline_hist_min,
+      max: r.baseline_hist_max,
+      mean: r.baseline_mean,
+      median: r.baseline_median,
+      voxels: r.baseline_voxels,
+      excluded: r.baseline_excluded != null ? String(r.baseline_excluded) : null
+    };
+  });
+  return chance;
 }
 
 /** What the run wrote beside the rows: column descriptions, the object noun, how far a distance is exact, the description. */

@@ -39,61 +39,15 @@ function makeStage(THREE, canvas, opts) {
   // Self-shadowing shows which blob is in front. One extra pass; the gallery leaves it off.
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Transparent, so the CSS vignette shows; the fog is the stage's edge colour.
+  renderer.setClearColor(0x000000, 0);
   var world = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(45, 1, 0.001, 1e6);
   var target = new THREE.Vector3();
   var spherical = { radius: 5, theta: Math.PI * 0.25, phi: Math.PI * 0.35 };
-  var framed = null;                 // { centre, size } of what is drawn
   var planar = false;                // a plane has no side to look from: the camera is fixed square on to it
-
-  // Low ambient; a key from above front, a weak fill, and a rim from behind.
-  var ambient = new THREE.AmbientLight(0xffffff, STAGE.ambient);
-  var hemisphere = new THREE.HemisphereLight(STAGE.sky, STAGE.ground, STAGE.hemisphere);
-  var key = new THREE.DirectionalLight(0xffffff, STAGE.key);
-  var keyAt = new THREE.Object3D();      // a directional light shadows towards its target
-  key.castShadow = shadows;
-  key.shadow.mapSize.set(1024, 1024);
-  key.target = keyAt;
-  var fill = new THREE.DirectionalLight(0xffffff, STAGE.fill);
-  fill.position.set(-1, -0.5, 0.5);
-  var rim = new THREE.DirectionalLight(0xffffff, STAGE.rim);
-  rim.position.set(-0.6, 0.4, -1.6);
-  world.add(ambient, hemisphere, key, keyAt, fill, rim);
-  // Transparent, so the CSS vignette shows; the fog is the stage's edge colour.
-  renderer.setClearColor(0x000000, 0);
-
-  var placeKey = function() {
-    if (!framed) return;
-    var centre = framed.centre, size = framed.size;
-    var theta = spherical.theta + LIGHT_OFFSET;
-    // Above the camera, but never straight overhead: a raking light is what shows the form.
-    var phi = Math.max(0.25, spherical.phi - 0.45);
-    var sinPhi = Math.sin(phi);
-    key.position.set(
-      centre.x + size * 2 * sinPhi * Math.sin(theta),
-      centre.y + size * 2 * Math.cos(phi),
-      centre.z + size * 2 * sinPhi * Math.cos(theta));
-    keyAt.position.copy(centre);
-  };
-
-  /** Fit the key light's shadow frustum to what is drawn. Called on every repaint: a stale frustum clips the shadow. */
-  var frameShadow = function() {
-    var box = new THREE.Box3();
-    world.children.forEach(function(child) {
-      if (child.isMesh || child.isLineSegments) box.expandByObject(child);
-    });
-    if (box.isEmpty()) return;
-    var size = box.getSize(new THREE.Vector3()).length() || 1;
-    framed = { centre: box.getCenter(new THREE.Vector3()), size: size };
-    placeKey();
-    var shadow = key.shadow.camera;
-    shadow.left = -size * 0.75; shadow.right = size * 0.75;
-    shadow.top = size * 0.75; shadow.bottom = -size * 0.75;
-    shadow.near = size * 0.05; shadow.far = size * 6;
-    shadow.updateProjectionMatrix();
-    key.shadow.bias = -0.0008;               // acne otherwise, at grazing angles
-    if ('normalBias' in key.shadow) key.shadow.normalBias = size * 0.003;
-  };
+  var lighting = stageLighting(THREE, world, shadows);
+  var noteFrame = frameMeter(canvas, renderer);
 
   // A turn laid over everything drawn: the cell rotated about its centre, no vertex moved.
   var pose = null;
@@ -114,23 +68,6 @@ function makeStage(THREE, canvas, opts) {
   };
 
   var spinning = false, lastCost = 0;
-  // How fast frames come while the cell is moving, and how much each draws, in the corner of the stage. Idle, only the triangles show.
-  var frames = [], lastShown = 0, meter = null;
-  var noteFrame = function() {
-    var now = performance.now();
-    frames.push(now);
-    while (frames.length && now - frames[0] > 1000) frames.shift();
-    if (now - lastShown < 250 || !canvas.parentElement) return;
-    lastShown = now;
-    if (!meter) {
-      meter = document.createElement('div');
-      meter.className = 'stage-fps';
-      canvas.parentElement.appendChild(meter);
-    }
-    var triangles = renderer.info.render.triangles, text = (triangles / 1e6).toFixed(1) + ' M triangles';
-    if (frames.length > 2) text = Math.round(1000 * (frames.length - 1) / (now - frames[0])) + ' fps · ' + text;
-    meter.textContent = text;
-  };
   // While the cell is being turned, zoomed or panned a screen with more than one device pixel to a CSS pixel is drawn at one, and sharp again
   // once nothing has moved for a moment: a ratio of 2 is four times the pixels, the cost that decides the frame rate on a weak GPU.
   var moveTimer = 0, soft = false;
@@ -164,7 +101,7 @@ function makeStage(THREE, canvas, opts) {
       target.z + spherical.radius * sinPhi * Math.cos(spherical.theta));
     camera.up.set(0, planar ? -1 : 1, 0);      // an image has its rows running down the screen
     camera.lookAt(target);
-    placeKey();                              // the light rides with the camera
+    lighting.place(spherical);               // the light rides with the camera
     if (stage.beforeRender) stage.beforeRender();   // whatever draws by what the camera sees looks before the frame is made
     renderer.render(world, camera);
     noteFrame();
@@ -173,7 +110,7 @@ function makeStage(THREE, canvas, opts) {
 
   var stage = {
     THREE: THREE, scene: world, camera: camera, renderer: renderer,
-    draw: apply, frameShadow: frameShadow,
+    draw: apply, frameShadow: function() { lighting.frame(spherical); },
     /** Turn slowly, for as long as it is on: only the reader's own button changes that. A hand on the cell pauses the turn and letting go resumes it;
      *  a hidden tab, a plane and a turned pose do not turn. The speed is per second, so a slow frame does not slow the turn. */
     spin: function(on) {
@@ -185,7 +122,7 @@ function makeStage(THREE, canvas, opts) {
         if (!spinning || !canvas.isConnected) { stage.spinLoop = false; return; }
         var seconds = Math.min(0.1, (now - before) / 1000);
         before = now;
-        if (!document.hidden && !pose && !planar && !dragging) {
+        if (!document.hidden && !pose && !planar && !controls.isDragging()) {
           spherical.theta += 0.2 * seconds;
           inMotion();
           apply();
@@ -199,7 +136,7 @@ function makeStage(THREE, canvas, opts) {
     shadows: function(on) {
       if (!shadows || renderer.shadowMap.enabled === on) return;
       renderer.shadowMap.enabled = on;
-      key.castShadow = on;
+      lighting.key.castShadow = on;
       world.traverse(function(object) { if (object.material) object.material.needsUpdate = true; });
     },
     /** The camera's angles, read or set: how far round, and how far up from the pole. */
@@ -241,7 +178,8 @@ function makeStage(THREE, canvas, opts) {
     },
     /** Frame the geometry. The lights are in the scene too, and sit outside it. */
     fit: function() {
-      frameShadow();
+      lighting.frame(spherical);
+      var framed = lighting.framed();
       if (!framed) return;
       target.copy(framed.centre);
       spherical.radius = framed.size * 1.1;
@@ -278,11 +216,95 @@ function makeStage(THREE, canvas, opts) {
     }
   };
 
-  // Orbit, dolly and pan by hand: three's OrbitControls imports three by bare specifier, which needs an import map this page lacks.
+  var controls = stageControls(canvas, stage, {
+    camera: camera, target: target, spherical: spherical, isPlanar: function(){ return planar; },
+    moved: function() { inMotion(); apply(); }
+  });
+  return stage;
+}
+
+/** The lights: a key that rides with the camera, a weak fill and a rim, and the key's shadow fitted to what is drawn. */
+function stageLighting(THREE, world, shadows) {
+  // Low ambient; a key from above front, a weak fill, and a rim from behind.
+  var ambient = new THREE.AmbientLight(0xffffff, STAGE.ambient);
+  var hemisphere = new THREE.HemisphereLight(STAGE.sky, STAGE.ground, STAGE.hemisphere);
+  var key = new THREE.DirectionalLight(0xffffff, STAGE.key);
+  var keyAt = new THREE.Object3D();      // a directional light shadows towards its target
+  key.castShadow = shadows;
+  key.shadow.mapSize.set(1024, 1024);
+  key.target = keyAt;
+  var fill = new THREE.DirectionalLight(0xffffff, STAGE.fill);
+  fill.position.set(-1, -0.5, 0.5);
+  var rim = new THREE.DirectionalLight(0xffffff, STAGE.rim);
+  rim.position.set(-0.6, 0.4, -1.6);
+  world.add(ambient, hemisphere, key, keyAt, fill, rim);
+
+  var framed = null;                 // { centre, size } of what is drawn
+  var lighting = { key: key, framed: function() { return framed; } };
+  lighting.place = function(spherical) {
+    if (!framed) return;
+    var centre = framed.centre, size = framed.size;
+    var theta = spherical.theta + LIGHT_OFFSET;
+    // Above the camera, but never straight overhead: a raking light is what shows the form.
+    var phi = Math.max(0.25, spherical.phi - 0.45);
+    var sinPhi = Math.sin(phi);
+    key.position.set(
+      centre.x + size * 2 * sinPhi * Math.sin(theta),
+      centre.y + size * 2 * Math.cos(phi),
+      centre.z + size * 2 * sinPhi * Math.cos(theta));
+    keyAt.position.copy(centre);
+  };
+  /** Fit the key light's shadow frustum to what is drawn. Called on every repaint: a stale frustum clips the shadow. */
+  lighting.frame = function(spherical) {
+    var box = new THREE.Box3();
+    world.children.forEach(function(child) {
+      if (child.isMesh || child.isLineSegments) box.expandByObject(child);
+    });
+    if (box.isEmpty()) return;
+    var size = box.getSize(new THREE.Vector3()).length() || 1;
+    framed = { centre: box.getCenter(new THREE.Vector3()), size: size };
+    lighting.place(spherical);
+    var shadow = key.shadow.camera;
+    shadow.left = -size * 0.75; shadow.right = size * 0.75;
+    shadow.top = size * 0.75; shadow.bottom = -size * 0.75;
+    shadow.near = size * 0.05; shadow.far = size * 6;
+    shadow.updateProjectionMatrix();
+    key.shadow.bias = -0.0008;               // acne otherwise, at grazing angles
+    if ('normalBias' in key.shadow) key.shadow.normalBias = size * 0.003;
+  };
+  return lighting;
+}
+
+/** How fast frames come while the cell is moving, and how much each draws, in the corner of the stage. Idle, only the triangles show. Returns what to call once per frame. */
+function frameMeter(canvas, renderer) {
+  var frames = [], lastShown = 0, meter = null;
+  return function() {
+    var now = performance.now();
+    frames.push(now);
+    while (frames.length && now - frames[0] > 1000) frames.shift();
+    if (now - lastShown < 250 || !canvas.parentElement) return;
+    lastShown = now;
+    if (!meter) {
+      meter = document.createElement('div');
+      meter.className = 'stage-fps';
+      canvas.parentElement.appendChild(meter);
+    }
+    var triangles = renderer.info.render.triangles, text = (triangles / 1e6).toFixed(1) + ' M triangles';
+    if (frames.length > 2) text = Math.round(1000 * (frames.length - 1) / (now - frames[0])) + ' fps · ' + text;
+    meter.textContent = text;
+  };
+}
+
+/**
+ * Orbit, dolly and pan by hand: three's OrbitControls imports three by bare specifier, which needs an import map this page lacks.
+ * `look` holds the camera, its target and angles, whether the stage is a plane, and `moved()`, called after each move.
+ */
+function stageControls(canvas, stage, look) {
+  var camera = look.camera, target = look.target, spherical = look.spherical;
   var dragging = null;
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', function(event) {
-    dragging = { x: event.clientX, y: event.clientY, pan: planar || event.button === 2 || event.shiftKey };
+    dragging = { x: event.clientX, y: event.clientY, pan: look.isPlanar() || event.button === 2 || event.shiftKey };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', function(event) {
@@ -300,8 +322,7 @@ function makeStage(THREE, canvas, opts) {
       spherical.theta -= dx * 0.006;
       spherical.phi = Math.max(0.02, Math.min(Math.PI - 0.02, spherical.phi - dy * 0.006));
     }
-    inMotion();
-    apply();
+    look.moved();
   });
   var stop = function(event) {
     if (!dragging) return;
@@ -321,16 +342,14 @@ function makeStage(THREE, canvas, opts) {
     target.y += (e[1] * x * camera.aspect + e[5] * y) * shift;
     target.z += (e[2] * x * camera.aspect + e[6] * y) * shift;
   };
-  canvas.addEventListener('dblclick', function() { if (planar) stage.fit(); });
+  canvas.addEventListener('dblclick', function() { if (look.isPlanar()) stage.fit(); });
   canvas.addEventListener('contextmenu', function(event){ event.preventDefault(); });
   canvas.addEventListener('wheel', function(event) {
     event.preventDefault();
     var factor = 1 + Math.sign(event.deltaY) * 0.12;
-    if (planar) zoomAbout(event, factor);
+    if (look.isPlanar()) zoomAbout(event, factor);
     spherical.radius = Math.max(1e-4, spherical.radius * factor);
-    inMotion();
-    apply();
+    look.moved();
   }, { passive: false });
-
-  return stage;
+  return { isDragging: function() { return !!dragging; } };
 }
