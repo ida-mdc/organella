@@ -27,6 +27,85 @@ var STAGE = {
 // How far the key light stands off the camera. The light rides with the camera, so the side being looked at is lit and shadows still travel as you orbit.
 var LIGHT_OFFSET = (35 * Math.PI) / 180;
 
+/** Turn everything drawn by one matrix, or put it back (null): the cell rotated about its centre, no vertex moved. */
+function posedScene(world, pose) {
+  world.children.forEach(function(child) {
+    if (!(child.isMesh || child.isLineSegments || child.isGroup || child.isPoints)) return;
+    if (pose) {
+      child.matrixAutoUpdate = false;
+      child.matrix.copy(pose);
+      child.matrixWorldNeedsUpdate = true;
+      child.userData.posed = true;
+    } else if (child.userData.posed) {
+      child.matrixAutoUpdate = true;
+      child.userData.posed = false;
+      child.updateMatrix();
+    }
+  });
+}
+
+/** Fade what is drawn, remembering each thing's opacity. */
+function fadeScene(world, amount) {
+  world.children.forEach(function(child) {
+    var material = child.material;
+    if (!material || !(child.isMesh || child.isLineSegments)) return;
+    if (!material.userData.base) {
+      material.userData.base = { opacity: material.opacity, transparent: material.transparent,
+                                 depthWrite: material.depthWrite };
+    }
+    var base = material.userData.base;
+    material.opacity = base.opacity * amount;
+    material.transparent = base.transparent || amount < 1;
+    material.depthWrite = base.depthWrite && amount > 0.999;
+    material.needsUpdate = true;
+    child.visible = amount > 0.02;
+  });
+}
+
+/** Drop every object drawn so far, freeing its GPU buffers. */
+function clearScene(world) {
+  world.children.slice().forEach(function(child) {
+    if (!child.isMesh && !child.isLineSegments) return;
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) child.material.dispose();
+    world.remove(child);
+  });
+}
+
+/** The camera on its sphere round the target. A plane has its rows running down the screen. */
+function placeCamera(camera, target, spherical, planar) {
+  var sinPhi = Math.sin(spherical.phi);
+  camera.position.set(
+    target.x + spherical.radius * sinPhi * Math.sin(spherical.theta),
+    target.y + spherical.radius * Math.cos(spherical.phi),
+    target.z + spherical.radius * sinPhi * Math.cos(spherical.theta));
+  camera.up.set(0, planar ? -1 : 1, 0);
+  camera.lookAt(target);
+}
+
+/** While the cell is being turned, zoomed or panned a screen with more than one device pixel to a CSS pixel is drawn at one, and sharp again
+ *  once nothing has moved for a moment: a ratio of 2 is four times the pixels, the cost that decides the frame rate on a weak GPU.
+ *  Returns the function to call on every movement. */
+function motionSoftener(renderer, sharpRatio, stageOf, redraw) {
+  var moveTimer = 0, soft = false;
+  return function() {
+    var stage = stageOf();
+    if (sharpRatio > 1 && !soft && stage.width) {
+      soft = true;
+      renderer.setPixelRatio(1);
+      renderer.setSize(stage.width, stage.height, false);
+    }
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(function() {
+      if (!soft) return;
+      soft = false;
+      renderer.setPixelRatio(sharpRatio);
+      renderer.setSize(stage.width, stage.height, false);
+      redraw();
+    }, 200);
+  };
+}
+
 /**
  * A renderer, scene and camera for one canvas, plus the interaction: orbit in 3D, and for a plane (``setPlanar``) a fixed
  * view straight down onto it that can only be panned and zoomed.
@@ -51,41 +130,10 @@ function makeStage(THREE, canvas, opts) {
 
   // A turn laid over everything drawn: the cell rotated about its centre, no vertex moved.
   var pose = null;
-  var applyPose = function() {
-    world.children.forEach(function(child) {
-      if (!(child.isMesh || child.isLineSegments || child.isGroup || child.isPoints)) return;
-      if (pose) {
-        child.matrixAutoUpdate = false;
-        child.matrix.copy(pose);
-        child.matrixWorldNeedsUpdate = true;
-        child.userData.posed = true;
-      } else if (child.userData.posed) {
-        child.matrixAutoUpdate = true;
-        child.userData.posed = false;
-        child.updateMatrix();
-      }
-    });
-  };
+  var applyPose = function() { posedScene(world, pose); };
 
   var spinning = false, lastCost = 0;
-  // While the cell is being turned, zoomed or panned a screen with more than one device pixel to a CSS pixel is drawn at one, and sharp again
-  // once nothing has moved for a moment: a ratio of 2 is four times the pixels, the cost that decides the frame rate on a weak GPU.
-  var moveTimer = 0, soft = false;
-  var inMotion = function() {
-    if (sharpRatio > 1 && !soft && stage.width) {
-      soft = true;
-      renderer.setPixelRatio(1);
-      renderer.setSize(stage.width, stage.height, false);
-    }
-    clearTimeout(moveTimer);
-    moveTimer = setTimeout(function() {
-      if (!soft) return;
-      soft = false;
-      renderer.setPixelRatio(sharpRatio);
-      renderer.setSize(stage.width, stage.height, false);
-      apply();
-    }, 200);
-  };
+  var inMotion = motionSoftener(renderer, sharpRatio, function() { return stage; }, function() { apply(); });
   var apply = function() {
     var began = performance.now();
     var done = apply_();
@@ -94,13 +142,7 @@ function makeStage(THREE, canvas, opts) {
   };
   var apply_ = function() {
     applyPose();
-    var sinPhi = Math.sin(spherical.phi);
-    camera.position.set(
-      target.x + spherical.radius * sinPhi * Math.sin(spherical.theta),
-      target.y + spherical.radius * Math.cos(spherical.phi),
-      target.z + spherical.radius * sinPhi * Math.cos(spherical.theta));
-    camera.up.set(0, planar ? -1 : 1, 0);      // an image has its rows running down the screen
-    camera.lookAt(target);
+    placeCamera(camera, target, spherical, planar);
     lighting.place(spherical);               // the light rides with the camera
     if (stage.beforeRender) stage.beforeRender();   // whatever draws by what the camera sees looks before the frame is made
     renderer.render(world, camera);
@@ -160,22 +202,7 @@ function makeStage(THREE, canvas, opts) {
     setPose: function(matrix) { pose = matrix; },
     hasPose: function() { return !!pose; },
     /** Fade what is drawn, remembering each thing's opacity. */
-    fade: function(amount) {
-      world.children.forEach(function(child) {
-        var material = child.material;
-        if (!material || !(child.isMesh || child.isLineSegments)) return;
-        if (!material.userData.base) {
-          material.userData.base = { opacity: material.opacity, transparent: material.transparent,
-                                     depthWrite: material.depthWrite };
-        }
-        var base = material.userData.base;
-        material.opacity = base.opacity * amount;
-        material.transparent = base.transparent || amount < 1;
-        material.depthWrite = base.depthWrite && amount > 0.999;
-        material.needsUpdate = true;
-        child.visible = amount > 0.02;
-      });
-    },
+    fade: function(amount) { fadeScene(world, amount); },
     /** Frame the geometry. The lights are in the scene too, and sit outside it. */
     fit: function() {
       lighting.frame(spherical);
@@ -201,14 +228,7 @@ function makeStage(THREE, canvas, opts) {
       apply();
     },
     /** Drop every object drawn so far, freeing its GPU buffers. */
-    clear: function() {
-      world.children.slice().forEach(function(child) {
-        if (!child.isMesh && !child.isLineSegments) return;
-        if (child.geometry) child.geometry.dispose();
-        if (child.material) child.material.dispose();
-        world.remove(child);
-      });
-    },
+    clear: function() { clearScene(world); },
     dispose: function() {
       stage.clear();
       renderer.dispose();

@@ -218,12 +218,11 @@ function drawConnected(part) {
 
 /** The share of the structure's body near another structure, against the same distances over the whole object. */
 function drawBodyHistograms(part) {
-  var ent = part.ent, rows = part.rows, color = part.color, named = part.named, facets = part.facets, fallback = part.fallback, slot = part.slot, reveal = part.reveal;
+  var rows = part.rows, slot = part.slot, reveal = part.reveal;
   var allObjects = uniq(rows.map(function(r){ return r.object_id; }));
-  var objectsOf = {}, rowsOf = {};
-  facets.split(rows, fallback).forEach(function(f) {
+  var objectsOf = {};
+  part.facets.split(rows, part.fallback).forEach(function(f) {
     objectsOf[f.name] = uniq(f.rows.map(function(r){ return r.object_id; }));
-    rowsOf[f.name] = f.rows;
   });
   var hTargets = histTargets(rows);
   if (!hTargets.length && part.dCols.length) {
@@ -233,101 +232,107 @@ function drawBodyHistograms(part) {
       'Distance histograms were not recorded in this run. Re-run with'
       + ' <code>--distance-histograms</code>.';
   }
-  if (hTargets.length) {
-    reveal('hist-label'); reveal('hist-desc');
-    var dhEl = slot('hist');
-    var unbinnable = [];
-    var drewChance = false;
-    hTargets.forEach(function(target) {
-      var el = chartCell(dhEl);
-      var histEl = document.createElement('div');
-      el.appendChild(histEl);
-      // One grid for all facets, wide enough for the chance distribution, which reaches further than any population.
-      var measuredSpan = histSpan(rows, target);
-      var span = spanUnion(measuredSpan,
-                           histSpan(chanceRows(allObjects, target), target));
-      var traces = [];
-      // The same distances over the whole object, dotted.
-      var addChance = function(objects, name, colour) {
-        var curve = chanceCurve(objects, target, span);
-        if (!curve) return;
-        drewChance = true;
-        traces.push({ type:'scatter', mode:'lines', name:name + ' (chance)',
-          x:curve.centers, y:curve.density,
-          line:{color:colour, width:1.5, dash:'dot', shape:'hv'},
-          hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>anywhere in ' + name + '</extra>' });
-      };
-      if (facets.many) {
-        facets.values.forEach(function(v) {
-          var agg = aggregateHistograms(
-            rows.filter(function(r){ return r[facets.key] === v; }), target, 30, span);
-          if (!agg) return;
-          traces.push({ type:'scatter', mode:'lines', name:facets.labelOf(v),
-            x:agg.centers, y:agg.density, line:{color:gColor(v), width:2, shape:'hv'},
-            hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>' + v + '</extra>' });
-          addChance(objectsOf[String(v)], String(v), gColor(v));
-        });
-      } else {
-        var agg = aggregateHistograms(rows, target, 30, span);
-        if (agg) {
-          traces.push({ type:'scatter', mode:'lines', name:ent, fill:'tozeroy',
-            x:agg.centers, y:agg.density, line:{color:color, width:2, shape:'hv'},
-            fillcolor: withAlpha(color, 0.22),
-            hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra></extra>' });
-          addChance(allObjects, noun(), CS.ink3);
-        }
-      }
-      if (!traces.length) {
-        // The column exists but cannot be binned; say so.
-        unbinnable.push(target);
-        el.remove();
-        return;
-      }
-      drawPlot(histEl, traces, {
-        margin:{l:54,r:6,t:36,b:50}, height:270,
-        title:{text:ent + ' body to ' + target + ', every voxel'},
-        xaxis:{title:'distance to ' + target + ' (' + U.len + ')', rangemode:'tozero'},
-        yaxis:{title:'voxel density', rangemode:'tozero'},
-        showlegend:false   // facets are named by the block's shared legend
-      });
-    });
-    if (drewChance) {
-      // Ground excluded with --baseline-exclude is not in the dotted distribution; name those structures.
-      var leftOut = {};
-      hTargets.forEach(function(t) {
-        chanceRows(allObjects, t).forEach(function(r) {
-          String(r.chance_excluded || '').split(',').forEach(function(n) {
-            if (n.trim()) leftOut[n.trim()] = true;
-          });
-        });
-      });
-      var leftOutNames = Object.keys(leftOut);
-      var withoutWords = leftOutNames.length ? ', without the ' + escHtml(leftOutNames.join(', ')) : '';
-      if (leftOutNames.length) {
-        slot('hist-desc').insertAdjacentHTML('beforeend',
-          ' That reference leaves out the ' + escHtml(leftOutNames.join(', '))
-          + ', where no ' + named + ' can be.');
-      }
-      var key = function(swatch, words) {
-        return '<span class="d-inline-flex align-items-center gap-1">' + swatch + words + '</span>';
-      };
-      slot('hist-legend').innerHTML = '<div class="chart-legend">'
-        + (facets.many ? facets.values.map(function(v) {
-            return key(dotHtml(gColor(v)), escHtml(v));
-          }).join('') : '')
-        + key('<span style="display:inline-block;width:20px;border-top:2px dotted ' + CS.ink3 + '"></span>',
-              'every voxel of the ' + escHtml(noun()) + withoutWords) + '</div>';
+  if (!hTargets.length) return;
+  reveal('hist-label'); reveal('hist-desc');
+  var dhEl = slot('hist');
+  var unbinnable = [];
+  var drewChance = false;
+  hTargets.forEach(function(target) {
+    var el = chartCell(dhEl);
+    var histEl = document.createElement('div');
+    el.appendChild(histEl);
+    var traces = bodyHistogramTraces(part, target, allObjects, objectsOf);
+    if (!traces.length) {
+      // The column exists but cannot be binned; say so.
+      unbinnable.push(target);
+      el.remove();
+      return;
     }
-    if (unbinnable.length) {
-      var trouble = document.createElement('div');
-      trouble.className = 'chart-note';
-      trouble.innerHTML = 'No distribution could be drawn to '
-        + unbinnable.map(dataName).join(', ')
-        + ': the recorded histograms for it are all at one distance, so there is no range '
-        + 'to bin over.';
-      dhEl.appendChild(trouble);
+    if (traces.some(function(t){ return t.name && /\(chance\)$/.test(t.name); })) drewChance = true;
+    drawPlot(histEl, traces, {
+      margin:{l:54,r:6,t:36,b:50}, height:270,
+      title:{text:part.ent + ' body to ' + target + ', every voxel'},
+      xaxis:{title:'distance to ' + target + ' (' + U.len + ')', rangemode:'tozero'},
+      yaxis:{title:'voxel density', rangemode:'tozero'},
+      showlegend:false   // facets are named by the block's shared legend
+    });
+  });
+  if (drewChance) bodyHistogramLegend(part, hTargets, allObjects);
+  if (unbinnable.length) {
+    var trouble = document.createElement('div');
+    trouble.className = 'chart-note';
+    trouble.innerHTML = 'No distribution could be drawn to '
+      + unbinnable.map(dataName).join(', ')
+      + ': the recorded histograms for it are all at one distance, so there is no range '
+      + 'to bin over.';
+    dhEl.appendChild(trouble);
+  }
+}
+
+/** The lines of one body-to-structure histogram: each facet's distribution, each with the same distances taken anywhere in the object, dotted. */
+function bodyHistogramTraces(part, target, allObjects, objectsOf) {
+  var ent = part.ent, rows = part.rows, color = part.color, facets = part.facets;
+  // One grid for all facets, wide enough for the chance distribution, which reaches further than any population.
+  var span = spanUnion(histSpan(rows, target), histSpan(chanceRows(allObjects, target), target));
+  var traces = [];
+  var addChance = function(objects, name, colour) {
+    var curve = chanceCurve(objects, target, span);
+    if (!curve) return;
+    traces.push({ type:'scatter', mode:'lines', name:name + ' (chance)',
+      x:curve.centers, y:curve.density,
+      line:{color:colour, width:1.5, dash:'dot', shape:'hv'},
+      hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>anywhere in ' + name + '</extra>' });
+  };
+  if (facets.many) {
+    facets.values.forEach(function(v) {
+      var agg = aggregateHistograms(
+        rows.filter(function(r){ return r[facets.key] === v; }), target, 30, span);
+      if (!agg) return;
+      traces.push({ type:'scatter', mode:'lines', name:facets.labelOf(v),
+        x:agg.centers, y:agg.density, line:{color:gColor(v), width:2, shape:'hv'},
+        hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra>' + v + '</extra>' });
+      addChance(objectsOf[String(v)], String(v), gColor(v));
+    });
+  } else {
+    var agg = aggregateHistograms(rows, target, 30, span);
+    if (agg) {
+      traces.push({ type:'scatter', mode:'lines', name:ent, fill:'tozeroy',
+        x:agg.centers, y:agg.density, line:{color:color, width:2, shape:'hv'},
+        fillcolor: withAlpha(color, 0.22),
+        hovertemplate:'%{x:.2f} ' + U.len + ': %{y:.4f}<extra></extra>' });
+      addChance(allObjects, noun(), CS.ink3);
     }
   }
+  return traces;
+}
+
+/** The key under the histograms, and the note on ground the dotted reference leaves out (--baseline-exclude). */
+function bodyHistogramLegend(part, hTargets, allObjects) {
+  var facets = part.facets, slot = part.slot;
+  var leftOut = {};
+  hTargets.forEach(function(t) {
+    chanceRows(allObjects, t).forEach(function(r) {
+      String(r.chance_excluded || '').split(',').forEach(function(n) {
+        if (n.trim()) leftOut[n.trim()] = true;
+      });
+    });
+  });
+  var leftOutNames = Object.keys(leftOut);
+  var withoutWords = leftOutNames.length ? ', without the ' + escHtml(leftOutNames.join(', ')) : '';
+  if (leftOutNames.length) {
+    slot('hist-desc').insertAdjacentHTML('beforeend',
+      ' That reference leaves out the ' + escHtml(leftOutNames.join(', '))
+      + ', where no ' + part.named + ' can be.');
+  }
+  var key = function(swatch, words) {
+    return '<span class="d-inline-flex align-items-center gap-1">' + swatch + words + '</span>';
+  };
+  slot('hist-legend').innerHTML = '<div class="chart-legend">'
+    + (facets.many ? facets.values.map(function(v) {
+        return key(dotHtml(gColor(v)), escHtml(v));
+      }).join('') : '')
+    + key('<span style="display:inline-block;width:20px;border-top:2px dotted ' + CS.ink3 + '"></span>',
+          'every voxel of the ' + escHtml(noun()) + withoutWords) + '</div>';
 }
 
 /** Free exploration: any two measurements of the instances against each other. */
@@ -411,17 +416,7 @@ function panelStyleSentence(ent) {
  */
 function renderCorrelation(host, rows, ent, color, opts) {
   var axisCols = opts.axisCols;
-  var maskName = boundingMaskName();
-  var defX = axisCols.find(function(c) {
-      return maskName && c.indexOf('distance_to_' + maskName) === 0;
-    })
-    || axisCols.find(function(c){ return c.indexOf('distance_to_') === 0; })
-    || axisCols[0];
-  var defY = ['branches','sphericity','circularity','aspect_ratio_major_minor','length',
-              'tortuosity','polar_dist']
-    .filter(function(c){ return axisCols.indexOf(c) >= 0 && c !== defX; })[0]
-    || axisCols.find(function(c){ return c !== defX; })
-    || axisCols[0];
+  var defaults = correlationDefaults(axisCols);
 
   // Wide: two selectors, a chart and a fit note per facet.
   var wrap = chartCell(host, { wide: true });
@@ -432,9 +427,9 @@ function renderCorrelation(host, rows, ent, color, opts) {
   ySel.className = xSel.className = 'form-select form-select-sm';
   ySel.style.cssText = xSel.style.cssText = 'width:auto;font-size:.7rem';
   axisCols.forEach(function(c) {
-    ySel.innerHTML += '<option value="' + escHtml(c) + '"' + (c === defY ? ' selected' : '')
+    ySel.innerHTML += '<option value="' + escHtml(c) + '"' + (c === defaults.y ? ' selected' : '')
       + '>' + escHtml(axisColLabel(c)) + '</option>';
-    xSel.innerHTML += '<option value="' + escHtml(c) + '"' + (c === defX ? ' selected' : '')
+    xSel.innerHTML += '<option value="' + escHtml(c) + '"' + (c === defaults.x ? ' selected' : '')
       + '>' + escHtml(axisColLabel(c)) + '</option>';
   });
   var yLbl = document.createElement('span'); yLbl.textContent = 'y:';
@@ -450,65 +445,88 @@ function renderCorrelation(host, rows, ent, color, opts) {
   fitEl.className = 'fit-note';
   wrap.appendChild(fitEl);
 
-  function draw() {
+  var draw = function() {
     var colX = xSel.value, colY = ySel.value;
     var lblX = axisColTitle(colX), lblY = axisColTitle(colY);
-    var traces = [], fits = [];
-    var facets = opts.facets;
-    var band = (facets.many ? facets.values.length : 1) <= TREND_MAX_BANDS;
-    var series = facets.split(rows, { name: ent, color: color }).map(function(f) {
-      return { name: f.label, full: f.name, color: f.color, rows: f.rows };
-    });
-    var pooled = [], anyTrend = false, anyFitted = false;
-    series.forEach(function(sr) {
-      var pts = finitePairs(sr.rows.map(function(r){ return r[colX]; }),
-                            sr.rows.map(function(r){ return r[colY]; }));
-      if (!pts.length) return;
-      pooled = pooled.concat(pts);
-      var rr = pearsonR(pts.map(function(q){ return q[0]; }), pts.map(function(q){ return q[1]; }));
-      fits.push({ facet:sr.full, r2: rr != null ? rr * rr : null, n: pts.length });
-      var traceOpts = { band:band, xlabel:lblX, ylabel:lblY,
-                        width: series.length > TREND_MAX_BANDS ? 1.5 : 2 };
-      var t = binnedTrend(pts, 12);
-      if (t) { anyTrend = true; traces.push.apply(traces, trendTraces(t, sr.name, sr.color, traceOpts)); }
-      else {
-        traces.push(pointTrace(pts, sr.name, sr.color, traceOpts));
-        var fit = fitLine(pts);
-        if (fit) { anyFitted = true; traces.push(fitTrace(fit, sr.color, traceOpts)); }
-      }
-    });
-    // No single series could be summarised: fit the pooled instances.
-    if (!anyTrend && !anyFitted) {
-      var pfit = fitLine(pooled);
-      if (pfit) {
-        traces.push(fitTrace(pfit, CS.grey, { xlabel:lblX, ylabel:lblY, pooled:true }));
-        // The per-object rows all have n=1, so the line gets its own number.
-        var prr = pearsonR(pooled.map(function(q){ return q[0]; }),
-                           pooled.map(function(q){ return q[1]; }));
-        fits.push({ facet:'all ' + facets.word + 's pooled',
-                    r2: prr != null ? prr * prr : null, n: pooled.length, pooled:true });
-      }
-    }
-    fitEl.innerHTML = fits.length
-      ? '<span class="fit-note-lbl">correlation per ' + facets.word + '</span>'
-        + fits.map(function(f) {
-            return '<span class="fit-note-item">'
-              + dotHtml(f.pooled ? CS.grey : gColor(f.facet))
-              + escHtml(f.pooled ? f.facet : facets.labelOf(f.facet)) + ' <b>R²&nbsp;'
-              + (f.r2 != null ? fmtIndex(f.r2) : '–') + '</b> <span class="text-muted">n='
-              + f.n + '</span></span>';
-          }).join('')
-      : '';
-    if (!traces.length) { Plotly.purge(plotEl); return; }
-    drawPlot(plotEl, traces, {
+    var drawn = correlationTraces(rows, ent, color, opts.facets, colX, colY);
+    fitEl.innerHTML = correlationFitNote(drawn.fits, opts.facets);
+    if (!drawn.traces.length) { Plotly.purge(plotEl); return; }
+    drawPlot(plotEl, drawn.traces, {
       margin:{l:62, r:12, t:32, b:52}, height:360,
       title:{text:lblY + ' vs ' + lblX},
       xaxis:{title:lblX}, yaxis:{title:lblY},
       showlegend:false   // facets are named by the block's shared legend
     });
-  }
-
+  };
   xSel.onchange = draw;
   ySel.onchange = draw;
   draw();
+}
+
+/** The columns the correlation starts on: the distance to the bounding mask against a shape measure. */
+function correlationDefaults(axisCols) {
+  var maskName = boundingMaskName();
+  var x = axisCols.find(function(c) {
+      return maskName && c.indexOf('distance_to_' + maskName) === 0;
+    })
+    || axisCols.find(function(c){ return c.indexOf('distance_to_') === 0; })
+    || axisCols[0];
+  var y = ['branches','sphericity','circularity','aspect_ratio_major_minor','length',
+           'tortuosity','polar_dist']
+    .filter(function(c){ return axisCols.indexOf(c) >= 0 && c !== x; })[0]
+    || axisCols.find(function(c){ return c !== x; })
+    || axisCols[0];
+  return { x: x, y: y };
+}
+
+/** One binned trend (or points and a fitted line) per facet, and each facet's R². When no facet can be summarised the pooled instances are fitted. */
+function correlationTraces(rows, ent, color, facets, colX, colY) {
+  var lblX = axisColTitle(colX), lblY = axisColTitle(colY);
+  var traces = [], fits = [];
+  var band = (facets.many ? facets.values.length : 1) <= TREND_MAX_BANDS;
+  var series = facets.split(rows, { name: ent, color: color }).map(function(f) {
+    return { name: f.label, full: f.name, color: f.color, rows: f.rows };
+  });
+  var pooled = [], anyTrend = false, anyFitted = false;
+  series.forEach(function(sr) {
+    var pts = finitePairs(sr.rows.map(function(r){ return r[colX]; }),
+                          sr.rows.map(function(r){ return r[colY]; }));
+    if (!pts.length) return;
+    pooled = pooled.concat(pts);
+    var rr = pearsonR(pts.map(function(q){ return q[0]; }), pts.map(function(q){ return q[1]; }));
+    fits.push({ facet:sr.full, r2: rr != null ? rr * rr : null, n: pts.length });
+    var traceOpts = { band:band, xlabel:lblX, ylabel:lblY,
+                      width: series.length > TREND_MAX_BANDS ? 1.5 : 2 };
+    var t = binnedTrend(pts, 12);
+    if (t) { anyTrend = true; traces.push.apply(traces, trendTraces(t, sr.name, sr.color, traceOpts)); }
+    else {
+      traces.push(pointTrace(pts, sr.name, sr.color, traceOpts));
+      var fit = fitLine(pts);
+      if (fit) { anyFitted = true; traces.push(fitTrace(fit, sr.color, traceOpts)); }
+    }
+  });
+  if (!anyTrend && !anyFitted) {
+    var pfit = fitLine(pooled);
+    if (pfit) {
+      traces.push(fitTrace(pfit, CS.grey, { xlabel:lblX, ylabel:lblY, pooled:true }));
+      // The per-object rows all have n=1, so the line gets its own number.
+      var prr = pearsonR(pooled.map(function(q){ return q[0]; }),
+                         pooled.map(function(q){ return q[1]; }));
+      fits.push({ facet:'all ' + facets.word + 's pooled',
+                  r2: prr != null ? prr * prr : null, n: pooled.length, pooled:true });
+    }
+  }
+  return { traces: traces, fits: fits };
+}
+
+function correlationFitNote(fits, facets) {
+  if (!fits.length) return '';
+  return '<span class="fit-note-lbl">correlation per ' + facets.word + '</span>'
+    + fits.map(function(f) {
+        return '<span class="fit-note-item">'
+          + dotHtml(f.pooled ? CS.grey : gColor(f.facet))
+          + escHtml(f.pooled ? f.facet : facets.labelOf(f.facet)) + ' <b>R²&nbsp;'
+          + (f.r2 != null ? fmtIndex(f.r2) : '–') + '</b> <span class="text-muted">n='
+          + f.n + '</span></span>';
+      }).join('');
 }

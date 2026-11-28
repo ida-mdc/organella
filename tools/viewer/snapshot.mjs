@@ -78,7 +78,7 @@ const sceneOf = `(() => { ${round}
   const view = stage.view();
   return JSON.stringify({ view: Object.fromEntries(Object.entries(view).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v])),
     scene: stage.scene.children.map(describe), overlay: stage.overlay ? describe(stage.overlay) : null,
-    status: (document.getElementById('s-3d')?.innerText ?? '').trim().replace(/\d+ fps · /, '') }); })()`;
+    status: (document.getElementById('s-3d')?.innerText ?? '').trim().replace(/\d+ fps · /g, '') }); })()`;
 
 const buttons = await evaluate(`document.querySelectorAll('.pin-3d').length`);
 for (let i = 0; i < Math.min(buttons, maxPins); i++) {

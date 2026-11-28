@@ -255,7 +255,36 @@ function renderOverview() {
   var cols = structureColumns();
   var objects = scopedObjectNames();
   var summary = overviewSummary();
+  overviewWarnings(summary);
+  renderGlance();
+  overviewFacts(summary, cols);
 
+  // Presence and instance count.
+  var groupOf = groupOfObject();
+  var entRows = filteredEnts();
+  var rowObjects = (objects.length ? objects.slice() : ['']).sort(function(a, b) {
+    return (groupOf[a] || '').localeCompare(groupOf[b] || '') || a.localeCompare(b);
+  });
+  overviewPresenceTable(cols, rowObjects, groupOf, entRows, terms);
+
+  // Share of the region per structure.
+  var volContainer = document.getElementById('overview-volumes');
+  volContainer.innerHTML = '';
+  var entNames = cols.map(function(c){ return c.name; });
+  if (!entNames.length) return;
+
+  compositionPanel(volContainer, {
+    objects: rowObjects, entNames: entNames, entRows: entRows, terms: terms,
+  });
+
+  // Count and total per object.
+  if (rowObjects.length < 2) return;
+  structureTotals(volContainer, {
+    objects: rowObjects, groupOf: groupOf, entNames: entNames, entRows: entRows, terms: terms
+  });
+}
+
+function overviewWarnings(summary) {
   var warnings = [];
   if (summary.mixedDims) {
     warnings.push('This batch mixes 2D and 3D ' + noun(true) + '. The extent charts hold areas and volumes together.');
@@ -269,7 +298,10 @@ function renderOverview() {
   setHtml('overview-warnings', warnings.map(function(w) {
     return '<p class="callout callout-warn">' + w + '</p>';
   }).join(''));
-  renderGlance();
+}
+
+/** The facts beside the table: how many objects, the resolution, the reach cap, the structures. */
+function overviewFacts(summary, cols) {
   setText('fact-cells-label', Noun(summary.objects !== 1));
   setText('fact-cells', String(summary.objects || 1));
   var resolution = resolutionText();
@@ -281,14 +313,11 @@ function renderOverview() {
   setHtml('fact-structures', cols.map(function(c) {
     return '<span class="item"><i style="background:' + entColor(c.name) + '"></i>' + escHtml(c.name) + '</span>';
   }).join(''));
+}
 
-  // Presence and instance count.
-  var groupOf = groupOfObject();
+/** One row per object: which structures were found in it and how many instances. */
+function overviewPresenceTable(cols, rowObjects, groupOf, entRows, terms) {
   var hasGroups = groupNames().length > 0;
-  var entRows = filteredEnts();
-  var rowObjects = (objects.length ? objects.slice() : ['']).sort(function(a, b) {
-    return (groupOf[a] || '').localeCompare(groupOf[b] || '') || a.localeCompare(b);
-  });
   var presence = {};
   entRows.forEach(function(r){ presence[r.object_id + '|' + r.entity_name] = r; });
 
@@ -313,19 +342,7 @@ function renderOverview() {
     return '<tr>'
       + (hasGroups ? '<td>' + dot + escHtml(gid) + '</td>' : '')
       + '<td>' + escHtml(oid || '(unnamed)') + '</td>'
-      + cols.map(function(c) {
-          var r = presence[oid + '|' + c.name];
-          if (!r) return '<td class="text-center cs-missing" title="' + escHtml(c.name)
-            + ' not found for ' + escHtml(oid) + '">missing</td>';
-          // A mask that is there but covers nothing is not the same as one that was not found, nor as one that is present.
-          if (c.kind === 'mask') {
-            var size = totalExtent(r);
-            return size === 0 ? '<td class="text-center cs-missing" title="' + escHtml(c.name) + ' is empty in ' + escHtml(oid) + '">empty</td>'
-                              : '<td class="text-center">✓</td>';
-          }
-          var n = r.instance_count;
-          return '<td class="text-center">' + (n != null ? (+n).toLocaleString() : '–') + '</td>';
-        }).join('')
+      + cols.map(function(c) { return presenceCell(c, presence[oid + '|' + c.name], oid); }).join('')
       + (report.noun.bounded
           ? '<td class="text-end">' + (own != null ? (+own).toFixed(1) : '–') + '</td>'
           : '')
@@ -335,22 +352,19 @@ function renderOverview() {
     '<div class="table-wrap"><table class="table table-sm table-hover mb-0">'
     + '<thead class="table-light">' + thead + '</thead><tbody>' + tbody + '</tbody></table></div>');
   foldLongTable(document.getElementById('overview-table-wrap'), rowObjects.length);
+}
 
-  // Share of the region per structure.
-  var volContainer = document.getElementById('overview-volumes');
-  volContainer.innerHTML = '';
-  var entNames = cols.map(function(c){ return c.name; });
-  if (!entNames.length) return;
-
-  compositionPanel(volContainer, {
-    objects: rowObjects, entNames: entNames, entRows: entRows, terms: terms,
-  });
-
-  // Count and total per object.
-  if (rowObjects.length < 2) return;
-  structureTotals(volContainer, {
-    objects: rowObjects, groupOf: groupOf, entNames: entNames, entRows: entRows, terms: terms
-  });
+function presenceCell(col, row, oid) {
+  if (!row) return '<td class="text-center cs-missing" title="' + escHtml(col.name)
+    + ' not found for ' + escHtml(oid) + '">missing</td>';
+  // A mask that is there but covers nothing is not the same as one that was not found, nor as one that is present.
+  if (col.kind === 'mask') {
+    return totalExtent(row) === 0
+      ? '<td class="text-center cs-missing" title="' + escHtml(col.name) + ' is empty in ' + escHtml(oid) + '">empty</td>'
+      : '<td class="text-center">✓</td>';
+  }
+  var n = row.instance_count;
+  return '<td class="text-center">' + (n != null ? (+n).toLocaleString() : '–') + '</td>';
 }
 
 /** Count and total of each structure per object, as box panels in two rows with a column per structure. A mask has no count, so its columns come last. */

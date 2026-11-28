@@ -80,9 +80,6 @@ function renderContacts() {
 /** How large the groups get, and the share of instances in one. The share is one number per object, so it gets a bracket. */
 function renderGroupSizes(scope, entity, thr, named) {
   var wrap = document.getElementById('ct-compare-wrap');
-  var chartsEl = document.getElementById('ct-compare-charts');
-  var tableEl = document.getElementById('ct-compare-table');
-
   var groupOf = groupOfObject('(no group)');
   // One row per object: its group sizes, and its own share of instances in a group.
   var perObject = scope.map(function(oid) {
@@ -104,7 +101,12 @@ function renderGroupSizes(scope, entity, thr, named) {
   setHtml('ct-legend', !facets.many ? '' : facets.values.map(function(v) {
     return legendItem(gColor(v), escHtml(v));
   }).join(''));
+  drawGroupSizeCharts(document.getElementById('ct-compare-charts'), perObject, facets, entity);
+  groupSizesTable(document.getElementById('ct-compare-table'), perObject, entity);
+}
 
+/** Left, how large the groups are; right, the share of instances in one, a point per object. */
+function drawGroupSizeCharts(chartsEl, perObject, facets, entity) {
   chartsEl.innerHTML = '';
   // Group sizes pooled per facet to draw; one median per object to test on.
   var sizeSeries = facets.split(perObject, { name: entity, color: entColor(entity) })
@@ -136,7 +138,10 @@ function renderGroupSizes(scope, entity, thr, named) {
     // Out of a hundred.
     range: [0, 104], explain: groupSpec(entity, 'share')
   });
+}
 
+/** The numbers behind both charts, one row per object, folded away. */
+function groupSizesTable(tableEl, perObject, entity) {
   var share = function(part, whole) {
     return whole ? (part + ' <span class="text-muted" style="font-size:.7em">'
       + fmtPct(part, whole) + '</span>') : '–';
@@ -148,27 +153,27 @@ function renderGroupSizes(scope, entity, thr, named) {
   var hasGroups = groupNames().length > 0;
   tableEl.replaceChildren();
   perObjectFold(tableEl, 'Show the numbers for each ' + noun(), function(body) {
-  body.innerHTML = '<table class="table table-sm table-hover mb-0" style="min-width:420px">'
-    + '<thead class="table-light"><tr>'
-    + (hasGroups ? '<th>group</th>' : '')
-    + '<th>' + escHtml(noun()) + '</th><th class="text-end">' + escHtml(entity) + ' (n)</th>'
-    + '<th class="text-end">reaching another</th><th class="text-end">groups (≥2)</th>'
-    + '<th class="text-end">largest</th><th class="text-end">mean size</th></tr></thead><tbody>'
-    + rows.map(function(r) {
-        var mean = r.sizes.length
-          ? r.sizes.reduce(function(a, b){ return a + b; }, 0) / r.sizes.length : 0;
-        return '<tr>'
-          + (hasGroups ? '<td><span style="display:inline-block;width:.7em;height:.7em;'
-              + 'border-radius:2px;background:' + groupColor(r.group_id)
-              + ';margin-right:.4em"></span>' + escHtml(r.group_id) + '</td>' : '')
-          + '<td>' + escHtml(r.object_id) + '</td>'
-          + '<td class="text-end">' + r.instances + '</td>'
-          + '<td class="text-end">' + share(r.grouped, r.instances) + '</td>'
-          + '<td class="text-end">' + r.sizes.length + '</td>'
-          + '<td class="text-end">' + (r.largest || '–') + '</td>'
-          + '<td class="text-end">' + (mean ? mean.toFixed(1) : '–') + '</td></tr>';
-      }).join('')
-    + '</tbody></table>';
+    body.innerHTML = '<table class="table table-sm table-hover mb-0" style="min-width:420px">'
+      + '<thead class="table-light"><tr>'
+      + (hasGroups ? '<th>group</th>' : '')
+      + '<th>' + escHtml(noun()) + '</th><th class="text-end">' + escHtml(entity) + ' (n)</th>'
+      + '<th class="text-end">reaching another</th><th class="text-end">groups (≥2)</th>'
+      + '<th class="text-end">largest</th><th class="text-end">mean size</th></tr></thead><tbody>'
+      + rows.map(function(r) {
+          var mean = r.sizes.length
+            ? r.sizes.reduce(function(a, b){ return a + b; }, 0) / r.sizes.length : 0;
+          return '<tr>'
+            + (hasGroups ? '<td><span style="display:inline-block;width:.7em;height:.7em;'
+                + 'border-radius:2px;background:' + groupColor(r.group_id)
+                + ';margin-right:.4em"></span>' + escHtml(r.group_id) + '</td>' : '')
+            + '<td>' + escHtml(r.object_id) + '</td>'
+            + '<td class="text-end">' + r.instances + '</td>'
+            + '<td class="text-end">' + share(r.grouped, r.instances) + '</td>'
+            + '<td class="text-end">' + r.sizes.length + '</td>'
+            + '<td class="text-end">' + (r.largest || '–') + '</td>'
+            + '<td class="text-end">' + (mean ? mean.toFixed(1) : '–') + '</td></tr>';
+        }).join('')
+      + '</tbody></table>';
   });
 }
 

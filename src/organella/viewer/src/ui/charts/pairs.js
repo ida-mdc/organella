@@ -39,16 +39,8 @@ function pairPanels(host, opts) {
   var pairs = dimPairs(dims);
   // What one member is called ("mito", or "group"); noun() is the dataset's name.
   var member = opts.noun;
-
-  // A facet may hold only one or two members (single-copy structures). Those are pooled into one curve and the chart says so.
-  var ECDF_MIN_PER_SERIES = 4;
-  var thinnest = opts.series.reduce(function(m, f){ return Math.min(m, f.rows.length); }, Infinity);
-  var pooling = opts.series.length > 1 && thinnest < ECDF_MIN_PER_SERIES;
-  var series = pooling
-    ? [{ name:'all ' + (view.groupBy === 'group' ? 'groups' : noun(true)), label:'all',
-         color:CS.ink2,
-         rows:opts.series.reduce(function(all, f){ return all.concat(f.rows); }, []) }]
-    : opts.series;
+  var pooled = pooledSeries(opts.series);
+  var series = pooled.series;
 
   // One legend for the whole row; Plotly's would repeat in every panel.
   if (series.length > 1) {
@@ -66,51 +58,8 @@ function pairPanels(host, opts) {
   row.className = 'pair-panels';
   host.appendChild(row);
 
-  var reachOf = function(rows, cx, cy) {
-    return finitePairs(rows.map(function(r){ return r[cx]; }),
-                       rows.map(function(r){ return r[cy]; }))
-      .map(function(q){ return Math.max(q[0], q[1]); });
-  };
-
-  // One pair at a time.
+  var drawPair = function(pair) { drawPairPanel(row, opts, series, member, pair); };
   var pairLabel = function(pair){ return dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]); };
-  var drawPair = function(pair) {
-    row.innerHTML = '';
-    var panel = chartCell(row);
-    panel.style.maxWidth = '520px';
-    // A pair of distances is for instances of one structure; a group's pair is for groups.
-    if (opts.noun === 'group' && opts.entity) explainButton(panel, groupSpec(opts.entity, 'both', [pair[0], pair[1]]));
-    else if (opts.entity) explainButton(panel, bothSpec(opts.entity, pair[0], pair[1]));
-    var plotEl = document.createElement('div');
-    panel.appendChild(plotEl);
-
-    var traces = [];
-    series.forEach(function(f) {
-      var reach = reachOf(f.rows, pair[0], pair[1]);
-      if (!reach.length) return;
-      var curve = ecdfCurve(reach);
-      traces.push({ type:'scatter', name:f.label + ' (n=' + curve.n + ')',
-        x:curve.x, y:curve.y,
-        line:{ color:f.color, width: series.length > 4 ? 1.5 : 2, shape:'hv' },
-        // Markers only while the steps are countable.
-        mode: curve.n <= 20 ? 'lines+markers' : 'lines',
-        marker:{ color:f.color, size:5 }, showlegend:false,
-        hovertemplate:'within %{x:.3g} ' + U.len + ' of both<br>%{y:.0f}% of ' + pluralise(member)
-          + '<extra>' + f.name + '</extra>' });
-    });
-    if (!traces.length) {
-      panel.innerHTML = '<div class="text-muted small">Not measured for this pair.</div>';
-      return;
-    }
-    drawPlot(plotEl, traces, {
-      margin:{l:56, r:12, t:34, b:48}, height:300,
-      title:{ text: dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]) },
-      xaxis:{ title:'within (' + U.len + ') of both', rangemode:'tozero' },
-      yaxis:{ title:'% of ' + pluralise(member), range:[0, 103], dtick:25, ticksuffix:'%' },
-      showlegend:false
-    });
-  };
-
   var choiceKey = (opts.noun || '') + '|' + (opts.entity || '');
   var chosenAt = Math.max(0, pairs.map(pairLabel).indexOf(_pairChoice[choiceKey]));
   picker.className = 'form-select form-select-sm pair-picker';
@@ -125,7 +74,7 @@ function pairPanels(host, opts) {
   drawPair(pairs[chosenAt]);
 
   var notes = [];
-  if (pooling) {
+  if (pooled.pooling) {
     notes.push('Groups are too small for a curve each, so all ' + series[0].rows.length
       + ' are drawn as one curve.');
   }
@@ -138,6 +87,55 @@ function pairPanels(host, opts) {
     note.textContent = notes.join(' ');
     host.appendChild(note);
   }
+}
+
+/** A facet may hold only one or two members (single-copy structures). Those are pooled into one curve and the chart says so. */
+function pooledSeries(all) {
+  var ECDF_MIN_PER_SERIES = 4;
+  var thinnest = all.reduce(function(m, f){ return Math.min(m, f.rows.length); }, Infinity);
+  var pooling = all.length > 1 && thinnest < ECDF_MIN_PER_SERIES;
+  if (!pooling) return { pooling: false, series: all };
+  return { pooling: true, series: [{ name:'all ' + (view.groupBy === 'group' ? 'groups' : noun(true)), label:'all',
+    color:CS.ink2, rows:all.reduce(function(rows, f){ return rows.concat(f.rows); }, []) }] };
+}
+
+/** The cumulative curve of one pair of distances: how many members lie within a distance of both structures. */
+function drawPairPanel(row, opts, series, member, pair) {
+  row.innerHTML = '';
+  var panel = chartCell(row);
+  panel.style.maxWidth = '520px';
+  // A pair of distances is for instances of one structure; a group's pair is for groups.
+  if (opts.noun === 'group' && opts.entity) explainButton(panel, groupSpec(opts.entity, 'both', [pair[0], pair[1]]));
+  else if (opts.entity) explainButton(panel, bothSpec(opts.entity, pair[0], pair[1]));
+  var plotEl = document.createElement('div');
+  panel.appendChild(plotEl);
+
+  var traces = [];
+  series.forEach(function(f) {
+    var reach = finitePairs(f.rows.map(function(r){ return r[pair[0]]; }), f.rows.map(function(r){ return r[pair[1]]; }))
+      .map(function(q){ return Math.max(q[0], q[1]); });
+    if (!reach.length) return;
+    var curve = ecdfCurve(reach);
+    traces.push({ type:'scatter', name:f.label + ' (n=' + curve.n + ')',
+      x:curve.x, y:curve.y,
+      line:{ color:f.color, width: series.length > 4 ? 1.5 : 2, shape:'hv' },
+      // Markers only while the steps are countable.
+      mode: curve.n <= 20 ? 'lines+markers' : 'lines',
+      marker:{ color:f.color, size:5 }, showlegend:false,
+      hovertemplate:'within %{x:.3g} ' + U.len + ' of both<br>%{y:.0f}% of ' + pluralise(member)
+        + '<extra>' + f.name + '</extra>' });
+  });
+  if (!traces.length) {
+    panel.innerHTML = '<div class="text-muted small">Not measured for this pair.</div>';
+    return;
+  }
+  drawPlot(plotEl, traces, {
+    margin:{l:56, r:12, t:34, b:48}, height:300,
+    title:{ text: dimLabel(pair[0]) + ' + ' + dimLabel(pair[1]) },
+    xaxis:{ title:'within (' + U.len + ') of both', rangemode:'tozero' },
+    yaxis:{ title:'% of ' + pluralise(member), range:[0, 103], dtick:25, ticksuffix:'%' },
+    showlegend:false
+  });
 }
 
 /** The facets of a block, named in one legend above its rows of panels. */

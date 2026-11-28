@@ -61,10 +61,39 @@ function renderDifferences() {
   if (!host) return;
   host.innerHTML = '';
   var sides = contrastSides();
+  if (!sides) return;
+  var found = collectDifferences(sides);
+  if (!found.entityOrder.length) return;
   var N = noun(true);
-  if (!sides) {
-    return;
-  }
+  var notes = differenceNotes(sides, found, N);
+  var controls = differencePickers(sides);
+  // One key for every block: which colour is which side. Bars to the right are the first set's, to the left the second's.
+  var A = sides.a, B = sides.b;
+  var key = '<div class="diff-key"><span><i style="background:' + B.colour + '"></i>← ' + escHtml(B.label) + ' higher</span>'
+    + '<span><i style="background:' + A.colour + '"></i>' + escHtml(A.label) + ' higher →</span></div>';
+  host.innerHTML = '<div class="diff-title">Where do ' + escHtml(A.label) + ' and ' + escHtml(B.label) + ' differ most?</div>'
+    + (controls ? '<div class="diff-controls">' + controls + '</div>' : '')
+    + key + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
+    + '<div class="diff-blocks">' + found.entityOrder.map(function(ent) { return differenceBlock(sides, N, ent, found.forEntity[ent]); }).join('') + '</div>'
+    + '<p class="diff-note">Press a row to go to its chart. The bar is Cliff’s delta between the two sets, from −1 to +1.</p>';
+  host.onclick = host.onkeydown = function(event) {
+    if (event.type === 'keydown' && event.key !== 'Enter') return;
+    var row = event.target.closest && event.target.closest('.diff-row');
+    if (!row) return;
+    if (row.dataset.kind !== 'cell') goToChart(row.dataset.ent, row.dataset.col);
+  };
+  host.querySelectorAll('.diff-pick select').forEach(function(sel) {
+    sel.onchange = function(){
+      view.contrast[sel.dataset.side] = sel.value;
+      if (sel.dataset.side === 'a' && view.contrast.b === sel.value) view.contrast.b = '';
+      renderDifferences();
+    };
+  });
+}
+
+/** Every measurement that can be compared between the two sets: the object's own numbers, then each structure's instance measurements.
+ *  ``entityOrder`` puts the whole object first, then structures as the report lists them. */
+function collectDifferences(sides) {
   var A = sides.a, B = sides.b;
   var inA = new Set(A.ids), inB = new Set(B.ids);
   var forEntity = {}, entityOrder = [];
@@ -72,8 +101,6 @@ function renderDifferences() {
     if (!forEntity[ent]) { forEntity[ent] = []; entityOrder.push(ent); }
     forEntity[ent].push(item);
   };
-
-  // Object-level numbers.
   contrastCells(A.ids, B.ids).forEach(function(c) {
     push(c.feature.entity || '', { kind: 'cell', key: c.feature.key, label: c.feature.label, unit: c.feature.unit, test: c.test, relative: c.relative,
                                     medians: [c.medianA, c.medianB] });
@@ -93,83 +120,68 @@ function renderDifferences() {
                   medians: [res.medianA, res.medianB] });
     });
   });
-  if (!entityOrder.length) return;
-  // The whole object first, then structures as the report lists them.
   entityOrder.sort(function(x, y){ return (x === '' ? -1 : 0) - (y === '' ? -1 : 0); });
+  return { forEntity: forEntity, entityOrder: entityOrder };
+}
 
-  var diffLabel = function(item) {
-    if (item.kind === 'cell') return item.label;
-    var col = item.key;
-    if (col === 'distance_to_closest_same_type') return 'distance to its own kind';
-    return col.indexOf('distance_to_') === 0 ? 'distance to ' + distColLabel(col) : axisColLabel(col);
-  };
-  var rowHtml = function(item, ent) {
-    var t = item.test;
-    var unit = item.kind === 'cell' ? item.unit : axisColUnit(item.key);
-    var width = Math.min(50, Math.abs(t.delta) * 50);
-    var bar = t.delta >= 0 ? 'left:50%;width:' + width + '%' : 'right:50%;width:' + width + '%';
-    var side = t.delta >= 0 ? A : B;
-    var medians = item.medians.map(function(m){ return fmtValue(m); });
-    return '<div class="diff-row" data-kind="' + item.kind + '" data-ent="' + escHtml(ent || item.ent || '') + '" data-col="' + escHtml(item.key)
-      + '"' + (item.kind === 'cell' ? '' : ' role="button" tabindex="0"') + ' title="' + escHtml((item.kind === 'cell' ? '' : 'Go to the chart. ') + diffLabel(item) + ': median ' + A.label + ' ' + medians[0] + ' vs ' + B.label + ' ' + medians[1]
-        + (t.floor ? '' : ', ' + formatP(t.p) + ', ' + t.n1 + ' vs ' + t.n2 + ' ' + N)) + '">'
-      + '<span class="diff-label">' + escHtml(diffLabel(item)) + (unit ? ' <span class="unit">(' + escHtml(unit) + ')</span>' : '') + '</span>'
-      + '<span class="diff-bar"><span style="' + bar + ';background:' + side.colour + '"></span></span>'
-      + '<span class="diff-num">' + (t.delta >= 0 ? '+' : '−') + Math.abs(t.delta).toFixed(2)
-      + (significanceLabel(t) ? ' · ' + escHtml(significanceLabel(t)) : '') + '</span></div>';
-  };
-  host.onclick = host.onkeydown = function(event) {
-    if (event.type === 'keydown' && event.key !== 'Enter') return;
-    var row = event.target.closest && event.target.closest('.diff-row');
-    if (!row) return;
-    if (row.dataset.kind !== 'cell') goToChart(row.dataset.ent, row.dataset.col);
-  };
+function differenceLabel(item) {
+  if (item.kind === 'cell') return item.label;
+  var col = item.key;
+  if (col === 'distance_to_closest_same_type') return 'distance to its own kind';
+  return col.indexOf('distance_to_') === 0 ? 'distance to ' + distColLabel(col) : axisColLabel(col);
+}
 
-  // What can be said about this many objects, and what the ordering means.
-  var notes = [];
+function differenceRowHtml(sides, N, item, ent) {
+  var A = sides.a, B = sides.b, t = item.test;
+  var unit = item.kind === 'cell' ? item.unit : axisColUnit(item.key);
+  var width = Math.min(50, Math.abs(t.delta) * 50);
+  var bar = t.delta >= 0 ? 'left:50%;width:' + width + '%' : 'right:50%;width:' + width + '%';
+  var side = t.delta >= 0 ? A : B;
+  var medians = item.medians.map(function(m){ return fmtValue(m); });
+  return '<div class="diff-row" data-kind="' + item.kind + '" data-ent="' + escHtml(ent || item.ent || '') + '" data-col="' + escHtml(item.key)
+    + '"' + (item.kind === 'cell' ? '' : ' role="button" tabindex="0"') + ' title="' + escHtml((item.kind === 'cell' ? '' : 'Go to the chart. ') + differenceLabel(item) + ': median ' + A.label + ' ' + medians[0] + ' vs ' + B.label + ' ' + medians[1]
+      + (t.floor ? '' : ', ' + formatP(t.p) + ', ' + t.n1 + ' vs ' + t.n2 + ' ' + N)) + '">'
+    + '<span class="diff-label">' + escHtml(differenceLabel(item)) + (unit ? ' <span class="unit">(' + escHtml(unit) + ')</span>' : '') + '</span>'
+    + '<span class="diff-bar"><span style="' + bar + ';background:' + side.colour + '"></span></span>'
+    + '<span class="diff-num">' + (t.delta >= 0 ? '+' : '−') + Math.abs(t.delta).toFixed(2)
+    + (significanceLabel(t) ? ' · ' + escHtml(significanceLabel(t)) : '') + '</span></div>';
+}
+
+/** One structure's block: the six largest differences, the rest folded away. */
+function differenceBlock(sides, N, ent, list) {
+  var items = rankContrast(list);
+  var rowHtml = function(i) { return differenceRowHtml(sides, N, i, ent); };
+  var first = items.slice(0, 6).map(rowHtml).join('');
+  var rest = items.slice(6).map(rowHtml).join('');
+  return '<div class="diff-block"><h4>' + (ent === '' ? 'The whole ' + escHtml(noun()) : dataName(ent)) + '</h4>' + first
+    + (rest ? '<details class="per-object diff-more"><summary>Show the other ' + (items.length - 6) + '</summary>' + rest + '</details>' : '') + '</div>';
+}
+
+/** What can be said about this many objects, and what the ordering means. */
+function differenceNotes(sides, found, N) {
+  var A = sides.a, B = sides.b, notes = [];
   var floor = smallestPFor(A.ids.length, B.ids.length);
   if (!floor.reachable) {
     notes.push('With ' + A.ids.length + ' and ' + B.ids.length + ' ' + N + ' no difference can reach p &lt; 0.05, so the bars say how far apart they are, not whether it is real.');
   }
   var saturated = 0;
-  entityOrder.forEach(function(ent){ forEntity[ent].forEach(function(i){ if (Math.abs(i.test.delta) > 0.999) saturated++; }); });
+  found.entityOrder.forEach(function(ent){ found.forEntity[ent].forEach(function(i){ if (Math.abs(i.test.delta) > 0.999) saturated++; }); });
   if (saturated >= 4) {
     notes.push(saturated + ' bars are at the maximum, where every one of ' + escHtml(A.label) + ' is above (or below) every one of ' + escHtml(B.label)
       + '. Within those, rows are ordered by the size of the change.');
   }
+  return notes;
+}
 
-  // The controls: which sets.
-  var controls = '';
-  if (sides.groups.length > 2) {
-    var opt = function(list, current, extra) {
-      return list.map(function(g){ return '<option value="' + escHtml(g) + '"' + (g === current ? ' selected' : '') + '>' + escHtml(g) + '</option>'; }).join('') + (extra || '');
-    };
-    controls += '<span class="diff-pick"><select data-side="a" class="form-select form-select-sm">' + opt(sides.groups, sides.pickA) + '</select> against '
-      + '<select data-side="b" class="form-select form-select-sm">' + opt(sides.groups.filter(function(g){ return g !== sides.pickA; }), sides.pickB,
-          '<option value="__rest__"' + (sides.pickB === '__rest__' ? ' selected' : '') + '>all the others</option>') + '</select></span>';
-  }
-  // One key for every block: which colour is which side. Bars to the right are the first set's, to the left the second's.
-  var head = '';
-  var key = '<div class="diff-key"><span><i style="background:' + B.colour + '"></i>← ' + escHtml(B.label) + ' higher</span>'
-    + '<span><i style="background:' + A.colour + '"></i>' + escHtml(A.label) + ' higher →</span></div>';
-  host.innerHTML = '<div class="diff-title">Where do ' + escHtml(A.label) + ' and ' + escHtml(B.label) + ' differ most?</div>'
-    + (controls ? '<div class="diff-controls">' + controls + '</div>' : '')
-    + key + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
-    + '<div class="diff-blocks">' + entityOrder.map(function(ent) {
-        var items = rankContrast(forEntity[ent]);
-        var first = items.slice(0, 6).map(function(i){ return rowHtml(i, ent); }).join('');
-        var rest = items.slice(6).map(function(i){ return rowHtml(i, ent); }).join('');
-        return '<div class="diff-block"><h4>' + (ent === '' ? 'The whole ' + escHtml(noun()) : dataName(ent)) + '</h4>' + head + first
-          + (rest ? '<details class="per-object diff-more"><summary>Show the other ' + (items.length - 6) + '</summary>' + rest + '</details>' : '') + '</div>';
-      }).join('') + '</div>'
-    + '<p class="diff-note">Press a row to go to its chart. The bar is Cliff’s delta between the two sets, from −1 to +1.</p>';
-  host.querySelectorAll('.diff-pick select').forEach(function(sel) {
-    sel.onchange = function(){
-      view.contrast[sel.dataset.side] = sel.value;
-      if (sel.dataset.side === 'a' && view.contrast.b === sel.value) view.contrast.b = '';
-      renderDifferences();
-    };
-  });
+/** The two selects that choose which sets are compared; empty when there are only two. */
+function differencePickers(sides) {
+  if (sides.groups.length <= 2) return '';
+  var opt = function(list, current, extra) {
+    return list.map(function(g){ return '<option value="' + escHtml(g) + '"' + (g === current ? ' selected' : '') + '>' + escHtml(g) + '</option>'; }).join('') + (extra || '');
+  };
+  return '<span class="diff-pick"><select data-side="a" class="form-select form-select-sm">' + opt(sides.groups, sides.pickA) + '</select> against '
+    + '<select data-side="b" class="form-select form-select-sm">' + opt(sides.groups.filter(function(g){ return g !== sides.pickA; }), sides.pickB,
+        '<option value="__rest__"' + (sides.pickB === '__rest__' ? ' selected' : '') + '>all the others</option>') + '</select></span>';
 }
 
 pageHooks.differences = renderDifferences;

@@ -450,87 +450,30 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
   items.forEach(function(item) {
     byKey.set(item.entity + '|' + (item.label === null ? '' : item.label), item);
   });
+  var readings = function(name) { return polarReadings(objectId, name, toXyz, mask, byKey); };
 
-  // A structure with instances reads as them; a whole one has one row.
-  var readings = function(name) {
-    var rows = report.instances.filter(function(r) {
-      return String(r.object_id) === String(objectId) && r.entity_name === name;
-    });
-    var whole = !rows.length;
-    if (whole) {
-      rows = report.ents.filter(function(r) {
-        return String(r.object_id) === String(objectId) && r.entity_name === name;
-      });
-    }
-    var out = [];
-    rows.forEach(function(r) {
-      var unit = polarUnit(r), dist = r.polar_dist;
-      if (!unit || !(dist > 0) || !isFinite(dist)) return;
-      var key = name + '|' + (r.label_id === undefined || r.label_id === null ? '' : r.label_id);
-      out.push({ n: toXyz(unit), dist: Number(dist), depth: polarDepth(r, mask),
-                 weight: polarWeight(r), item: byKey.get(key) || null });
-    });
-    out.whole = whole;
-    return out;
-  };
   var names = [structure].concat(extra || []);
   var read = names.map(readings);
-  var votes = [[], [], []];
-  read.concat([readings(ref)]).forEach(function(list) {
-    list.forEach(function(u) {
-      var at = u.item && meshCentroid(u.item.geometry);
-      if (at) for (var k = 0; k < 3; k++) votes[k].push(at[k] - u.n[k] * u.dist);
-    });
-  });
-  var centre;
-  if (votes[0].length) {
-    centre = votes.map(medianOf);
-  } else {
-    // No mesh placed: use the middle of what is drawn.
-    var sum = [0, 0, 0], n = 0;
-    items.forEach(function(item) {
-      var at = meshCentroid(item.geometry);
-      if (at) { for (var k = 0; k < 3; k++) sum[k] += at[k]; n++; }
-    });
-    if (!n) return null;
-    centre = sum.map(function(v){ return v / n; });
-  }
-  var reach = axisAt.dist, depthReach = null;
-  var describe = function(units) {
-    var sizes = polarWeights(units);
-    units.forEach(function(u, i) {
-      u.weight = sizes[i];
-      u.angle = polarConeDeg(u.n, axis);
-      u.phi = Math.atan2(polDot(u.n, third), polDot(u.n, across));
-      u.theta = Math.atan2(polDot(u.n, across), polDot(u.n, axis));
-      if (u.dist > reach) reach = u.dist;
-      if (u.depth != null && (depthReach === null || u.depth > depthReach)) depthReach = u.depth;
-    });
-    var found = polarityIndices(units.map(function(u){ return u.n; }), axis, sizes);
-    var diamond = null;
-    if (found && found.mean) {
-      var withDepth = units.filter(function(u){ return u.depth !== null; });
-      // The circle plot puts the diamond at the middle of its dots' angles.
-      var cx = 0, cy = 0;
-      units.forEach(function(u, i) { cx += sizes[i] * Math.cos(u.theta); cy += sizes[i] * Math.sin(u.theta); });
-      diamond = { n: found.mean,
-                  theta: Math.hypot(cx, cy) > 1e-9 ? Math.atan2(cy, cx) : null,
-                  dist: weightedQuantile(units.map(function(u){ return u.dist; }), sizes, 0.5),
-                  depth: withDepth.length
-                    ? weightedQuantile(withDepth.map(function(u){ return u.depth; }),
-                                       withDepth.map(function(u){ return u.weight; }), 0.5)
-                    : null };
-    }
-    return { units: units, diamond: diamond, found: found };
-  };
+  var refUnits = readings(ref);
+  var centre = polarCentre(items, read.concat([refUnits]));
+  if (!centre) return null;
+
+  var frame = { axis: axis, across: across, third: third };
   var groups = read.map(function(units, i) {
-    var d = describe(units);
+    var d = describePolarUnits(units, frame);
     d.name = names[i];
     d.whole = !!units.whole;
     return d;
   });
+  // How far out the chart must reach: the farthest dot or the reference, and the deepest in the mask.
+  var reach = axisAt.dist, depthReach = null;
+  groups.forEach(function(g) {
+    g.units.forEach(function(u) {
+      if (u.dist > reach) reach = u.dist;
+      if (u.depth != null && (depthReach === null || u.depth > depthReach)) depthReach = u.depth;
+    });
+  });
   // The star: where the reference sits, and its depth in the mask.
-  var refUnits = readings(ref);
   var refDepth = null;
   refUnits.forEach(function(u) {
     if (u.depth != null && (refDepth === null || u.depth > refDepth)) refDepth = u.depth;
@@ -544,6 +487,76 @@ function polarityFrame(items, objectId, ref, structure, radiusMode, extra) {
            plotReach: radiusMode === 'membrane' && depthReach ? depthReach : reach,
            R: first.found ? first.found.R : null, V: first.found ? first.found.V : null,
            mean: first.found && first.found.mean ? first.found.mean : null };
+}
+
+/** What one object's instances of a structure say about polarity: a unit vector, its distance and depth, and the instance's drawn item.
+ *  A structure with instances reads as them; a whole one has one row. */
+function polarReadings(objectId, name, toXyz, mask, byKey) {
+  var rows = report.instances.filter(function(r) {
+    return String(r.object_id) === String(objectId) && r.entity_name === name;
+  });
+  var whole = !rows.length;
+  if (whole) {
+    rows = report.ents.filter(function(r) {
+      return String(r.object_id) === String(objectId) && r.entity_name === name;
+    });
+  }
+  var out = [];
+  rows.forEach(function(r) {
+    var unit = polarUnit(r), dist = r.polar_dist;
+    if (!unit || !(dist > 0) || !isFinite(dist)) return;
+    var key = name + '|' + (r.label_id === undefined || r.label_id === null ? '' : r.label_id);
+    out.push({ n: toXyz(unit), dist: Number(dist), depth: polarDepth(r, mask),
+               weight: polarWeight(r), item: byKey.get(key) || null });
+  });
+  out.whole = whole;
+  return out;
+}
+
+/** Where the polarity origin is in the drawn scene: each instance's centroid minus its offset, the median over them. With no mesh placed, the
+ *  middle of what is drawn; null when nothing is. */
+function polarCentre(items, lists) {
+  var votes = [[], [], []];
+  lists.forEach(function(list) {
+    list.forEach(function(u) {
+      var at = u.item && meshCentroid(u.item.geometry);
+      if (at) for (var k = 0; k < 3; k++) votes[k].push(at[k] - u.n[k] * u.dist);
+    });
+  });
+  if (votes[0].length) return votes.map(medianOf);
+  var sum = [0, 0, 0], n = 0;
+  items.forEach(function(item) {
+    var at = meshCentroid(item.geometry);
+    if (at) { for (var k = 0; k < 3; k++) sum[k] += at[k]; n++; }
+  });
+  return n ? sum.map(function(v){ return v / n; }) : null;
+}
+
+/** Angles, weights and the summary diamond of one structure's readings about the axis. */
+function describePolarUnits(units, frame) {
+  var sizes = polarWeights(units);
+  units.forEach(function(u, i) {
+    u.weight = sizes[i];
+    u.angle = polarConeDeg(u.n, frame.axis);
+    u.phi = Math.atan2(polDot(u.n, frame.third), polDot(u.n, frame.across));
+    u.theta = Math.atan2(polDot(u.n, frame.across), polDot(u.n, frame.axis));
+  });
+  var found = polarityIndices(units.map(function(u){ return u.n; }), frame.axis, sizes);
+  var diamond = null;
+  if (found && found.mean) {
+    var withDepth = units.filter(function(u){ return u.depth !== null; });
+    // The circle plot puts the diamond at the middle of its dots' angles.
+    var cx = 0, cy = 0;
+    units.forEach(function(u, i) { cx += sizes[i] * Math.cos(u.theta); cy += sizes[i] * Math.sin(u.theta); });
+    diamond = { n: found.mean,
+                theta: Math.hypot(cx, cy) > 1e-9 ? Math.atan2(cy, cx) : null,
+                dist: weightedQuantile(units.map(function(u){ return u.dist; }), sizes, 0.5),
+                depth: withDepth.length
+                  ? weightedQuantile(withDepth.map(function(u){ return u.depth; }),
+                                     withDepth.map(function(u){ return u.weight; }), 0.5)
+                  : null };
+  }
+  return { units: units, diamond: diamond, found: found };
 }
 
 /**
