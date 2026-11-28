@@ -85,6 +85,19 @@ def test_report_draws_in_a_browser(served):
     assert (seen["planar"], seen["pin"]) == (dimension == "2d", dimension.upper()), seen   # a plane says 2D on its buttons
 
 
+@needs_tools
+def test_snapshot_describes_what_the_page_draws(served):
+    dimension, url = served
+    run = subprocess.run(["node", "snapshot.mjs", url, "--pins", "2", "120"], cwd=TOOLS, capture_output=True, text=True, timeout=240)
+    if run.returncode == SKIPPED:
+        pytest.skip(run.stderr.strip())
+    assert run.returncode == 0, run.stderr[-2000:]
+    seen = json.loads(run.stdout)
+    assert seen["problems"] == [] and seen["charts"] and seen["sections"], seen.keys()
+    assert len(seen["sceneSteps"]) == 2 and all(step["scene"] for step in seen["sceneSteps"]), seen["sceneSteps"]
+    assert seen["gallery"] and all(entry["cards"] for entry in seen["gallery"]), seen["gallery"]
+
+
 SERVE_AND_LOG = """
 import functools, http.server, sys
 from pathlib import Path

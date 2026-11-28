@@ -123,6 +123,11 @@ The files are plain scripts joined in the order of `load-order.txt`. `build.py` 
 - `browser-check.mjs` opens a served report in headless Chrome and prints what a reader would see (exit 77: no Chrome;
   set `CHROME` to point at one).
 - `multires-check.mjs` does the same for a report with tilesets and zooms in to see them refine.
+- `snapshot.mjs` fingerprints what the page draws: every chart's data, each section's text, the gallery thumbnails, and the 3D
+  scene (its objects and the polarity overlay) after each "Show in 3D" button. To refactor the page's code without changing
+  what it draws, serve a report from the code as it is, save `snapshot.mjs URL > before.json`, change the code, serve it
+  again, save `after.json`, and run `snapshot.mjs --compare before.json after.json`. `--png DIR` also saves a screenshot per step.
+- `chrome.mjs` is the headless Chrome driver the browser checks share.
 
 ## Releasing
 
