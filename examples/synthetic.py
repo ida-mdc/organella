@@ -68,7 +68,7 @@ def main() -> None:
     else:
         synthetic.make_batch(batch, ndim)
     run(["process", str(batch), "-p", "control", "-p", "treated", "-o", str(report),
-         "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh"])
+         "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1"])
     run(["view", str(report), "--port", str(args.port)] + (["--no-browser"] if args.no_browser else []))
 
 

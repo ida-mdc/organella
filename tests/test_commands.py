@@ -45,10 +45,10 @@ def test_process_names_the_failed_object(tmp_path, object_folder, caplog):
     broken = tmp_path / "batch" / "x_broken"
     broken.mkdir(parents=True)
     tifffile.imwrite(broken / "x_cell_mask.tif", np.ones((4, 4, 4), np.uint8))
-    result = CliRunner().invoke(main, ["process", str(broken.parent), "-o", str(tmp_path / "r.parquet")])
+    result = CliRunner().invoke(main, ["process", str(broken.parent), "-o", str(tmp_path / "r.parquet"), "--reach", "1"])
     assert result.exit_code == 1 and "failed x_broken" in result.output and "Traceback" not in result.output
     assert "Traceback" not in caplog.text
-    CliRunner().invoke(main, ["-v", "process", str(broken.parent), "-o", str(tmp_path / "r.parquet")])
+    CliRunner().invoke(main, ["-v", "process", str(broken.parent), "-o", str(tmp_path / "r.parquet"), "--reach", "1"])
     assert "Traceback" in caplog.text
 
 
@@ -153,7 +153,7 @@ def test_unreachable_scheduler_is_refused(object_folder, tmp_path, monkeypatch):
     def unreachable(address, **_):
         raise OSError(f"Timed out trying to connect to {address} after 30 s")
     monkeypatch.setattr(distributed, "Client", unreachable)
-    refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--scheduler", "tcp://localhost:1", says="cannot reach a scheduler at tcp://localhost:1")
+    refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--reach", "1", "--scheduler", "tcp://localhost:1", says="cannot reach a scheduler at tcp://localhost:1")
 
 
 def test_merge_refuses_duplicate_and_input_output(processed, tmp_path):
@@ -185,7 +185,7 @@ def test_label_map_without_entity_counts_labels(tmp_path):
         tifffile.imwrite(folder / f"x_{name}.tif", labels, resolution=(10, 10), metadata={"spacing": 0.1, "unit": "um"})
     tifffile.imwrite(folder / "x_m_mask.tif", (labels > 0).astype(np.uint8))
     (tmp_path / "map.json").write_text('{"1": "liver"}')
-    result = CliRunner().invoke(main, ["process", str(folder.parent), "-o", str(tmp_path / "r.parquet"), "--voxel-size-um", "0.1,0.1,0.1",
+    result = CliRunner().invoke(main, ["process", str(folder.parent), "-o", str(tmp_path / "r.parquet"), "--voxel-size-um", "0.1,0.1,0.1", "--reach", "1",
                                        "--label-map", str(tmp_path / "map.json")])
     assert "there are 2 labelled structures (x_a, x_b)" in result.output and "Traceback" not in result.output
 
@@ -200,3 +200,9 @@ def test_unit_is_written_to_the_report_and_needs_a_voxel_size(object_folder, tmp
     assert run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--voxel-size", "100,100,100", "--unit", "nm", "--reach", "400").exit_code == 0
     assert read_report(out)[1]["organella_unit"] == "nm"
     refused("process", object_folder.parent, "-o", tmp_path / "x.parquet", "--object-mask", "cell", "--unit", "nm", says="--unit says what --voxel-size")
+
+
+def test_process_needs_a_reach(object_folder, tmp_path):
+    result = run("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--object-mask", "cell")
+    assert result.exit_code == 2 and "--reach is required" in result.output
+    assert not (tmp_path / "r.parquet").exists()

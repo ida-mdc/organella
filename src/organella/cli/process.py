@@ -14,7 +14,7 @@ from organella.run.process import process
 from organella.cli.group import UserError, main
 from organella.geometry import workers
 from organella.cli.options import (
-    check_structures, distance_options, geometry_options, measure_options, read_colours, report_options, settings_from, source_from,
+    check_structures, distance_options, geometry_options, measure_options, read_colours, reach_given, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
 from organella.run.geometry import GeometryWriter
@@ -115,6 +115,9 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     with_mesh = with_mesh or geometry_only
     check_structures(input, options["groups"], skeletons=options["skeletons"], baseline_exclude=options["baseline_exclude"])
     samples = source_from(input, options)
+    if reach_given(options) is None and not geometry_only:
+        raise click.UsageError("--reach is required: how far to look for the nearest instance of another structure, in the unit of the report "
+                               "(the one --voxel-size is given in, or --unit). Something like the size of the largest structure you want a distance to is a start.")
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
     sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)

@@ -97,7 +97,7 @@ source_options = _group(
 )
 
 distance_options = _group(
-    click.option("--reach", default=Settings.reach, show_default=True, help="How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory."),
+    click.option("--reach", type=float, help="How far to look for the nearest instance of another structure, in the report's unit. Required: there is no default, because how far is far depends on the size of what is measured. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory."),
     click.option("--reach-um", "reach_old", type=float, hidden=True),
 )
 
@@ -172,6 +172,16 @@ def source_from(path: Path, o: dict):
     )
 
 
+def reach_given(o: dict) -> float | None:
+    """The reach the command line gave, under either of its names; None for neither."""
+    return o["reach_old"] if o.get("reach_old") is not None else o.get("reach")
+
+
+def _reach_of(o: dict, defaults: Settings) -> float:
+    given = reach_given(o)
+    return defaults.reach if given is None else given
+
+
 def settings_from(o: dict, *, geometry: bool) -> Settings:
     """The run's ``Settings`` from the parsed options.
 
@@ -179,7 +189,7 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
     defaults = Settings()
     return Settings(
         unit=o["unit"] or defaults.unit,
-        reach=o["reach_old"] if o.get("reach_old") is not None else o.get("reach", defaults.reach),
+        reach=_reach_of(o, defaults),
         instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
         contacts=not o["no_contacts"],
         min_voxels=o["min_voxels"],

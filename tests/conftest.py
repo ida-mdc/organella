@@ -70,7 +70,7 @@ def synthetic_reports(tmp_path_factory) -> dict[str, Path]:
         synthetic.make_batch(folder / "batch", ndim)
         reports[f"{ndim}d"] = folder / "report.parquet"
         result = CliRunner().invoke(main, ["process", str(folder / "batch"), "-p", "control", "-p", "treated", "-o", str(reports[f"{ndim}d"]),
-                                           "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh"])
+                                           "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1"])
         assert result.exit_code == 0, result.output
     return reports
 
@@ -88,7 +88,7 @@ def multires_report(synthetic_reports, tmp_path_factory) -> Path:
         patch.setattr(multires, "give_levels", lambda rows, folder, *args: give_levels(rows, folder, *args, coarsest_vertices=12))
         result = CliRunner().invoke(main, [
             "process", str(source.parent / "batch"), "-p", "control", "-p", "treated", "-o", str(folder / source.name),
-            "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh",
+            "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1",
             "--multires-min-vertices", "50", "--multires-fragment-vertices", "20"])
     assert result.exit_code == 0, result.output
     assert list((folder / f"{source.stem}_meshes").glob("*/tiles/*.3tz"))

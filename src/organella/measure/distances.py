@@ -165,7 +165,7 @@ def _require_halo_fits(sample: Sample, settings: Settings) -> None:
     if halo >= settings.chunk_edge:
         raise ValueError(
             f"reach {settings.reach} µm is {halo} voxels, which does not fit chunks of "
-            f"{settings.chunk_edge}: lower --reach-um or raise --chunk-edge"
+            f"{settings.chunk_edge}: lower --reach or raise --chunk-edge"
         )
 
 

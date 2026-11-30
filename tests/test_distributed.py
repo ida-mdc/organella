@@ -54,5 +54,5 @@ def test_distributed_run_matches_threads(tmp_path):
 
 def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "distributed", None)
-    result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--scheduler", "tcp://127.0.0.1:1"])
+    result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--reach", "1", "--scheduler", "tcp://127.0.0.1:1"])
     assert result.exit_code != 0 and "uv sync --extra distributed" in result.output
