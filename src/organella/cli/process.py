@@ -10,7 +10,9 @@ import pyarrow.parquet as pq
 import click
 import dask
 
+from organella.model import Kind
 from organella.run.process import process
+from organella.sources.survey import survey
 from organella.cli.group import UserError, main
 from organella.geometry import workers
 from organella.cli.options import (
@@ -115,8 +117,9 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     with_mesh = with_mesh or geometry_only
     check_structures(input, options["groups"], skeletons=options["skeletons"], baseline_exclude=options["baseline_exclude"])
     samples = source_from(input, options)
-    if contact_max_given(options) is None and not (options["no_contacts"] or geometry_only):
-        raise click.UsageError("--contact-max is required: the largest gap between two instances of one structure that still counts as touching, "
+    if contact_max_given(options) is None and not (options["no_contacts"] or geometry_only) and input.is_dir() and any(
+            e.names(Kind.LABEL) for e in survey(input, options["groups"])):
+        raise click.UsageError("--contact-max is required for labelled structures: the largest gap between two instances of one structure that still counts as touching, "
                                "in the unit of the report (the one --voxel-size is given in, or --unit). --no-contacts skips contacts.")
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None

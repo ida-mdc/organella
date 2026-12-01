@@ -60,7 +60,7 @@ class Settings:
     polarity_spread: bool = False  # the angular spread of each instance's voxels as seen from the object centre
     distance_histograms: bool = False  # per instance and target, a histogram of its voxels' distances, not only the nearest
     baseline_exclude: frozenset[str] = frozenset()  # normalised names of structures left out of the region the baseline is read over
-    contact_max: float = 0.5  # the largest gap between two instances of one structure that still counts as touching
+    contact_max: float | None = 0.5  # None: not given, and an object with labelled structures cannot be measured for contacts. The largest gap between two instances of one structure that still counts as touching
 
     # Skeletons.
     skeletons: frozenset[str] = frozenset()  # normalised names of the structures to trace a skeleton of

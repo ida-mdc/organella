@@ -207,3 +207,11 @@ def test_process_needs_a_contact_distance(object_folder, tmp_path):
     assert result.exit_code == 2 and "--contact-max is required" in result.output
     assert not (tmp_path / "r.parquet").exists()
     assert run("process", object_folder.parent, "-o", tmp_path / "n.parquet", "--object-mask", "cell", "--no-contacts").exit_code == 0
+
+
+def test_contact_distance_is_not_needed_for_masks_alone(tmp_path):
+    folder = tmp_path / "batch" / "x"
+    folder.mkdir(parents=True)
+    for name in ("a_mask", "b_mask"):
+        tifffile.imwrite(folder / f"x_{name}.tif", np.ones((4, 4, 4), np.uint8))
+    assert run("process", folder.parent, "-o", tmp_path / "r.parquet", "--object-mask", "x_a", "--voxel-size", "0.1,0.1,0.1").exit_code == 0

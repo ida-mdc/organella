@@ -72,6 +72,9 @@ def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:
 
 def contacts_of(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> pl.DataFrame:
     """Each pair of instances of one structure within the contact distance of each other."""
+    if settings.contact_max is None and sample.labelled():
+        raise ValueError(f"{sample.id}: has labelled structures ({', '.join(s.name for s in sample.labelled())}), so --contact-max is required: "
+                         "the largest gap between two instances of one structure that still counts as touching, in the unit of the report. --no-contacts skips contacts.")
     tables = []
     for s in sample.labelled():
         if per_structure[s.name].height < 2:

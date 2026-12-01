@@ -192,7 +192,7 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
         polarity_spread=o.get("polarity_spread", defaults.polarity_spread),
         distance_histograms=o.get("distance_histograms", defaults.distance_histograms),
         baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),
-        contact_max=defaults.contact_max if contact_max_given(o) is None else contact_max_given(o),
+        contact_max=contact_max_given(o),
         skeletons=o["skeletons"],
         max_skeleton_voxels=o["max_skeleton_voxels"],
         skeleton_scale=o["skeleton_scale"],
