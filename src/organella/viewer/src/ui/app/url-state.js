@@ -1,8 +1,10 @@
 // The page address carries what the reader has set, next to `data` and `geometry`, so a link opens the same view:
-//   by (group plots by), only, style, sig=0, ent (structure on the Structures page),
-//   cell, colour, metric, show (drawn structures), explode, gap (structure:µm, connected or not), focus (structure:label), pin (the chart shown in 3D) and pinAt.
+//   group (group plots by), only, plot, significance=0, structure (on the Structures page),
+//   cell, colour, metric, show (drawn structures), explode, gap (structure:µm, connected or not), focus (structure:label), chart (the chart shown in 3D) and chartAt.
 
-var URL_KEYS = ['by', 'only', 'style', 'sig', 'ent', 'cell', 'colour', 'metric', 'show', 'explode', 'gap', 'focus', 'pin', 'pinAt'];
+var URL_KEYS = ['group', 'only', 'plot', 'significance', 'structure', 'cell', 'colour', 'metric', 'show', 'explode', 'gap', 'focus', 'chart', 'chartAt'];
+// What these were called in links made before: read as the new name.
+var URL_OLD_KEYS = { by: 'group', style: 'plot', sig: 'significance', ent: 'structure', pin: 'chart', pinAt: 'chartAt' };
 var urlWrite = 0;
 var urlSceneDone = false;
 // The address as the report was opened with it: the viewer's part is applied once its geometry has arrived, and the address is rewritten before that.
@@ -13,13 +15,13 @@ function writeUrlState() {
   urlWrite = 0;
   if (!report.objects.length || document.getElementById('main-content').classList.contains('d-none')) return;
   var p = new URLSearchParams(window.location.search);
-  URL_KEYS.forEach(function(k){ p.delete(k); });
+  URL_KEYS.concat(Object.keys(URL_OLD_KEYS)).forEach(function(k){ p.delete(k); });
   var set = function(k, v){ if (v !== null && v !== undefined && v !== '') p.set(k, String(v)); };
-  if (view.groupBy !== defaultGroupBy()) set('by', view.groupBy);
+  if (view.groupBy !== defaultGroupBy()) set('group', view.groupBy);
   set('only', view.only);
-  if (view.plotStyle !== 'distribution') set('style', view.plotStyle);
-  if (!view.significance) set('sig', 0);
-  set('ent', view.statsEntity);
+  if (view.plotStyle !== 'distribution') set('plot', view.plotStyle);
+  if (!view.significance) set('significance', 0);
+  set('structure', view.statsEntity);
   if (hasGeometry()) {
     var st = scene.state;
     set('cell', st.objectId);
@@ -29,8 +31,8 @@ function writeUrlState() {
     if (st.explode) set('explode', st.explode);
     if (st.focus && st.focus.object === st.objectId) set('focus', st.focus.entity + ':' + st.focus.label);
     if (st.explain) {
-      set('pin', explainKey(st.explain));
-      if (st.pinnedIndex) set('pinAt', st.pinnedIndex);
+      set('chart', explainKey(st.explain));
+      if (st.pinnedIndex) set('chartAt', st.pinnedIndex);
       if (st.explain.connected && st.connectGaps[st.explain.entity] != null) set('gap', st.explain.entity + ':' + +(+st.connectGaps[st.explain.entity]).toPrecision(4));
     }
   }
@@ -45,19 +47,20 @@ pageHooks.urlState = function() {
 /** The chart controls from the address, before the charts are drawn. */
 function applyUrlView() {
   var p = urlStart = new URLSearchParams(window.location.search);
-  var by = p.get('by'), groupBy = document.getElementById('plot-groupby');
+  Object.keys(URL_OLD_KEYS).forEach(function(old){ if (p.has(old) && !p.has(URL_OLD_KEYS[old])) p.set(URL_OLD_KEYS[old], p.get(old)); });
+  var by = p.get('group'), groupBy = document.getElementById('plot-groupby');
   if (by && Array.from(groupBy.options).some(function(o){ return o.value === by; })) {
     view.groupBy = by;
     groupBy.value = by;
   }
   view.only = p.get('only') || '';
   fillFacetFilter();
-  var style = p.get('style');
+  var style = p.get('plot');
   if (style === 'histogram' || style === 'distribution') { view.plotStyle = style; document.getElementById('plot-style').value = style; }
-  if (p.get('sig') === '0') { view.significance = false; document.getElementById('show-significance').checked = false; }
-  var ent = p.get('ent');
+  if (p.get('significance') === '0') { view.significance = false; document.getElementById('show-significance').checked = false; }
+  var ent = p.get('structure');
   // The chart shown in 3D is on its structure's page.
-  if (p.get('pin')) ent = p.get('pin').split('|')[2] || ent;
+  if (p.get('chart')) ent = p.get('chart').split('|')[2] || ent;
   if (ent && report.ents.some(function(e){ return e.entity_name === ent; })) view.statsEntity = ent;
   // The connected-or-not distance is read by the chart that draws it.
   var gap = (p.get('gap') || '').split(':');
@@ -83,9 +86,9 @@ function applyUrlScene() {
 
 /** The chart the address says is shown in 3D: its button is pressed once the charts are there. */
 function pinFromUrl() {
-  var p = urlStart, key = p.get('pin');
+  var p = urlStart, key = p.get('chart');
   if (!key || !hasGeometry() || scene.state.explain) return;
-  var at = +(p.get('pinAt') || 0);
+  var at = +(p.get('chartAt') || 0);
   var buttons = Array.from(document.querySelectorAll('.pin-3d')).filter(function(b){ return b.dataset.explain === key; });
   var button = buttons[at] || buttons[0];
   if (button) return button.click();
