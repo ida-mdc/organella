@@ -2,10 +2,10 @@ import dask.array as da
 import numpy as np
 import polars as pl
 
-from organella.model.source import SampleRef
+from organella.core.source import SampleRef
 from organella.run.process import process
-from organella.model.settings import Settings
-from organella.model import Kind, RowType, Sample, Structure, VoxelSize
+from organella.core.settings import Settings
+from organella.core import Kind, RowType, Sample, Structure, VoxelSize
 from organella.run.sink import ParquetSink
 from organella.run.parts import ParquetParts
 

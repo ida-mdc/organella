@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from organella.cells.derive import Cell
-from organella.sources.store import MANIFEST
+from organella.plugins.sources.store import MANIFEST
 
 
 def box_string(window: tuple[slice, ...]) -> str:

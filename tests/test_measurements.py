@@ -9,11 +9,12 @@ import pytest
 from scipy import ndimage
 
 from organella.run.process import _measure
-from organella.model.settings import Settings
-from organella.model import Kind, Sample, Structure, VoxelSize
-from organella.measure import DEFAULT, Statistics
-from organella.measure.polarity import direction_counts
-from organella.measure.polarity import direction_reach
+from organella.core.settings import Settings
+from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.plugins.measurements import Statistics
+from organella.plugins.registry import measurements
+from organella.plugins.measurements.polarity import direction_counts
+from organella.plugins.measurements.polarity import direction_reach
 
 
 def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_edge, mask=None) -> Sample:
@@ -21,8 +22,8 @@ def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_edge,
                   {n: Structure(n, kinds[n], da.from_array(a, chunks=a.shape)) for n, a in arrays.items()}, mask)
 
 
-def measure_all(sample: Sample, settings: Settings, measurements=DEFAULT) -> pl.DataFrame:
-    return pl.concat(_measure(sample, measurements, settings), how="diagonal_relaxed")
+def measure_all(sample: Sample, settings: Settings, chosen=None) -> pl.DataFrame:
+    return pl.concat(_measure(sample, chosen or measurements(), settings), how="diagonal_relaxed")
 
 
 def distances(report: pl.DataFrame, target: str) -> pl.DataFrame:
@@ -329,7 +330,7 @@ def test_no_reach_measures_every_distance_exactly():
 
 
 def test_no_reach_is_refused_when_the_object_cannot_fit(monkeypatch):
-    from organella.measure import distances as module
+    from organella.plugins.measurements import distances as module
     monkeypatch.setattr(module, "_physical_memory", lambda: 1000)
     s = blobs_in_a_cell()
     with pytest.raises(ValueError, match="give --reach"):

@@ -6,7 +6,7 @@ import zarr
 
 from organella.cells.cut import CutSpec, cut_cells, declared_entities
 from organella.cells.derive import cells_at_scale, derive_cell_labels
-from organella.sources import open_source
+from organella.plugins.registry import open_source
 from click.testing import CliRunner
 import organella.cli.cells as command
 from organella.cli import main

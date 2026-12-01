@@ -3,8 +3,8 @@ import dask.array as da
 import numpy as np
 import pytest
 
-from organella.measure.skeletons import SkeletonParams, lazy_skeleton
-from organella.measure.skeletons import prune_spurs
+from organella.plugins.measurements.skeletons import SkeletonParams, lazy_skeleton
+from organella.plugins.measurements.skeletons import prune_spurs
 
 VOXEL = (0.1, 0.1, 0.1)
 

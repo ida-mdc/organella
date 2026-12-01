@@ -15,7 +15,7 @@ from obstore.exceptions import GenericError
 from obstore.store import HTTPStore
 from zarr.errors import GroupNotFoundError
 
-from organella.model.settings import DEFAULT_CHUNK_EDGE
+from organella.core.settings import DEFAULT_CHUNK_EDGE
 
 log = logging.getLogger(__name__)
 

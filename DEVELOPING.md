@@ -2,11 +2,11 @@
 
 ```text
 src/organella/
-  model/      the nouns and what passes between steps: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef and SampleSource. No files, no formats, no algorithms.
-  progress.py the lines in the log that say where a long run is
-  blocks/     running a function over the chunks or windows of a dask array (chunks.py, windows.py)
-  measure/    the analysis: one module per thing measured; per_label.py and distance_field.py are the chunked primitives; prepare.py (rechunk, clip) and protocol.py (Measurement)
-  sources/    reading: folders of TIFFs, Zarr/N5 stores, the cell masks `organella cells` writes, and what a batch holds from its headers -> Sample
+  core/       what passes between steps, with no files, formats or algorithms: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef, SampleSource, SourceKind and SourceOptions;
+              progress.py (the log lines that say where a long run is) and blocks/ (running a function over the chunks or windows of a dask array)
+  plugins/    what a run is made of that can be added to; registry.py lists it and finds what other installed packages register
+    measurements/  the analysis: one module per thing measured; statistics.py and distances.py are the two Measurements, per_label.py and distance_field.py the chunked primitives, prepare.py (rechunk, clip) and protocol.py (Measurement)
+    sources/       reading: folders of TIFFs, Zarr/N5 stores, the cell masks `organella cells` writes, and what a batch holds from its headers -> Sample
   report/     the report file: read, write, merge, its footer, and the text of every column (column_descriptions.py)
   cells/      cutting the cells of a volume apart (derive.py), and the object folders that describe them
   geometry/   the geometry file, surfaces, levels of detail, tilesets (multires.py builds them), skeleton and tube payloads, the meshing workers
@@ -20,16 +20,16 @@ examples/     the synthetic demo only; the public datasets, cluster scripts and 
 
 Dependencies point inward, layer by layer:
 
-- `model` imports nothing of ours, and neither does `progress`.
-- `blocks` imports those.
-- `measure`, `sources` and `report` import those.
+- `core` imports nothing of ours.
+- `plugins` and `report` import that.
 - `cells` and `geometry` import those.
 - `run` imports all of the above; `viewer` comes after it, and `cli`, which starts everything, last.
 
 A package imports only packages of an earlier layer, never a sibling in its own layer, and there are no import cycles.
 `tests/test_layers.py` fails on an import that breaks this (`python tools/import_graph.py --graph` prints the edges).
 
-A new input format is a `SampleSource`. A run is `process(source, measurements, sink, settings)`: each sample is read,
+A new input format is a `SourceKind` (a `SampleSource` that says whether it reads a path); a new measurement is a `Measurement` with a `NAME`.
+An installed package registers either with an entry point (`organella.sources`, `organella.measurements`; see `plugins/registry.py`). A run is `process(source, measurements, sink, settings)`: each sample is read,
 clipped to its object mask, handed to every `Measurement` in turn, and the rows they return are stamped and written.
 `Statistics` runs first and leaves what it found in the `Shared` scratchpad for `Distances` and the geometry.
 
@@ -37,22 +37,22 @@ clipped to its object mask, handed to every `Measurement` in turn, and the rows 
 
 | Columns | Computed in | Assembled in |
 | --- | --- | --- |
-| volume, centroid, bounding box, aspect ratio | `measure/per_label.py` (moments per chunk, merged), `polarity.aspect_ratio` | `statistics.py` |
-| surface area, sphericity (perimeter, circularity) | `measure/boundary.py` (ITK Crofton estimate) | `statistics.py` |
-| `polar_*`, polar spread | `measure/polarity.py` | `statistics.py` |
-| `polar_depth` | `measure/depth.py` | `statistics.py` |
-| branches, length, tortuosity, tips | `measure/skeletons.py` | `statistics.py` |
-| `contact_*` | `measure/contacts.py` | `statistics.py` |
-| `distance_*`, `baseline_*` | `measure/distances.py` on `distance_field.py` | `distances.py` |
+| volume, centroid, bounding box, aspect ratio | `plugins/measurements/per_label.py` (moments per chunk, merged), `polarity.aspect_ratio` | `statistics.py` |
+| surface area, sphericity (perimeter, circularity) | `plugins/measurements/boundary.py` (ITK Crofton estimate) | `statistics.py` |
+| `polar_*`, polar spread | `plugins/measurements/polarity.py` | `statistics.py` |
+| `polar_depth` | `plugins/measurements/depth.py` | `statistics.py` |
+| branches, length, tortuosity, tips | `plugins/measurements/skeletons.py` | `statistics.py` |
+| `contact_*` | `plugins/measurements/contacts.py` | `statistics.py` |
+| `distance_*`, `baseline_*` | `plugins/measurements/distances.py` on `distance_field.py` | `distances.py` |
 
 What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
 (`python -m organella.report.column_descriptions docs/metrics.md`).
 
 ## Adding a metric per instance
 
-1. In `measure/<name>.py`, write `lazy_<name>(data, low, high, label, ...)`, a `dask.delayed` function of the box around
+1. In `plugins/measurements/<name>.py`, write `lazy_<name>(data, low, high, label, ...)`, a `dask.delayed` function of the box around
    one instance (`polarity.lazy_spread` is the smallest example), and a function `<name>s(sample, per_structure,
-   settings)` that runs it with `over_instances` (`blocks/windows.py`).
+   settings)` that runs it with `over_instances` (`core/blocks/windows.py`).
 2. Call it in `Statistics.measure` and put its column in `_instance_rows`.
 3. Describe the column in `column_descriptions.py`: a test fails for a column without a description.
 4. If it takes an option, add a field to `Settings` and a click option of the same name in `cli/options.py`; nothing
@@ -60,8 +60,8 @@ What each column means for a reader is in `report/column_descriptions.py`; `docs
 5. Test the function on a tiny array with a known answer, next to the module's other tests.
 6. Add the option to `docs/parameters.md`; `tests/test_docs.py` fails without it.
 
-A measurement that needs its own pass over the volume, as `Distances` does, is a `Measurement` added to
-`measure.DEFAULT` instead.
+A measurement that needs its own pass over the volume, as `Distances` does, is a `Measurement` of its own, listed in
+`measurements()` in `plugins/registry.py`.
 
 ## Setup
 
@@ -106,7 +106,7 @@ model/     what the page holds and what it calls things: the report and the read
            the object noun and the unit (words), what each column is called on screen (labels)
 analysis/  what is computed from it: which columns to ask about, how big an object is and what 2D or 3D calls its size, scope (which objects a filter leaves), contact groups, the table of objects, stats/
 io/        DuckDB, the SQL for geometry, where geometry files come from, and report-rows (what was read becomes the report)
-ui/       text, colour, theme, navigation
+ui/       text, colour, theme, navigation, registry (each section registers itself: id, order, whether geometry redraws it)
   viewer3d/   the three.js stage, surfaces, instance gallery, the docked column and its chart specs
   charts/     the panels: distributions, pairs, significance marks
   sections/   the report's own sections (overview, structures, contacts, polarity, files, glance)

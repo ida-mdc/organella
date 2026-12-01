@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.blocks.chunks import combined, merged_chunk_reports
+from organella.core.blocks.chunks import combined, merged_chunk_reports
 
 
 def _ids_as_int64(ids: np.ndarray) -> np.ndarray:

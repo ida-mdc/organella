@@ -4,14 +4,15 @@ import numpy as np
 import zarr
 
 import pytest
-from organella.sources import StoreSource, open_source
+from organella.plugins.registry import open_source
+from organella.plugins.sources import StoreSource
 import tifffile
 import struct
-from organella.sources.arrays import open_store_array
-from organella.measure.prepare import prepared
-from organella.model.settings import Settings
+from organella.plugins.sources.arrays import open_store_array
+from organella.plugins.measurements.prepare import prepared
+from organella.core.settings import Settings
 from obstore.exceptions import GenericError
-from organella.sources.arrays import _Retried
+from organella.plugins.sources.arrays import _Retried
 from click.testing import CliRunner
 from organella.cli import main
 from organella.report.file import read_report

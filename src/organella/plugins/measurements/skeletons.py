@@ -14,10 +14,10 @@ import polars as pl
 from dask.delayed import Delayed
 from skimage.morphology import skeletonize
 
-from organella.model.settings import Settings, SkeletonParams
-from organella.model import Sample
-from organella.blocks.chunks import windowed
-from organella.blocks.windows import box, over_instances
+from organella.core.settings import Settings, SkeletonParams
+from organella.core import Sample
+from organella.core.blocks.chunks import windowed
+from organella.core.blocks.windows import box, over_instances
 
 # Below this many voxels there is nothing to trace.
 DUST_VOXELS = 2

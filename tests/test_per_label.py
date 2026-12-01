@@ -3,10 +3,10 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from organella.blocks.chunks import combined, over_chunks, tree_merged
-from organella.measure.per_label import counts_and_centroids, minimised, minimum_in_chunk, smallest
+from organella.core.blocks.chunks import combined, over_chunks, tree_merged
+from organella.plugins.measurements.per_label import counts_and_centroids, minimised, minimum_in_chunk, smallest
 import time
-from organella.blocks.chunks import merged_chunk_reports
+from organella.core.blocks.chunks import merged_chunk_reports
 from dask.delayed import Delayed
 
 

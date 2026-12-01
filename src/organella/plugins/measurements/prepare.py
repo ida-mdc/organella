@@ -7,9 +7,9 @@ import dask
 import dask.array as da
 import numpy as np
 
-from organella.measure.per_label import counts_and_centroids
-from organella.model.settings import Settings
-from organella.model import Kind, Sample
+from organella.plugins.measurements.per_label import counts_and_centroids
+from organella.core.settings import Settings
+from organella.core import Kind, Sample
 
 
 def prepared(sample: Sample, settings: Settings) -> Sample:

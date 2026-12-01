@@ -9,13 +9,13 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.model.settings import Settings
-from organella.model import Sample, Structure
+from organella.core.settings import Settings
+from organella.core import Sample, Structure
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline,
                                          instance_sigma)
-from organella.blocks.chunks import windowed
-from organella.blocks.windows import box
+from organella.core.blocks.chunks import windowed
+from organella.core.blocks.windows import box
 
 CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
            "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",

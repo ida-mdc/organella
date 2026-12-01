@@ -13,15 +13,15 @@ import json
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Iterator
+from typing import ClassVar, Iterator
 
-from organella.model.source import SampleRef
-from organella.model.settings import DEFAULT_CHUNK_EDGE
-from organella.model import Kind, Sample, Structure, VoxelSize
-from organella.sources.label_map import selected
-from organella.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
-from organella.sources.cell_mask import open_cell_mask
-from organella.sources.store_metadata import voxel_size_from_store
+from organella.core.source import SampleRef, SourceOptions
+from organella.core.settings import DEFAULT_CHUNK_EDGE
+from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.plugins.sources.label_map import selected
+from organella.plugins.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
+from organella.plugins.sources.cell_mask import open_cell_mask
+from organella.plugins.sources.store_metadata import voxel_size_from_store
 
 MANIFEST = "source.json"
 
@@ -51,6 +51,18 @@ class StoreSource:
     cache_bytes: int = DEFAULT_CACHE_BYTES  # decoded chunks kept in memory, shared by the sample's arrays
     entities: frozenset[str] = frozenset()
     chunk_edge: int | None = None           # edge in voxels of the blocks the arrays are read in; the store's own if None
+
+    NAME: ClassVar[str] = "store"
+
+    @classmethod
+    def accepts(cls, path: Path) -> bool:
+        """A manifest file, or a folder of object folders holding one."""
+        return path.suffix == ".json" or any(path.glob(f"*/{MANIFEST}"))
+
+    @classmethod
+    def open(cls, path: Path, options: SourceOptions) -> StoreSource:
+        cache = DEFAULT_CACHE_BYTES if options.cache_bytes is None else options.cache_bytes
+        return cls(path, options.object_mask, cache, options.entities, options.chunk_edge)
 
     def samples(self) -> Iterator[SampleRef]:
         for manifest in _manifests(self.root):

@@ -2,8 +2,8 @@ import dask.array as da
 import numpy as np
 from scipy import ndimage
 
-from organella.measure.depth import boundary_voxels, depth_phys
-from organella.measure.polarity import aspect_ratio, polarity
+from organella.plugins.measurements.depth import boundary_voxels, depth_phys
+from organella.plugins.measurements.polarity import aspect_ratio, polarity
 
 
 def test_elevation_and_centre_direction():

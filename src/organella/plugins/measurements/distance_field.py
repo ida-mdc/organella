@@ -6,7 +6,7 @@ import numpy as np
 import SimpleITK as sitk
 from typing import Sequence
 
-from organella.model import VoxelSize
+from organella.core import VoxelSize
 
 
 def reach_cap(reach: float) -> np.float32:

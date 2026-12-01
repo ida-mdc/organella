@@ -6,8 +6,8 @@ from typing import Callable, Mapping
 
 from organella.cells.derive import Cell, cells_at_scale, derive_cell_labels
 from organella.cells.folders import box_string, write_cell_folder
-from organella.sources.arrays import open_store_array
-from organella.sources.store_metadata import voxel_size_from_store
+from organella.plugins.sources.arrays import open_store_array
+from organella.plugins.sources.store_metadata import voxel_size_from_store
 
 
 def _array_path(path: str) -> str:

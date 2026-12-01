@@ -7,14 +7,14 @@ import SimpleITK as sitk
 import tifffile
 
 from organella.run.process import process
-from organella.model.settings import Settings
-from organella.model import Kind
-from organella.measure import DEFAULT
+from organella.core.settings import Settings
+from organella.core import Kind
+from organella.plugins.registry import measurements
 from organella.run.sink import ParquetSink
-from organella.sources import FolderSource
-from organella.sources.label_map import read_label_map
-from organella.sources.folder import object_files
-from organella.sources.arrays import open_tiff
+from organella.plugins.sources import FolderSource
+from organella.plugins.sources.label_map import read_label_map
+from organella.plugins.sources.folder import object_files
+from organella.plugins.sources.arrays import open_tiff
 
 
 def write_nifti(path, array, spacing_mm=(2.0, 0.5, 0.5)):
@@ -99,7 +99,7 @@ def test_split_volume_is_measured(organs, tmp_path):
     (tmp_path / "map.json").write_text(json.dumps({"1": "liver", "2": "spleen"}))
     assert read_label_map(tmp_path / "map.json") == {1: "liver", 2: "spleen"}
     out = tmp_path / "r.parquet"
-    failures = process(FolderSource(organs, label_map=read_label_map(tmp_path / "map.json")), DEFAULT, ParquetSink(out),
+    failures = process(FolderSource(organs, label_map=read_label_map(tmp_path / "map.json")), measurements(), ParquetSink(out),
                        Settings(reach=3000.0, chunk_edge=128, contacts=False))
     assert failures == {}
     entities = pl.read_parquet(out).filter(pl.col("row_type") == "entity")

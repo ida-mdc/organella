@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from organella.model.rows import RowType
+from organella.core.rows import RowType
 
 # (the row it is on, a title, what that row is, the columns). ``None`` is the columns every row has.
 SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [

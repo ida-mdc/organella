@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.progress import Counter
+from organella.core.progress import Counter
 
 log = logging.getLogger(__name__)
 

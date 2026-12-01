@@ -10,9 +10,9 @@ import pyarrow.parquet as pq
 import click
 import dask
 
-from organella.model import Kind
+from organella.core import Kind
 from organella.run.process import process
-from organella.sources.survey import survey
+from organella.plugins.sources.survey import survey
 from organella.cli.group import UserError, main
 from organella.geometry import workers
 from organella.cli.options import (
@@ -20,7 +20,7 @@ from organella.cli.options import (
     source_options, statistics_options,
 )
 from organella.run.geometry import GeometryWriter
-from organella.measure import DEFAULT, Statistics
+from organella.plugins import registry
 from organella.report.file import STATS_KEY
 from organella.run.sink import ParquetSink
 from organella.run.parts import ParquetParts
@@ -124,7 +124,7 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
     sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
-    measurements = (Statistics(),) if options["no_instances"] or geometry_only else DEFAULT
+    measurements = registry.measurements(("statistics",)) if options["no_instances"] or geometry_only else registry.measurements()
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(samples, measurements, sink,
                            settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume))

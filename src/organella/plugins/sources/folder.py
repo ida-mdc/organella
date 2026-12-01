@@ -7,15 +7,15 @@ import re
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Iterator, Mapping, Sequence
+from typing import ClassVar, Iterator, Mapping, Sequence
 
 import dask.array as da
 
-from organella.model.source import SampleRef
-from organella.model import Kind, Sample, Structure, VoxelSize
-from organella.sources.arrays import image_stem, image_suffix, open_image
-from organella.sources.voxel_size import voxel_size_from_file
-from organella.sources.label_map import selected, split_label_map
+from organella.core.source import SampleRef, SourceOptions
+from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.plugins.sources.arrays import image_stem, image_suffix, open_image
+from organella.plugins.sources.voxel_size import voxel_size_from_file
+from organella.plugins.sources.label_map import selected, split_label_map
 
 _ENTITY_FILE = re.compile(r"^(?P<body>.+)_(?P<kind>labels?|mask)$", re.IGNORECASE)
 SEGMENTATION_DIRS = ("segmentations", "segmentation", "masks", "labels")
@@ -96,6 +96,16 @@ class FolderSource:
     label_map: Mapping[int, str] | None = None
     label_map_entity: str | None = None
     unit: str = "um"          # what ``voxel_size`` is in
+
+    NAME: ClassVar[str] = "folder"
+
+    @classmethod
+    def accepts(cls, path: Path) -> bool:
+        return True   # the kind of last resort: any folder is objects of TIFFs
+
+    @classmethod
+    def open(cls, path: Path, options: SourceOptions) -> FolderSource:
+        return cls(path, options.groups, options.object_mask, options.voxel_size, options.entities, options.label_map, options.label_map_entity, options.unit)
 
     def __post_init__(self) -> None:
         # Structure names are lower case, so `ER_label.tif` in one object and `er_label.tif` in another are one structure.

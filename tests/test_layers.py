@@ -16,7 +16,7 @@ def test_no_import_cycles():
 
 
 def test_check_finds_upward_import_and_cycle():
-    graph = {"organella.model.a": {"organella.run.b"}, "organella.run.b": set(), "organella.run.c": {"organella.run.d"},
+    graph = {"organella.core.a": {"organella.run.b"}, "organella.run.b": set(), "organella.run.c": {"organella.run.d"},
              "organella.run.d": {"organella.run.c"}}
-    assert import_graph.upward_imports(graph) == ["organella.model.a imports organella.run.b: run is not inside model"]
+    assert import_graph.upward_imports(graph) == ["organella.core.a imports organella.run.b: run is not inside core"]
     assert import_graph.cycles(graph) == [["organella.run.c", "organella.run.d"]]

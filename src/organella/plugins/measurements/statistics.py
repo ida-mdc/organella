@@ -10,17 +10,17 @@ import numpy as np
 import polars as pl
 from scipy.spatial import cKDTree
 
-from organella.progress import phase
-from organella.model.settings import Settings
-from organella.model.findings import Findings, Shared
-from organella.model import Kind, RowType, Sample, Structure
-import organella.measure.columns as columns
-from organella.measure.contacts import contacts_of
-from organella.measure.depth import boundary_voxels, centroid_depths
-from organella.measure.per_label import counts_and_centroids
-from organella.measure.polarity import aspect_ratio, direction_profile, polarity, spreads
-from organella.measure.skeletons import trace_all
-from organella.measure.boundary import boundaries
+from organella.core.progress import phase
+from organella.core.settings import Settings
+from organella.core.findings import Findings, Shared
+from organella.core import Kind, RowType, Sample, Structure
+import organella.plugins.measurements.columns as columns
+from organella.plugins.measurements.contacts import contacts_of
+from organella.plugins.measurements.depth import boundary_voxels, centroid_depths
+from organella.plugins.measurements.per_label import counts_and_centroids
+from organella.plugins.measurements.polarity import aspect_ratio, direction_profile, polarity, spreads
+from organella.plugins.measurements.skeletons import trace_all
+from organella.plugins.measurements.boundary import boundaries
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ class Statistics:
     (surface, skeleton, contacts, polarity spread) then read its own box, in their own modules.
     The object's centre, the origin of the polarity columns, comes from the first pass.
     """
+
+    NAME = "statistics"
 
     def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:
         structures = list(sample.structures.values())

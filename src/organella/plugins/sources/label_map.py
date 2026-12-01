@@ -7,7 +7,7 @@ from typing import Mapping
 import dask.array as da
 import numpy as np
 
-from organella.model import Kind, Structure, normalised
+from organella.core import Kind, Structure, normalised
 
 
 def read_label_map(path: Path) -> dict[int, str]:

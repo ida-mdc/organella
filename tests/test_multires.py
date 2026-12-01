@@ -19,10 +19,10 @@ from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
 import dask.array as da
 from test_geometry import OneSample
 from organella.run.process import process
-from organella.model.settings import Settings, parse_geometry_as
-from organella.model import Kind, Sample, Structure, VoxelSize
+from organella.core.settings import Settings, parse_geometry_as
+from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.run.geometry import FILENAME, GeometryWriter
-from organella.measure import DEFAULT
+from organella.plugins.registry import measurements
 from organella.run.sink import ParquetSink
 from scipy import ndimage
 from scipy.sparse import coo_matrix
@@ -207,7 +207,7 @@ def test_run_writes_levels_unless_off(tmp_path):
     for name, minimum in (("on", 3000), ("off", 0)):
         settings = Settings(reach=0.5, chunk_edge=35, contacts=False, geometry_as=parse_geometry_as("m=mesh"),
                             mesh_target_reduction=0.0, multires_min_vertices=minimum, multires_fragment_vertices=1500)
-        assert process(OneSample(sample), DEFAULT, ParquetSink(tmp_path / f"{name}.parquet"), settings, GeometryWriter(tmp_path / name)) == {}
+        assert process(OneSample(sample), measurements(), ParquetSink(tmp_path / f"{name}.parquet"), settings, GeometryWriter(tmp_path / name)) == {}
         rows = pl.read_parquet(tmp_path / name / "blob" / FILENAME).filter(pl.col("row_type") == "instance").to_dicts()
         assert len(rows) == 1
         if minimum:

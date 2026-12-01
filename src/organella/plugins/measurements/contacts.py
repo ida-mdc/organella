@@ -12,11 +12,11 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.model.settings import Settings
-from organella.model import Sample, VoxelSize
-from organella.measure.distance_field import distance_to_voxels
-from organella.blocks.chunks import tree_merged, windowed
-from organella.blocks.windows import box, over_instances
+from organella.core.settings import Settings
+from organella.core import Sample, VoxelSize
+from organella.plugins.measurements.distance_field import distance_to_voxels
+from organella.core.blocks.chunks import tree_merged, windowed
+from organella.core.blocks.windows import box, over_instances
 
 _PAIRS = {"a": pl.Int64, "b": pl.Int64, "gap": pl.Float64}
 # An instance whose box, widened by the contact distance, has more than this many voxels is searched a tile at a time.

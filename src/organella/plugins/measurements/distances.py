@@ -9,13 +9,13 @@ import dask
 import numpy as np
 import polars as pl
 
-from organella.progress import Counter, phase
-from organella.model.settings import Settings
-from organella.model.findings import Shared
-from organella.model import RowType, Sample, Structure, normalised
-from organella.blocks.chunks import over_chunks
-from organella.measure.distance_field import distance_to, longest_distance, reach_cap
-from organella.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
+from organella.core.progress import Counter, phase
+from organella.core.settings import Settings
+from organella.core.findings import Shared
+from organella.core import RowType, Sample, Structure, normalised
+from organella.core.blocks.chunks import over_chunks
+from organella.plugins.measurements.distance_field import distance_to, longest_distance, reach_cap
+from organella.plugins.measurements.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,8 @@ class Distances:
     everywhere, each target's field is one block of the whole object, and targets are measured one at a time so only one field is held.
     The baseline is the same distance over every voxel of the object.
     """
+
+    NAME = "distances"
 
     def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:
         if settings.reach is None:

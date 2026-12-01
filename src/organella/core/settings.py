@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Mapping
 
-from organella.model import normalised
+from organella.core import normalised
 
 # The edge, in voxels, of the chunks a volume is read and measured in unless something says otherwise.
 DEFAULT_CHUNK_EDGE = 128
