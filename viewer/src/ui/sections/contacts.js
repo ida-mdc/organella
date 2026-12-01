@@ -276,3 +276,5 @@ function renderGroupBaseline(scope, entity, thr, named) {
     });
   });
 }
+
+registerSection({ id: 'groups', order: 4, render: renderContacts });

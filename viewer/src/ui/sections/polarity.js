@@ -752,3 +752,5 @@ function polarGroupMaps(ctx, host) {
                                           toMask ? 'membrane' : 'centre'));
   });
 }
+
+registerSection({ id: 'polarity', order: 5, render: renderPolarity });

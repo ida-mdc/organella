@@ -39,6 +39,7 @@ ui/text
 ui/colour
 ui/theme
 ui/navigation
+ui/registry
 
 # ui/viewer3d: the stage, the meshes, and the viewer docked beside the charts
 ui/viewer3d/scene-state

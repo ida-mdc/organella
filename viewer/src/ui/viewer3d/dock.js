@@ -413,3 +413,5 @@ function sceneRotateButton() {
   });
   return button;
 }
+
+registerSection({ id: '3d', order: 2, usesGeometry: true, render: renderScene });

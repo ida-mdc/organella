@@ -426,3 +426,5 @@ function structureTotals(host, o) {
   });
   host.appendChild(container);
 }
+
+registerSection({ id: 'overview', order: 1, render: renderOverview });

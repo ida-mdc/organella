@@ -530,3 +530,5 @@ function correlationFitNote(fits, facets) {
           + f.n + '</span></span>';
       }).join('');
 }
+
+registerSection({ id: 'entities', order: 3, usesGeometry: true, render: renderEntityStats });

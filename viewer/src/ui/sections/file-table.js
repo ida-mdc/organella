@@ -33,3 +33,5 @@ function renderFileTable() {
         + '<td class="text-muted small">' + escHtml(r.file_name || '') + '</td></tr>';
     }).join(''));
 }
+
+registerSection({ id: 'structure', order: 6, render: renderFileTable });

@@ -187,8 +187,7 @@ function loadFromUrl(url) {
 function afterGeometry() {
   setText('geom-info', report.geometry.length + ' ' + noun(report.geometry.length !== 1) + ' with geometry');
   applyUrlScene();
-  renderScene();
-  renderEntityStats();
+  drawSections(function(section){ return section.usesGeometry; });
   pinFromUrl();
 }
 

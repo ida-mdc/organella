@@ -94,25 +94,7 @@ function initFilters() {
 function renderAll() {
   // Set here: every path that redraws comes through here.
   sayWhatIsTested();
-  var sections = [
-    ['overview', renderOverview], ['3d', renderScene], ['entities', renderEntityStats],
-    ['groups', renderContacts], ['polarity', renderPolarity], ['structure', renderFileTable],
-    ['nav', buildSubnav]
-  ];
-  sections.forEach(function(entry) {
-    try {
-      entry[1]();
-    } catch (error) {
-      console.error('organella: could not draw the ' + entry[0] + ' section', error);
-      var section = document.getElementById('s-' + entry[0]);
-      if (!section) return;
-      section.classList.remove('d-none');
-      var note = document.createElement('p');
-      note.className = 'callout callout-warn';
-      note.textContent = 'This section could not be drawn: '
-        + (error && error.message ? error.message : String(error));
-      section.appendChild(note);
-    }
-  });
+  drawSections();
+  buildSubnav();
   syncStickyBars();
 }
