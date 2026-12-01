@@ -18,7 +18,7 @@ RUNS = {
     "2d": dict(folder="platelet2d", groups=["z20", "z35"], ids={"slice20_02": "z20-slice20_02", "slice35_05": "z35-slice35_05"},
                options=["--skeletons", "canalicular_vessel", "--voxel-size-um", "0.01,0.01"]),
 }
-COMMON = ["--with-mesh", "--object-mask", "cell", "--reach-um", "0.3", "--polarity-spread"]
+COMMON = ["--with-mesh", "--object-mask", "cell", "--reach-um", "0.3", "--contact-max", "0.5", "--polarity-spread"]
 
 # Columns that differ from run to run by construction: the absolute path of the geometry file (a temporary folder).
 IGNORED = ("mesh_geometry_file",)

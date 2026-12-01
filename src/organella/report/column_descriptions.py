@@ -244,7 +244,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
     (RowType.DISTANCE, 'Distance rows', '`row_type` distance: one row per instance and target structure. How far that instance is from the target.', {
         'distance_beyond_reach': (
             "True where the instance is farther from the target than the run's reach: its distance is then not "
-            'measured past the reach and reads as the reach.'
+            'measured past the reach and reads as the reach. Always False for a run without a reach, whose distances are all exact.'
         ),
         'distance_end_max': (
             "Largest distance in µm from one of this instance's skeleton tips to the target structure: the tip that "

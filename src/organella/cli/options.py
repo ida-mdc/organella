@@ -97,7 +97,7 @@ source_options = _group(
 )
 
 distance_options = _group(
-    click.option("--reach", type=float, help="How far to look for the nearest instance of another structure, in the report's unit. Required: there is no default, because how far is far depends on the size of what is measured. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory."),
+    click.option("--reach", type=float, help="How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far, and the object is read in blocks that overlap by this much. Without it distances are exact however far they are, and the whole object is one block: that needs memory for the whole volume."),
     click.option("--reach-um", "reach_old", type=float, hidden=True),
 )
 
@@ -109,8 +109,9 @@ measure_options = _group(
                       "target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label."),
     click.option("--no-clip", hidden=True, is_flag=True, help="Also measure what lies outside the object mask. By default everything is clipped to it."),
     click.option("--no-contacts", hidden=True, is_flag=True, help="Skip finding instances of one structure that touch each other."),
-    click.option("--contact-max", hidden=True, default=Settings.contact_max, show_default=True,
-                 help="Two instances of one structure count as touching when the gap between them is at most this, in the report's unit."),
+    click.option("--contact-max", type=float,
+                 help="Required unless --no-contacts. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. "
+                      "Gaps up to it are recorded, and the report page groups instances by any gap below it."),
     click.option("--contact-max-um", "contact_max_old", type=float, hidden=True),
     click.option("--skeletons", callback=_names, help="Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for."),
     click.option("--max-skeleton-voxels", hidden=True, default=Settings.max_skeleton_voxels, show_default=True, help="Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time."),
@@ -172,14 +173,9 @@ def source_from(path: Path, o: dict):
     )
 
 
-def reach_given(o: dict) -> float | None:
-    """The reach the command line gave, under either of its names; None for neither."""
-    return o["reach_old"] if o.get("reach_old") is not None else o.get("reach")
-
-
-def _reach_of(o: dict, defaults: Settings) -> float:
-    given = reach_given(o)
-    return defaults.reach if given is None else given
+def contact_max_given(o: dict) -> float | None:
+    """The contact distance the command line gave, under either of its names; None for neither."""
+    return o["contact_max_old"] if o.get("contact_max_old") is not None else o.get("contact_max")
 
 
 def settings_from(o: dict, *, geometry: bool) -> Settings:
@@ -189,14 +185,14 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
     defaults = Settings()
     return Settings(
         unit=o["unit"] or defaults.unit,
-        reach=_reach_of(o, defaults),
+        reach=o["reach_old"] if o.get("reach_old") is not None else o.get("reach"),
         instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
         contacts=not o["no_contacts"],
         min_voxels=o["min_voxels"],
         polarity_spread=o.get("polarity_spread", defaults.polarity_spread),
         distance_histograms=o.get("distance_histograms", defaults.distance_histograms),
         baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),
-        contact_max=o["contact_max_old"] if o["contact_max_old"] is not None else o["contact_max"],
+        contact_max=defaults.contact_max if contact_max_given(o) is None else contact_max_given(o),
         skeletons=o["skeletons"],
         max_skeleton_voxels=o["max_skeleton_voxels"],
         skeleton_scale=o["skeleton_scale"],

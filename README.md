@@ -42,7 +42,7 @@ Check the input, measure, view. The `-p` options name the group folders of a gro
 
 ```bash
 organella dry-run experiment/ -p control -p treated --object-mask pm
-organella process experiment/ -p control -p treated --object-mask pm -o report.parquet --reach 1 --with-mesh
+organella process experiment/ -p control -p treated --object-mask pm -o report.parquet --contact-max 0.5 --with-mesh
 organella view report.parquet
 ```
 
@@ -100,7 +100,7 @@ treated/object_d
 | **instance** | One labelled item of a structure: one mitochondrion. Masks have none. |
 | **object mask** | The mask that outlines the object (`--object-mask pm`). With one, everything is clipped to it, distances to it read as depth, and polarity is measured from its centroid. Without one, the object is everything segmented, and nothing is clipped. |
 | **unit** | What every length in a report is in: µm by default, or what `--unit` says. Areas are the unit squared and volumes its cube. The report's footer records it (`organella_unit`); column names carry none, so `volume` is in unit³. A report made before 0.4 is brought up to date with `organella edit REPORT --upgrade`. |
-| **reach** | How far a distance to another structure is exact (`--reach`, which you give: there is no default). A farther instance reads as exactly the reach and is flagged `distance_beyond_reach`. |
+| **reach** | How far a distance to another structure is exact (`--reach`, optional). A farther instance reads as exactly the reach and is flagged `distance_beyond_reach`; without a reach every distance is exact and the whole object is one block. |
 | **baseline** | The same distance, taken at every voxel of the object. It shows what "close" means when a structure can sit anywhere. |
 
 ## Open a report
@@ -190,7 +190,7 @@ organella cells s3://janelia-cosem-datasets/jrc_jurkat-1/jrc_jurkat-1.n5 groups/
     --scale s3 --mask-scale s4 \
     --entity mito=labels/mito_seg --entity er=labels/er_seg --entity nucleus=labels/nucleus_seg \
     --instances mito,er,nucleus
-organella process groups/jurkat -o jurkat.parquet --object-noun cell --skeletons mito --reach 1 --with-mesh
+organella process groups/jurkat -o jurkat.parquet --object-noun cell --skeletons mito --contact-max 0.5 --with-mesh
 ```
 
 `jurkat.sh` in the organella-examples repository runs all eight structures of that dataset.

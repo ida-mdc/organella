@@ -36,7 +36,7 @@ def test_distributed_run_matches_threads(tmp_path):
     """The chunks go to worker processes, which read the store themselves; what comes back is the same report."""
 
     manifest = make_cell(tmp_path)
-    options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach-um", "0.05", "--mesh-workers", "0"]
+    options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach-um", "0.05", "--contact-max", "0.5", "--mesh-workers", "0"]
     threads = CliRunner().invoke(main, ["process", str(manifest), "-o", str(tmp_path / "threads.parquet"), "--mesh-dir", str(tmp_path / "m1"), *options])
     assert threads.exit_code == 0, threads.output
     with LocalCluster(n_workers=2, threads_per_worker=1, dashboard_address=None) as cluster, Client(cluster):
@@ -54,5 +54,5 @@ def test_distributed_run_matches_threads(tmp_path):
 
 def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "distributed", None)
-    result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--reach", "1", "--scheduler", "tcp://127.0.0.1:1"])
+    result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--contact-max", "0.5", "--scheduler", "tcp://127.0.0.1:1"])
     assert result.exit_code != 0 and "uv sync --extra distributed" in result.output

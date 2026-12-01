@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import dataclass, replace
 
 import dask
@@ -13,7 +14,7 @@ from organella.model.settings import Settings
 from organella.model.findings import Shared
 from organella.model import RowType, Sample, Structure, normalised
 from organella.blocks.chunks import over_chunks
-from organella.measure.distance_field import distance_to, reach_cap
+from organella.measure.distance_field import distance_to, longest_distance, reach_cap
 from organella.measure.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
 
@@ -21,21 +22,33 @@ log = logging.getLogger(__name__)
 
 # The baseline is binned this much finer than it is stored, so its median is exact to a small fraction of the reach.
 FINE_PER_STORED_BIN = 32
+# What transforming one whole object costs per voxel: the target, the signed map, the float32 field and the copies made of it.
+WHOLE_OBJECT_BYTES_PER_VOXEL = 20
 
 
 class Distances:
     """How far each instance is from every other structure, and how far anything in the object is.
 
-    Distances are exact up to ``Settings.reach``; ``distance_beyond_reach`` marks the ones cut off there.
+    Distances are exact up to ``Settings.reach``; ``distance_beyond_reach`` marks the ones cut off there. Without a reach they are exact
+    everywhere, each target's field is one block of the whole object, and targets are measured one at a time so only one field is held.
     The baseline is the same distance over every voxel of the object.
     """
 
     def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:
-        _require_halo_fits(sample, settings)
+        if settings.reach is None:
+            _require_whole_object_fits(sample)
+        else:
+            _require_halo_fits(sample, settings)
         tips = _tip_voxels(sample, shared.tips)
-        plans = [_Plan.of(sample, target, settings, tips) for target in sample.structures.values()]
+        targets = list(sample.structures.values())
+        # With a reach the fields are small and lazy, so every target's slabs are computed together; without one a field is the whole object.
+        groups = [targets] if settings.reach is not None else [[t] for t in targets]
+        plans, reports = [], []
         with phase(log, "distances"):
-            reports = _computed_by_slab(plans)
+            for group in groups:
+                these = [_Plan.of(sample, target, settings, tips) for target in group]
+                reports += _computed_by_slab(these)
+                plans += [replace(plan, slabs=[]) for plan in these]   # what the slabs held is let go
         return {
             RowType.DISTANCE: _distance_rows(plans, reports, settings),
             RowType.BASELINE: _baseline_rows(plans, reports, settings),
@@ -94,11 +107,14 @@ class _Plan:
     sources: list[Structure]
     slabs: list[list]     # per slab of chunks along the first axis, one lazy ChunkReport each
     excluded: tuple[str, ...]
+    upper: float          # the top of the histograms: the reach, or the longest distance found where there is none
 
     @staticmethod
     def of(sample: Sample, target: Structure, settings: Settings, tips: dict) -> _Plan:
         target_voxels = sample.distance_target(target.name)
         field = distance_to(target_voxels, sample.voxel_size, settings.reach)
+        if settings.reach is None:
+            field = field.persist()   # read twice: for its largest value now, for the reports after
         sources = [s for s in sample.labelled() if s is not target]
         named = [s for s in sample.structures.values() if normalised(s.name) in settings.baseline_exclude]
         region = sample.region & ~target_voxels   # the target is always out of it: its distance to itself is zero
@@ -107,14 +123,23 @@ class _Plan:
                 region = region & ~structure.foreground
         # Everything read against a chunk of the field is read in the one task that makes it, so no chunk waits in memory
         # for a reduction that dask would otherwise order after all the others.
-        upper = float(reach_cap(settings.reach))
+        upper = _histogram_top(field, target_voxels, sample, settings)
         instance_bins = settings.instance_histogram_bins if settings.distance_histograms else None
         slabs: dict[int, list] = {}
         reports = over_chunks(_report_of_chunk, [field, region, *(s.data for s in sources)], tuple(s.name for s in sources), tips,
                               instance_bins, upper, FINE_PER_STORED_BIN * settings.histogram_bins)
         for origin, report in reports:
             slabs.setdefault(int(origin[0]), []).append(report)
-        return _Plan(target, sources, [slabs[start] for start in sorted(slabs)], tuple(s.name for s in named))
+        return _Plan(target, sources, [slabs[start] for start in sorted(slabs)], tuple(s.name for s in named), upper)
+
+
+def _histogram_top(field, target_voxels, sample: Sample, settings: Settings) -> float:
+    """The reach as the field holds it; with no reach, the largest distance anywhere in the object (the diagonal if there is no target)."""
+    if settings.reach is not None:
+        return float(reach_cap(settings.reach))
+    if not bool(target_voxels.any().compute()):
+        return longest_distance(sample.shape, sample.voxel_size)
+    return max(float(field.max().compute()), float(min(sample.voxel_size.size)))
 
 
 def _report_of_chunk(origin: np.ndarray, field: np.ndarray, region: np.ndarray, *rest) -> ChunkReport:
@@ -138,13 +163,13 @@ def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
 
 
 def _distance_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Settings) -> pl.DataFrame:
-    frames = [_distance_frame(source, plan.target, report, settings)
+    frames = [_distance_frame(source, plan.target, report, settings, plan.upper)
               for plan, report in zip(plans, reports) for source in plan.sources if report.minima[source.name].height]
     return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
 
 
 def _baseline_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Settings) -> pl.DataFrame:
-    frames = [_baseline_frame(plan.target, report.fine, plan.excluded, settings)
+    frames = [_baseline_frame(plan.target, report.fine, plan.excluded, settings, plan.upper)
               for plan, report in zip(plans, reports) if report.exists]
     return pl.concat(frames) if frames else pl.DataFrame()
 
@@ -169,12 +194,36 @@ def _require_halo_fits(sample: Sample, settings: Settings) -> None:
         )
 
 
+def _require_whole_object_fits(sample: Sample) -> None:
+    """Without a reach the object is transformed as one block: a field, the target, and the transform's working copies."""
+    need = int(np.prod(sample.shape)) * WHOLE_OBJECT_BYTES_PER_VOXEL
+    have = _physical_memory()
+    if have and need > have * 0.6:
+        raise ValueError(
+            f"{sample.id}: the whole object ({need / 2**30:.0f} GB to transform at once) does not fit this machine's memory "
+            f"({have / 2**30:.0f} GB): give --reach, the farthest distance you need, to read it in blocks"
+        )
+
+
+def _physical_memory() -> int | None:
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        return None   # Windows has no sysconf: no check
+
+
 def _capped(values: np.ndarray, settings: Settings) -> np.ndarray:
     """Distances as µm, a capped one reading exactly the reach that was asked for."""
+    if settings.reach is None:
+        return values.astype(np.float64)
     return np.where(values >= reach_cap(settings.reach), settings.reach, values.astype(np.float64))
 
 
-def _distance_frame(source: Structure, target: Structure, report: ChunkReport, settings: Settings) -> pl.DataFrame:
+def _beyond_reach(minima: np.ndarray, settings: Settings) -> np.ndarray:
+    return minima >= reach_cap(settings.reach) if settings.reach is not None else np.zeros(len(minima), dtype=bool)
+
+
+def _distance_frame(source: Structure, target: Structure, report: ChunkReport, settings: Settings, upper: float) -> pl.DataFrame:
     nearest = report.minima[source.name]
     ids, minima = nearest["id"].to_numpy(), nearest["min"].to_numpy()
     frame = pl.DataFrame({
@@ -182,7 +231,7 @@ def _distance_frame(source: Structure, target: Structure, report: ChunkReport, s
         "distance_label": ids,
         "distance_target": target.name,
         "distance": _capped(minima, settings),
-        "distance_beyond_reach": minima >= reach_cap(settings.reach),
+        "distance_beyond_reach": _beyond_reach(minima, settings),
     })
     ends, histograms = report.ends.get(source.name), report.histograms.get(source.name)
     if ends is not None:
@@ -197,7 +246,7 @@ def _distance_frame(source: Structure, target: Structure, report: ChunkReport, s
         voxels = np.array([sum(c) if c is not None else 0 for c in counts], dtype=float)
         frame = frame.with_columns(
             distance_mean=pl.Series(both["total"].to_numpy() / np.maximum(voxels, 1)),
-            distance_hist_min=0.0, distance_hist_max=float(settings.reach),
+            distance_hist_min=0.0, distance_hist_max=upper,
             distance_hist_counts=pl.Series([json.dumps(c) for c in counts]),
         )
     return frame
@@ -215,16 +264,16 @@ def _median(counts: np.ndarray, upper: float) -> float:
     return (at + share) * upper / len(counts)
 
 
-def _baseline_frame(target: Structure, fine: np.ndarray, excluded: tuple[str, ...], settings: Settings) -> pl.DataFrame:
+def _baseline_frame(target: Structure, fine: np.ndarray, excluded: tuple[str, ...], settings: Settings, upper: float) -> pl.DataFrame:
     stored = fine.reshape(settings.histogram_bins, -1).sum(axis=1)
-    centres = (np.arange(fine.size) + 0.5) * settings.reach / fine.size
+    centres = (np.arange(fine.size) + 0.5) * upper / fine.size
     return pl.DataFrame({
         "baseline_target": target.name,
         "baseline_excluded": ",".join(excluded) or None,
         "baseline_voxels": int(fine.sum()),
         "baseline_mean": float((centres * fine).sum() / max(fine.sum(), 1)),
-        "baseline_median": _median(fine, settings.reach),
+        "baseline_median": _median(fine, upper),
         "baseline_hist_min": 0.0,
-        "baseline_hist_max": settings.reach,
+        "baseline_hist_max": upper,
         "baseline_hist_counts": json.dumps(stored.astype(int).tolist()),
     }, schema_overrides={"baseline_excluded": pl.String})

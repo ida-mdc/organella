@@ -50,7 +50,8 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 |  |  |
 | --- | --- |
 | `--chunk-edge N` | Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Default 128. |
-| `--reach D` | Required, except with `--geometry-only`. How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far. Longer reaches take more time and memory. Also accepted as `--reach-um`. |
+| `--reach D` | How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far, and a Zarr or N5 volume is read in blocks that overlap by this much. Without it distances are exact however far they are and the whole object is one block, which needs memory for the whole volume. Also accepted as `--reach-um`. |
+| `--contact-max T` | Required unless `--no-contacts`. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. Gaps up to it are recorded, and the report page groups instances by any gap below it. Also accepted as `--contact-max-um`. |
 | `--cache-gb G` | Memory kept for chunks of a Zarr or N5 store already read, in GB. More means fewer repeated reads. Default 2. |
 
 ## The run
@@ -71,7 +72,6 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 | `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. |
 | `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
 | `--no-contacts` | Skip finding instances of one structure that touch each other. |
-| `--contact-max T` | Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. Default 0.5. Also accepted as `--contact-max-um`. |
 | `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
 | `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
 | `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |

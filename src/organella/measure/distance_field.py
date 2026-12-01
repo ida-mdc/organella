@@ -14,11 +14,26 @@ def reach_cap(reach: float) -> np.float32:
     return np.float32(reach)
 
 
-def distance_to(target: da.Array, voxel_size: VoxelSize, reach: float) -> da.Array:
-    """µm from every voxel to the nearest ``target`` voxel, capped at the reach, in float32.
+def longest_distance(shape: Sequence[int], voxel_size: VoxelSize) -> float:
+    """The diagonal of the volume: no two voxels are farther apart, so no distance inside it reaches this."""
+    return float(np.linalg.norm(np.array(shape) * np.array(voxel_size.size)))
 
-    Each chunk is read with a halo of the reach; anything farther reads as the cap.
+
+def distance_to(target: da.Array, voxel_size: VoxelSize, reach: float | None) -> da.Array:
+    """µm from every voxel to the nearest ``target`` voxel, in float32.
+
+    With a reach, each chunk is read with a halo of the reach and anything farther reads as the cap. Without one the volume is
+    transformed as a single block and every distance is exact; where there is no target at all every voxel reads as the diagonal.
     """
+    if reach is None:
+        diagonal = np.float32(longest_distance(target.shape, voxel_size))
+
+        def whole(volume: np.ndarray) -> np.ndarray:
+            if not volume.any():
+                return np.full(volume.shape, diagonal, dtype=np.float32)
+            return distance_to_voxels(volume, voxel_size.size)
+
+        return target.rechunk(-1).map_blocks(whole, dtype=np.float32).rechunk(target.chunks)
     cap = reach_cap(reach)
 
     def per_chunk(chunk: np.ndarray) -> np.ndarray:

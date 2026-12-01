@@ -160,7 +160,7 @@ jobs:
         run: |
           "$ORG" process batch -p control -p treated -o report.parquet \
             --object-mask pm --object-noun cell \
-            --with-mesh --skeletons mito --distance-histograms --reach 1
+            --with-mesh --skeletons mito --distance-histograms --reach 1 --contact-max 0.5
 
       # Measured, not merely written: every number in the report is compared with what numpy and scipy say of the arrays
       # the batch was made from, and the geometry file of each object is opened. The 2D batch goes the same way.
@@ -168,7 +168,7 @@ jobs:
         run: |
           "$PY" tests/synthetic.py check 3d report.parquet
           "$ORG" process batch2d -p control -p treated -o report2d.parquet --object-mask pm --object-noun cell \
-            --with-mesh --skeletons mito --reach 1
+            --with-mesh --skeletons mito --reach 1 --contact-max 0.5
           "$PY" tests/synthetic.py check 2d report2d.parquet
 
       # Both rewrite the parquet where it already is. On Windows a file cannot be replaced
@@ -183,8 +183,8 @@ jobs:
       # they were in.
       - name: Measure it again, resuming
         run: |
-          "$ORG" process batch -p control -p treated -o resumed.parquet --object-mask pm --reach 1 --resume
-          "$ORG" process batch -p control -p treated -o resumed.parquet --object-mask pm --reach 1 --resume
+          "$ORG" process batch -p control -p treated -o resumed.parquet --object-mask pm --reach 1 --contact-max 0.5 --resume
+          "$ORG" process batch -p control -p treated -o resumed.parquet --object-mask pm --reach 1 --contact-max 0.5 --resume
 
       - name: The installed CLI finds its page
         run: |

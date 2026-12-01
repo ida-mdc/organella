@@ -65,7 +65,7 @@ jobs:
           for dim in 3d 2d; do
             .venv/bin/python tests/synthetic.py make $dim "batch-$dim"
             .venv/bin/organella process "batch-$dim" -p control -p treated -o "_site/examples/synthetic-$dim.parquet" \
-              --object-mask pm --object-noun cell --skeletons mito --with-mesh --reach 1 \
+              --object-mask pm --object-noun cell --skeletons mito --with-mesh --reach 1 --contact-max 0.5 \
               --description "Synthetic $dim cells, two groups of two, made by organella's own tests (tests/synthetic.py): a ragged outline, a nucleus, a Golgi crescent, mitochondria and granules. Every number in it is checked against the arrays. Not biology."
             .venv/bin/python tests/synthetic.py check $dim "_site/examples/synthetic-$dim.parquet"
           done

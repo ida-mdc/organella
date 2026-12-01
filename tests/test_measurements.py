@@ -305,3 +305,32 @@ def test_labels_below_min_voxels_are_background():
         return sorted(rows["instance_label"].to_list()) if rows.height else []
 
     assert kept(0) == [1, 2, 3] and kept(1) == [1, 2, 3] and kept(2) == [2, 3] and kept(4) == [2] and kept(9) == []
+
+
+def test_no_reach_measures_every_distance_exactly():
+    s = blobs_in_a_cell()
+    report = measure_all(s, Settings(chunk_edge=48, contacts=False, distance_histograms=True))
+    nucleus = s.structures["nucleus"].data.compute() > 0
+    blobs = s.structures["blobs"].data.compute()
+    exact = ndimage.distance_transform_edt(~nucleus, sampling=(0.1,) * 3)
+    rows = distances(report, "nucleus")
+    assert rows["distance"].to_numpy() == pytest.approx([exact[blobs == i].min() for i in rows["distance_label"]], abs=1e-6)
+    assert not rows["distance_beyond_reach"].any()
+    # The histograms run to the farthest distance anywhere in the object, and the baseline is the same field over every voxel of the region.
+    region = s.region.compute() & ~nucleus
+    top = float(exact[region].max())
+    assert rows["distance_hist_max"].to_list() == [pytest.approx(top, abs=1e-5)] * rows.height
+    base = report.filter((pl.col("row_type") == "baseline") & (pl.col("baseline_target") == "nucleus")).row(0, named=True)
+    assert base["baseline_hist_max"] == pytest.approx(float(exact.max()), abs=1e-5)
+    assert base["baseline_median"] == pytest.approx(float(np.median(exact[region])), abs=0.01 * float(exact.max()))
+    # With a reach longer than any of these distances the answer is the same.
+    capped = distances(measure_all(s, Settings(reach=4.0, chunk_edge=48, contacts=False)), "nucleus")
+    assert capped["distance"].to_numpy() == pytest.approx(rows["distance"].to_numpy(), abs=1e-6)
+
+
+def test_no_reach_is_refused_when_the_object_cannot_fit(monkeypatch):
+    from organella.measure import distances as module
+    monkeypatch.setattr(module, "_physical_memory", lambda: 1000)
+    s = blobs_in_a_cell()
+    with pytest.raises(ValueError, match="give --reach"):
+        measure_all(s, Settings(chunk_edge=48, contacts=False))

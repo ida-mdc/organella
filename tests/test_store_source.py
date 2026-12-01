@@ -188,7 +188,7 @@ def test_separate_cell_jobs_join_into_one_report(tmp_path):
     meshes = tmp_path / "meshes"
     for name in ("cell_a", "cell_b"):
         result = CliRunner().invoke(main, ["process", str(tmp_path / "cells" / name / "source.json"), "-o", str(tmp_path / "reports" / f"{name}.parquet"),
-                                           "--mesh-dir", str(meshes), "--with-mesh", "--object-noun", "cell", "--reach", "1"])
+                                           "--mesh-dir", str(meshes), "--with-mesh", "--object-noun", "cell", "--reach", "1", "--contact-max", "0.5"])
         assert result.exit_code == 0, result.output
     assert sorted(p.name for p in meshes.iterdir()) == ["cell_a", "cell_b"]
     merged = tmp_path / "merged.parquet"

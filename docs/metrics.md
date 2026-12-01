@@ -102,7 +102,7 @@ The report table has these columns on every row.
 | Column | Meaning |
 | --- | --- |
 | `distance` | Smallest distance in µm from this instance's voxels to the nearest voxel of the target structure. 0 means they overlap. Exact up to the run's reach; past it the value reads as the reach itself and distance_beyond_reach says so. |
-| `distance_beyond_reach` | True where the instance is farther from the target than the run's reach: its distance is then not measured past the reach and reads as the reach. |
+| `distance_beyond_reach` | True where the instance is farther from the target than the run's reach: its distance is then not measured past the reach and reads as the reach. Always False for a run without a reach, whose distances are all exact. |
 | `distance_end_max` | Largest distance in µm from one of this instance's skeleton tips to the target structure: the tip that sits furthest from it. With the usual two tips, the pair says whether one end is against the structure while the other is not. Read up to the run's reach, like distance. |
 | `distance_end_min` | Smallest distance in µm from one of this instance's skeleton tips to the target structure: how close its *end* gets, where distance is how close any part of it gets. Null for a structure with no curve skeleton (--skeletons), and for an instance whose skeleton is a closed loop and so has no tips. Read up to the run's reach, like distance. |
 | `distance_entity` | Structure of the instance this distance row is about. |
