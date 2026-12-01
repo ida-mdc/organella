@@ -11,9 +11,9 @@ src/organella/
   cells/      cutting the cells of a volume apart (derive.py), and the object folders that describe them
   geometry/   the geometry file, surfaces, levels of detail, tilesets (multires.py builds them), skeleton and tube payloads, the meshing workers
   run/        what starts a run: process() and the parts that let it resume; sink.py writes the report, geometry.py the geometry
-  viewer/     the report page, the only view; see below
+  viewer/     build.py and server.py: they assemble the report page from the viewer/ folder and serve it
   cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, view.py, reports.py, pyramids.py; group.py loads each when it is used
-tools/viewer/ node checks the viewer tests run
+viewer/       the report page's sources (src/, styles/, assets/, index.html); see below. viewer/checks/ holds the node checks the viewer tests run
 tools/import_graph.py   the import rule below, checked by tests/test_layers.py
 examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
@@ -68,7 +68,7 @@ A measurement that needs its own pass over the volume, as `Distances` does, is a
 ```bash
 uv venv --python 3.12 .venv && source .venv/bin/activate
 uv pip install -e '.[test]'
-(cd tools/viewer && npm ci)     # the viewer tests need node
+(cd viewer/checks && npm ci)     # the viewer tests need node
 pytest
 ```
 
@@ -99,7 +99,7 @@ CI's install job runs it on the installed wheel. The Pages workflow publishes bo
 
 ## The viewer
 
-`src/organella/viewer/src/`, lowest layer first (`layer-order.txt`); a file reads only its own layer or one below.
+`viewer/src/`, lowest layer first (`layer-order.txt`); a file reads only its own layer or one below.
 
 ```text
 model/     what the page holds and what it calls things: the report and the reader's choices (state), the names of its columns (schema), asking for its objects and structures (queries),
@@ -114,7 +114,7 @@ ui/       text, colour, theme, navigation
 ```
 
 The files are plain scripts joined in the order of `load-order.txt`. `build.py` makes the one-file page.
-`tools/viewer/` (run `npm ci` there once) holds the checks the tests run:
+`viewer/checks/` (run `npm ci` there once) holds the checks the tests run:
 
 - `dependencies.mjs --check` fails on an undeclared name, a duplicate, a read of a higher layer, a cycle between
   files, or a read before initialisation.
@@ -132,7 +132,7 @@ The files are plain scripts joined in the order of `load-order.txt`. `build.py` 
 ## Releasing
 
 1. Set `__version__` in `src/organella/__init__.py`. Every report footer carries it.
-2. `rm -rf dist && uv build`. The wheel is under 1 MB and holds `organella/viewer/index.html`; the sdist is a few MB, not
+2. `rm -rf dist && uv build`. The wheel is under 1 MB and holds `organella/viewer/source/index.html`; the sdist is a few MB, not
    tens (`ls -la dist`). `node_modules` in it means `exclude` in `pyproject.toml` is broken.
 3. Smoke test the wheel: `uvx --isolated --from dist/organella-X.Y.Z-py3-none-any.whl organella --help`.
 4. Commit and tag `vX.Y.Z`. The maintainer pushes the tag.

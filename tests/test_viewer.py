@@ -13,12 +13,12 @@ import pytest
 
 from organella.viewer.build import build
 
-TOOLS = Path(__file__).parent.parent / "tools" / "viewer"
+TOOLS = Path(__file__).parent.parent / "viewer" / "checks"
 SKIPPED = 77   # the exit code browser-check.mjs uses when there is no Chrome to drive
 
 if not (READY := shutil.which("node") is not None and (TOOLS / "node_modules").exists()) and os.environ.get("CI"):
-    raise RuntimeError("the viewer tests need node and `npm ci` in tools/viewer")
-needs_tools = pytest.mark.skipif(not READY, reason="needs node and `npm ci` in tools/viewer")
+    raise RuntimeError("the viewer tests need node and `npm ci` in viewer/checks")
+needs_tools = pytest.mark.skipif(not READY, reason="needs node and `npm ci` in viewer/checks")
 
 
 def free_port() -> int:

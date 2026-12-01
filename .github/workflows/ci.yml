@@ -34,7 +34,7 @@ jobs:
 
       - name: Node tools for the viewer tests
         run: npm ci
-        working-directory: tools/viewer
+        working-directory: viewer/checks
 
       - name: Install
         run: |
@@ -110,7 +110,7 @@ jobs:
           import glob, zipfile
           wheel = glob.glob("dist/*.whl")[0]
           inside = zipfile.ZipFile(wheel).namelist()
-          for needed in ("organella/viewer/index.html", "organella/viewer/load-order.txt", "organella/viewer/assets/masthead.png"):
+          for needed in ("organella/viewer/source/index.html", "organella/viewer/source/load-order.txt", "organella/viewer/source/assets/masthead.png"):
               assert needed in inside, (needed, inside)
           print(f"{wheel} carries the page")
           EOF

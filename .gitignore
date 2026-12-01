@@ -15,4 +15,4 @@ report.parquet
 
 # What `uv build` leaves behind
 dist/
-src/organella/viewer/dist/
+viewer/dist/

@@ -1,4 +1,4 @@
-"""Assemble the standalone report page from this folder: ``python -m organella.viewer.build [OUTPUT]``.
+"""Assemble the standalone report page from the viewer folder (``viewer/`` at the repository root): ``python -m organella.viewer.build [OUTPUT]``.
 
 ``index.html`` holds the markup. ``/*@styles/x.css*/`` and ``/*@src*/`` are replaced by the files
 of ``styles/`` and by the files of ``src/`` in the order ``load-order.txt`` lists them (they share globals, so order matters; ``#`` lines there are comments). ``@name.ext`` inside a ``data:`` URI is replaced by
@@ -9,7 +9,9 @@ import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).parent
+PACKAGE = Path(__file__).parent
+# Installed, the sources sit beside this file; in a checkout they are the viewer folder at the repository root.
+HERE = PACKAGE / "source" if (PACKAGE / "source").is_dir() else PACKAGE.parents[2] / "viewer"
 MIME = {"png": "image/png", "woff2": "font/woff2"}
 
 

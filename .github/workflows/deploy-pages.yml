@@ -9,7 +9,7 @@ on:
     branches: [main]
     paths:
       - 'src/organella/**'
-      - 'tools/viewer/**'
+      - 'viewer/**'
       - 'docs/**'
       - 'tests/synthetic.py'
       - '.github/workflows/deploy-pages.yml'
@@ -39,7 +39,7 @@ jobs:
 
       - name: Node tools for the viewer tests
         run: npm ci
-        working-directory: tools/viewer
+        working-directory: viewer/checks
 
       - uses: astral-sh/setup-uv@v5
 

@@ -145,12 +145,12 @@ def test_tileset_holds_each_fragment_once(mesh, tmp_path):
     assert np.all(centroids >= origin + cell * side - 2e-3) and np.all(centroids <= origin + (cell + 1) * side + 2e-3)
 
 
-VALIDATOR = Path(__file__).parent.parent / "tools" / "viewer" / "node_modules" / ".bin" / "3d-tiles-validator"
+VALIDATOR = Path(__file__).parent.parent / "viewer" / "checks" / "node_modules" / ".bin" / "3d-tiles-validator"
 if not (shutil.which("node") and VALIDATOR.exists()) and os.environ.get("CI"):
-    raise RuntimeError("the tileset test needs node and `npm ci` in tools/viewer")
+    raise RuntimeError("the tileset test needs node and `npm ci` in viewer/checks")
 
 
-@pytest.mark.skipif(not (shutil.which("node") and VALIDATOR.exists()), reason="needs node and `npm ci` in tools/viewer")
+@pytest.mark.skipif(not (shutil.which("node") and VALIDATOR.exists()), reason="needs node and `npm ci` in viewer/checks")
 def test_tileset_passes_validator(mesh, tmp_path):
     xyz, faces = mesh
     ladders = [mesh_levels.level_meshes(xyz + shift, faces, coarsest_vertices=300)[0] for shift in (0.0, 3.0)]

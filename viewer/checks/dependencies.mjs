@@ -21,7 +21,7 @@ import * as acorn from 'acorn';
 import * as eslintScope from 'eslint-scope';
 import globals from 'globals';
 
-const viewer = join(dirname(fileURLToPath(import.meta.url)), '../../src/organella/viewer');
+const viewer = join(dirname(fileURLToPath(import.meta.url)), '../');
 const sections = readFileSync(join(viewer, 'load-order.txt'), 'utf8').split('\n').filter((l) => l && l[0] !== '#');
 
 // Provided by the browser or by a library loaded before the script.

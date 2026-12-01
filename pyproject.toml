@@ -73,10 +73,20 @@ path = "src/organella/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/organella"]
+exclude = ["node_modules"]
+
+# The page is built from the viewer folder at the repository root; the wheel carries its sources beside build.py.
+[tool.hatch.build.targets.wheel.force-include]
+"viewer/src" = "organella/viewer/source/src"
+"viewer/styles" = "organella/viewer/source/styles"
+"viewer/assets" = "organella/viewer/source/assets"
+"viewer/index.html" = "organella/viewer/source/index.html"
+"viewer/load-order.txt" = "organella/viewer/source/load-order.txt"
+"viewer/layer-order.txt" = "organella/viewer/source/layer-order.txt"
 
 # hatch reads only the root .gitignore, so the sdist lists what goes in; node_modules lives in a nested one
 [tool.hatch.build.targets.sdist]
-only-include = ["src", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
+only-include = ["src", "viewer", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
 exclude = ["node_modules"]
 
 [tool.pytest.ini_options]
