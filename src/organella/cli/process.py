@@ -1,3 +1,4 @@
+"""``organella process``: measure a batch and write the report (and, with ``--with-mesh``, the geometry beside it)."""
 from __future__ import annotations
 
 import json
@@ -19,10 +20,10 @@ from organella.cli.options import (
     check_structures, distance_options, geometry_options, measure_options, read_colours, contact_max_given, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
-from organella.run.geometry import GeometryWriter
+from organella.geometry.writer import GeometryWriter
 from organella.plugins import registry
 from organella.report.file import STATS_KEY
-from organella.run.sink import ParquetSink
+from organella.report.sink import ParquetSink
 from organella.run.parts import ParquetParts
 
 

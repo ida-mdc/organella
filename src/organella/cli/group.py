@@ -1,3 +1,4 @@
+"""The ``organella`` command group: it loads each command's module when the command is used, and turns a mistake in what the user passed into one line."""
 from __future__ import annotations
 
 import importlib

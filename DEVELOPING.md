@@ -1,27 +1,57 @@
 # Developing organella
 
+## How a run goes
+
+```text
+ source ──▶ prepare ──▶ measurements ──▶ rows ──▶ sink ──▶ report.parquet ──▶ the page
+ (folder,    (rechunk,    (statistics,                (report file
+  store)      clip,        distances)                  + geometry file)
+              drop specks)
+```
+
+`run/process.py` takes each sample from a **source**, **prepares** it (`run/prepare.py`), hands it to every **measurement** in turn, and gives
+the rows they return to the **sinks** that write the report (`report/sink.py`) and the geometry (`geometry/writer.py`).
+`Statistics` runs first and leaves what it found in the `Shared` scratchpad for `Distances` and the geometry.
+Everything is a lazy dask array until a measurement computes it, a chunk at a time.
+
+## Where things are
+
 ```text
 src/organella/
-  core/       what passes between steps, with no files, formats or algorithms: VoxelSize, Structure, Sample, row types, Settings, Findings/Shared, SampleRef, SampleSource, SourceKind and SourceOptions;
-              progress.py (the log lines that say where a long run is) and blocks/ (running a function over the chunks or windows of a dask array)
-  plugins/    what a run is made of that can be added to; registry.py lists it and finds what other installed packages register
-    measurements/  the analysis: one module per thing measured; statistics.py and distances.py are the two Measurements, per_label.py and distance_field.py the chunked primitives, prepare.py (rechunk, clip) and protocol.py (Measurement)
-    sources/       reading: folders of TIFFs, Zarr/N5 stores, the cell masks `organella cells` writes, and what a batch holds from its headers -> Sample
-  report/     the report file: read, write, merge, its footer, and the text of every column (column_descriptions.py)
-  cells/      cutting the cells of a volume apart (derive.py), and the object folders that describe them
-  geometry/   the geometry file, surfaces, levels of detail, tilesets (multires.py builds them), skeleton and tube payloads, the meshing workers
-  run/        what starts a run: process() and the parts that let it resume; sink.py writes the report, geometry.py the geometry
-  viewer/     build.py and server.py: they assemble the report page from the viewer/ folder and serve it
-  cli/        the commands: options.py (shared option groups), process.py, cells.py, dry_run.py, view.py, reports.py, pyramids.py; group.py loads each when it is used
-viewer/       the report page's sources (src/, styles/, assets/, index.html); see below. viewer/checks/ holds the node checks the viewer tests run
+  core/         the vocabulary. Types and contracts only: no file is read, no array computed.
+                  voxel, structure, sample    what a measured object is made of
+                  settings, findings, rows    what a run is configured with, what measurements leave for each other, the kinds of row
+                  columns                     what the size and shape columns are called in 2D and 3D
+                  source                      SampleRef and SourceOptions
+                  contracts                   the protocols: SampleSource, SourceKind, Measurement
+  progress.py   the lines in the log that say where a long run is
+  arrays/       operations on lazy arrays that know nothing of the report
+                  chunks, windows             walking the chunks of an array and merging what each reports; the box around one instance
+                  per_label                   per-instance counts, centroids, moments, boxes, minima and histograms of a field
+                  distance_field              the distance to a target, exact or up to a reach
+  plugins/      what a run is made of that can be added to
+    registry.py                              lists the built-in measurements and sources, and finds those other packages register
+    measurements/  statistics, distances     the two measurements
+      metrics/     boundary, contacts, depth, polarity, skeletons    what Statistics takes of each instance
+    sources/       folder, store             the two kinds of source
+                   readers, label_map, voxel_size, store_metadata, cell_mask, survey    reading images and stores, and what a batch holds
+  report/       the report file: file (read, write, merge), footer, sink, upgrade, and the text of every column (column_descriptions)
+  geometry/     the geometry file and what goes in it: surfaces, levels of detail, tilesets, payloads, writer, the meshing workers
+  cells/        cutting the cells of a volume apart (derive) and writing them as object folders (cut, folders)
+  run/          process (the run), prepare, parts (resume)
+  viewer/       build.py and server.py: they assemble the report page from viewer/ and serve it
+  cli/          the commands; options.py holds the options they share, group.py loads each command when it is used
+viewer/         the report page's sources (src/, styles/, assets/, index.html); see below. viewer/checks/ holds the node checks the viewer tests run
+tests/          the folders mirror src/organella; conftest.py, synthetic.py and the end-to-end and real-data tests are at the top
 tools/import_graph.py   the import rule below, checked by tests/test_layers.py
-examples/     the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
+examples/       the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
 ```
 
 Dependencies point inward, layer by layer:
 
-- `core` imports nothing of ours.
-- `plugins` and `report` import that.
+- `core` imports nothing of ours, and neither does `progress`.
+- `arrays` imports those.
+- `plugins` and `report` import those.
 - `cells` and `geometry` import those.
 - `run` imports all of the above; `viewer` comes after it, and `cli`, which starts everything, last.
 
@@ -29,30 +59,28 @@ A package imports only packages of an earlier layer, never a sibling in its own 
 `tests/test_layers.py` fails on an import that breaks this (`python tools/import_graph.py --graph` prints the edges).
 
 A new input format is a `SourceKind` (a `SampleSource` that says whether it reads a path); a new measurement is a `Measurement` with a `NAME`.
-An installed package registers either with an entry point (`organella.sources`, `organella.measurements`; see `plugins/registry.py`). A run is `process(source, measurements, sink, settings)`: each sample is read,
-clipped to its object mask, handed to every `Measurement` in turn, and the rows they return are stamped and written.
-`Statistics` runs first and leaves what it found in the `Shared` scratchpad for `Distances` and the geometry.
+An installed package registers either with an entry point (`organella.sources`, `organella.measurements`; see `plugins/registry.py`).
 
 ## Where a number comes from
 
 | Columns | Computed in | Assembled in |
 | --- | --- | --- |
-| volume, centroid, bounding box, aspect ratio | `plugins/measurements/per_label.py` (moments per chunk, merged), `polarity.aspect_ratio` | `statistics.py` |
-| surface area, sphericity (perimeter, circularity) | `plugins/measurements/boundary.py` (ITK Crofton estimate) | `statistics.py` |
-| `polar_*`, polar spread | `plugins/measurements/polarity.py` | `statistics.py` |
-| `polar_depth` | `plugins/measurements/depth.py` | `statistics.py` |
-| branches, length, tortuosity, tips | `plugins/measurements/skeletons.py` | `statistics.py` |
-| `contact_*` | `plugins/measurements/contacts.py` | `statistics.py` |
-| `distance_*`, `baseline_*` | `plugins/measurements/distances.py` on `distance_field.py` | `distances.py` |
+| volume, centroid, bounding box, aspect ratio | `arrays/per_label.py` (moments per chunk, merged), `polarity.aspect_ratio` | `statistics.py` |
+| surface area, sphericity (perimeter, circularity) | `plugins/measurements/metrics/boundary.py` (ITK Crofton estimate) | `statistics.py` |
+| `polar_*`, polar spread | `plugins/measurements/metrics/polarity.py` | `statistics.py` |
+| `polar_depth` | `plugins/measurements/metrics/depth.py` | `statistics.py` |
+| branches, length, tortuosity, tips | `plugins/measurements/metrics/skeletons.py` | `statistics.py` |
+| `contact_*` | `plugins/measurements/metrics/contacts.py` | `statistics.py` |
+| `distance_*`, `baseline_*` | `plugins/measurements/distances.py` on `arrays/distance_field.py` | `distances.py` |
 
 What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
 (`python -m organella.report.column_descriptions docs/metrics.md`).
 
 ## Adding a metric per instance
 
-1. In `plugins/measurements/<name>.py`, write `lazy_<name>(data, low, high, label, ...)`, a `dask.delayed` function of the box around
+1. In `plugins/measurements/metrics/<name>.py`, write `lazy_<name>(data, low, high, label, ...)`, a `dask.delayed` function of the box around
    one instance (`polarity.lazy_spread` is the smallest example), and a function `<name>s(sample, per_structure,
-   settings)` that runs it with `over_instances` (`core/blocks/windows.py`).
+   settings)` that runs it with `over_instances` (`arrays/windows.py`).
 2. Call it in `Statistics.measure` and put its column in `_instance_rows`.
 3. Describe the column in `column_descriptions.py`: a test fails for a column without a description.
 4. If it takes an option, add a field to `Settings` and a click option of the same name in `cli/options.py`; nothing
@@ -77,19 +105,21 @@ Then `organella process cells/ -o report.parquet --object-mask cell` and `organe
 
 ## Tests
 
-| File | What it pins down |
+| Folder, file | What it pins down |
 | --- | --- |
-| `test_measurements.py` | Every measurement on small arrays with a known answer, against scipy where one exists |
-| `test_per_label.py`, `test_contacts.py`, `test_boundary.py`, `test_skeletons.py`, `test_polarity.py`, `test_transform.py` | The chunked primitives against the in-memory answer, across chunk borders |
-| `test_process.py`, `test_resume.py`, `test_report_file.py`, `test_commands.py` | A run end to end: the report, its footer, resuming, the commands and their errors |
-| `test_formats.py`, `test_store_source.py`, `test_cells.py` | Reading input: TIFF, NIfTI, label maps, N5 and Zarr, cells cut from a volume |
-| `test_geometry.py`, `test_surfaces.py`, `test_payloads.py`, `test_multires.py`, `test_workers.py` | The geometry file, the surfaces and payloads in it, the tile files and the mesh worker processes |
-| `test_settings.py`, `test_distributed.py` | The options parsed into `Settings`; a run on a dask cluster |
-| `test_docs.py` | Every option and command is in the docs, and every command has a first line that fits `--help` |
+| `arrays/` | The chunked primitives (`test_per_label.py`, `test_transform.py`) against the in-memory answer, across chunk borders |
+| `plugins/measurements/` | Every measurement on small arrays with a known answer, against scipy where one exists (`test_measurements.py`), and each metric (`test_contacts.py`, `test_boundary.py`, `test_skeletons.py`, `test_polarity.py`) |
+| `plugins/sources/` | Reading input: TIFF, NIfTI, label maps, N5 and Zarr |
+| `plugins/test_registry.py` | The measurements and kinds of source a run knows, and one a package registers |
+| `report/` | The report file: its columns, footer and descriptions |
+| `run/` | A run end to end (`test_process.py`), resuming, and a run on a dask cluster |
+| `geometry/` | The geometry file, the surfaces and payloads in it, the tile files and the mesh worker processes |
+| `cells/` | Cells cut from a volume |
+| `cli/` | The commands and their errors, the options parsed into `Settings`, and `test_docs.py`: every option and command is in the docs and every command has a first line that fits `--help` |
+| `viewer/` | The page builds, its files respect their layers, a report draws in headless Chrome; the server answers byte ranges |
 | `test_layers.py` | The import rule above |
 | `test_end_to_end.py` | The command line on a synthetic 2D and 3D batch (`tests/synthetic.py`): every number in the report against the arrays |
 | `test_real_data.py` | A crop of the public platelet data against stored reports (`tests/data/README.md`); `real_compare.py` holds the comparison |
-| `test_viewer.py`, `test_server_ranges.py` | The page builds, its files respect their layers, a report draws in headless Chrome; the server answers byte ranges |
 
 `conftest.py` makes one small object folder, the report measured from it, and the two synthetic reports.
 

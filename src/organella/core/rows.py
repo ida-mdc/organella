@@ -1,3 +1,4 @@
+"""The kinds of row a report holds, and how far down each sits."""
 from enum import StrEnum
 
 

@@ -13,7 +13,7 @@ import dask.array as da
 
 from organella.core.source import SampleRef, SourceOptions
 from organella.core import Kind, Sample, Structure, VoxelSize
-from organella.plugins.sources.arrays import image_stem, image_suffix, open_image
+from organella.plugins.sources.readers import image_stem, image_suffix, open_image
 from organella.plugins.sources.voxel_size import voxel_size_from_file
 from organella.plugins.sources.label_map import selected, split_label_map
 

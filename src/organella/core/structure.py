@@ -1,3 +1,4 @@
+"""A structure: one segmented thing in a sample, as a lazy label or mask array."""
 from __future__ import annotations
 
 import re

@@ -1,3 +1,4 @@
+"""``organella pyramids``: improve the levels of detail of geometry already written, without measuring again."""
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor

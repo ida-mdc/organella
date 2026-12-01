@@ -1,3 +1,4 @@
+"""``organella merge`` and ``organella edit``: join reports, and amend one in place (colours, description, upgrade)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,7 +7,7 @@ import click
 
 from organella.cli.colours import read_colours
 from organella.cli.group import UserError, main
-from organella.run.upgrade import upgrade as upgrade_report
+from organella.report.upgrade import upgrade as upgrade_report
 from organella.report.file import merge_reports, recolour, set_description
 
 

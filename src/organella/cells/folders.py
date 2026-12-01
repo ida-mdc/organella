@@ -1,3 +1,4 @@
+"""Writing one cell as an object folder ``organella process`` reads: a manifest naming the store and the cell's window, and the cell's mask."""
 from __future__ import annotations
 
 import json

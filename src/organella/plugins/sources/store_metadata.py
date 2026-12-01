@@ -1,3 +1,4 @@
+"""A voxel size from the attributes a Zarr or N5 array records, in whichever format keeps them."""
 from __future__ import annotations
 
 import json
@@ -5,7 +6,7 @@ import json
 import tensorstore as ts
 
 from organella.core import VoxelSize
-from organella.plugins.sources.arrays import kvstore_spec
+from organella.plugins.sources.readers import kvstore_spec
 
 _TO_UM = {"nm": 1e-3, "nanometer": 1e-3, "um": 1.0, "µm": 1.0, "micrometer": 1.0, "mm": 1e3, "millimeter": 1e3}
 # Where each format keeps an array's attributes, and the key they sit under in that file.

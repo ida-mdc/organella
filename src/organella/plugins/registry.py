@@ -6,7 +6,7 @@ A package adds to them with an entry point whose value is a function returning a
     mine = "my_package:measurements"      # -> [MyMeasurement, ...] (classes with a NAME and ``measure``; instantiated here)
 
     [project.entry-points."organella.sources"]
-    mine = "my_package:sources"           # -> [MySource, ...] (classes with NAME, ``accepts`` and ``open``; see core.source.SourceKind)
+    mine = "my_package:sources"           # -> [MySource, ...] (classes with NAME, ``accepts`` and ``open``; see core.contracts.SourceKind)
 
 A package that fails to load is logged and left out. The built-in measurements come first, in the order a run takes them, and a
 registered one with the same NAME replaces the built-in. Kinds of source are tried registered first, then store, then folder.
@@ -18,8 +18,8 @@ import logging
 from pathlib import Path
 from typing import Any, Sequence
 
-from organella.core.source import SampleSource, SourceKind, SourceOptions
-from organella.plugins.measurements.protocol import Measurement
+from organella.core.contracts import Measurement, SampleSource, SourceKind
+from organella.core.source import SourceOptions
 
 log = logging.getLogger(__name__)
 MEASUREMENTS_GROUP = "organella.measurements"

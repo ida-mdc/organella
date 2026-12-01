@@ -1,3 +1,4 @@
+"""``organella cells``: cut a store into one object folder per cell."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,3 +1,4 @@
+"""``organella dry-run``: what a batch holds and whether each object can be analysed, from file headers alone."""
 from __future__ import annotations
 
 from pathlib import Path

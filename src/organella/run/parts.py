@@ -1,3 +1,4 @@
+"""The rows of each finished sample, kept in a folder so an interrupted run resumes without measuring them again."""
 from __future__ import annotations
 
 import logging

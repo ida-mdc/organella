@@ -1,3 +1,4 @@
+"""Cutting the cells of a store into one object folder each: which arrays, which scales, and the manifest that says how they are told apart."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,7 +7,7 @@ from typing import Callable, Mapping
 
 from organella.cells.derive import Cell, cells_at_scale, derive_cell_labels
 from organella.cells.folders import box_string, write_cell_folder
-from organella.plugins.sources.arrays import open_store_array
+from organella.plugins.sources.readers import open_store_array
 from organella.plugins.sources.store_metadata import voxel_size_from_store
 
 

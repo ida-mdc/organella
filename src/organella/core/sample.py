@@ -1,3 +1,4 @@
+"""A sample: the structures of one measured object, on one voxel grid."""
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -19,7 +19,7 @@ from organella.core.source import SampleRef, SourceOptions
 from organella.core.settings import DEFAULT_CHUNK_EDGE
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.plugins.sources.label_map import selected
-from organella.plugins.sources.arrays import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
+from organella.plugins.sources.readers import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
 from organella.plugins.sources.cell_mask import open_cell_mask
 from organella.plugins.sources.store_metadata import voxel_size_from_store
 

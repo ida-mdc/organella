@@ -18,7 +18,8 @@ SOURCE = Path(__file__).resolve().parent.parent / "src"
 # Packages from the innermost out. A package may import itself and any package listed before its own group, never a
 # package of its own group or a later one. This is the rule DEVELOPING.md states.
 LAYERS = [
-    ["core"],
+    ["core", "progress"],
+    ["arrays"],
     ["plugins", "report"],
     ["cells", "geometry"],
     ["run"],
@@ -76,7 +77,7 @@ def edges(source: Path = SOURCE) -> dict[str, set[str]]:
 
 
 def package_of(module: str) -> str:
-    """``organella.plugins.measurements.distances`` is in the package ``measure``; ``organella.core.progress`` is a package of its own."""
+    """``organella.plugins.measurements.distances`` is in the package ``measure``; ``organella.progress`` is a package of its own."""
     parts = module.split(".")[1:]
     return parts[0] if parts else ""
 

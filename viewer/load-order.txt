@@ -62,8 +62,9 @@ ui/charts/pairs
 ui/charts/populations
 ui/charts/significance-marks
 
-# ui/sections: one file per section of the page
+# ui/sections: one file per section of the page (scene is the 3D section, drawn by viewer3d/dock), and the panels only one section draws (connected: structures, glance: overview)
 ui/sections/overview
+ui/sections/scene
 ui/sections/connected
 ui/sections/contacts
 ui/sections/file-table

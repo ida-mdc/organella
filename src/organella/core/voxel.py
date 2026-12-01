@@ -1,3 +1,4 @@
+"""The size of a voxel, and the unit everything measured is in."""
 from __future__ import annotations
 
 import math

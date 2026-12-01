@@ -1,3 +1,4 @@
+"""``organella view`` and ``organella page``: serve a report in the page, or write the page as one file."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,3 +1,4 @@
+"""Choosing which structures of an object are measured (``--entities``), and splitting one label volume into structures by a map of ids to names (``--label-map``)."""
 from __future__ import annotations
 
 import json

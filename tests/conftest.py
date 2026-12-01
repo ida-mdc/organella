@@ -6,7 +6,7 @@ import tifffile
 from organella.run.process import process
 from organella.core.settings import Settings
 from organella.plugins.registry import measurements
-from organella.run.sink import ParquetSink
+from organella.report.sink import ParquetSink
 from organella.plugins.sources import FolderSource
 from click.testing import CliRunner
 import synthetic

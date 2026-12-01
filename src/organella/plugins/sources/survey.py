@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Sequence
 
 from organella.core import Kind
-from organella.plugins.sources.arrays import image_header
+from organella.plugins.sources.readers import image_header
 from organella.plugins.sources.folder import object_files, object_folders
 from organella.plugins.sources.voxel_size import voxel_size_from_file
 

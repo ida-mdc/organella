@@ -1,3 +1,4 @@
+"""What a run is configured with: the settings every measurement and the geometry read, and the parsing of the options that set them."""
 from __future__ import annotations
 
 import hashlib

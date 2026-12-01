@@ -1,3 +1,4 @@
+"""Reading structure colours from a JSON file, for ``process`` and ``edit``."""
 from __future__ import annotations
 
 import json

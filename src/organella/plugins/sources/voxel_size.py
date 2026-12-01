@@ -7,7 +7,7 @@ import SimpleITK as sitk
 import tifffile
 
 from organella.core import VoxelSize
-from organella.plugins.sources.arrays import TIFF_SUFFIXES, image_suffix
+from organella.plugins.sources.readers import TIFF_SUFFIXES, image_suffix
 
 _TO_UM = {"micron": 1.0, "um": 1.0, "µm": 1.0, "nm": 1e-3, "nanometer": 1e-3, "mm": 1e3}
 

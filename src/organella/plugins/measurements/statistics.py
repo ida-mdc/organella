@@ -1,3 +1,4 @@
+"""The ``statistics`` measurement: the object row, a row per structure, and a row per instance, with the metrics of ``metrics/`` per instance."""
 from __future__ import annotations
 
 import json
@@ -10,17 +11,17 @@ import numpy as np
 import polars as pl
 from scipy.spatial import cKDTree
 
-from organella.core.progress import phase
+from organella.progress import phase
 from organella.core.settings import Settings
 from organella.core.findings import Findings, Shared
 from organella.core import Kind, RowType, Sample, Structure
-import organella.plugins.measurements.columns as columns
-from organella.plugins.measurements.contacts import contacts_of
-from organella.plugins.measurements.depth import boundary_voxels, centroid_depths
-from organella.plugins.measurements.per_label import counts_and_centroids
-from organella.plugins.measurements.polarity import aspect_ratio, direction_profile, polarity, spreads
-from organella.plugins.measurements.skeletons import trace_all
-from organella.plugins.measurements.boundary import boundaries
+import organella.core.columns as columns
+from organella.plugins.measurements.metrics.contacts import contacts_of
+from organella.plugins.measurements.metrics.depth import boundary_voxels, centroid_depths
+from organella.arrays.per_label import counts_and_centroids
+from organella.plugins.measurements.metrics.polarity import aspect_ratio, direction_profile, polarity, spreads
+from organella.plugins.measurements.metrics.skeletons import trace_all
+from organella.plugins.measurements.metrics.boundary import boundaries
 
 log = logging.getLogger(__name__)
 

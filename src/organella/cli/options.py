@@ -11,7 +11,7 @@ from organella.core import normalised
 from organella.cli.group import UserError
 from organella.cli.colours import read_colours  # noqa: F401  (commands import it from here)
 from organella.plugins.registry import open_source
-from organella.plugins.sources.arrays import DEFAULT_CACHE_BYTES
+from organella.plugins.sources.readers import DEFAULT_CACHE_BYTES
 from organella.plugins.sources.survey import survey
 from organella.plugins.sources.label_map import read_label_map
 

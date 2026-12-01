@@ -1,3 +1,4 @@
+"""The ``distances`` measurement: how far each instance is from every other structure, and the baseline over the whole object."""
 from __future__ import annotations
 
 import json
@@ -9,13 +10,13 @@ import dask
 import numpy as np
 import polars as pl
 
-from organella.core.progress import Counter, phase
+from organella.progress import Counter, phase
 from organella.core.settings import Settings
 from organella.core.findings import Shared
 from organella.core import RowType, Sample, Structure, normalised
-from organella.core.blocks.chunks import over_chunks
-from organella.plugins.measurements.distance_field import distance_to, longest_distance, reach_cap
-from organella.plugins.measurements.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
+from organella.arrays.chunks import over_chunks
+from organella.arrays.distance_field import distance_to, longest_distance, reach_cap
+from organella.arrays.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
 
 log = logging.getLogger(__name__)
