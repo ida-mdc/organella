@@ -9,7 +9,13 @@ import tifffile
 from organella.core import VoxelSize
 from organella.plugins.sources.readers import TIFF_SUFFIXES, image_suffix
 
-_TO_UM = {"micron": 1.0, "um": 1.0, "µm": 1.0, "nm": 1e-3, "nanometer": 1e-3, "mm": 1e3}
+_TO_UM = {"micron": 1.0, "microns": 1.0, "micrometer": 1.0, "micrometers": 1.0, "um": 1.0, "µm": 1.0, "μm": 1.0,
+          "nm": 1e-3, "nanometer": 1e-3, "nanometers": 1e-3, "mm": 1e3, "millimeter": 1e3, "millimeters": 1e3}
+
+
+def micrometres_per(unit: object) -> float | None:
+    """How many µm one ``unit`` is, or None for a unit that is not a known length. The one table every source reads units with."""
+    return _TO_UM.get(str(unit).strip().lower())
 
 # NIfTI spacing is millimetres unless it says otherwise, and its unit field is very often 0 ("unknown"), as in
 # TotalSegmentator. Assuming mm is what every reader of these does; --voxel-size overrides it.
@@ -33,7 +39,7 @@ def voxel_size_from_tiff(path: Path) -> VoxelSize | None:
         meta = tif.imagej_metadata or {}
         tags = tif.pages[0].tags
         x, y = _resolution(tags.get("XResolution")), _resolution(tags.get("YResolution"))
-        scale = _TO_UM.get(str(meta.get("unit", "")).lower())
+        scale = micrometres_per(meta.get("unit", ""))
         if scale is None or x is None or y is None:
             return None
         if ndim == 2:

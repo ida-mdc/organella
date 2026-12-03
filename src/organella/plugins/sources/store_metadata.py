@@ -7,8 +7,7 @@ import tensorstore as ts
 
 from organella.core import VoxelSize
 from organella.plugins.sources.readers import kvstore_spec
-
-_TO_UM = {"nm": 1e-3, "nanometer": 1e-3, "um": 1.0, "µm": 1.0, "micrometer": 1.0, "mm": 1e3, "millimeter": 1e3}
+from organella.plugins.sources.voxel_size import micrometres_per
 # Where each format keeps an array's attributes, and the key they sit under in that file.
 _ATTRIBUTE_FILES = (("attributes.json", None), ("zarr.json", "attributes"), (".zattrs", None))
 
@@ -23,10 +22,21 @@ def _attributes(url: str, array_path: str) -> dict:
     return {}
 
 
-def _multiscale_voxel_size(url: str, array_path: str) -> VoxelSize | None:
-    """Voxel size of one level of an OME-Zarr multiscale image.
+def _scaled(scale: list, units: list, where: str) -> VoxelSize:
+    """The voxel size a store declares, in µm. A declaration that cannot be read is an error, not a guess: a wrong unit is every number wrong."""
+    if not units or len(units) != len(scale):
+        raise ValueError(f"{where}: {len(scale)} scale values but {len(units or [])} units; say a unit for every axis")
+    factors = [micrometres_per(u) for u in units]
+    unknown = [u for u, f in zip(units, factors) if f is None]
+    if unknown:
+        raise ValueError(f"{where}: unit {unknown[0]!r} is not a length this tool knows (nm, um, mm)")
+    return VoxelSize(tuple(float(v) * f for v, f in zip(scale, factors, strict=True)))
 
-    The group above the array lists the scale of each level per axis. It is used when the array has no ``transform``."""
+
+def _multiscale_voxel_size(url: str, array_path: str) -> VoxelSize | None:
+    """Voxel size of one level of an OME-Zarr multiscale image, from the scale of that level in the group above the array.
+
+    None when the group lists no such level; a level whose scale or units cannot be read is an error."""
     group, _, level = array_path.strip("/").rpartition("/")
     for multiscale in _attributes(url, group).get("multiscales", []):
         units = [axis.get("unit") for axis in multiscale.get("axes", [])]
@@ -34,20 +44,16 @@ def _multiscale_voxel_size(url: str, array_path: str) -> VoxelSize | None:
             if dataset.get("path") != level:
                 continue
             scale = next((t["scale"] for t in dataset.get("coordinateTransformations", []) if t.get("type") == "scale"), None)
-            if scale is None or len(units) != len(scale) or any(u not in _TO_UM for u in units):
-                return None
-            return VoxelSize(tuple(float(v) * _TO_UM[u] for v, u in zip(scale, units)))
+            if scale is None:
+                raise ValueError(f"{url}/{array_path}: the multiscale lists level {level!r} without a scale")
+            return _scaled(scale, units, f"{url}/{array_path}")
     return None
 
 
 def voxel_size_from_store(url: str, array_path: str) -> VoxelSize | None:
     """Voxel size from the array's ``transform`` attribute (axes in array order), else from the OME-Zarr multiscale it is a
-    level of, or None when it has neither."""
+    level of, or None when it has neither. Units are required: there is no default."""
     transform = _attributes(url, array_path).get("transform")
     if not transform:
         return _multiscale_voxel_size(url, array_path)
-    units = transform.get("units") or ["um"] * len(transform["scale"])
-    try:
-        return VoxelSize(tuple(float(s) * _TO_UM[u] for s, u in zip(transform["scale"], units)))
-    except KeyError:
-        return None
+    return _scaled(transform["scale"], transform.get("units"), f"{url}/{array_path}")
