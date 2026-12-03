@@ -30,6 +30,18 @@ def test_step_runs_in_worker_process(pool):
     assert workers.run(_double, 21) == 42 and workers.run(_is_worker) is True
 
 
+def _die():
+    import os
+    os._exit(1)
+
+
+def test_dead_workers_stop_the_run_instead_of_meshing_nothing(pool):
+    # The mesher treats ValueError and RuntimeError as "no surface here"; a dead pool must not read as that.
+    with pytest.raises(workers.WorkersFailed) as raised:
+        workers.run(_die)
+    assert not isinstance(raised.value, (ValueError, RuntimeError))
+
+
 def test_levels_same_with_or_without_workers(tmp_path):
     rng = np.random.default_rng(3)
     rows = []

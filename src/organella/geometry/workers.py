@@ -13,6 +13,7 @@ import multiprocessing
 import os
 import threading
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from typing import Any, Callable
 
 _lock = threading.Lock()
@@ -56,6 +57,11 @@ def in_worker() -> bool:
     return multiprocessing.current_process().name != "MainProcess"
 
 
+class WorkersFailed(Exception):
+    """The worker processes died or could not start. Not a RuntimeError (as BrokenProcessPool is), so the mesher's
+    handling of a speck that encloses no surface does not mistake it for one."""
+
+
 def run(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     """``function(*args, **kwargs)`` in a worker process, or here when there are none. ``function`` must be importable."""
     global _pool
@@ -65,7 +71,10 @@ def run(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         if _pool is None:      # one pool, however many threads ask for it at once
             _pool = ProcessPoolExecutor(_size, mp_context=multiprocessing.get_context("spawn"))
         pool = _pool
-    return pool.submit(function, *args, **kwargs).result()
+    try:
+        return pool.submit(function, *args, **kwargs).result()
+    except BrokenProcessPool as error:
+        raise WorkersFailed(f"the meshing worker processes stopped ({error}); rerun with --mesh-workers 0 to mesh in this process") from error
 
 
 def pool_size() -> int:
