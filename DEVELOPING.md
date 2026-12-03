@@ -21,6 +21,7 @@ class Depth:
     NEEDS = ("centroids",)        # products of earlier metrics it reads from `found`
     PROVIDES = ()                 # products it leaves for later metrics and the geometry
     ROWS = (RowType.ENTITY,)      # the row types it writes columns to
+    COLUMNS = {}                  # (metrics from other packages) what each column it writes means; a run refuses one nobody describes
 
     def measure(self, sample, settings, found) -> Result: ...
 ```
