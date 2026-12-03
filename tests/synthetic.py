@@ -7,10 +7,11 @@
 Each object is a cell with a ragged outline (``pm``, the object mask), an irregular nucleus, a Golgi crescent,
 curved mitochondria and granules. The treated group has more, fatter mitochondria and fewer granules. Everything is seeded.
 
-``check`` rebuilds the arrays and takes volumes, centroids, distances and contacts from numpy and scipy by brute force.
+``check`` rebuilds the arrays and takes volumes, centroids, distances and contacts from numpy and scipy by brute force,
+and holds every drawn surface to the test in ``organella.geometry.fit``.
 The pytest suite and the install job of CI run it; the Pages workflow publishes the reports.
 
-Needs numpy, scipy and tifffile (the installed package brings all three).
+Needs organella installed (it brings numpy, scipy and tifffile).
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ import numpy as np
 import tifffile
 from scipy import ndimage
 import polars as pl
+
+from organella.geometry.fit import surface_fits
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
 REACH_UM = 1.0
@@ -208,6 +211,17 @@ def check(report: Path, ndim: int) -> None:
             have = geometry.filter(pl.col("entity_name") == structure)
             assert have.height == len(np.unique(arrays[structure])) - 1, f"{name}/{structure}: geometry rows"
             assert have[drawn].null_count() <= 0.1 * have.height, f"{name}/{structure}: undrawable instances"
+
+        # Every drawn surface stands for its voxels: a mesh, an ellipsoid or a tube, by the same test.
+        if ndim == 3:
+            masks = pl.read_parquet(obj["mesh_geometry_file"]).filter(pl.col("row_type") == "file")
+            for row in [*geometry.iter_rows(named=True), *masks.iter_rows(named=True)]:
+                if not row["surface"]:
+                    continue
+                structure, label = row["entity_name"], row["label_id"]
+                binary = arrays[structure] > 0 if label is None else arrays[structure] == label
+                assert surface_fits(row["surface_kind"], row["surface"], binary, (0, 0, 0), voxel), \
+                    f"{name}/{structure} {label}: the {row['surface_kind']} does not match its voxels"
 
 
 if __name__ == "__main__":

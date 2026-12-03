@@ -111,12 +111,12 @@ def smooth_centre_line(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarra
 
 
 def tube_payload(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> bytes:
-    """An instance as its centre line swept by its own radius: the skeleton payload plus one float32 radius per node."""
+    """An instance as its centre line (µm, z, y, x) swept by its own radius: the skeleton payload plus one float32 radius
+    per node. Stored as given; ``geometry.tubes`` makes the line and radii from the voxels."""
     vertices, edges = np.asarray(vertices, dtype=np.float32), np.asarray(edges, dtype=np.uint32)
     radii = np.asarray(radii, dtype=np.float32)
     if len(vertices) < 2 or len(edges) == 0 or len(radii) != len(vertices) or vertices.shape[1] != 3:
         return b""
-    vertices, radii = smooth_centre_line(vertices, edges, radii)
     xyz = np.column_stack([vertices[:, 2], vertices[:, 1], vertices[:, 0]]).astype(np.float32)
     radii = np.maximum(radii, 0.0).astype(np.float32)
     if not np.all(np.isfinite(xyz)) or not np.all(np.isfinite(radii)):

@@ -11,9 +11,10 @@ from dask.delayed import Delayed
 
 from organella.core.settings import Settings
 from organella.core import Sample, Structure
+from organella.geometry.fit import ellipsoid_fits, tube_fits
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
-from organella.geometry.surfaces import (ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline,
-                                         instance_sigma)
+from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma
+from organella.geometry.tubes import fitted_tube
 from organella.arrays.chunks import windowed
 from organella.arrays.windows import box
 
@@ -51,15 +52,24 @@ def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, vox
 
 
 def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxel_edge: tuple[float, ...], settings: Settings,
-                 sigma, step: int, ellipsoid: bytes = b"") -> tuple[str, bytes, list]:
+                 sigma, step: int, ellipsoid: bytes = b"", centre_line: tuple | None = None, check: bool = True) -> tuple[str, bytes, list]:
     """One instance's (or mask's) surface as (kind, payload, coarser meshes): a mesh in a volume, an outline in a plane.
 
-    A given ellipsoid is kept if it fits the voxels, else the instance is meshed. A speck too small to mesh keeps the ellipsoid.
+    A given ellipsoid, or a tube made from a given centre line (vertices in µm, edges, inscribed radii), is drawn when it
+    fits the voxels (``geometry.fit``), else the instance is meshed; with ``check`` off (a kind asked for by name) it is
+    drawn as asked. A speck too small to mesh keeps its ellipsoid or tube.
     """
     binary = window > 0 if label is None else window == label
     spacing = tuple(v * step for v in voxel_edge)
-    if ellipsoid and ellipsoid_fit(binary, origin / step, spacing, ellipsoid) >= ELLIPSOID_MIN_FIT:
+    at = origin / step
+    if ellipsoid and (not check or ellipsoid_fits(binary, at, spacing, ellipsoid)):
         return "ellipsoid", ellipsoid, []
+    tube = b""
+    if centre_line is not None:
+        line = fitted_tube(binary, at, spacing, *centre_line)
+        tube = tube_payload(*line)
+        if tube and (not check or tube_fits(binary, at, spacing, *line)):
+            return "tube", tube, []
     if len(voxel_edge) == 2:
         mesh, coarser = generate_outline(binary, origin / step, spacing), []
     else:
@@ -68,7 +78,9 @@ def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxe
             target_reduction=settings.mesh_target_reduction, level=settings.mesh_level, max_vertices=settings.mesh_max_vertices,
             coarser=MAX_COARSER if settings.multires_min_vertices > 0 else 0, min_vertices=settings.multires_min_vertices,
             **({"coarsest_vertices": MASK_COARSEST_VERTICES} if label is None else {}))
-    return ("ellipsoid", ellipsoid, []) if ellipsoid and not mesh else ("mesh", mesh, coarser)
+    if not mesh and (ellipsoid or tube):
+        return ("ellipsoid", ellipsoid, []) if ellipsoid else ("tube", tube, [])
+    return "mesh", mesh, coarser
 
 
 def _step_for(voxels: float, settings: Settings, ndim: int) -> int:
@@ -97,28 +109,29 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         kind = "mesh" if planar else (forced or choose_surface(roundness, found.get("aspect_ratio_major_minor"),
                                                                  skeleton.branches if skeleton is not None else None, has_skeleton,
                                                                  found.get("volume")))
-        surface = b""
+        surface, centre_line = b"", None
         if kind == "ellipsoid":
             covariance = np.array([[stats[f"v{min(i, j)}{max(i, j)}"][r] for j in range(ndim)] for i in range(ndim)])
             surface = ellipsoid_of(covariance, np.array([stats[f"c{i}"][r] for i in range(ndim)]), voxel, int(stats["count"][r]))
-        elif kind == "tube" and has_skeleton and skeleton.radii is not None:
-            surface = tube_payload(skeleton.vertices, skeleton.edges, skeleton.radii)
-        if kind != "mesh" and not surface:
+        elif kind == "tube" and has_skeleton and skeleton.radii is not None and len(skeleton.edges):
+            centre_line = (np.asarray(skeleton.vertices, float), np.asarray(skeleton.edges), np.asarray(skeleton.radii, float))
+        if (kind == "ellipsoid" and not surface) or (kind == "tube" and centre_line is None):
             kind = "mesh"   # no finite moments or centre line
-        # A chosen ellipsoid is checked against the voxels; one asked for by name is not.
+        # A chosen ellipsoid is checked against the voxels; one asked for by name is not. A tube is made from the voxels
+        # either way (its radii are measured on them), and checked when chosen.
         to_verify = kind == "ellipsoid" and forced is None
         row = {**{k: v for k, v in found.items() if k in CARRIED or k in SHAPE[ndim]},
                "entity_name": structure.name, "entity_kind": "label", "row_type": "instance", "label_id": label,
                "spatial_dims": ndim, "surface_kind": kind, "surface": b"" if to_verify else surface, "outline": b"",
                "skeleton": skeleton_payload(skeleton.vertices, skeleton.edges) if has_skeleton else b""}
         rows.append(row)
-        if kind == "mesh" or to_verify:
+        if kind in ("mesh", "tube") or to_verify:
             voxels = float(np.prod(high - low + 1))
             fill = float(stats["count"][r]) / voxels
             sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
             step = _step_for(voxels, settings, ndim)
             drawing = windowed(box(structure.data, low, high, step=step), draw_surface, label, low, tuple(voxel),
-                               settings, sigma, step, surface if to_verify else b"")
+                               settings, sigma, step, surface if to_verify else b"", centre_line, forced is None)
             jobs.append(SurfaceJob(row, drawing, voxels))
     return rows, jobs
 

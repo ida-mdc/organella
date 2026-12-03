@@ -19,15 +19,15 @@ from organella.core.settings import Settings
 from organella.geometry import multires
 from organella.geometry.file import write_parquet
 from organella.geometry.rows import contact_rows, instance_rows, mask_rows
-from organella.geometry.surfaces import ELLIPSOID_MIN_FIT
+from organella.geometry import fit
 from organella.progress import phase
 
 log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
 SETTINGS_FILENAME = "settings.json"
-# Part of the geometry fingerprint. Bump it when a change to surfaces.py or multires.py alters surfaces under the same settings.
-MESH_CODE_VERSION = 3
+# Part of the geometry fingerprint. Bump it when a change to surfaces.py, tubes.py, fit.py or multires.py alters surfaces under the same settings.
+MESH_CODE_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -99,7 +99,7 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
     optional = ("multires_min_vertices", "multires_fragment_vertices", "instances", "polarity_spread")
     keys += tuple(k for k in optional if getattr(settings, k) != getattr(type(settings), k))
     plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in ((k, getattr(settings, k)) for k in keys)}
-    blob = json.dumps({**plain, "ellipsoid_min_fit": ELLIPSOID_MIN_FIT, "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.size, "mask": sample.object_mask, "shape": sample.shape},
+    blob = json.dumps({**plain, "fit": [fit.MAX_EDGE_VOXELS, *fit.VOLUME_RANGE], "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.size, "mask": sample.object_mask, "shape": sample.shape},
                       sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
 

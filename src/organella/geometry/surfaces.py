@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import math
-import struct
 from typing import Sequence
 
 import edt
@@ -19,6 +18,7 @@ from scipy.ndimage import gaussian_filter
 from skimage.measure import find_contours, marching_cubes
 
 from organella.geometry import levels
+from organella.geometry.fit import enclosed_volume
 from organella.geometry.levels import DECIMATION_AGGRESSION, MAX_PIECES_GROWTH, MIN_FACES_TO_SIMPLIFY, PIECES_SLACK, decimated, pieces
 from organella.geometry.payloads import quantised_payload
 
@@ -30,14 +30,18 @@ ELLIPSOID_MIN_SPHERICITY = 0.75
 ELLIPSOID_MAX_ASPECT = 3.0
 # Ellipsoids are for small instances; on a big one (a nucleus) the mismatch with the outline shows.
 ELLIPSOID_MAX_VOLUME_UM3 = 0.5
-# Smallest intersection over union between an ellipsoid and the instance's voxels.
-ELLIPSOID_MIN_FIT = 0.85
 # Below this aspect a skeleton is one branch as long as the diameter, and a tube would be a stub.
 TUBE_MIN_ASPECT = 3.0
 # An aspect ratio below this is a collapsed measurement.
 ASPECT_FLOOR = 1.0
 # A marching-cubes mesh past this many vertices is sampled on a wider grid instead of decimated.
 RAW_VERTICES = 4_000_000
+# A mesh further than this share off its voxels' volume is taken at another level. Marching cubes cuts the corners of a
+# structure one or two voxels thick: unsmoothed, such a mesh encloses about four fifths of its voxels.
+VOLUME_TOLERANCE = 0.05
+# Each try is a marching cubes, so only meshes up to this many vertices are re-levelled; a bigger one is within tolerance.
+VOLUME_MATCH_VERTICES = 50_000
+VOLUME_MATCH_TRIES = 12
 # What marching cubes and contour tracing raise when a field has no surface to give.
 _MESHING_ERRORS = (ValueError, RuntimeError)
 
@@ -56,26 +60,6 @@ def choose_surface(sphericity: float | None, aspect: float | None, branches: flo
             and known(volume_um3) and volume_um3 <= ELLIPSOID_MAX_VOLUME_UM3):
         return "ellipsoid"
     return "mesh"
-
-
-def ellipsoid_fit(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], payload: bytes) -> float:
-    """Intersection over union of an ellipsoid payload and one instance's voxels; 0 for no usable payload.
-
-    ``binary`` is the instance's bounding box in (Z, Y, X), ``origin_zyx`` its first voxel in voxels of ``voxel_edge``.
-    The part of the ellipsoid outside the box is counted from its volume.
-    """
-    if len(payload) != 60:
-        return 0.0
-    centre, radii, axes = (np.array(v, dtype=float) for v in (struct.unpack_from("<3f", payload, 0),
-                                                              struct.unpack_from("<3f", payload, 12),
-                                                              struct.unpack_from("<9f", payload, 24)))
-    spacing = np.asarray(voxel_edge, dtype=float)
-    grid = np.meshgrid(*[(np.arange(n) + o) * s for n, o, s in zip(binary.shape, origin_zyx, spacing)], indexing="ij")
-    offset = np.stack(grid[::-1], axis=-1) - centre          # x, y, z, as the payload is
-    inside = (((offset @ axes.reshape(3, 3).T) / radii) ** 2).sum(axis=-1) <= 1.0
-    overlap = float(np.count_nonzero(binary & inside))
-    total = float(np.count_nonzero(binary)) + 4.0 / 3.0 * math.pi * float(np.prod(radii)) / float(np.prod(spacing)) - overlap
-    return overlap / total if total > 0 else 0.0
 
 
 def sigma_for_shape(sphericity: float, fill_ratio: float, sigma_min: float = 0.3, sigma_max: float = 1.5) -> float:
@@ -106,8 +90,22 @@ def _grown(stride: int, first: int, finest: float) -> float:
     return 0.5 * (stride - first) * finest
 
 
+def _keeping_count(values: np.ndarray, count: int) -> float:
+    """The level with ``count`` voxel centres above it: halfway between the count-th and the next highest value.
+
+    Smoothing pulls a convex surface inwards, and a small instance loses most of its volume at level 0; at this level the
+    surface keeps the shape smoothing gave it and encloses about the instance's own voxels. Unsmoothed, it is level 0."""
+    flat = values.ravel()
+    if count <= 0 or count >= flat.size:
+        return 0.0
+    cut = flat.size - count
+    lower, upper = np.partition(flat, (cut - 1, cut))[[cut - 1, cut]]
+    return float(lower + upper) / 2.0
+
+
 class _SurfaceField:
-    """The field a mask is meshed from: inside minus outside distance at the voxel boundary, smoothed, with where its voxels sit in space."""
+    """The field a mask is meshed from: inside minus outside distance at the voxel boundary, smoothed, with where its voxels
+    sit in space, and the level that keeps the mask's voxel count."""
 
     def __init__(self, binary: np.ndarray, origin_zyx: Sequence[int], voxel_edge: Sequence[float], smooth_sigma: float | Sequence[float],
                  step_size: int, level: float | None) -> None:
@@ -129,7 +127,10 @@ class _SurfaceField:
         self.first_step = max(1, min(step_size, int(radius_phys / coarsest) - 1))
         if any(su > 0 for su in sigma_phys):
             self.values = gaussian_filter(self.values, sigma=tuple(su / s for su, s in zip(sigma_phys, self.spacing)))
-        self.iso = 0.0 if level is None else level
+        count = int(np.count_nonzero(binary))
+        self.iso = _keeping_count(self.values, count) if level is None else level
+        self.free_level = level is None
+        self.volume = count * float(np.prod(self.spacing))
         self.origin = np.asarray(origin_zyx)
 
     def room_for(self, stride: int, voxels: int) -> bool:
@@ -137,7 +138,7 @@ class _SurfaceField:
         return min(self.values.shape) > voxels * stride
 
     def mesh(self, stride: int, grow: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
-        """The surface sampled every ``stride`` voxels, ``grow`` µm outside the field's zero level, as (vertices in µm x, y, z, faces)."""
+        """The surface sampled every ``stride`` voxels, ``grow`` µm outside the field's level, as (vertices in µm x, y, z, faces)."""
         iso = self.iso - grow
         if grow > 0:
             # A rim of "outside" one step wide closes a surface that reaches the array's edge.
@@ -157,10 +158,42 @@ class _SurfaceField:
         return _grown(stride, self.first_step, self.finest)
 
 
+def _keeping_volume(field: _SurfaceField, xyz: np.ndarray, faces: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray]:
+    """The mesh at the level whose enclosed volume is the voxels', by bisection, when the field's level is off by more than
+    VOLUME_TOLERANCE. The field keeps the level found, so its coarser meshes are taken at it too."""
+    def off(mesh) -> float:
+        return enclosed_volume(*mesh) / field.volume - 1.0
+
+    error = off((xyz, faces))
+    if not field.free_level or abs(error) <= VOLUME_TOLERANCE or len(xyz) > VOLUME_MATCH_VERTICES:
+        return xyz, faces
+    best = (abs(error), field.iso, xyz, faces)
+    # A lower level encloses more. Two voxels either way covers a structure one voxel thick.
+    reach = 2.0 * max(field.spacing)
+    low, high = (field.iso - reach, field.iso) if error < 0 else (field.iso, field.iso + reach)
+    for _ in range(VOLUME_MATCH_TRIES):
+        field.iso = (low + high) / 2.0
+        try:
+            mesh = field.mesh(step)
+            error = off(mesh)
+        except _MESHING_ERRORS:     # nothing left at this level: it is too high
+            mesh, error = None, -1.0
+        if mesh is not None and abs(error) < best[0]:
+            best = (abs(error), field.iso, *mesh)
+        if error < 0:
+            high = field.iso
+        else:
+            low = field.iso
+        if best[0] <= VOLUME_TOLERANCE / 2:
+            break
+    field.iso = best[1]
+    return best[2], best[3]
+
+
 def _finest_mesh(field: _SurfaceField, target_reduction: float, max_vertices: int) -> tuple[np.ndarray, np.ndarray, int]:
     """The mesh the object is drawn with, and the step it was sampled at."""
     step = field.first_step
-    xyz, faces = field.mesh(step)
+    xyz, faces = _keeping_volume(field, *field.mesh(step), step)
     # Decimating a big mask takes minutes (10 million vertices, one thread). A grid twice as wide gives a quarter of the vertices in seconds.
     # A surface past RAW_VERTICES is sampled at the next step up, a little outside, and is not decimated.
     while len(xyz) > RAW_VERTICES and field.room_for(step, 16):
@@ -183,7 +216,7 @@ def _coarser_meshes(field: _SurfaceField, finest: tuple[np.ndarray, np.ndarray],
         stride *= 2
         try:
             # Not decimated: collapsing thin sheets leaves folds and needles.
-            # The level is the field's zero level; only when it falls apart is it taken a little outside.
+            # The level is the field's own; only when it falls apart is it taken a little outside.
             cx, cf = field.mesh(stride)
             if pieces(cx, cf) > MAX_PIECES_GROWTH * finest_pieces + PIECES_SLACK:
                 cx, cf = field.mesh(stride, field.grown(stride))
@@ -205,8 +238,10 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_ed
 
     Return a quantised payload (empty if meshing fails) and up to ``coarser`` further meshes as (vertices, faces).
     Each further mesh is sampled on a grid twice as wide as the one before; they stop at ``coarsest_vertices``.
-    The surface is the zero level of the inside minus the outside distance, optionally smoothed, at the voxel boundary.
-    A level that falls apart on the true surface (a sheet thinner than the step) is taken a little outside it.
+    The surface is a level of the inside minus the outside distance, optionally smoothed: the one with as many voxel
+    centres inside as the mask has voxels (unsmoothed, the voxel boundary), moved until the mesh encloses the voxels'
+    volume where it is still off by more than VOLUME_TOLERANCE. A level that falls apart on the true surface (a sheet
+    thinner than the step) is taken a little outside it.
     """
     if binary.sum() < 8:
         return b"", []

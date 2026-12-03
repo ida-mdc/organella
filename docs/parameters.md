@@ -34,7 +34,7 @@ All of it only with `--with-mesh`.
 |  |  |
 | --- | --- |
 | `--with-mesh` | Also write the surfaces the viewer draws in 3D, into a folder beside the report. |
-| `--geometry-as NAME=KIND,...` | How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. Add +skeleton to also trace one; * stands for every structure not named. Those not named get what fits their shape. Measurements are the same. |
+| `--geometry-as NAME=KIND,...` | How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. Add +skeleton to also trace one; * stands for every structure not named. Those not named get an ellipsoid or tube where it matches the voxels, else a mesh; a named kind is drawn as asked. Measurements are the same. |
 | `--geometry-only` | Write only the geometry, for a report that exists: nothing else is measured and no report is written. `-o` names that report, so the geometry lands where `--with-mesh` put it. |
 | `--mesh-dir DIR` | Folder for the geometry. Default: the report name without .parquet, plus _meshes. |
 | `--mesh-smooth-sigma SIGMA` | Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none. Default 0.7. |

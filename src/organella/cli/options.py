@@ -130,7 +130,7 @@ statistics_options = _group(
 geometry_options = _group(
     click.option("--geometry-as", default="", callback=_geometry_as,
                  help="How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. "
-                      "Add +skeleton to also trace one; * stands for every structure not named. Those not named get what fits their shape. Measurements are the same."),
+                      "Add +skeleton to also trace one; * stands for every structure not named. Those not named get an ellipsoid or tube where it matches the voxels, else a mesh; a named kind is drawn as asked. Measurements are the same."),
     click.option("--mesh-smooth-sigma", default="0.7", show_default=True, callback=_sigma,
                  help="Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none."),
     click.option("--mesh-step-size", hidden=True, default=Settings.mesh_step_size, show_default=True, help="Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser."),

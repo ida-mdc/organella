@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from organella.geometry.rows import ellipsoid_of
-from organella.geometry.surfaces import ELLIPSOID_MIN_FIT, choose_surface, ellipsoid_fit, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
+from organella.geometry.fit import ellipsoid_fits
+from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
 from test_payloads import decode
 from concurrent.futures import ThreadPoolExecutor
 
@@ -91,15 +92,23 @@ def test_ellipsoid_fit_good_and_bad():
     blob = ((z - 20) / 12.0) ** 2 + ((y - 20) / 8.0) ** 2 + ((x - 20) / 6.0) ** 2 <= 1
     cube = np.zeros((40, 40, 40), bool)
     cube[8:32, 8:32, 8:32] = True
-    assert ellipsoid_fit(blob, (0, 0, 0), (0.1,) * 3, _own_ellipsoid(blob)) > ELLIPSOID_MIN_FIT
-    assert ellipsoid_fit(cube, (0, 0, 0), (0.1,) * 3, _own_ellipsoid(cube)) < ELLIPSOID_MIN_FIT
-    assert ellipsoid_fit(blob, (0, 0, 0), (0.1,) * 3, b"") == 0.0
+    assert ellipsoid_fits(blob, (0, 0, 0), (0.1,) * 3, _own_ellipsoid(blob))
+    assert not ellipsoid_fits(cube, (0, 0, 0), (0.1,) * 3, _own_ellipsoid(cube))
+    assert not ellipsoid_fits(blob, (0, 0, 0), (0.1,) * 3, b"")
 
 
 def test_fit_ignores_box_position():
+    """The part of the ellipsoid outside the instance's box counts too: a box cut tight around the voxels gives the same answer."""
     z, y, x = np.indices((40, 40, 40))
     blob = ((z - 20) / 10.0) ** 2 + ((y - 20) / 7.0) ** 2 + ((x - 20) / 5.0) ** 2 <= 1
     payload = _own_ellipsoid(blob)
-    shifted = ellipsoid_fit(blob, (0, 0, 0), (0.1,) * 3, payload)
-    cropped = ellipsoid_fit(blob[8:33, 11:30, 14:27], (8, 11, 14), (0.1,) * 3, payload)
-    assert cropped == pytest.approx(shifted, abs=0.03)
+    assert ellipsoid_fits(blob, (0, 0, 0), (0.1,) * 3, payload)
+    assert ellipsoid_fits(blob[9:32, 12:29, 14:27], (9, 12, 14), (0.1,) * 3, payload)
+
+
+def test_smoothed_small_mesh_keeps_its_volume():
+    """Heavy smoothing pulls a small blob's level-0 surface far inwards; the surface is taken where the voxel count is kept."""
+    z, y, x = np.indices((14, 14, 14))
+    binary = (z - 7) ** 2 + (y - 7) ** 2 + (x - 7) ** 2 <= 2.6 ** 2
+    vertices, indices, _ = decode(generate_mesh(binary, (0, 0, 0), (0.1,) * 3, smooth_sigma=1.4, target_reduction=0))
+    assert enclosed_volume(vertices, indices.reshape(-1, 3).astype(np.int64)) == pytest.approx(binary.sum() * 0.1 ** 3, rel=0.2)
