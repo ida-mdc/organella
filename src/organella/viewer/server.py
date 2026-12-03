@@ -11,12 +11,36 @@ from pathlib import Path
 from organella.viewer.build import build
 
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+
 class _Handler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *args, page: bytes, **kwargs):
-        self._page = page
+    """Serves the page, and from ``directory`` only what is named in ``allowed`` (file names and folder names at its top level).
+
+    A request whose Host is not this machine is refused, so a web page cannot reach the server by pointing a name of its own at 127.0.0.1;
+    a path that leaves the allowed names, by ``..`` or a symlink, is not found."""
+
+    def __init__(self, *args, page: bytes, allowed: tuple[str, ...], **kwargs):
+        self._page, self._allowed = page, frozenset(allowed)
         super().__init__(*args, **kwargs)
 
+    def _refused(self) -> bool:
+        """Answers 403 or 404 and returns True when this request may not be served."""
+        if (self.headers.get("Host") or "").rsplit(":", 1)[0] not in LOCAL_HOSTS:
+            self.send_error(403, "Only requests for this machine are answered")
+            return True
+        if self.path.split("?")[0] == "/":
+            return False
+        root = os.path.realpath(self.directory)
+        inside = Path(os.path.realpath(self.translate_path(self.path)))
+        if not inside.is_relative_to(root) or inside == Path(root) or inside.relative_to(root).parts[0] not in self._allowed:
+            self.send_error(404, "Not found")
+            return True
+        return False
+
     def do_GET(self) -> None:
+        if self._refused():
+            return
         if self.path.split("?")[0] == "/":
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -29,6 +53,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_HEAD(self) -> None:
+        if self._refused():
+            return
         # S3 and GitHub Pages answer a HEAD that carries a Range with 206 and the length of that range; DuckDB's reader
         # asks for `bytes=0-` and takes 206 to mean "this host does range reads".
         if not (self.headers.get("Range") and self._send_range(body=False)):
@@ -76,7 +102,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def serve(report: Path, port: int, open_browser: bool) -> None:
-    handler = functools.partial(_Handler, page=build().encode(), directory=str(report.parent))
+    handler = functools.partial(_Handler, page=build().encode(), directory=str(report.parent),
+                                allowed=(report.name, report.stem + "_meshes"))
     with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
         url = f"http://127.0.0.1:{port}/?data=/{report.name}"
         print(f"serving {url}  (Ctrl-C to stop)")

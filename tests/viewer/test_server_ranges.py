@@ -11,7 +11,7 @@ from organella.viewer.server import _Handler
 @pytest.fixture()
 def served(tmp_path):
     (tmp_path / "meshes.bin").write_bytes(bytes(range(256)) * 4)       # 1024 bytes, each position telling its own value
-    handler = functools.partial(_Handler, page=b"<html></html>", directory=str(tmp_path))
+    handler = functools.partial(_Handler, page=b"<html></html>", directory=str(tmp_path), allowed=("meshes.bin", "report_meshes"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server.server_address[1]
@@ -62,4 +62,28 @@ def test_head_with_range_says_206_like_s3(served):
     connection.request("HEAD", "/meshes.bin")
     plain = connection.getresponse()
     assert plain.status == 200 and plain.getheader("Accept-Ranges") == "bytes"
+    connection.close()
+
+
+def test_only_the_named_files_are_served(served, tmp_path):
+    (tmp_path / "secret.txt").write_text("not for the page")
+    (tmp_path / "report_meshes").mkdir()
+    (tmp_path / "report_meshes" / "geometry.parquet").write_bytes(b"ok")
+    assert get(served, "/secret.txt")[0].status == 404
+    assert get(served, "/report_meshes/geometry.parquet")[1] == b"ok"
+    assert get(served, "/../" + tmp_path.name + "/secret.txt")[0].status == 404
+
+
+def test_a_symlink_out_of_the_folder_is_not_followed(served, tmp_path):
+    outside = tmp_path.parent / (tmp_path.name + "-outside.txt")
+    outside.write_text("elsewhere")
+    (tmp_path / "report_meshes").mkdir(exist_ok=True)
+    (tmp_path / "report_meshes" / "link.txt").symlink_to(outside)
+    assert get(served, "/report_meshes/link.txt")[0].status == 404
+
+
+def test_a_request_for_another_host_is_refused(served):
+    connection = http.client.HTTPConnection("127.0.0.1", served, timeout=5)
+    connection.request("GET", "/", headers={"Host": "attacker.example:8052"})
+    assert connection.getresponse().status == 403
     connection.close()
