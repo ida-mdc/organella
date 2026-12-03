@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Sequence
+from typing import Mapping, Sequence
 
 import organella
 from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, UNIT_KEY
@@ -25,6 +25,7 @@ class RunInfo:
     reach: float | None = None   # how far a distance to another structure is exact; past it, it reads as this
 
     unit: str = "um"                # what the report's lengths are in
+    resources: Mapping[str, object] = field(default_factory=dict)   # what the run cost: ``run.resources.Meter.snapshot``
 
     @property
     def n_objects(self) -> int:
@@ -40,7 +41,8 @@ def run_footer(run: RunInfo, project: str, description: str = "", paths: Sequenc
         FOOTER + "paths": json.dumps(list(paths)),
         FOOTER + "processing_stats": json.dumps({
             "wall_s": round(run.seconds, 3), "n_objects": run.n_objects, "n_failed": len(run.failures),
-            "seconds_per_object": {k: round(v, 1) for k, v in run.per_object_seconds.items()}}),
+            "seconds_per_object": {k: round(v, 1) for k, v in run.per_object_seconds.items()},
+            "resources": dict(run.resources)}),
         FOOTER + "privacy_summary": json.dumps(PRIVACY_SUMMARY),
     }
     footer[UNIT_KEY] = run.unit

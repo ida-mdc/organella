@@ -35,6 +35,10 @@ def test_footer_describes_the_report(written):
     stats = json.loads(meta["organella_processing_stats"])
     assert stats["n_objects"] == 1 and stats["n_failed"] == 0 and stats["wall_s"] > 0 and "cell_a" in stats["seconds_per_object"]
     assert {"organella_version", "organella_created_at", "organella_privacy_summary"} <= set(meta)
+    cost = stats["resources"]
+    assert cost["wall_s"] > 0 and cost["cpu_s"] > 0 and cost["cores"] >= 1 and cost["organella"] and cost["python"] and cost["platform"]
+    assert cost["peak_memory_bytes"] is None or cost["peak_memory_bytes"] > 1_000_000
+    assert {"sizes", "distances"} <= set(cost["phases_s"])
     assert "organella_base_dir" not in meta and "mesh_geometry_file" not in str(meta)    # no folder of the machine that made it
 
 
@@ -107,6 +111,11 @@ def test_merged_reports_equal_one_run(object_folder, tmp_path):
     stats = json.loads(footer["organella_processing_stats"])
     assert footer["organella_project_name"] == "merged" and stats["n_objects"] == 2 and set(stats["seconds_per_object"]) == {"cell_a", "cell_b"}
     assert json.loads(footer["organella_column_descriptions"])["object_volume"]
+    alone = [json.loads(read_report(p)[1]["organella_processing_stats"])["resources"] for p in parts]
+    cost = stats["resources"]
+    assert cost["wall_s"] == max(r["wall_s"] for r in alone) and cost["runs"] == 2
+    assert cost["cpu_s"] == pytest.approx(sum(r["cpu_s"] for r in alone), abs=0.002)
+    assert cost["phases_s"]["sizes"] == pytest.approx(sum(r["phases_s"]["sizes"] for r in alone), abs=0.002)
 
 
 def test_merge_refuses_duplicates_and_nothing(written, tmp_path):

@@ -103,6 +103,10 @@ treated/object_d
 | **reach** | How far a distance to another structure is exact (`--reach`, optional). A farther instance reads as exactly the reach and is flagged `distance_beyond_reach`; without a reach every distance is exact and the whole object is one block. |
 | **baseline** | The same distance, taken at every voxel of the object. It shows what "close" means when a structure can sit anywhere. |
 
+## What a run cost
+
+The report's footer (`organella_processing_stats`, key `resources`) records the wall and CPU time of the run, the peak memory of its largest process, the cores and memory of the machine, the seconds of each step, and the versions. The page prints them at the bottom. Merged reports add the runs up: the longest wall time, the CPU time and step times summed, the largest peak. Peak memory covers this machine's processes, not a `--scheduler` cluster's workers.
+
 ## Open a report
 
 - `organella view report.parquet` serves the report, its geometry and the page, and opens it.

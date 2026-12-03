@@ -13,12 +13,14 @@ from organella.code_version import code_digest
 from organella.core.contracts import Metric, SampleSource
 from organella.core.settings import Settings
 from organella.core.source import SampleRef
+from organella.geometry import workers
 from organella.geometry.workers import WorkersFailed
 from organella.geometry.writer import GeometryWriter
 from organella.report.footer import RunInfo
 from organella.report.sink import ParquetSink
 from organella.run.measure import check_order, measure
 from organella.run.parts import ParquetParts
+from organella.run.resources import Meter
 from organella.run.prepare import prepared
 
 log = logging.getLogger(__name__)
@@ -42,6 +44,7 @@ def process(
     tracebacks: list[str] = []
     seconds: dict[str, float] = {}
     started = time.time()
+    meter = Meter()
     run_fingerprint = settings.fingerprint(geometry is not None, [m.NAME for m in metrics], code_digest())
     for ref in source.samples():
         began = time.time()
@@ -62,7 +65,7 @@ def process(
     if not frames and not failures:
         failures["input"] = "no samples found"
     if frames and sink is not None:
-        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit))
+        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit, _resources(meter)))
         if parts and not failures:
             parts.discard()   # kept after a failure, for the next attempt
     return failures
@@ -82,3 +85,9 @@ def _rows_of(ref: SampleRef, fingerprint: str, metrics: Sequence[Metric], settin
     if parts:
         parts.save(ref.id, fingerprint, rows)
     return rows
+
+
+def _resources(meter: Meter) -> dict:
+    """What the run cost. The meshing workers are finished with first, so their CPU time and memory are counted."""
+    workers.shutdown()
+    return meter.snapshot()

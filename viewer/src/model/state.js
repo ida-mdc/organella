@@ -24,7 +24,8 @@ var report = {
   // Where the report was read from, when it came from a URL. Geometry is resolved against it.
   url: null,
   // What the run says the data is: credits, a citation, a licence.
-  description: ''
+  description: '',
+  run: null,         // what the run cost, from the footer: seconds, CPU seconds, peak memory, machine, seconds per step
 };
 
 /** What the reader has chosen. Written by the controls in ui/, read by everything that draws. model/scope.js uses `only` and `groupBy`. */

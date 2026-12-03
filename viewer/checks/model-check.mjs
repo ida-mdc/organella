@@ -29,6 +29,14 @@ for (const bad of ['red', '#fff', '#d62728;x', 'red" onmouseover="x', 5, null]) 
   if (run(`safeColour(${JSON.stringify(bad)})`) !== null) failures.push(`safeColour lets ${JSON.stringify(bad)} through`);
 }
 
+// The footer's account of the run: totals, then the steps longest first.
+const cost = run(`runCostLines({ objects: 2, failed: 0, cost: { wall_s: 62, cpu_s: 190, cores: 8, peak_memory_bytes: 1288490188, memory_total_bytes: 68719476736,
+  organella: '0.3.0', python: '3.12.3', platform: 'Linux 6.8', phases_s: { sizes: 0.2, distances: 40, surface: 5.4 } } })`);
+if (cost[0] !== '2 objects measured in 1 min 02 s · 3 min 10 s of CPU time on 8 cores · peak memory 1.2 GB of 64 GB · Organella 0.3.0, Python 3.12.3, Linux 6.8')
+  failures.push('run cost line: ' + cost[0]);
+if (cost[1] !== 'Time by step: distances 40 s · surface 5 s · sizes < 1 s') failures.push('run cost steps: ' + cost[1]);
+if (run('runCostLines(null)').length !== 0) failures.push('run cost without stats');
+
 // Box: 1..20 plus three outliers. numpy: quartiles 4.5, 10, 15.5; whiskers 1 and 20; outliers -50, -40, 100.
 const box = run('boxSummary([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,100,-50,-40,null,NaN], 120)');
 near('box n', box.n, 23);

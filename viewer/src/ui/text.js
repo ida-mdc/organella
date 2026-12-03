@@ -43,6 +43,33 @@ function fmtGap(v) {
 /** A count with the reader's thousands separators. */
 function fmtCount(n) { return n.toLocaleString(); }
 
+/** Seconds as `42 s`, `3 min 05 s` or `1 h 02 min`; under a second, `< 1 s`. */
+function fmtDuration(seconds) {
+  var s = Math.round(seconds);
+  if (s < 1) return '< 1 s';
+  var m = Math.floor(s / 60), h = Math.floor(m / 60);
+  if (h) return h + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+  return m ? m + ' min ' + String(s % 60).padStart(2, '0') + ' s' : s + ' s';
+}
+
+/** Bytes as `640 MB` or `11.2 GB`. */
+function fmtBytes(bytes) {
+  var gb = bytes / Math.pow(1024, 3);
+  return gb >= 1 ? gb.toFixed(gb >= 10 ? 0 : 1) + ' GB' : Math.round(bytes / Math.pow(1024, 2)) + ' MB';
+}
+
+/** The footer's account of what the run cost, as two lines of plain text: totals, then the time of each step. */
+function runCostLines(run) {
+  if (!run) return [];
+  var c = run.cost, parts = [fmtCount(run.objects) + (run.objects === 1 ? ' object' : ' objects') + ' measured in ' + fmtDuration(c.wall_s)];
+  parts.push(fmtDuration(c.cpu_s) + ' of CPU time on ' + c.cores + (c.cores === 1 ? ' core' : ' cores'));
+  if (c.peak_memory_bytes) parts.push('peak memory ' + fmtBytes(c.peak_memory_bytes) + (c.memory_total_bytes ? ' of ' + fmtBytes(c.memory_total_bytes) : ''));
+  parts.push('Organella ' + c.organella + ', Python ' + c.python + ', ' + c.platform);
+  var steps = Object.keys(c.phases_s || {}).sort(function(a, b){ return c.phases_s[b] - c.phases_s[a]; })
+    .map(function(name){ return name + ' ' + fmtDuration(c.phases_s[name]); });
+  return [parts.join(' · '), steps.length ? 'Time by step: ' + steps.join(' · ') : ''].filter(Boolean);
+}
+
 /** R, V or R² to two decimals. */
 function fmtIndex(v) { return v.toFixed(2); }
 

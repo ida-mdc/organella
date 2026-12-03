@@ -202,6 +202,12 @@ function readFooterFields(footer) {
   setUnit(footer.organella_unit);
   report.reach = isFinite(parseFloat(footer.organella_reach)) ? parseFloat(footer.organella_reach) : null;
   report.description = footer.organella_description || '';
+  try {
+    var stats = JSON.parse(footer.organella_processing_stats || '{}') || {};
+    report.run = stats.resources && stats.resources.wall_s !== undefined ? { objects: stats.n_objects, failed: stats.n_failed, cost: stats.resources } : null;
+  } catch (error) {
+    report.run = null;
+  }
 }
 
 /** Where the report was read from, absolute. */

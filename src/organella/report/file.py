@@ -100,4 +100,20 @@ def _combined(footers: list[dict[str, str]]) -> dict:
     stats = [json.loads(f.get(STATS_KEY, "{}")) for f in footers]
     return {"wall_s": max((s.get("wall_s", 0.0) for s in stats), default=0.0),
             "n_objects": sum(s.get("n_objects", 0) for s in stats), "n_failed": sum(s.get("n_failed", 0) for s in stats),
-            "seconds_per_object": {k: v for s in stats for k, v in s.get("seconds_per_object", {}).items()}}
+            "seconds_per_object": {k: v for s in stats for k, v in s.get("seconds_per_object", {}).items()},
+            "resources": _combined_resources([s.get("resources", {}) for s in stats])}
+
+
+def _combined_resources(runs: list[dict]) -> dict:
+    """What the runs cost together: they went side by side, so the longest is the wall time; CPU time and the phases add up, the peak memory is the largest.
+    The machine is the first run's."""
+    runs = [r for r in runs if r]
+    if not runs:
+        return {}
+    peaks = [r["peak_memory_bytes"] for r in runs if r.get("peak_memory_bytes") is not None]
+    phases: dict[str, float] = {}
+    for run in runs:
+        for name, seconds in run.get("phases_s", {}).items():
+            phases[name] = round(phases.get(name, 0.0) + seconds, 3)
+    return {**runs[0], "wall_s": max(r["wall_s"] for r in runs), "cpu_s": round(sum(r["cpu_s"] for r in runs), 3),
+            "peak_memory_bytes": max(peaks) if peaks else None, "phases_s": phases, "runs": len(runs)}

@@ -2,11 +2,27 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from contextlib import contextmanager
 from typing import Iterator
 
 QUIET_SECONDS = 60      # a counting line is written at most this often
+
+
+_PHASES: dict[str, float] = {}
+_PHASES_LOCK = threading.Lock()
+
+
+def reset_phase_seconds() -> None:
+    with _PHASES_LOCK:
+        _PHASES.clear()
+
+
+def phase_seconds() -> dict[str, float]:
+    """The seconds spent in each named phase since ``reset_phase_seconds``, every sample added up."""
+    with _PHASES_LOCK:
+        return dict(_PHASES)
 
 
 @contextmanager
@@ -17,7 +33,10 @@ def phase(log: logging.Logger, name: str) -> Iterator[None]:
     try:
         yield
     finally:
-        log.info("%s took %s", name, duration(time.time() - began))
+        seconds = time.time() - began
+        with _PHASES_LOCK:
+            _PHASES[name] = _PHASES.get(name, 0.0) + seconds
+        log.info("%s took %s", name, duration(seconds))
 
 
 class Counter:

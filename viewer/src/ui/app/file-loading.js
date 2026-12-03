@@ -56,6 +56,12 @@ async function loadParquetBuffer(buffer, label) {
   var described = document.getElementById('report-description');
   renderDescription(described, report.description);
   described.classList.toggle('d-none', !report.description);
+  var costEl = document.getElementById('run-cost');
+  costEl.replaceChildren.apply(costEl, runCostLines(report.run).map(function(line) {
+    var p = document.createElement('div');
+    p.textContent = line;
+    return p;
+  }));
   await loadingStep('drawing…');
   onLoaded();
 }

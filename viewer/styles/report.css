@@ -702,6 +702,8 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 
 /* Footer */
 .cs-footer { background: #1b2128; color: #a8b2bd; font-size: .8rem; margin-top: auto; }
+.cs-footer-run { max-width: 1500px; margin: 0 auto; padding: 1rem 1.6rem 0; font-size: .75rem; color: #8995a2; font-variant-numeric: tabular-nums; }
+.cs-footer-run:empty { display: none; }
 .cs-footer-inner { max-width: 1500px; margin: 0 auto; padding: 1.2rem 1.6rem;
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .cs-footer-left { display: flex; align-items: center; gap: .9rem; }
