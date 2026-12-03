@@ -238,9 +238,7 @@ function sceneBuildControls(ctx, summary) {
   if (!report.planar) ctx.controls.appendChild(sceneRotateButton());
   var connectable = connectChoices();
   ctx.controls.appendChild(sceneColourSelector(ctx, summary, connectable));
-  if (ctx.explain && ctx.explain.connected && connectable[ctx.explain.entity]) {
-    sceneConnectedControls(ctx, connectable);
-  }
+  // Which structure is connected to which, and within what distance, is set beside the chart it is about; the readout under the viewer says what it is now.
   if (scene.state.colourBy === 'metric') sceneMetricControls(ctx);
   if (scene.state.colourBy === 'group' && scene.state.maxGap) {
     ctx.controls.appendChild(slider('Gap ≤', {
@@ -330,26 +328,6 @@ function sceneColourSelector(ctx, summary, connectable) {
       else scenePaint(ctx);
     });
   }, new Map([['entity', 'structure'], ['metric', 'a metric'], ['group', 'contact group'], ['connected', 'connected or not']]));
-}
-
-/** With "connected or not" on: which structure, connected to which, and how close counts. */
-function sceneConnectedControls(ctx, connectable) {
-  var connectables = Object.keys(connectable);
-  var from = ctx.explain.entity, to = targetOfColumn(ctx.explain.metric);
-  ctx.controls.appendChild(selector('Structure', connectables, from, function(value) {
-    showConnected(value, connectable[value].indexOf(to) >= 0 ? to : connectable[value][0]);
-  }));
-  ctx.controls.appendChild(selector('Connected to', connectable[from], to, function(value){ showConnected(from, value); }));
-  var top = connectTop(from, to);
-  ctx.controls.appendChild(slider('Within', {
-    min: 0, max: top, step: top / 200 || 0.001, value: Math.min(top, scene.state.connectGaps[from] || 0),
-    format: function(v){ return v.toPrecision(3) + ' ' + U.len; }
-  }, function(value) {
-    scene.state.connectGaps[from] = value;
-    scenePaint(ctx);
-    sceneWriteExplain(ctx);
-    saveUrlState();
-  }));
 }
 
 /** With "a metric" on: which one, and the colour map it is shown in. */

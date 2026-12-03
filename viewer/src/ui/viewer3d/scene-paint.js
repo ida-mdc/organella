@@ -402,8 +402,9 @@ function sceneAddMasks(ctx, stage, style) {
   ctx.loaded.masks.forEach(function(mask) {
     var rank = bySize.indexOf(mask);
     var shift = shifts.get(mask) || [0, 0, 0];
-    var geometry = mergeInstances(THREE, [{ geometry: mask.geometry,
-      rgb: explain ? toLinearRgb(((explain.targets || []).indexOf(mask.entity) >= 0) ? REFERENCE_COLOUR : litEntColour(mask.entity)) : style.colourOf(mask) }]);
+    // The refined tiles of a big mask are painted the colour its coarse surface has: the one the legend names.
+    var rgb = explain ? toLinearRgb(((explain.targets || []).indexOf(mask.entity) >= 0) ? REFERENCE_COLOUR : litEntColour(mask.entity)) : style.colourOf(mask);
+    var geometry = mergeInstances(THREE, [{ geometry: mask.geometry, rgb: rgb }]);
     if (!geometry) return;
     var asContext = style.ghostly(mask);
     if (mask.flat) {
@@ -429,7 +430,7 @@ function sceneAddMasks(ctx, stage, style) {
     stage.scene.add(surface);
     // A big mask has levels of detail too: refined where the camera is close, like the instances.
     if (!mask.flat && mask.levels) tilesAttach(ctx, stage, [{ levels: mask.levels, key: mask.entity + '|mask', offset: shift,
-      rgb: style.colourOf(mask) }], surface);
+      rgb: rgb }], surface);
   });
 }
 
