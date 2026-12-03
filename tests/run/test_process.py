@@ -5,6 +5,7 @@ import numpy as np
 import polars as pl
 import pytest
 import tifffile
+from polars.testing import assert_frame_equal
 from conftest import VOXEL_UM
 from scipy import ndimage
 
@@ -12,6 +13,7 @@ from organella.core.settings import Settings
 from organella.geometry.writer import GeometryWriter
 from organella.plugins.registry import metrics
 from organella.plugins.sources import FolderSource
+from organella.report.file import read_report
 from organella.report.sink import ParquetSink
 from organella.run.process import process
 
@@ -185,3 +187,30 @@ def test_a_metric_cannot_write_a_column_nobody_describes():
         _check_result(mine, result)
     mine, result = _plugin_metric({"my_count": "How many of something."})
     _check_result(mine, result)      # size_x is a built-in column and needs no words of its own
+
+
+def test_cells_measured_together_give_the_report_of_cells_measured_one_by_one(tmp_path, object_folder):
+    batch = tmp_path / "batch"
+    for name in ("cell_a", "cell_b", "cell_c"):
+        shutil.copytree(object_folder, batch / name)
+    source = lambda: FolderSource(batch, object_mask="cell")
+    one_by_one, together = ParquetSink(tmp_path / "one.parquet"), ParquetSink(tmp_path / "together.parquet")
+    assert process(source(), metrics(), one_by_one, Settings(reach=0.4)) == {}
+    assert process(source(), metrics(), together, Settings(reach=0.4), cells=3, threads=2) == {}
+    a, b = read_report(tmp_path / "one.parquet")[0], read_report(tmp_path / "together.parquet")[0]
+    assert a.height == b.height and sorted(a["object_id"].unique()) == ["cell_a", "cell_b", "cell_c"]
+    keys = [c for c in ("object_id", "row_type", "entity_name", "instance_label", "contact_label_a", "contact_label_b", "distance_label", "distance_target", "baseline_target") if c in a.columns]
+    assert_frame_equal(a.sort(keys), b.sort(keys), check_exact=False, rel_tol=1e-9)
+    stats = json.loads(read_report(tmp_path / "together.parquet")[1]["organella_processing_stats"])
+    assert set(stats["seconds_per_object"]) == {"cell_a", "cell_b", "cell_c"} and stats["resources"]["phases_s"]["sizes"] > 0   # the seconds of each step come back from the cell processes
+
+
+def test_a_cell_that_fails_among_cells_measured_together_fails_alone(tmp_path, object_folder):
+    batch = tmp_path / "batch"
+    for name in ("cell_a", "cell_b"):
+        shutil.copytree(object_folder, batch / name)
+    (batch / "cell_b" / "sample_mito_label.tif").write_bytes(b"not a tiff")
+    failures = process(FolderSource(batch, object_mask="cell"), metrics(), ParquetSink(tmp_path / "r.parquet"), Settings(reach=0.4), cells=2, threads=2,
+                       failure_log=tmp_path / "f.log")
+    assert list(failures) == ["cell_b"] and "== cell_b" in (tmp_path / "f.log").read_text()
+    assert read_report(tmp_path / "r.parquet")[0]["object_id"].unique().to_list() == ["cell_a"]

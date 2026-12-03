@@ -16,7 +16,7 @@ except ImportError:
     resource = None  # type: ignore[assignment]
 
 
-def _physical_memory() -> int | None:
+def physical_memory() -> int | None:
     try:
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (ValueError, OSError, AttributeError):
@@ -60,7 +60,7 @@ class Meter:
             "cpu_s": round(cpu - self.cpu_began, 3),
             "peak_memory_bytes": peak,
             "cores": _cores(),
-            "memory_total_bytes": _physical_memory(),
+            "memory_total_bytes": physical_memory(),
             "platform": f"{platform.system()} {platform.release()}",
             "python": platform.python_version(),
             "organella": __version__,

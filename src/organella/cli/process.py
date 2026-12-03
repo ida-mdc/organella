@@ -12,7 +12,7 @@ import click
 import dask
 
 from organella.core import Kind
-from organella.run.process import process
+from organella.run.process import default_memory, process
 from organella.plugins.sources.survey import survey
 from organella.cli.group import UserError, main
 from organella.geometry import workers
@@ -35,12 +35,15 @@ def parts_for(output: Path, resume: bool) -> ParquetParts:
 
 
 threads_option = click.option("--threads", type=click.IntRange(min=1), help="How many threads work at once. Default: one per core.")
+cells_option = click.option("--cells", type=click.IntRange(min=1), help="How many cells are measured at the same time, each in a process of its own (default: one per 4 cores, up to 8; "
+                            "1 measures them one after another, each spread over all the threads). With --scheduler every cell is sent to the cluster at once and "
+                            "the workers decide how many run. A cell is not started while those running are estimated to use more than 70% of this machine's memory.")
 mesh_workers_option = click.option("--mesh-workers", type=click.IntRange(min=0), help="Processes that extract and simplify surfaces. "
                                    "Meshing cannot share threads, so it runs in separate processes. Default: one per thread; 0 meshes in the main process.")
 
 
-scheduler_option = click.option("--scheduler", metavar="ADDRESS", help="Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines; "
-                                "without it the work runs on this machine's threads. Needs the 'distributed' extra: "
+scheduler_option = click.option("--scheduler", metavar="ADDRESS", help="Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines: "
+                                "every cell is sent to it as one task, so a cluster that scales with its queue (dask-jobqueue on Slurm) grows to the number of cells, and its workers need the same file system as the run. Without it the cells run in processes of this machine. Needs the 'distributed' extra: "
                                 "pip install 'organella[distributed]'.")
 
 
@@ -102,6 +105,7 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @click.option("--mesh-dir", type=click.Path(path_type=Path), help="Folder for the geometry. Default: the report name without .parquet, plus _meshes.")
 @click.option("--resume", is_flag=True, help="Continue an interrupted run: objects already measured with the same settings are not measured again. Each object's rows are kept in <report name>_parts/ until the report is written.")
 @threads_option
+@cells_option
 @mesh_workers_option
 @scheduler_option
 @source_options
@@ -110,7 +114,7 @@ def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
 @statistics_options
 @geometry_options
 @report_options
-def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: bool, mesh_dir: Path | None, resume: bool, threads: int | None, mesh_workers: int | None, scheduler: str | None,
+def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: bool, mesh_dir: Path | None, resume: bool, threads: int | None, cells: int | None, mesh_workers: int | None, scheduler: str | None,
                     **options) -> None:
     """Measure a batch and write the report.
 
@@ -128,9 +132,12 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
     sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"])
     metrics = registry.metrics(without=("distances",) if options["no_instances"] or geometry_only else ())
+    cores = workers.available_cores()
+    cells = cells or max(1, min(8, cores // 4))
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(samples, metrics, sink,
                            settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume),
-                           output.with_name(output.stem + "_failures.log"))
+                           output.with_name(output.stem + "_failures.log"), cells, default_memory(),
+                           threads or max(1, cores // cells))
     _finish(failures, f"Geometry in {meshes}/" if geometry_only else _summary(output, started, meshes if with_mesh else None),
             output.with_name(output.stem + "_failures.log"))

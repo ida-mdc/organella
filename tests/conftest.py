@@ -92,7 +92,9 @@ def multires_report(synthetic_reports, tmp_path_factory) -> Path:
             "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1", "--contact-max", "0.5",
             "--multires-min-vertices", "50", "--multires-fragment-vertices", "20",
             # Mitochondria are drawn as tubes where a tube fits; asked for as meshes they are many instances of one structure, each with levels.
-            "--geometry-as", "mito=mesh"])
+            "--geometry-as", "mito=mesh",
+            # The patch above is in this process: cells measured in processes of their own would not have it.
+            "--cells", "1"])
     assert result.exit_code == 0, result.output
     assert list((folder / f"{source.stem}_meshes").glob("*/tiles/*.3tz"))
     return folder / source.name

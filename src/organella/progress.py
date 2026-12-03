@@ -19,6 +19,13 @@ def reset_phase_seconds() -> None:
         _PHASES.clear()
 
 
+def add_phase_seconds(seconds: dict[str, float]) -> None:
+    """Count seconds spent in phases by another process (a cell measured in a process of its own)."""
+    with _PHASES_LOCK:
+        for name, took in seconds.items():
+            _PHASES[name] = _PHASES.get(name, 0.0) + took
+
+
 def phase_seconds() -> dict[str, float]:
     """The seconds spent in each named phase since ``reset_phase_seconds``, every sample added up."""
     with _PHASES_LOCK:

@@ -59,7 +59,8 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 |  |  |
 | --- | --- |
 | `--threads N` | How many threads work at once. Default: one per core. |
-| `--scheduler ADDRESS` | Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines; without it the work runs on this machine's threads. Needs the 'distributed' extra: pip install 'organella[distributed]'. |
+| `--cells N` | How many cells are measured at the same time, each in a process of its own (default: one per 4 cores, up to 8; 1 measures them one after another, each spread over all the threads). With --scheduler every cell is sent to the cluster at once and the workers decide how many run. A cell is not started while those running are estimated to use more than 70% of this machine's memory. |
+| `--scheduler ADDRESS` | Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines: every cell is sent to it as one task, so a cluster that scales with its queue (dask-jobqueue on Slurm) grows to the number of cells, and its workers need the same file system as the run. Without it the cells run in processes of this machine. Needs the 'distributed' extra: pip install 'organella[distributed]'. |
 | `--resume` | Continue an interrupted run: objects already measured with the same settings are not measured again. Each object's rows are kept in <report name>_parts/ until the report is written. |
 
 

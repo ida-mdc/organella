@@ -31,13 +31,15 @@ function clearFocus() {
   if (hasGeometry()) renderScene();
 }
 
-// A click anywhere but on the viewer (where a click is an orbit) or a dot that picks an instance lets go of the instance; so does Escape.
-document.addEventListener('click', function(event) {
-  if (!scene.state.focus || Date.now() - focusSetAt < 300) return;
-  if (event.target.closest && event.target.closest('#s-3d, .pin-3d')) return;
-  clearFocus();
-});
-document.addEventListener('keydown', function(event){ if (event.key === 'Escape') clearFocus(); });
+/** A click anywhere but on the viewer (where a click is an orbit) or a dot that picks an instance lets go of the instance; so does Escape. */
+function watchForLettingGo() {
+  document.addEventListener('click', function(event) {
+    if (!scene.state.focus || Date.now() - focusSetAt < 300) return;
+    if (event.target.closest && event.target.closest('#s-3d, .pin-3d')) return;
+    clearFocus();
+  });
+  document.addEventListener('keydown', function(event){ if (event.key === 'Escape') clearFocus(); });
+}
 
 /** Show one cell in the viewer, as a diamond in a chart was pressed. With an instance (`{entity, label}`) that one is picked
  *  out and the rest drawn faint; pressing the same instance again lets go. */

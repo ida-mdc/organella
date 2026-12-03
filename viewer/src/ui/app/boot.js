@@ -1,4 +1,5 @@
 function boot() {
+  watchForLettingGo();
   dockChangeListeners.push(buildSubnav, renderGlance);
   document.getElementById('load-btn').addEventListener('click', function() {
     document.getElementById('file-input').click();

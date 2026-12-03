@@ -2,6 +2,7 @@
   "process": [
     "--baseline-exclude",
     "--cache-gb",
+    "--cells",
     "--chunk-edge",
     "--colors",
     "--colours",

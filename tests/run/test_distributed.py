@@ -56,3 +56,28 @@ def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "distributed", None)
     result = CliRunner().invoke(main, ["process", str(make_cell(tmp_path)), "-o", str(tmp_path / "x.parquet"), "--contact-max", "0.5", "--scheduler", "tcp://127.0.0.1:1"])
     assert result.exit_code != 0 and "uv sync --extra distributed" in result.output
+
+
+def test_every_cell_goes_to_the_cluster_as_one_task(tmp_path):
+    """Two cells on a cluster: the report is the one threads give, and each cell's geometry is written by its worker."""
+
+    first = make_cell(tmp_path)
+    second = first.parent.parent / "cell_b"
+    second.mkdir()
+    (second / "source.json").write_text(first.read_text())
+    options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach", "0.05", "--contact-max", "0.5"]
+    for name, extra in (("threads", ["--cells", "1"]), ("cluster", None)):
+        if extra is not None:
+            run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / f"{name}.parquet"), "--mesh-dir", str(tmp_path / name), *options, *extra])
+        else:
+            with LocalCluster(n_workers=2, threads_per_worker=1, dashboard_address=None) as cluster, Client(cluster):
+                run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / f"{name}.parquet"), "--mesh-dir", str(tmp_path / name),
+                                                "--scheduler", cluster.scheduler_address, *options])
+        assert run.exit_code == 0, run.output
+    a, b = read_report(tmp_path / "threads.parquet")[0], read_report(tmp_path / "cluster.parquet")[0]
+    columns = [c for c in a.columns if c in b.columns and c != "mesh_geometry_file"]
+    keys = [c for c in ("object_id", "row_type", "entity_name", "instance_label", "contact_label_a", "contact_label_b", "distance_label",
+                        "distance_target", "baseline_target") if c in columns]
+    assert sorted(b["object_id"].unique()) == ["cell_a", "cell_b"]
+    assert_frame_equal(a.select(columns).sort(keys), b.select(columns).sort(keys), check_exact=False, rel_tol=1e-9)
+    assert all((tmp_path / "cluster" / name / "geometry.parquet").is_file() for name in ("cell_a", "cell_b"))
