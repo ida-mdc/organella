@@ -68,3 +68,10 @@ def test_aspect_ratio_of_voxel_blocks_is_the_ratio_of_their_sides():
         np.testing.assert_allclose(got, truth, rtol=1e-9)
     stats = pl.DataFrame({f"v{i}{j}": [0.0] for i in range(3) for j in range(i, 3)})
     np.testing.assert_allclose(aspect_ratio(covariance(stats, np.array([0.1, 0.2, 0.2])))[0], 2.0)      # a single voxel is as long as its edges
+
+
+def test_nearest_other_instance_stops_at_the_reach():
+    from organella.plugins.metrics.position import nearest_other
+    points = np.array([[0.0, 0, 0], [1.0, 0, 0], [10.0, 0, 0]])
+    assert nearest_other(points, None).tolist() == [1.0, 1.0, 9.0]
+    assert nearest_other(points, 3.0).tolist() == [1.0, 1.0, 3.0]

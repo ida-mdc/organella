@@ -77,7 +77,7 @@ The report table has these columns on every row.
 | `instance_centroid_y` | Position of this instance's centroid along Y in µm, from the origin of the volume that was measured. |
 | `instance_centroid_z` | Position of this instance's centroid along Z in µm, from the origin of the volume that was measured. |
 | `instance_circularity` | Perimeter of the equal-area disc divided by the measured perimeter. 1 is perfectly circular. Anything above is an artefact from very small instances. |
-| `instance_distance_to_closest_same_type` | Centre-to-centre distance in µm to the nearest other instance of the same structure - how crowded this one's neighbourhood is. |
+| `instance_distance_to_closest_same_type` | Centre-to-centre distance in µm to the nearest other instance of the same structure - how crowded this one's neighbourhood is. Past the run's reach it reads as the reach. |
 | `instance_entity` | Structure the instance on this row belongs to. |
 | `instance_label` | Label id of this instance within its structure. |
 | `instance_length` | Total length of this instance's curve skeleton in µm - the length along it, not end to end. |

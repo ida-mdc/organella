@@ -29,7 +29,14 @@ class Position:
             if not (settings.instances and stats.height):
                 continue
             centroids = stats.select(f"c{i}" for i in range(len(edge))).to_numpy() * edge
-            closest = cKDTree(centroids).query(centroids, k=2)[0][:, 1] if stats.height > 1 else np.full(stats.height, np.nan)
+            closest = nearest_other(centroids, settings.reach) if stats.height > 1 else np.full(stats.height, np.nan)
             instances.append(instance_columns(s.name, stats["id"], instance_distance_to_closest_same_type=closest,
                                               **{f"instance_centroid_{a}": centroids[:, i] for i, a in enumerate(sample.voxel_size.axes)}))
         return Result({RowType.INSTANCE: stacked(instances)})
+
+
+def nearest_other(centroids: np.ndarray, reach: float | None) -> np.ndarray:
+    """Distance from each centroid to the nearest other; with a ``reach``, a farther one reads as the reach, as every distance does."""
+    bound = np.inf if reach is None else reach
+    found = cKDTree(centroids).query(centroids, k=2, distance_upper_bound=bound)[0][:, 1]
+    return np.where(np.isinf(found), bound, found) if reach is not None else found

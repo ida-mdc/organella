@@ -184,7 +184,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         ),
         'instance_distance_to_closest_same_type': (
             'Centre-to-centre distance in µm to the nearest other instance of the same structure - how crowded this '
-            "one's neighbourhood is."
+            "one's neighbourhood is. Past the run's reach it reads as the reach."
         ),
         'instance_entity': (
             'Structure the instance on this row belongs to.'
