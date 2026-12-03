@@ -206,7 +206,7 @@ def check(report: Path, ndim: int) -> None:
 
         # Geometry beside the report, a drawable row for nearly every instance.
         drawn = "outline" if ndim == 2 else "surface"
-        geometry = pl.read_parquet(obj["mesh_geometry_file"]).filter(pl.col("row_type") == "instance")
+        geometry = pl.read_parquet(report.parent / obj["mesh_geometry_file"]).filter(pl.col("row_type") == "instance")
         for structure in LABELLED:
             have = geometry.filter(pl.col("entity_name") == structure)
             assert have.height == len(np.unique(arrays[structure])) - 1, f"{name}/{structure}: geometry rows"
@@ -214,7 +214,7 @@ def check(report: Path, ndim: int) -> None:
 
         # Every drawn surface stands for its voxels: a mesh, an ellipsoid or a tube, by the same test.
         if ndim == 3:
-            masks = pl.read_parquet(obj["mesh_geometry_file"]).filter(pl.col("row_type") == "file")
+            masks = pl.read_parquet(report.parent / obj["mesh_geometry_file"]).filter(pl.col("row_type") == "file")
             for row in [*geometry.iter_rows(named=True), *masks.iter_rows(named=True)]:
                 if not row["surface"]:
                     continue

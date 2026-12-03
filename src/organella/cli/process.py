@@ -126,7 +126,7 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
                                "in the unit of the report (the one --voxel-size is given in, or --unit). --no-contacts skips contacts.")
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
-    sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
+    sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"])
     metrics = registry.metrics(without=("distances",) if options["no_instances"] or geometry_only else ())
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(samples, metrics, sink,

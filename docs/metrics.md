@@ -20,7 +20,7 @@ The report table has these columns on every row.
 | --- | --- |
 | `contact_count` | Number of instance pairs of one structure within the recorded gap threshold; on the object row. |
 | `imported_path_short` | The experimental group this object was imported as, from the -p path it was found under. |
-| `mesh_geometry_file` | Where this object's meshes and skeletons were written. Null when the object produced no geometry. |
+| `mesh_geometry_file` | Where this object's meshes and skeletons were written, relative to the folder the geometry folder is in. Null when the object produced no geometry. |
 | `object_area` | Area in µm² enclosed by the object mask. |
 | `object_center_x` | X coordinate in µm of the object centre. |
 | `object_center_y` | Y coordinate in µm of the object centre. |

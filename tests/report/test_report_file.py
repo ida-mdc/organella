@@ -19,8 +19,7 @@ from organella.run.process import process
 @pytest.fixture(scope="module")
 def written(object_folder, tmp_path_factory):
     path = tmp_path_factory.mktemp("rep") / "my_report.parquet"
-    sink = ParquetSink(path, noun="cell", description="Made for the test. CC-BY.", colours={"mito": "#d62728"}, paths=["control"],
-                       root=object_folder.parent)
+    sink = ParquetSink(path, noun="cell", description="Made for the test. CC-BY.", colours={"mito": "#d62728"}, paths=["control"])
     assert process(FolderSource(object_folder.parent, object_mask="cell"), metrics(), sink, Settings(reach=0.4)) == {}
     return path
 
@@ -35,7 +34,8 @@ def test_footer_describes_the_report(written):
     assert meta["organella_object_noun"] == "cell" and json.loads(meta["organella_paths"]) == ["control"]
     stats = json.loads(meta["organella_processing_stats"])
     assert stats["n_objects"] == 1 and stats["n_failed"] == 0 and stats["wall_s"] > 0 and "cell_a" in stats["seconds_per_object"]
-    assert {"organella_version", "organella_created_at", "organella_privacy_summary", "organella_base_dir"} <= set(meta)
+    assert {"organella_version", "organella_created_at", "organella_privacy_summary"} <= set(meta)
+    assert "organella_base_dir" not in meta and "mesh_geometry_file" not in str(meta)    # no folder of the machine that made it
 
 
 def test_column_meanings_in_footer_and_field(written):

@@ -59,8 +59,8 @@ def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geome
             written = writing.submit(geometry.write, sample, tables, found, settings)
         where = written.result() if written is not None else None
     frames = {row_type: _stamped(rows, row_type, sample) for row_type, rows in tables.items() if rows.width}
-    if where is not None:
-        frames[RowType.OBJECT] = frames[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(str(where)))
+    if geometry is not None and where is not None:
+        frames[RowType.OBJECT] = frames[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(geometry.reference(sample.id)))
     return list(frames.values())
 
 

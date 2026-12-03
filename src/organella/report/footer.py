@@ -4,14 +4,13 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Sequence
 
 import organella
 from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, UNIT_KEY
 
 PRIVACY_SUMMARY = [
-    "- object folder paths and the names of the volumes read",
+    "- the names of the groups, objects and structures read (no folder paths)",
     "- voxel size, extent and per-structure measurements",
 ]
 
@@ -32,7 +31,7 @@ class RunInfo:
         return len(self.per_object_seconds)
 
 
-def run_footer(run: RunInfo, project: str, description: str = "", paths: Sequence[str] = (), root: Path | None = None,
+def run_footer(run: RunInfo, project: str, description: str = "", paths: Sequence[str] = (),
                noun: str | None = None) -> dict[str, str]:
     """The footer fields of a report of ``project`` that ``run`` measured."""
     footer = {
@@ -44,8 +43,6 @@ def run_footer(run: RunInfo, project: str, description: str = "", paths: Sequenc
             "seconds_per_object": {k: round(v, 1) for k, v in run.per_object_seconds.items()}}),
         FOOTER + "privacy_summary": json.dumps(PRIVACY_SUMMARY),
     }
-    if root is not None:
-        footer[FOOTER + "base_dir"] = str(root.resolve())
     footer[UNIT_KEY] = run.unit
     if run.reach is not None:
         footer[REACH_KEY] = repr(float(run.reach))

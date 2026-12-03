@@ -39,6 +39,10 @@ class GeometryWriter:
     folder: Path
     reuse: bool = False
 
+    def reference(self, sample_id: str) -> str:
+        """Where the geometry of ``sample_id`` is, as the report names it: from the folder that holds the geometry folder, so it moves with them."""
+        return (Path(self.folder.name) / sample_id / FILENAME).as_posix()
+
     def write(self, sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings) -> Path:
         """The geometry of one sample from its rows so far (entities, instances, contacts) and the metrics' products (``stats``, ``skeletons``)."""
         destination = self.folder / sample.id / FILENAME

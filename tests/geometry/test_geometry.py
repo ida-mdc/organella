@@ -81,7 +81,8 @@ def written(tmp_path_factory):
 def test_object_row_names_geometry_file(written):
     report, _, folder = written
     path = report.filter(pl.col("row_type") == "object")["mesh_geometry_file"][0]
-    assert path.endswith("cell_a/" + FILENAME) and (folder / "meshes" / "cell_a" / FILENAME).samefile(path)
+    assert path == "meshes/cell_a/" + FILENAME      # relative: no folder of the machine that made it
+    assert (folder / path).is_file()
 
 
 def test_instance_kind_follows_shape(written):

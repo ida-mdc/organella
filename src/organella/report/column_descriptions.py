@@ -32,7 +32,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'The experimental group this object was imported as, from the -p path it was found under.'
         ),
         'mesh_geometry_file': (
-            "Where this object's meshes and skeletons were written. Null when the object produced no geometry."
+            "Where this object's meshes and skeletons were written, relative to the folder the geometry folder is in. Null when the object produced no geometry."
         ),
         'object_area': (
             'Area in µm² enclosed by the object mask.'
