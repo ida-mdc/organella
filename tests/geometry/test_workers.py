@@ -62,3 +62,10 @@ def test_levels_same_with_or_without_workers(tmp_path):
             workers.configure(0)
             workers.shutdown()
     assert made[0] == made[2]
+
+
+def test_pool_works_again_after_a_worker_died(pool):
+    workers.configure(1)
+    with pytest.raises(workers.WorkersFailed):
+        workers.run(_die)
+    assert workers.run(_double, 4) == 8     # not the broken pool again

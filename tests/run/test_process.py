@@ -91,3 +91,47 @@ def test_unopenable_sample_fails_alone(tmp_path, object_folder):
     (tmp_path / "empty").mkdir()
     nothing = process(FolderSource(tmp_path / "empty"), metrics(), ParquetSink(tmp_path / "none.parquet"), Settings())
     assert nothing and not (tmp_path / "none.parquet").exists()      # nothing to measure is a failure too
+
+
+def test_dead_mesh_workers_stop_the_run_instead_of_failing_every_sample():
+    from organella.core.source import SampleRef
+    from organella.geometry.workers import WorkersFailed
+
+    def die():
+        raise WorkersFailed("the meshing worker processes stopped")
+
+    class Source:
+        def samples(self):
+            return [SampleRef("a", die), SampleRef("b", die)]
+
+    with pytest.raises(WorkersFailed):
+        process(Source(), [], None, Settings())
+
+
+def test_a_misordered_metric_set_is_one_error_before_any_sample_is_opened():
+    from organella.core.source import SampleRef
+    opened = []
+
+    class Source:
+        def samples(self):
+            return [SampleRef("a", lambda: opened.append("a"))]
+
+    with pytest.raises(ValueError, match="needs"):
+        process(Source(), list(reversed(metrics())), None, Settings())
+    assert opened == []
+
+
+def test_a_failed_samples_traceback_is_written_to_the_failure_log(tmp_path):
+    from organella.core.source import SampleRef
+
+    def broken():
+        raise KeyError("no such thing")
+
+    class Source:
+        def samples(self):
+            return [SampleRef("a", broken)]
+
+    log = tmp_path / "run_failures.log"
+    failures = process(Source(), metrics(), None, Settings(), failure_log=log)
+    assert failures == {"a": "KeyError: 'no such thing'"}
+    assert "== a" in log.read_text() and "in broken" in log.read_text()

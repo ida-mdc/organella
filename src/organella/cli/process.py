@@ -73,12 +73,14 @@ def _mesh_workers(count: int | None, threads: int | None):
         workers.shutdown()
 
 
-def _finish(failures: dict[str, str], written: str | None = None) -> None:
+def _finish(failures: dict[str, str], written: str | None = None, log: Path | None = None) -> None:
     """One line for what was written, one line per failed object, and exit code 1 if any object failed."""
     if written:
         click.echo(written)
     for sample_id, reason in failures.items():
         click.echo(f"failed {sample_id}: {reason}", err=True)
+    if failures and log:
+        click.echo(f"tracebacks: {log}", err=True)
     raise SystemExit(1 if failures else 0)
 
 
@@ -128,5 +130,7 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     metrics = registry.metrics(without=("distances",) if options["no_instances"] or geometry_only else ())
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
         failures = process(samples, metrics, sink,
-                           settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume))
-    _finish(failures, f"Geometry in {meshes}/" if geometry_only else _summary(output, started, meshes if with_mesh else None))
+                           settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume),
+                           output.with_name(output.stem + "_failures.log"))
+    _finish(failures, f"Geometry in {meshes}/" if geometry_only else _summary(output, started, meshes if with_mesh else None),
+            output.with_name(output.stem + "_failures.log"))

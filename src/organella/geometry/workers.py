@@ -74,6 +74,10 @@ def run(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     try:
         return pool.submit(function, *args, **kwargs).result()
     except BrokenProcessPool as error:
+        with _lock:
+            if _pool is pool:     # a pool with a dead worker takes no more work; the next call starts a new one
+                _pool = None
+        pool.shutdown(wait=False, cancel_futures=True)
         raise WorkersFailed(f"the meshing worker processes stopped ({error}); rerun with --mesh-workers 0 to mesh in this process") from error
 
 
