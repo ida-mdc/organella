@@ -174,13 +174,30 @@ def test_instance_over_cap_is_meshed_coarser(tmp_path):
     np.testing.assert_allclose(coarse_high, whole_high, atol=0.25)
 
 
-def test_other_mesh_code_version_is_rewritten(tmp_path, monkeypatch):
-
+def test_geometry_made_by_other_code_is_rewritten(tmp_path, monkeypatch):
     settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     destination = tmp_path / "m" / "cell_a" / FILENAME
     stamps = []
-    for version in (writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION + 1):
-        monkeypatch.setattr(writer, "MESH_CODE_VERSION", version)
+    for digest in ("code-a", "code-a", "code-b"):
+        monkeypatch.setattr(writer, "code_digest", lambda digest=digest: digest)
         process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", True))
         stamps.append(destination.stat().st_mtime_ns)
     assert stamps[0] == stamps[1] and stamps[2] != stamps[1]
+
+
+def test_every_setting_is_in_the_geometry_fingerprint_unless_listed_as_not_geometry(monkeypatch):
+    import dataclasses
+    from organella.core.settings import Settings
+    assert writer.NOT_GEOMETRY <= {f.name for f in dataclasses.fields(Settings)}
+    sample = build_sample()
+    base = writer._fingerprint(sample, Settings())
+    changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "instances": False, "multires_min_vertices": 1, "keep_skeletons": True,
+               "contact_max": 0.9, "coarse_voxels": 5, "geometry_as": {"*": "mesh"}}
+    for name in {f.name for f in dataclasses.fields(Settings)} - writer.NOT_GEOMETRY:
+        value = changed.get(name)
+        if value is None:
+            current = getattr(Settings(), name)
+            value = (not current) if isinstance(current, bool) else (current or 0) + 1 if isinstance(current, (int, float)) or current is None else None
+        if value is None:
+            continue    # a set of names: covered by the ones above taking part
+        assert writer._fingerprint(sample, dataclasses.replace(Settings(), **{name: value})) != base, name

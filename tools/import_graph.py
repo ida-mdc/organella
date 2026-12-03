@@ -18,7 +18,7 @@ SOURCE = Path(__file__).resolve().parent.parent / "src"
 # Packages from the innermost out. A package may import itself and any package listed before its own group, never a
 # package of its own group or a later one. This is the rule DEVELOPING.md states.
 LAYERS = [
-    ["core", "progress"],
+    ["core", "progress", "code_version"],
     ["arrays"],
     ["plugins", "report"],
     ["cells", "geometry"],

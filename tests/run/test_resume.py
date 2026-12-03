@@ -90,3 +90,12 @@ def test_part_not_reused_if_sample_changed(tmp_path):
     other = Counting()
     run(tmp_path, Signed("voxel 0.2"), other, resume=True, name="s")
     assert other.seen == ["a", "b"]                                              # read another way: measured again
+
+
+def test_parts_made_by_other_code_are_not_reused(tmp_path, monkeypatch):
+    from organella.run import process as run_process
+    run(tmp_path, Source("a", "b"), Counting(fail_on={"b"}), resume=False)      # leaves a's part behind
+    monkeypatch.setattr(run_process, "code_digest", lambda: "another code")
+    again = Counting()
+    run(tmp_path, Source("a", "b"), again, resume=True)
+    assert again.seen == ["a", "b"]

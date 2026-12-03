@@ -65,7 +65,7 @@ examples/       the synthetic demo only; the public datasets, cluster scripts an
 
 Dependencies point inward, layer by layer:
 
-- `core` imports nothing of ours, and neither does `progress`.
+- `core` imports nothing of ours, and neither do `progress` and `code_version` (the digest of the measuring code that kept rows and geometry are matched against).
 - `arrays` imports those.
 - `plugins` and `report` import those.
 - `cells` and `geometry` import those.

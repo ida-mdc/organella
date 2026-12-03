@@ -9,6 +9,7 @@ from typing import Sequence
 
 import polars as pl
 
+from organella.code_version import code_digest
 from organella.core.contracts import Metric, SampleSource
 from organella.core.settings import Settings
 from organella.core.source import SampleRef
@@ -41,7 +42,7 @@ def process(
     tracebacks: list[str] = []
     seconds: dict[str, float] = {}
     started = time.time()
-    run_fingerprint = settings.fingerprint(geometry is not None, [m.NAME for m in metrics])
+    run_fingerprint = settings.fingerprint(geometry is not None, [m.NAME for m in metrics], code_digest())
     for ref in source.samples():
         began = time.time()
         # Kept rows are reused only if the sample's own files and the way they are read are unchanged too.

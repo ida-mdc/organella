@@ -7,12 +7,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
 import polars as pl
 
+from organella.code_version import code_digest
 from organella.arrays.windows import compute_in_batches
 from organella.core import Kind, RowType, Sample
 from organella.core.settings import Settings
@@ -26,9 +27,10 @@ log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
 SETTINGS_FILENAME = "settings.json"
-# Part of the geometry fingerprint. Bump it when a change to surfaces.py, tubes.py, fit.py or multires.py alters surfaces under the same settings.
-MESH_CODE_VERSION = 4
-
+# What a run is configured with that does not change the geometry; every other setting is part of its fingerprint, so a setting
+# added later counts until it is listed here.
+NOT_GEOMETRY = frozenset({"unit", "reach", "polarity_spread", "distance_histograms", "baseline_exclude", "histogram_bins",
+                          "instance_histogram_bins", "chunk_edge", "surface_batch"})
 
 @dataclass(frozen=True)
 class GeometryWriter:
@@ -91,16 +93,10 @@ class GeometryWriter:
 
 
 def _fingerprint(sample: Sample, settings: Settings) -> str:
-    """A digest of what the geometry depends on: anything not identical means meshing again."""
-    keys = ("mesh_smooth_sigma", "mesh_step_size", "mesh_target_reduction", "mesh_level", "mesh_max_vertices", "geometry_as",
-            "skeletons", "max_skeleton_voxels", "skeleton_scale", "skeleton_const_voxels", "skeleton_prune",
-            "contacts", "contact_max", "clip_to_object_mask", "coarse_voxels")
-    # These are left out while at their defaults, so geometry written before they were counted still matches a default run.
-    optional = ("multires_min_vertices", "multires_fragment_vertices", "instances", "polarity_spread")
-    keys += tuple(k for k in optional if getattr(settings, k) != getattr(type(settings), k))
-    plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in ((k, getattr(settings, k)) for k in keys)}
-    blob = json.dumps({**plain, "fit": [fit.MAX_EDGE_VOXELS, *fit.VOLUME_RANGE], "mesh_code": MESH_CODE_VERSION, "voxel": sample.voxel_size.size, "mask": sample.object_mask, "shape": sample.shape},
-                      sort_keys=True, default=str).encode()
+    """A digest of what the geometry depends on, the code that makes it included: anything not identical means meshing again."""
+    plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in asdict(settings).items() if k not in NOT_GEOMETRY}
+    blob = json.dumps({**plain, "fit": [fit.MAX_EDGE_VOXELS, *fit.VOLUME_RANGE], "code": code_digest(), "voxel": sample.voxel_size.size,
+                       "mask": sample.object_mask, "shape": sample.shape}, sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
 
 
