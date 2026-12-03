@@ -3,8 +3,6 @@
 //   cell, colour, metric, show (drawn structures), explode, gap (structure:µm, connected or not), focus (structure:label), chart (the chart shown in 3D) and chartAt.
 
 var URL_KEYS = ['group', 'only', 'plot', 'significance', 'structure', 'cell', 'colour', 'metric', 'show', 'explode', 'gap', 'focus', 'chart', 'chartAt'];
-// What these were called in links made before: read as the new name.
-var URL_OLD_KEYS = { by: 'group', style: 'plot', sig: 'significance', ent: 'structure', pin: 'chart', pinAt: 'chartAt' };
 var urlWrite = 0;
 var urlSceneDone = false;
 // The address as the report was opened with it: the viewer's part is applied once its geometry has arrived, and the address is rewritten before that.
@@ -15,7 +13,7 @@ function writeUrlState() {
   urlWrite = 0;
   if (!report.objects.length || document.getElementById('main-content').classList.contains('d-none')) return;
   var p = new URLSearchParams(window.location.search);
-  URL_KEYS.concat(Object.keys(URL_OLD_KEYS)).forEach(function(k){ p.delete(k); });
+  URL_KEYS.forEach(function(k){ p.delete(k); });
   var set = function(k, v){ if (v !== null && v !== undefined && v !== '') p.set(k, String(v)); };
   if (view.groupBy !== defaultGroupBy()) set('group', view.groupBy);
   set('only', view.only);
@@ -47,7 +45,6 @@ pageHooks.urlState = function() {
 /** The chart controls from the address, before the charts are drawn. */
 function applyUrlView() {
   var p = urlStart = new URLSearchParams(window.location.search);
-  Object.keys(URL_OLD_KEYS).forEach(function(old){ if (p.has(old) && !p.has(URL_OLD_KEYS[old])) p.set(URL_OLD_KEYS[old], p.get(old)); });
   var by = p.get('group'), groupBy = document.getElementById('plot-groupby');
   if (by && Array.from(groupBy.options).some(function(o){ return o.value === by; })) {
     view.groupBy = by;

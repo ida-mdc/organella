@@ -20,7 +20,7 @@ def run(*args):
 @pytest.fixture(scope="module")
 def processed(object_folder, tmp_path_factory):
     out = tmp_path_factory.mktemp("cmd") / "report.parquet"
-    result = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach-um", "0.4", "--contact-max", "0.5", "--object-noun", "cell",
+    result = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach", "0.4", "--contact-max", "0.5", "--object-noun", "cell",
                  "--skeletons", "mito", "--with-mesh", "--geometry-as", "mito=ellipsoid")
     assert result.exit_code == 0, result.output
     return out
@@ -54,7 +54,7 @@ def test_process_names_the_failed_object(tmp_path, object_folder, caplog):
 
 def test_process_prints_report_path_and_count(object_folder, tmp_path):
     out = tmp_path / "s.parquet"
-    result = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach-um", "0.4", "--contact-max", "0.5")
+    result = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach", "0.4", "--contact-max", "0.5")
     assert f"Report written to {out}: 1 object, " in result.output
 
 
@@ -98,7 +98,7 @@ def test_dry_run_fails_on_bad_object(tmp_path, object_folder):
     odd.mkdir(parents=True)
     tifffile.imwrite(odd / "o_a_mask.tif", np.ones((4, 4, 4), np.uint8))
     tifffile.imwrite(odd / "o_b_label.tif", np.ones((5, 4, 4), np.uint8))
-    result = CliRunner().invoke(main, ["dry-run", str(odd.parent), "--object-mask", "zzz", "--voxel-size-um", "0.1,0.1,0.1"])
+    result = CliRunner().invoke(main, ["dry-run", str(odd.parent), "--object-mask", "zzz", "--voxel-size", "0.1,0.1,0.1"])
     assert result.exit_code == 1 and "structures differ in shape" in result.output and "no object mask named 'zzz'" in result.output
     assert "2 problem(s) found" in result.output
 
@@ -113,7 +113,7 @@ def test_threads_caps_dask_workers(object_folder, tmp_path, monkeypatch):
     seen = []
     real = dask.config.set
     monkeypatch.setattr("organella.cli.process.dask.config.set", lambda *a, **k: (seen.append(k), real(*a, **k))[1])
-    assert run("process", object_folder.parent, "-o", tmp_path / "t.parquet", "--object-mask", "cell", "--threads", "2", "--reach-um", "0.4", "--contact-max", "0.5").exit_code == 0
+    assert run("process", object_folder.parent, "-o", tmp_path / "t.parquet", "--object-mask", "cell", "--threads", "2", "--reach", "0.4", "--contact-max", "0.5").exit_code == 0
     assert {"num_workers": 2} in seen
 
 
@@ -126,8 +126,8 @@ def refused(*args, says):
 
 
 def test_voxel_size_must_be_numbers(object_folder, tmp_path):
-    refused("dry-run", object_folder.parent, "--voxel-size-um", "0.1,abc,0.1", says="--voxel-size: expected positive numbers")
-    refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--voxel-size-um", "0,0.1,0.1", says="got '0,0.1,0.1'")
+    refused("dry-run", object_folder.parent, "--voxel-size", "0.1,abc,0.1", says="--voxel-size: expected positive numbers")
+    refused("process", object_folder.parent, "-o", tmp_path / "r.parquet", "--voxel-size", "0,0.1,0.1", says="got '0,0.1,0.1'")
 
 
 def test_sigma_must_be_numbers(object_folder, tmp_path):
@@ -185,7 +185,7 @@ def test_label_map_without_entity_counts_labels(tmp_path):
         tifffile.imwrite(folder / f"x_{name}.tif", labels, resolution=(10, 10), metadata={"spacing": 0.1, "unit": "um"})
     tifffile.imwrite(folder / "x_m_mask.tif", (labels > 0).astype(np.uint8))
     (tmp_path / "map.json").write_text('{"1": "liver"}')
-    result = CliRunner().invoke(main, ["process", str(folder.parent), "-o", str(tmp_path / "r.parquet"), "--voxel-size-um", "0.1,0.1,0.1", "--reach", "1", "--contact-max", "0.5",
+    result = CliRunner().invoke(main, ["process", str(folder.parent), "-o", str(tmp_path / "r.parquet"), "--voxel-size", "0.1,0.1,0.1", "--reach", "1", "--contact-max", "0.5",
                                        "--label-map", str(tmp_path / "map.json")])
     assert "there are 2 labelled structures (x_a, x_b)" in result.output and "Traceback" not in result.output
 

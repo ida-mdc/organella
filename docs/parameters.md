@@ -11,7 +11,7 @@
 | `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. |
 | `--description TEXT` | Text shown at the top of the report: what the data is, who made it, how to cite it. |
 | `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. |
-| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it. The files' own value is used when left out. Also accepted as `--voxel-size-um`. |
+| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it. The files' own value is used when left out. |
 | `--unit TEXT` | What `--voxel-size` is measured in, as plain text: `um` (the default), `nm`, `mm`. The whole report is in it: lengths, areas as its square, volumes as its cube. Nothing is converted. Needs `--voxel-size`. |
 | `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. |
 | `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. |
@@ -50,8 +50,8 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 |  |  |
 | --- | --- |
 | `--chunk-edge N` | Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Default 128. |
-| `--reach D` | How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far, and a Zarr or N5 volume is read in blocks that overlap by this much. Without it distances are exact however far they are and the whole object is one block, which needs memory for the whole volume. Also accepted as `--reach-um`. |
-| `--contact-max T` | Required when an object has labelled structures, unless `--no-contacts`. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. Gaps up to it are recorded, and the report page groups instances by any gap below it. Also accepted as `--contact-max-um`. |
+| `--reach D` | How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far, and a Zarr or N5 volume is read in blocks that overlap by this much. Without it distances are exact however far they are and the whole object is one block, which needs memory for the whole volume. |
+| `--contact-max T` | Required when an object has labelled structures, unless `--no-contacts`. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. Gaps up to it are recorded, and the report page groups instances by any gap below it. |
 | `--cache-gb G` | Memory kept for chunks of a Zarr or N5 store already read, in GB. More means fewer repeated reads. Default 2. |
 
 ## The run

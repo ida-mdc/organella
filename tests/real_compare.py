@@ -14,11 +14,11 @@ DATA = Path(__file__).parent / "data"
 # ``<group>-<folder>`` id the current code gives to a sample inside a group.
 RUNS = {
     "3d": dict(folder="platelet3d", groups=["train", "eval"], ids={"crop_a": "train-crop_a", "crop_b": "eval-crop_b"},
-               options=["--skeletons", "vessel,mito", "--voxel-size-um", "0.04,0.01,0.01", "--distance-histograms"]),
+               options=["--skeletons", "vessel,mito", "--voxel-size", "0.04,0.01,0.01", "--distance-histograms"]),
     "2d": dict(folder="platelet2d", groups=["z20", "z35"], ids={"slice20_02": "z20-slice20_02", "slice35_05": "z35-slice35_05"},
-               options=["--skeletons", "canalicular_vessel", "--voxel-size-um", "0.01,0.01"]),
+               options=["--skeletons", "canalicular_vessel", "--voxel-size", "0.01,0.01"]),
 }
-COMMON = ["--with-mesh", "--object-mask", "cell", "--reach-um", "0.3", "--contact-max", "0.5", "--polarity-spread"]
+COMMON = ["--with-mesh", "--object-mask", "cell", "--reach", "0.3", "--contact-max", "0.5", "--polarity-spread"]
 
 # Columns that differ from run to run by construction: the absolute path of the geometry file (a temporary folder).
 IGNORED = ("mesh_geometry_file",)

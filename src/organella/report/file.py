@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
@@ -20,29 +19,6 @@ NOUN_KEY = FOOTER + "object_noun"
 STATS_KEY = FOOTER + "processing_stats"
 REACH_KEY = FOOTER + "reach"
 UNIT_KEY = FOOTER + "unit"
-
-
-# Columns written before the unit was a footer field of its own, with the unit in their name (volume_um3, distance_um, ...).
-# ``upgraded_name`` gives the name they have now; a report or geometry file made before has them renamed by ``upgraded``.
-UNIT_NAMED = frozenset("""area_um2 baseline_hist_max_um baseline_hist_min_um baseline_mean_um baseline_median_um contact_gap_um distance_end_max_um
-distance_end_min_um distance_hist_max_um distance_hist_min_um distance_mean_um distance_um length_um gap_um perimeter_um polar_depth_um
-polar_dist_um segmented_area_um2 segmented_volume_um3 surface_area_um2 total_area_um2 total_volume_um3 volume_um3 object_area_um2
-object_volume_um3 object_center_x_um object_center_y_um object_center_z_um distance_to_closest_same_type_um
-centroid_x_um centroid_y_um centroid_z_um""".split())
-
-
-def upgraded_name(column: str) -> str:
-    """The column's name without the unit, whether or not it is a column of the instance rows (``instance_volume_um3``)."""
-    bare = column.removeprefix("instance_")
-    return re.sub(r"_um[23]?$", "", column) if bare in UNIT_NAMED else column
-
-
-def upgraded(rows: pl.DataFrame, footer: dict[str, str]) -> tuple[pl.DataFrame, dict[str, str]]:
-    """A report written before the unit was a footer field: its columns renamed, ``organella_reach_um`` as ``organella_reach``,
-    and ``organella_unit`` set to um, which is what every such report is in."""
-    renamed = {c: upgraded_name(c) for c in rows.columns if upgraded_name(c) != c}
-    moved = {(REACH_KEY if k == FOOTER + "reach_um" else k): v for k, v in footer.items()}
-    return rows.rename(renamed), {**moved, UNIT_KEY: moved.get(UNIT_KEY, "um")}
 
 
 def read_report(path: Path) -> tuple[pl.DataFrame, dict[str, str]]:

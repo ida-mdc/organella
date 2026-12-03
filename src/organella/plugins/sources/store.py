@@ -5,7 +5,7 @@
      "masks": {"cell": "cell_mask.tif"}, "object_mask": "cell"}
 
 ``scale`` names the resolution level under every array. ``masks`` are files beside the manifest, already cut to the crop.
-A list of names instead marks entities of the store as masks. ``voxel_size_um`` is read from the arrays' ``transform`` if omitted.
+A list of names instead marks entities of the store as masks. ``voxel_size`` (with ``unit``, default um) is read from the arrays' ``transform`` if omitted.
 """
 from __future__ import annotations
 
@@ -107,8 +107,8 @@ class StoreSource:
 
     @staticmethod
     def _voxel_size(spec: dict, arrays: dict[str, str]) -> VoxelSize:
-        if "voxel_size" in spec or "voxel_size_um" in spec:     # the second is the name before the unit became a field
-            return VoxelSize(tuple(spec.get("voxel_size") or spec["voxel_size_um"]), spec.get("unit", "um"))
+        if "voxel_size" in spec:
+            return VoxelSize(tuple(spec["voxel_size"]), spec.get("unit", "um"))
         found = voxel_size_from_store(spec["store"], next(iter(arrays.values())))
         if found is None:
             raise ValueError("no voxel_size in the manifest and no transform on the arrays")

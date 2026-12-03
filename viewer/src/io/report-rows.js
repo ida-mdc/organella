@@ -54,10 +54,9 @@ function checkReadable(rows, label) {
     throw new Error(label + ' has no row_type column, so it is not an Organella report. Produce one '
       + 'with: organella process <folder> -o report.parquet --object-mask NAME');
   }
-  // Before the unit was a footer field the columns carried it (volume_um3, distance_um).
+  // The unit is a footer field; a column that carries it (volume_um3) comes from a version this page does not read.
   if (cols.some(function(c){ return /_um[23]?$/.test(c); })) {
-    throw new Error(label + ' was made by an older version of Organella: its columns carry the unit in their names. '
-      + 'Bring it up to date with: organella edit REPORT --upgrade');
+    throw new Error(label + ' was made by an older version of Organella, which this page does not read. Measure it again with: organella process');
   }
 }
 

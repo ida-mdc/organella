@@ -51,7 +51,7 @@ src/organella/
                    sizes, surface, elongation, position, skeletons, polarity, contacts, depth, distances
     sources/       folder, store             the two kinds of source
                    readers, label_map, voxel_size, store_metadata, cell_mask, survey    reading images and stores, and what a batch holds
-  report/       the report file: file (read, write, merge), footer, sink, upgrade, and the text of every column (column_descriptions)
+  report/       the report file: file (read, write, merge), footer, sink, and the text of every column (column_descriptions)
   geometry/     the geometry file and what goes in it: surfaces, levels of detail, tilesets, payloads, writer, the meshing workers
   cells/        cutting the cells of a volume apart (derive) and writing them as object folders (cut, folders)
   run/          process (the run), prepare, measure (the metrics of one sample), parts (resume)

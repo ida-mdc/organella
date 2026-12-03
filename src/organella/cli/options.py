@@ -86,7 +86,6 @@ source_options = _group(
     click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
     click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre."),
     click.option("--voxel-size", callback=parse_voxel_size, help="Voxel size (Z,Y,X, or Y,X for a plane), in --unit, for images that do not store it. The files' own value is used when left out."),
-    click.option("--voxel-size-um", "voxel_size_old", callback=parse_voxel_size, hidden=True),   # the name before the unit became an option
     click.option("--unit", help="What --voxel-size is measured in, as plain text: um (the default), nm, mm. The whole report is in it: lengths, areas as its square, volumes as its cube. Needs --voxel-size."),
     click.option("--entities", callback=_names, help="Measure only these structures, e.g. mito,er. The object mask is always included."),
     click.option("--label-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
@@ -98,7 +97,6 @@ source_options = _group(
 
 distance_options = _group(
     click.option("--reach", type=float, help="How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far, and the object is read in blocks that overlap by this much. Without it distances are exact however far they are, and the whole object is one block: that needs memory for the whole volume."),
-    click.option("--reach-um", "reach_old", type=float, hidden=True),
 )
 
 measure_options = _group(
@@ -112,7 +110,6 @@ measure_options = _group(
     click.option("--contact-max", type=float,
                  help="Required unless --no-contacts. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. "
                       "Gaps up to it are recorded, and the report page groups instances by any gap below it."),
-    click.option("--contact-max-um", "contact_max_old", type=float, hidden=True),
     click.option("--skeletons", callback=_names, help="Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for."),
     click.option("--max-skeleton-voxels", hidden=True, default=Settings.max_skeleton_voxels, show_default=True, help="Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time."),
     click.option("--skeleton-scale", hidden=True, default=SkeletonParams.scale, show_default=True, help="Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches."),
@@ -154,8 +151,8 @@ report_options = _group(
 
 
 def voxel_size_of(o: dict) -> tuple[float, ...] | None:
-    """``--voxel-size``, or its old name ``--voxel-size-um``; --unit only says what a given size is in, so it needs one."""
-    size = o["voxel_size"] or o["voxel_size_old"]
+    """``--voxel-size``; --unit only says what a given size is in, so it needs one."""
+    size = o["voxel_size"]
     if o["unit"] and not size:
         raise UserError("--unit says what --voxel-size is measured in: give --voxel-size too. Without it the voxel size is read from the files, in um.")
     return size
@@ -174,8 +171,8 @@ def source_from(path: Path, o: dict):
 
 
 def contact_max_given(o: dict) -> float | None:
-    """The contact distance the command line gave, under either of its names; None for neither."""
-    return o["contact_max_old"] if o.get("contact_max_old") is not None else o.get("contact_max")
+    """The contact distance the command line gave; None for none."""
+    return o.get("contact_max")
 
 
 def settings_from(o: dict, *, geometry: bool) -> Settings:
@@ -185,7 +182,7 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
     defaults = Settings()
     return Settings(
         unit=o["unit"] or defaults.unit,
-        reach=o["reach_old"] if o.get("reach_old") is not None else o.get("reach"),
+        reach=o.get("reach"),
         instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
         contacts=not o["no_contacts"],
         min_voxels=o["min_voxels"],

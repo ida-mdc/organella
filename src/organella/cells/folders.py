@@ -15,7 +15,7 @@ def box_string(window: tuple[slice, ...]) -> str:
 
 
 def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, source: str | None, entities: dict, object_name: str,
-                      derived_from: dict, voxel_size_um: tuple[float, ...] | None = None) -> Path:
+                      derived_from: dict, voxel_size: tuple[float, ...] | None = None) -> Path:
     """A folder ``organella process`` reads: a manifest naming the store and the cell's window, and the cell's mask."""
     folder.mkdir(parents=True, exist_ok=True)
     mask_file = f"{object_name}_mask.npz"
@@ -30,7 +30,7 @@ def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, sourc
     }
     if source:                          # recorded, never read
         manifest["source"] = source
-    if voxel_size_um is not None:      # for arrays whose store records no voxel size of its own
-        manifest["voxel_size_um"] = list(voxel_size_um)
+    if voxel_size is not None:      # for arrays whose store records no voxel size of its own, in µm
+        manifest["voxel_size"], manifest["unit"] = list(voxel_size), "um"
     (folder / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
     return folder

@@ -6,7 +6,7 @@
     "--colors",
     "--colours",
     "--contact-max",
-    "--contact-max-um",
+    "--contact-max",
     "--description",
     "--distance-histograms",
     "--entities",
@@ -34,7 +34,7 @@
     "--paths",
     "--polarity-spread",
     "--reach",
-    "--reach-um",
+    "--reach",
     "--resume",
     "--reuse-geometry",
     "--scheduler",
@@ -45,7 +45,7 @@
     "--threads",
     "--unit",
     "--voxel-size",
-    "--voxel-size-um",
+    "--voxel-size",
     "--with-mesh"
   ],
   "cells": [

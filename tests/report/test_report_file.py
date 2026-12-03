@@ -116,21 +116,6 @@ def test_merge_refuses_duplicates_and_nothing(written, tmp_path):
         merge_reports([], tmp_path / "y.parquet")
 
 
-def test_a_report_with_the_unit_in_its_column_names_is_upgraded(written, tmp_path):
-    from organella.report.file import FOOTER, read_report, write_report
-    from organella.report.upgrade import upgrade
-    rows, footer = read_report(written)
-    old = rows.rename({"volume": "volume_um3", "instance_volume": "instance_volume_um3", "distance": "distance_um"})
-    old_footer = {k: v for k, v in footer.items() if k != FOOTER + "unit"}
-    old_footer[FOOTER + "reach_um"] = old_footer.pop(FOOTER + "reach")
-    path = tmp_path / "old.parquet"
-    write_report(old, path, old_footer)
-    assert "up to date" not in upgrade(path)
-    new_rows, new_footer = read_report(path)
-    assert new_rows.columns == rows.columns and new_footer[FOOTER + "unit"] == "um" and FOOTER + "reach_um" not in new_footer
-    assert "up to date" in upgrade(path)
-
-
 def test_descriptions_read_in_the_reports_unit():
     from organella.report.column_descriptions import descriptions_for
     assert "µm³" in descriptions_for(["volume"], unit="um")["volume"]

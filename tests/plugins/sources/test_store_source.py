@@ -25,7 +25,7 @@ def test_a_store_manifest_opens_a_cropped_sample(tmp_path):
     root.create_array("labels/cell", data=(data > 0).astype(np.uint8), chunks=(4, 4, 4))
     manifest = tmp_path / "cell_a.json"
     manifest.write_text(json.dumps({
-        "store": str(tmp_path / "cell.zarr"), "voxel_size_um": [0.1, 0.1, 0.1], "crop": "2:6,0:8,0:4",
+        "store": str(tmp_path / "cell.zarr"), "voxel_size": [0.1, 0.1, 0.1], "crop": "2:6,0:8,0:4",
         "entities": {"mito": "labels/mito", "cell": "labels/cell"}, "masks": ["cell"],
     }))
     (ref,) = StoreSource(manifest, object_mask="cell").samples()
@@ -39,13 +39,13 @@ def test_manifest_group_is_the_samples_group(tmp_path):
     root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
     root.create_array("cell", data=np.ones((4, 4, 4), np.uint8), chunks=(4, 4, 4))
     manifest = tmp_path / "cell_a.json"
-    manifest.write_text(json.dumps({"store": str(tmp_path / "cell.zarr"), "voxel_size_um": [0.1, 0.1, 0.1],
+    manifest.write_text(json.dumps({"store": str(tmp_path / "cell.zarr"), "voxel_size": [0.1, 0.1, 0.1],
                                     "entities": {"cell": "cell"}, "masks": ["cell"], "group": "lean"}))
     (ref,) = StoreSource(manifest, object_mask="cell").samples()
     assert ref.open().group == "lean"
 
 
-def test_older_manifest_form_opens(tmp_path):
+def test_manifest_with_mask_files_reads_voxel_size_from_the_arrays(tmp_path):
     root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
     labels = np.zeros((6, 8, 8), np.uint16)
     labels[1:3, 2:4, 2:4] = 4
@@ -98,7 +98,7 @@ def test_n5_manifest_clips_right_axes(tmp_path):
     mask[:, :, 2:] = 1                        # x from 2 on: 2 of the 4 labelled columns are inside
     tifffile.imwrite(folder / "cell_mask.tif", mask)
     (folder / "source.json").write_text(json.dumps({
-        "store": str(tmp_path / "cell.n5"), "voxel_size_um": [1, 1, 1],
+        "store": str(tmp_path / "cell.n5"), "voxel_size": [1, 1, 1],
         "entities": {"mito": {"array": "labels/mito", "kind": "label"}},
         "masks": {"cell": "cell_mask.tif"}, "object_mask": "cell"}))
     (ref,) = open_source(tmp_path / "cells").samples()
@@ -128,7 +128,7 @@ def test_crop_accepts_open_ends(tmp_path):
     root.create_array("a", data=np.ones((8, 8, 8), np.uint8), chunks=(4, 4, 4))
     def sample(crop):
         manifest = tmp_path / "m.json"
-        manifest.write_text(json.dumps({"store": str(tmp_path / "c.zarr"), "voxel_size_um": [1, 1, 1],
+        manifest.write_text(json.dumps({"store": str(tmp_path / "c.zarr"), "voxel_size": [1, 1, 1],
                                         "crop": crop, "entities": {"a": "a"}}))
         (ref,) = StoreSource(manifest).samples()
         return ref.open()
