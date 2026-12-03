@@ -12,7 +12,7 @@ from dask.delayed import Delayed
 from organella.core.settings import Settings
 from organella.core import Sample, Structure
 from organella.geometry.fit import ellipsoid_fits, tube_fits
-from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
+from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload, Floats
 from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma
 from organella.geometry.tubes import fitted_tube
 from organella.arrays.chunks import windowed
@@ -71,7 +71,8 @@ def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxe
         if tube and (not check or tube_fits(binary, at, spacing, *line)):
             return "tube", tube, []
     if len(voxel_edge) == 2:
-        mesh, coarser = generate_outline(binary, origin / step, spacing), []
+        coarser: list = []
+        mesh = generate_outline(binary, origin / step, spacing)
     else:
         mesh, coarser = generate_mesh_levels(
             binary, origin / step, spacing, step_size=settings.mesh_step_size, smooth_sigma=sigma,
@@ -115,11 +116,12 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
                                                                  skeleton.branches if skeleton is not None else None, has_skeleton,
                                                                  found.get("volume")))
         surface, centre_line = b"", None
+        drawn = skeleton if has_skeleton else None      # the skeleton, only where it has vertices
         if kind == "ellipsoid":
             covariance = np.array([[stats[f"v{min(i, j)}{max(i, j)}"][r] for j in range(ndim)] for i in range(ndim)])
             surface = ellipsoid_of(covariance, np.array([stats[f"c{i}"][r] for i in range(ndim)]), voxel, int(stats["count"][r]))
-        elif kind == "tube" and has_skeleton and skeleton.radii is not None and len(skeleton.edges):
-            centre_line = (np.asarray(skeleton.vertices, float), np.asarray(skeleton.edges), np.asarray(skeleton.radii, float))
+        elif kind == "tube" and drawn is not None and drawn.radii is not None and len(drawn.edges):
+            centre_line = (np.asarray(drawn.vertices, float), np.asarray(drawn.edges), np.asarray(drawn.radii, float))
         if (kind == "ellipsoid" and not surface) or (kind == "tube" and centre_line is None):
             kind = "mesh"   # no finite moments or centre line
         # A chosen ellipsoid is checked against the voxels; one asked for by name is not. A tube is made from the voxels
@@ -128,7 +130,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         row = {**{k: v for k, v in found.items() if k in CARRIED or k in SHAPE[ndim]},
                "entity_name": structure.name, "entity_kind": "label", "row_type": "instance", "label_id": label,
                "spatial_dims": ndim, "surface_kind": kind, "surface": b"" if to_verify else surface, "outline": b"",
-               "skeleton": skeleton_payload(skeleton.vertices, skeleton.edges) if has_skeleton else b""}
+               "skeleton": skeleton_payload(drawn.vertices, drawn.edges) if drawn is not None else b""}
         rows.append(row)
         if kind in ("mesh", "tube") or to_verify:
             voxels = float(np.prod(high - low + 1))

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Sequence
+from typing import TypeGuard
 
 import edt
 import numpy as np
@@ -20,7 +20,7 @@ from skimage.measure import find_contours, marching_cubes
 from organella.geometry import levels
 from organella.geometry.fit import enclosed_volume
 from organella.geometry.levels import DECIMATION_AGGRESSION, MAX_PIECES_GROWTH, MIN_FACES_TO_SIMPLIFY, PIECES_SLACK, decimated, pieces
-from organella.geometry.payloads import quantised_payload
+from organella.geometry.payloads import quantised_payload, Floats
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ _MESHING_ERRORS = (ValueError, RuntimeError)
 def choose_surface(sphericity: float | None, aspect: float | None, branches: float | None, has_skeleton: bool,
                    volume_um3: float | None) -> str:
     """Which kind of surface to store for one instance. A missing metric gives a mesh."""
-    def known(value) -> bool:
+    def known(value) -> TypeGuard[float]:
         return value is not None and not (isinstance(value, float) and math.isnan(value))
 
     if known(aspect) and aspect < ASPECT_FLOOR:
@@ -70,7 +70,7 @@ def sigma_for_shape(sphericity: float, fill_ratio: float, sigma_min: float = 0.3
     return sigma_min + (sigma_max - sigma_min) * blob
 
 
-def instance_sigma(option: float | Sequence[float], sphericity: float, fill_ratio: float):
+def instance_sigma(option: float | Floats, sphericity: float, fill_ratio: float):
     """The option's smoothing for one instance, shape-scaled: a number, or one per axis. 0 is no smoothing."""
     def one(value: float) -> float:
         return 0.0 if value <= 0 else sigma_for_shape(sphericity, fill_ratio, sigma_max=value * 2)
@@ -78,7 +78,7 @@ def instance_sigma(option: float | Sequence[float], sphericity: float, fill_rati
     return one(float(option)) if isinstance(option, (int, float)) else tuple(one(float(v)) for v in option)
 
 
-def _distance_to_background(mask: np.ndarray, spacing: Sequence[float]) -> np.ndarray:
+def _distance_to_background(mask: np.ndarray, spacing: Floats) -> np.ndarray:
     """µm from every True voxel of ``mask`` to the nearest False one, float32."""
     return edt.edt(np.ascontiguousarray(mask), anisotropy=tuple(float(v) for v in spacing), black_border=False)
 
@@ -107,7 +107,7 @@ class _SurfaceField:
     """The field a mask is meshed from: inside minus outside distance at the voxel boundary, smoothed, with where its voxels
     sit in space, and the level that keeps the mask's voxel count."""
 
-    def __init__(self, binary: np.ndarray, origin_zyx: Sequence[int], voxel_edge: Sequence[float], smooth_sigma: float | Sequence[float],
+    def __init__(self, binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, smooth_sigma: float | Floats,
                  step_size: int, level: float | None) -> None:
         self.spacing = tuple(float(v) for v in voxel_edge)
         self.finest, coarsest = min(self.spacing), max(self.spacing)
@@ -211,7 +211,8 @@ def _coarser_meshes(field: _SurfaceField, finest: tuple[np.ndarray, np.ndarray],
     """Up to ``count`` meshes, each sampled on a grid twice as wide as the one before, until one has ``coarsest_vertices`` or fewer."""
     xyz, faces = finest
     finest_pieces = pieces(xyz, faces)
-    levels, previous, stride = [], len(xyz), step
+    levels: list[tuple[np.ndarray, np.ndarray]] = []
+    previous, stride = len(xyz), step
     while len(levels) < count and previous > coarsest_vertices and field.room_for(stride, 8):
         stride *= 2
         try:
@@ -230,8 +231,8 @@ def _coarser_meshes(field: _SurfaceField, finest: tuple[np.ndarray, np.ndarray],
     return levels
 
 
-def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_edge: Sequence[float], step_size: int = 1,
-                         smooth_sigma: float | Sequence[float] = 0.7, target_reduction: float = 0.8,
+def generate_mesh_levels(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, step_size: int = 1,
+                         smooth_sigma: float | Floats = 0.7, target_reduction: float = 0.8,
                          level: float | None = None, max_vertices: int = 0, coarser: int = 0,
                          coarsest_vertices: int = levels.COARSEST_VERTICES, min_vertices: int = levels.MIN_VERTICES) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
     """Mesh a (Z, Y, X) mask by marching cubes on a signed distance field.
@@ -257,7 +258,7 @@ def generate_mesh_levels(binary: np.ndarray, origin_zyx: Sequence[int], voxel_ed
     return payload, _coarser_meshes(field, (xyz, faces), step, coarser, coarsest_vertices)
 
 
-def generate_outline(binary: np.ndarray, origin_yx: Sequence[int], voxel_edge: Sequence[float]) -> bytes:
+def generate_outline(binary: np.ndarray, origin_yx: Floats, voxel_edge: Floats) -> bytes:
     """Trace a (Y, X) mask's boundary as closed line loops, in the skeleton payload with z at 0. Holes are loops."""
     if binary.sum() < 1:
         return b""

@@ -39,8 +39,8 @@ def dry_run_command(input: Path, groups, object_mask: str | None, voxel_size) ->
             click.echo(f"  {title:7s} {_list(entry.names(kind), object_mask)}")
         if entry.names(None):
             click.echo(f"  auto    {_list(entry.names(None), object_mask)}   [label or mask, decided from content]")
-        for name, (kind, _, _) in entry.entities.items():
-            key = f"{kind.value if kind else 'auto'}:{name}"
+        for name, (declared, _, _) in entry.entities.items():
+            key = f"{declared.value if declared else 'auto'}:{name}"
             presence[key] = presence.get(key, 0) + 1
         for warning in entry.warnings:
             click.echo(f"  warn    {warning}")

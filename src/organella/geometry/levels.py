@@ -8,6 +8,7 @@ Fragments of different levels do not meet exactly; there are cracks between them
 from __future__ import annotations
 
 import threading
+from typing import Any
 from dataclasses import dataclass, field
 
 import fast_simplification
@@ -66,7 +67,7 @@ _DECIMATION_LOCK = threading.Lock()
 
 @dataclass
 class Fragment:
-    cell: tuple[int, int, int]
+    cell: tuple[int, ...]
     tile: bytes               # the glb
     vertices: int
     triangles: int
@@ -75,7 +76,7 @@ class Fragment:
 @dataclass
 class Level:
     error_phys: float
-    origin: tuple[float, float, float]
+    origin: tuple[float, ...]
     cell_edge: tuple[float, float, float]
     fragments: list[Fragment] = field(default_factory=list)
     merged: bool = False        # made by merged_levels, not from the instances' own ladders
@@ -352,7 +353,7 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
     each level has the error of the one before plus how far the finer is from it."""
     out: list[Level] = []
     current = (np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.int64))
-    state = {"error": error_phys, "previous": np.asarray(below_xyz, dtype=np.float32)}
+    state: dict[str, Any] = {"error": error_phys, "previous": np.asarray(below_xyz, dtype=np.float32)}
 
     def add(mesh_xyz: np.ndarray, mesh_faces: np.ndarray) -> None:
         state["error"] += deviation(state["previous"], mesh_xyz, mesh_faces)
@@ -406,6 +407,6 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
         ids = np.repeat(np.arange(len(meshes), dtype=np.uint32), counts)
         levels.append(_fragments(xyz, faces, origin, side * 2 ** k, ids, error))
         last = meshes
-    if len(instances) > 1 and last is not None:
+    if len(instances) > 1 and last is not None and origin is not None:
         levels += merged_levels(last, origin, side, len(levels), levels[-1].error_phys)
     return levels

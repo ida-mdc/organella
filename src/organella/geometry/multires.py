@@ -85,7 +85,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
         width = max(1, workers.pool_size())
         with ThreadPoolExecutor(width) as threads:
             for members in groups.values():
-                made = []
+                made: list[tuple[dict, tuple]] = []
                 for start in range(0, len(members), 2 * width):
                     window = members[start:start + 2 * width]
                     stored_limit = MASK_STORED_VERTICES if is_mask(window[0]) else 0
@@ -99,7 +99,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                 if len(kept) == 1:         # a mask, or one instance alone: its levels end where the volume's grids do, which can be big
                     below = kept[0][1][min(len(levels), len(kept[0][1])) - 1][0]
                     levels += simplified_levels(*kept[0][2], np.array(levels[0].origin), levels[0].cell_edge[0], len(levels), levels[-1].error_phys,
-                                                below, len(below))
+                                                below, len(below))  # type: ignore[call-arg]
                 store_levels([row for row, _, _ in kept], [sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
                 for row, _, (coarse_xyz, coarse_faces) in kept:
                     row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
@@ -114,7 +114,7 @@ _TILE = re.compile(r"^(\d+)_(-?\d+)_(-?\d+)_(-?\d+)\.glb$")
 
 def _read_tree(files: dict[str, bytes], described: dict) -> tuple[dict, dict, dict]:
     """The tiles of a tileset by level: their cells, each level's error, and each tile's box."""
-    cells: dict[int, list[tuple[int, int, int]]] = {}
+    cells: dict[int, list[tuple[int, ...]]] = {}
     for file in files:
         found = _TILE.match(file)
         if found:
@@ -124,6 +124,8 @@ def _read_tree(files: dict[str, bytes], described: dict) -> tuple[dict, dict, di
     while stack:
         node = stack.pop()
         found = _TILE.match(node["content"]["uri"])
+        if found is None:
+            raise ValueError(f"the tileset names a tile {node['content']['uri']!r}, which is not level_x_y_z.glb")
         errors[int(found[1])] = node["geometricError"]
         boxes[(int(found[1]), tuple(int(v) for v in found.groups()[1:]))] = node["boundingVolume"]["box"]
         stack += node.get("children", [])

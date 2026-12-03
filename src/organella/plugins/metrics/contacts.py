@@ -36,12 +36,14 @@ class Contacts:
         if settings.contact_max is None and sample.labelled():
             raise ValueError(f"{sample.id}: has labelled structures ({', '.join(s.name for s in sample.labelled())}), so --contact-max is required: "
                              "the largest gap between two instances of one structure that still counts as touching, in the unit of the report. --no-contacts skips contacts.")
+        contact_max = settings.contact_max
         tables = []
         for s in sample.labelled():
             stats = found["stats"][s.name]
             if stats.height < 2:
                 continue
-            frames = over_instances(s.data, stats, lambda data, low, high, label: lazy_gaps(data, low, high, label, sample.voxel_size, settings.contact_max),
+            assert contact_max is not None      # refused above when there are labelled structures
+            frames = over_instances(s.data, stats, lambda data, low, high, label: lazy_gaps(data, low, high, label, sample.voxel_size, contact_max),
                                     settings.surface_batch)
             tables.append(merged(frames, s.name))
         pairs = pl.concat(tables) if tables else merged([], "")

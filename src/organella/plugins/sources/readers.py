@@ -7,12 +7,14 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import dask.array as da
+import numpy as np
 import SimpleITK as sitk
 import tensorstore as ts
 import tifffile
 import zarr
 from obstore.exceptions import GenericError
 from obstore.store import HTTPStore
+from zarr.abc.store import Store
 from zarr.errors import GroupNotFoundError
 
 from organella.core.settings import DEFAULT_CHUNK_EDGE
@@ -70,6 +72,7 @@ def cache_context(cache_bytes: int = DEFAULT_CACHE_BYTES) -> ts.Context:
 
 def open_tiff(path: Path, chunks: int = DEFAULT_CHUNK_EDGE) -> da.Array:
     """Read lazily by the operating system when the file allows it, else whole: a compressed TIFF cannot be sliced."""
+    pixels: np.ndarray
     try:
         pixels = tifffile.memmap(path, mode="r")
     except ValueError:
@@ -122,7 +125,7 @@ def open_store_array(url: str, array_path: str, context: ts.Context | None = Non
         if any(r.stop <= r.start for r in resolved):
             raise ValueError(f"the crop {window} is empty in '{array_path}' of {url}, whose shape is {tuple(store.shape)}")
         store = store[resolved].translate_to[0]
-    return da.from_array(_Readable(store), chunks=chunks or tuple(store.chunk_layout.read_chunk.shape), asarray=False)
+    return da.from_array(_Readable(store), chunks=chunks or tuple(store.chunk_layout.read_chunk.shape or ()) or "auto", asarray=False)
 
 
 def _open_with_zarr(url: str, array_path: str) -> da.Array:
@@ -130,6 +133,7 @@ def _open_with_zarr(url: str, array_path: str) -> da.Array:
 
     The driver rejects metadata it does not know, such as a ``checksum`` on a zstd compressor."""
     where = kvstore_spec(url)
+    store: Store
     if where["driver"] == "http":
         # A body that breaks halfway is not retried by the HTTP client, so reads are retried below; a slow chunk gets time.
         store = zarr.storage.ObjectStore(HTTPStore.from_url(where["base_url"].rstrip("/"), client_options={"timeout": "120s"}), read_only=True)

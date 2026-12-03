@@ -40,7 +40,7 @@ def registered(group: str) -> list:
 def metrics(without: Sequence[str] = ()) -> tuple[Metric, ...]:
     """The metrics of a run in the order it takes them, all but the ones named in ``without``."""
     from organella.plugins.metrics import BUILT_IN
-    by_name = {m.NAME: m for m in BUILT_IN}
+    by_name: dict[str, Any] = {m.NAME: m for m in BUILT_IN}
     for kind in registered(METRICS_GROUP):
         by_name[kind.NAME] = kind
     unknown = set(without) - set(by_name)

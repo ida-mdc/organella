@@ -26,10 +26,12 @@ def _scaled(scale: list, units: list, where: str) -> VoxelSize:
     """The voxel size a store declares, in µm. A declaration that cannot be read is an error, not a guess: a wrong unit is every number wrong."""
     if not units or len(units) != len(scale):
         raise ValueError(f"{where}: {len(scale)} scale values but {len(units or [])} units; say a unit for every axis")
-    factors = [micrometres_per(u) for u in units]
-    unknown = [u for u, f in zip(units, factors, strict=True) if f is None]
-    if unknown:
-        raise ValueError(f"{where}: unit {unknown[0]!r} is not a length this tool knows (nm, um, mm)")
+    factors: list[float] = []
+    for unit in units:
+        factor = micrometres_per(unit)
+        if factor is None:
+            raise ValueError(f"{where}: unit {unit!r} is not a length this tool knows (nm, um, mm)")
+        factors.append(factor)
     return VoxelSize(tuple(float(v) * f for v, f in zip(scale, factors, strict=True)))
 
 

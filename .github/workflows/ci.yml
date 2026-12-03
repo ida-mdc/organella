@@ -41,6 +41,10 @@ jobs:
           uv venv --python ${{ matrix.python }} .venv
           VIRTUAL_ENV=$PWD/.venv uv pip install -e '.[test]'
 
+      # The annotations are checked, not only written.
+      - name: Types
+        run: .venv/bin/mypy
+
       - name: Test
         run: .venv/bin/python -m pytest -q
 
@@ -56,8 +60,11 @@ jobs:
       # Only the rules that catch a mistake, not a preference: an undefined name, an
       # unused import, a syntax error. The prose in this package is deliberate and the
       # docstring and complexity rules would argue with it on every file.
+      # B905: a zip of sequences that should be as long as each other says so (strict=True).
       - name: Ruff
-        run: uvx ruff check --select F,E9 src tests
+        run: |
+          uvx ruff check --select F,E9 src tests
+          uvx ruff check --select B905 src
 
   install:
     # The three platforms the package claims - pyproject says "Operating System ::

@@ -21,7 +21,7 @@ def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, sourc
     mask_file = f"{object_name}_mask.npz"
     # The file holds the coarse block, and which of its voxels each working voxel takes.
     # The mask at the working scale is rebuilt from them a chunk at a time, so a cell is never held whole, however fine the scale.
-    np.savez_compressed(folder / mask_file, coarse=cell.coarse, **{f"pick{axis}": pick for axis, pick in enumerate(cell.picks)})
+    np.savez_compressed(folder / mask_file, coarse=cell.coarse, **{f"pick{axis}": pick for axis, pick in enumerate(cell.picks)})  # type: ignore[arg-type]
     manifest = {
         "store": store, "scale": scale, "crop": box_string(cell.window), "entities": entities,
         "masks": {object_name: mask_file}, "object_mask": object_name,

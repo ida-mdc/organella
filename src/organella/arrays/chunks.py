@@ -38,12 +38,13 @@ def over_chunks(function: Callable, arrays: Sequence[da.Array], *fixed) -> list[
     ``origin`` being the chunk's first voxel."""
     starts = [np.cumsum((0, *sizes[:-1])) for sizes in arrays[0].chunks]
     name, held = f"over-chunks-{uuid4().hex}", (f"over-chunks-fixed-{uuid4().hex}",)
-    layer, made = {held: DataNode(held, tuple(fixed))}, []     # what every task shares is in the graph once
+    layer: dict = {held: DataNode(held, tuple(fixed))}     # what every task shares is in the graph once
+    made: list = []
     for index in product(*(range(n) for n in arrays[0].numblocks)):
         origin = np.array([starts[axis][i] for axis, i in enumerate(index)])
         layer[(name, *index)] = (_run, function, origin, held, *((array.name, *index) for array in arrays))
         made.append((origin, (name, *index)))
-    graph = HighLevelGraph.from_collections(name, layer, dependencies=list(arrays))
+    graph = HighLevelGraph.from_collections(name, layer, dependencies=list(arrays))  # type: ignore[arg-type]    # dask's typed graph API does not take a hand-built layer
     return [(origin, Delayed(key, graph, layer=name)) for origin, key in made]
 
 
@@ -68,13 +69,13 @@ def tree_merged(reports: list[Delayed], merge: Callable[[list], object]) -> Dela
         return reports[0]
     # The reports mostly share one graph; each distinct graph is a dependency once.
     distinct = list({id(r.dask): r for r in reports}.values())
-    return Delayed(level[0], HighLevelGraph.from_collections(name, layer, dependencies=distinct), layer=name)
+    return Delayed(level[0], HighLevelGraph.from_collections(name, layer, dependencies=distinct), layer=name)  # type: ignore[arg-type]
 
 
 def combined(function: Callable, part: Delayed) -> Delayed:
     """``function(result of part)`` as one lazy result."""
     name = f"combined-{uuid4().hex}"
-    return Delayed(name, HighLevelGraph.from_collections(name, {name: (function, part.key)}, dependencies=[part]), layer=name)
+    return Delayed(name, HighLevelGraph.from_collections(name, {name: (function, part.key)}, dependencies=[part]), layer=name)  # type: ignore[list-item]
 
 
 def merged_chunk_reports(array: da.Array, per_chunk: Callable, merge: Callable[[list], object]) -> Delayed:

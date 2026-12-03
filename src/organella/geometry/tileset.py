@@ -82,9 +82,10 @@ def read_glb(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     return np.column_stack([points[:, 0], -points[:, 2], points[:, 1]]), np.asarray(mesh.faces, dtype=np.int64)
 
 
-def tileset(levels: list, names: dict[tuple[int, tuple[int, int, int]], str], extras: dict | None = None) -> dict:
+def tileset(levels: list, names: dict[tuple[int, tuple[int, ...]], str], extras: dict | None = None) -> dict:
     """The tileset of a mesh's levels (finest first). ``names`` maps (level, cell) to a tile's file. ``extras`` go into the asset."""
-    nodes, roots = {}, []
+    nodes: dict[tuple, dict] = {}
+    roots: list[dict] = []
     errors = np.maximum.accumulate([max(level.error_phys, 1e-9) for level in levels])    # a coarser level never has less error
     low, high = np.full(3, np.inf), np.full(3, -np.inf)
     for l, level in enumerate(levels):

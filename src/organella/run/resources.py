@@ -13,7 +13,7 @@ from organella.progress import phase_seconds, reset_phase_seconds
 try:
     import resource       # not on Windows
 except ImportError:
-    resource = None
+    resource = None  # type: ignore[assignment]
 
 
 def _physical_memory() -> int | None:

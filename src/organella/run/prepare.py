@@ -47,7 +47,7 @@ def _without_specks(sample: Sample, minimum: int) -> Sample:
             continue
         found = dask.compute(counts_and_centroids(s.data))[0]
         small = found.filter(found["count"] < minimum)["id"].to_numpy()
-        structures[name] = replace(s, data=s.data.map_blocks(_zeroed, small, dtype=s.data.dtype)) if small.size else s
+        structures[name] = replace(s, data=s.data.map_blocks(_zeroed, small, dtype=s.data.dtype)) if small.size else s  # type: ignore[arg-type]
     return replace(sample, structures=structures)
 
 

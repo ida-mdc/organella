@@ -11,7 +11,7 @@ from typing import Sequence
 
 import numpy as np
 
-from organella.geometry.payloads import smooth_centre_line, tube_payload
+from organella.geometry.payloads import smooth_centre_line, tube_payload, Floats
 
 # Directions sampled around a node, in the plane across the centre line.
 SECTION_RAYS = 16
@@ -43,7 +43,7 @@ def _tangents(vertices: np.ndarray, around: list[list[int]]) -> np.ndarray:
     return tangents / np.maximum(length, 1e-12)[:, None]
 
 
-def section_radii(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], vertices: np.ndarray,
+def section_radii(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices: np.ndarray,
                   edges: np.ndarray, inscribed: np.ndarray) -> np.ndarray:
     """Per node (µm, z, y, x), the radius of a disc of the area of the instance's cross-section across the centre line there.
 
@@ -110,7 +110,7 @@ def round_ends(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tu
     return vertices[keep], kept, radii[keep]
 
 
-def fitted_tube(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], vertices: np.ndarray,
+def fitted_tube(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices: np.ndarray,
                 edges: np.ndarray, inscribed: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The tube drawn for an instance: smoothed centre line (µm, z, y, x), its edges, a section radius per node."""
     edges = np.asarray(edges, dtype=np.int64)
@@ -120,7 +120,7 @@ def fitted_tube(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Seq
     return round_ends(points, edges, radii)
 
 
-def tube_of(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], vertices: np.ndarray,
+def tube_of(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices: np.ndarray,
             edges: np.ndarray, inscribed: np.ndarray) -> bytes:
     """``fitted_tube`` as a payload."""
     return tube_payload(*fitted_tube(binary, origin_zyx, voxel_edge, vertices, edges, inscribed))

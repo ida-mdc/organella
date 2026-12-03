@@ -21,6 +21,8 @@ import edt
 import numpy as np
 from scipy import ndimage
 
+from organella.geometry.payloads import Floats
+
 MAX_EDGE_VOXELS = 1.5
 VOLUME_RANGE = (0.8, 1.25)
 EDGE_PERCENTILE = 95
@@ -57,7 +59,7 @@ def filled_fits(drawn: np.ndarray, voxels: np.ndarray) -> bool:
     return within(edge_distance(drawn, voxels), volume_ratio(float(drawn.sum()), float(voxels.sum())))
 
 
-def _grown(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], low_um: np.ndarray, high_um: np.ndarray):
+def _grown(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, low_um: np.ndarray, high_um: np.ndarray):
     """``binary`` padded with background so the box ``low_um``..``high_um`` (µm, z, y, x) also lies on it; with its new origin."""
     spacing, origin = np.asarray(voxel_edge, float), np.asarray(origin_zyx, float)
     before = np.maximum(np.ceil(origin - low_um / spacing).astype(int) + 1, 0)
@@ -65,12 +67,12 @@ def _grown(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence
     return np.pad(binary, list(zip(before, after, strict=True))), origin - before
 
 
-def _centres(shape: Sequence[int], origin: np.ndarray, spacing: np.ndarray, low: np.ndarray) -> np.ndarray:
+def _centres(shape: Floats, origin: np.ndarray, spacing: np.ndarray, low: np.ndarray) -> np.ndarray:
     """Voxel centres (µm, z, y, x) of the sub-box of ``shape`` starting at index ``low``, one row per voxel."""
     return (np.indices(tuple(shape)).reshape(len(shape), -1).T + origin + low) * spacing
 
 
-def ellipsoid_fits(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], payload: bytes) -> bool:
+def ellipsoid_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, payload: bytes) -> bool:
     """Whether an ellipsoid payload (centre x, y, z; three radii; axes as rows, all µm) fits the voxels of ``binary``.
     ``origin_zyx`` is the box's first voxel, in voxels of ``voxel_edge``."""
     if len(payload) != 60:
@@ -86,7 +88,7 @@ def ellipsoid_fits(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: 
     return filled_fits(drawn, grid)
 
 
-def tube_voxels(shape: Sequence[int], origin_zyx: Sequence[float], voxel_edge: Sequence[float], vertices_zyx: np.ndarray,
+def tube_voxels(shape: Floats, origin_zyx: Floats, voxel_edge: Floats, vertices_zyx: np.ndarray,
                 edges: np.ndarray, radii: np.ndarray) -> np.ndarray:
     """A tube filled in on a grid of ``shape``: each edge a cone between its nodes' radii, a ball at every node that ends or divides."""
     spacing, origin = np.asarray(voxel_edge, float), np.asarray(origin_zyx, float)
@@ -116,7 +118,7 @@ def tube_voxels(shape: Sequence[int], origin_zyx: Sequence[float], voxel_edge: S
     return inside
 
 
-def tube_fits(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], vertices_zyx: np.ndarray,
+def tube_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices_zyx: np.ndarray,
               edges: np.ndarray, radii: np.ndarray) -> bool:
     """Whether a tube (centre line in µm, z, y, x, and a radius per node) fits the voxels of ``binary``."""
     reach = float(np.max(radii)) if len(radii) else 0.0
@@ -130,7 +132,7 @@ def enclosed_volume(xyz: np.ndarray, faces: np.ndarray) -> float:
     return abs(float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum())) / 6.0
 
 
-def mesh_edge_distance(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], xyz: np.ndarray) -> float:
+def mesh_edge_distance(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: np.ndarray) -> float:
     """The EDGE_PERCENTILE of how far, in voxels, a mesh's vertices (µm, x, y, z) lie from the voxels' surface.
 
     The voxels' surface is where a voxel meets background: halfway between their centres, as marching cubes puts it."""
@@ -143,9 +145,9 @@ def mesh_edge_distance(binary: np.ndarray, origin_zyx: Sequence[float], voxel_ed
     return float(np.percentile(np.abs(ndimage.map_coordinates(signed, at.T, order=1, mode="nearest")), EDGE_PERCENTILE))
 
 
-def surface_fits(kind: str, payload: bytes, binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float]) -> bool:
+def surface_fits(kind: str, payload: bytes, binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats) -> bool:
     """Whether a stored surface of ``kind`` (mesh, ellipsoid or tube, as the geometry file has it) fits the voxels of ``binary``."""
-    from organella.geometry.payloads import decode_quantised
+    from organella.geometry.payloads import decode_quantised, Floats
     if kind == "ellipsoid":
         return ellipsoid_fits(binary, origin_zyx, voxel_edge, payload)
     if kind == "tube":
@@ -157,7 +159,7 @@ def surface_fits(kind: str, payload: bytes, binary: np.ndarray, origin_zyx: Sequ
     return mesh_fits(binary, origin_zyx, voxel_edge, xyz, faces)
 
 
-def mesh_fits(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence[float], xyz: np.ndarray, faces: np.ndarray) -> bool:
+def mesh_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: np.ndarray, faces: np.ndarray) -> bool:
     """Whether a closed mesh (vertices in µm, x, y, z) fits the voxels of ``binary``. One direction only: the mesh's
     vertices to the voxels' surface; the volume catches a mesh that leaves part of the voxels out."""
     voxel_volume = float(binary.sum()) * float(np.prod(voxel_edge))

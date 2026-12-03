@@ -37,7 +37,7 @@ def voxel_size_from_tiff(path: Path) -> VoxelSize | None:
     with tifffile.TiffFile(path) as tif:
         ndim = len(tif.series[0].shape)
         meta = tif.imagej_metadata or {}
-        tags = tif.pages[0].tags
+        tags = tif.pages.first.tags
         x, y = _resolution(tags.get("XResolution")), _resolution(tags.get("YResolution"))
         scale = micrometres_per(meta.get("unit", ""))
         if scale is None or x is None or y is None:

@@ -56,6 +56,7 @@ remote = []
 distributed = ["distributed>=2025.1"]
 test = [
     "pytest>=8.3.5",
+    "mypy",
 ]
 
 [project.scripts]
@@ -88,6 +89,10 @@ exclude = ["node_modules"]
 [tool.hatch.build.targets.sdist]
 only-include = ["src", "viewer", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
 exclude = ["node_modules"]
+
+[tool.mypy]
+files = ["src"]
+ignore_missing_imports = true    # several dependencies ship no types
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

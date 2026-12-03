@@ -195,6 +195,7 @@ def _tip_voxels(sample: Sample, tips_phys: dict) -> dict[str, tuple[np.ndarray, 
 
 
 def _require_halo_fits(sample: Sample, settings: Settings) -> None:
+    assert settings.reach is not None      # the caller checks halos only for a run with a reach
     halo = max(sample.voxel_size.voxels_within(settings.reach))
     if halo >= settings.chunk_edge:
         raise ValueError(

@@ -54,7 +54,7 @@ class GeometryWriter:
             rows, jobs = self._rows(sample, tables, found, settings)
         # Biggest boxes first.
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
-        done = [None] * len(jobs)
+        done: list[Any] = [None] * len(jobs)
         with phase(log, "geometry: instance surfaces"):
             for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch, "surfaces"), strict=True):
                 done[i] = result

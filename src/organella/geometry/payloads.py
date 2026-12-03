@@ -24,6 +24,9 @@ MAX_ELLIPSOID_STRETCH = 100.0
 CENTRE_LINE_PASSES = 10
 CENTRE_LINE_STRENGTH = 0.5
 
+# A short run of numbers: a tuple, a list or an array.
+Floats = Sequence[float] | np.ndarray
+
 
 def index_dtype(n_vertices: int) -> np.dtype:
     """The integer type a surface's indices are stored in, from the vertex count."""
@@ -75,7 +78,7 @@ def skeleton_payload(vertices: np.ndarray, edges: np.ndarray) -> bytes:
     return quantised_payload(xyz.astype(np.float32), edges)
 
 
-def ellipsoid_payload(centre_xyz: Sequence[float], diameters: Sequence[float], axes: Sequence[float]) -> bytes:
+def ellipsoid_payload(centre_xyz: Floats, diameters: Floats, axes: Floats) -> bytes:
     """An ellipsoid: centre, three radii, principal axes as rows. Empty when a moment collapsed."""
     if len(centre_xyz) != 3 or len(diameters) != 3 or len(axes) != 9:
         return b""
