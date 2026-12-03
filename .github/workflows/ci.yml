@@ -48,6 +48,35 @@ jobs:
       - name: Test
         run: .venv/bin/python -m pytest -q
 
+  blender:
+    # geometry_to_blender.py runs inside Blender, so the test that matters runs it in Blender's own Python (the bpy
+    # module): import a geometry file of meshes, ellipsoids and tubes, save the scene, open it again, export it and compare
+    # the geometry with what the file holds. Without this job that test skips, and nothing else runs the script.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install
+        run: |
+          uv venv --python 3.12 .venv
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e '.[test]'
+          # bpy wants Python 3.11 and numpy 1.x; pyarrow has to be a release that still runs on numpy 1.
+          uv venv --python 3.11 bpyenv
+          VIRTUAL_ENV=$PWD/bpyenv uv pip install bpy pandas 'numpy<2' 'pyarrow<21'
+
+      - name: Test
+        env:
+          ORGANELLA_BPY_PYTHON: ${{ github.workspace }}/bpyenv/bin/python
+        run: .venv/bin/python -m pytest tests/test_blender_script.py -q
+
   lint:
     runs-on: ubuntu-latest
     steps:

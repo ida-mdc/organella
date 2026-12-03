@@ -262,6 +262,11 @@ download it from GitHub. It needs Blender with `pandas` and `pyarrow` in Blender
 (`<blender>/python/bin/python3 -m pip install pandas pyarrow`), and geometry from a **3D** object. A 2D object carries
 outlines, which Blender has no use for.
 
+- Meshes, ellipsoids and tubes are all imported; the last two are turned into triangles the way the report page draws them.
+- The instances of one structure in one cell are one Blender object (`<cell>_<structure>_labels`), a whole-structure mask is `<cell>_<structure>_mask`.
+- Each object carries `organella_n_mesh`, `organella_n_ellipsoid` and `organella_n_tube`: how many of each it was made of.
+- CI runs the script in Blender (the `bpy` module), saves and reopens the scene, exports it and compares the geometry with the file's.
+
 ```bash
 blender --background --python geometry_to_blender.py -- geometry.parquet [out.blend] [out.png]
 ```
