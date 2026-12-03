@@ -1,22 +1,19 @@
 import json
+import shutil
+from pathlib import Path
 
 import polars as pl
 import pyarrow.parquet as pq
 import pytest
 
-from organella.run.process import process
-from organella.core.settings import Settings
-from organella.plugins.registry import measurements
-from organella.report.sink import ParquetSink
-from organella.plugins.sources import FolderSource
-from pathlib import Path
-from organella.report.column_descriptions import description_of, metrics_markdown
 from organella.cli.colours import colours_from_file
-from organella.report.file import read_report, set_description
-from organella.report.file import read_report, recolour
-import shutil
-from organella.report.file import merge_reports, read_report
-from organella.report.file import merge_reports
+from organella.core.settings import Settings
+from organella.plugins.registry import metrics
+from organella.plugins.sources import FolderSource
+from organella.report.column_descriptions import description_of, metrics_markdown
+from organella.report.file import merge_reports, read_report, recolour, set_description
+from organella.report.sink import ParquetSink
+from organella.run.process import process
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +21,7 @@ def written(object_folder, tmp_path_factory):
     path = tmp_path_factory.mktemp("rep") / "my_report.parquet"
     sink = ParquetSink(path, noun="cell", description="Made for the test. CC-BY.", colours={"mito": "#d62728"}, paths=["control"],
                        root=object_folder.parent)
-    assert process(FolderSource(object_folder.parent, object_mask="cell"), measurements(), sink, Settings(reach=0.4)) == {}
+    assert process(FolderSource(object_folder.parent, object_mask="cell"), metrics(), sink, Settings(reach=0.4)) == {}
     return path
 
 
@@ -92,7 +89,7 @@ def test_palette_applies_to_existing_report(written, tmp_path):
 
 
 def _report_of(parent, out):
-    assert process(FolderSource(parent, object_mask="cell"), measurements(), ParquetSink(out), Settings(reach=0.4)) == {}
+    assert process(FolderSource(parent, object_mask="cell"), metrics(), ParquetSink(out), Settings(reach=0.4)) == {}
     return out
 
 

@@ -3,16 +3,32 @@
 ## How a run goes
 
 ```text
- source ──▶ prepare ──▶ measurements ──▶ rows ──▶ sink ──▶ report.parquet ──▶ the page
- (folder,    (rechunk,    (statistics,                (report file
-  store)      clip,        distances)                  + geometry file)
+ source ──▶ prepare ──▶ metrics, in order ──▶ rows ──▶ sink ──▶ report.parquet ──▶ the page
+ (folder,    (rechunk,    sizes, surface, …,            (report file
+  store)      clip,        distances                     + geometry file)
               drop specks)
 ```
 
-`run/process.py` takes each sample from a **source**, **prepares** it (`run/prepare.py`), hands it to every **measurement** in turn, and gives
-the rows they return to the **sinks** that write the report (`report/sink.py`) and the geometry (`geometry/writer.py`).
-`Statistics` runs first and leaves what it found in the `Shared` scratchpad for `Distances` and the geometry.
-Everything is a lazy dask array until a measurement computes it, a chunk at a time.
+`run/process.py` takes each sample from a **source**, **prepares** it (`run/prepare.py`) and **measures** it (`run/measure.py`), then gives
+the rows to the **sinks** that write the report (`report/sink.py`) and the geometry (`geometry/writer.py`).
+Everything is a lazy dask array until a metric computes it, a chunk at a time.
+
+`run/measure.py` runs the metrics in order. Each one is a file in `plugins/metrics/` with a class that says:
+
+```python
+class Depth:
+    NAME = "depth"
+    NEEDS = ("centroids",)        # products of earlier metrics it reads from `found`
+    PROVIDES = ()                 # products it leaves for later metrics and the geometry
+    ROWS = (RowType.ENTITY,)      # the row types it writes columns to
+
+    def measure(self, sample, settings, found) -> Result: ...
+```
+
+`sizes` comes first: it makes the object row, a row per structure and a row per instance, and leaves `stats` (each instance's count,
+centroid, moments and box), which the other metrics work from. Every later metric adds columns to those rows, joined on their keys
+(`RowType.keys`: the structure's name, or the structure and the instance's label). `contacts` and `distances` also write rows of their own.
+The geometry is written once no metric is left that changes the rows it reads, while `distances` runs.
 
 ## Where things are
 
@@ -20,25 +36,25 @@ Everything is a lazy dask array until a measurement computes it, a chunk at a ti
 src/organella/
   core/         the vocabulary. Types and contracts only: no file is read, no array computed.
                   voxel, structure, sample    what a measured object is made of
-                  settings, findings, rows    what a run is configured with, what measurements leave for each other, the kinds of row
+                  settings, rows              what a run is configured with; the kinds of row and the keys that identify one
                   columns                     what the size and shape columns are called in 2D and 3D
                   source                      SampleRef and SourceOptions
-                  contracts                   the protocols: SampleSource, SourceKind, Measurement
+                  contracts                   the protocols: SampleSource, SourceKind, Metric (and the Result a metric returns)
   progress.py   the lines in the log that say where a long run is
   arrays/       operations on lazy arrays that know nothing of the report
                   chunks, windows             walking the chunks of an array and merging what each reports; the box around one instance
                   per_label                   per-instance counts, centroids, moments, boxes, minima and histograms of a field
                   distance_field              the distance to a target, exact or up to a reach
   plugins/      what a run is made of that can be added to
-    registry.py                              lists the built-in measurements and sources, and finds those other packages register
-    measurements/  statistics, distances     the two measurements
-      metrics/     boundary, contacts, depth, polarity, skeletons    what Statistics takes of each instance
+    registry.py                              lists the built-in metrics and sources, and finds those other packages register
+    metrics/       one file per metric, in the order a run takes them:
+                   sizes, surface, elongation, position, skeletons, polarity, contacts, depth, distances
     sources/       folder, store             the two kinds of source
                    readers, label_map, voxel_size, store_metadata, cell_mask, survey    reading images and stores, and what a batch holds
   report/       the report file: file (read, write, merge), footer, sink, upgrade, and the text of every column (column_descriptions)
   geometry/     the geometry file and what goes in it: surfaces, levels of detail, tilesets, payloads, writer, the meshing workers
   cells/        cutting the cells of a volume apart (derive) and writing them as object folders (cut, folders)
-  run/          process (the run), prepare, parts (resume)
+  run/          process (the run), prepare, measure (the metrics of one sample), parts (resume)
   viewer/       build.py and server.py: they assemble the report page from viewer/ and serve it
   cli/          the commands; options.py holds the options they share, group.py loads each command when it is used
 viewer/         the report page's sources (src/, styles/, assets/, index.html); see below. viewer/checks/ holds the node checks the viewer tests run
@@ -58,38 +74,39 @@ Dependencies point inward, layer by layer:
 A package imports only packages of an earlier layer, never a sibling in its own layer, and there are no import cycles.
 `tests/test_layers.py` fails on an import that breaks this (`python tools/import_graph.py --graph` prints the edges).
 
-A new input format is a `SourceKind` (a `SampleSource` that says whether it reads a path); a new measurement is a `Measurement` with a `NAME`.
-An installed package registers either with an entry point (`organella.sources`, `organella.measurements`; see `plugins/registry.py`).
+A new input format is a `SourceKind` (a `SampleSource` that says whether it reads a path); a new metric is a `Metric`.
+An installed package registers either with an entry point (`organella.sources`, `organella.metrics`; see `plugins/registry.py`).
 
 ## Where a number comes from
 
-| Columns | Computed in | Assembled in |
+| Columns | Metric (`plugins/metrics/`) | On top of |
 | --- | --- | --- |
-| volume, centroid, bounding box, aspect ratio | `arrays/per_label.py` (moments per chunk, merged), `polarity.aspect_ratio` | `statistics.py` |
-| surface area, sphericity (perimeter, circularity) | `plugins/measurements/metrics/boundary.py` (ITK Crofton estimate) | `statistics.py` |
-| `polar_*`, polar spread | `plugins/measurements/metrics/polarity.py` | `statistics.py` |
-| `polar_depth` | `plugins/measurements/metrics/depth.py` | `statistics.py` |
-| branches, length, tortuosity, tips | `plugins/measurements/metrics/skeletons.py` | `statistics.py` |
-| `contact_*` | `plugins/measurements/metrics/contacts.py` | `statistics.py` |
-| `distance_*`, `baseline_*` | `plugins/measurements/distances.py` on `arrays/distance_field.py` | `distances.py` |
+| volume, total volume, instance count, object centre | `sizes.py` | `arrays/per_label.py` (counts, centroids, moments, boxes per chunk, merged) |
+| surface area, sphericity (perimeter, circularity) | `surface.py` | ITK's Crofton estimate on the box of each instance |
+| aspect ratio | `elongation.py` | the moments from `sizes` |
+| centroid, distance to the closest same-type instance | `position.py` | the centroids from `sizes` |
+| branches, length, tortuosity | `skeletons.py` | kimimaro (3D), a thinning (2D) |
+| `polar_*`, polar spread, `polar_shape_*` | `polarity.py` | the object centre from `sizes` |
+| `contact_*` | `contacts.py` | `arrays/distance_field.py` on the box of each instance |
+| `polar_depth` | `depth.py` | the object mask's boundary |
+| `distance_*`, `baseline_*` | `distances.py` | `arrays/distance_field.py`, `arrays/per_label.py` |
 
 What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
 (`python -m organella.report.column_descriptions docs/metrics.md`).
 
-## Adding a metric per instance
+## Adding a metric
 
-1. In `plugins/measurements/metrics/<name>.py`, write `lazy_<name>(data, low, high, label, ...)`, a `dask.delayed` function of the box around
-   one instance (`polarity.lazy_spread` is the smallest example), and a function `<name>s(sample, per_structure,
-   settings)` that runs it with `over_instances` (`arrays/windows.py`).
-2. Call it in `Statistics.measure` and put its column in `_instance_rows`.
-3. Describe the column in `column_descriptions.py`: a test fails for a column without a description.
+1. Write `plugins/metrics/<name>.py`: a class with `NAME`, `NEEDS`, `PROVIDES`, `ROWS` and `measure`, at the top of the file, and how
+   it is computed below it. `elongation.py` is the smallest; `polarity.py` reads each instance's own box with `over_instances`
+   (`arrays/windows.py`), a `dask.delayed` function per instance.
+   Instance columns are a frame from `instance_columns(structure, labels, ...)` (`core/rows.py`); entity columns carry `entity_name`.
+2. Add the class to `BUILT_IN` in `plugins/metrics/__init__.py`, after the metrics whose products it needs. The report's columns
+   follow that order.
+3. Describe each column in `report/column_descriptions.py`: a test fails for a column without a description.
 4. If it takes an option, add a field to `Settings` and a click option of the same name in `cli/options.py`; nothing
    else maps one to the other. The report page lists every numeric instance column by itself.
-5. Test the function on a tiny array with a known answer, next to the module's other tests.
+5. Test it on a tiny array with a known answer, in `tests/plugins/metrics/`.
 6. Add the option to `docs/parameters.md`; `tests/test_docs.py` fails without it.
-
-A measurement that needs its own pass over the volume, as `Distances` does, is a `Measurement` of its own, listed in
-`measurements()` in `plugins/registry.py`.
 
 ## Setup
 
@@ -108,9 +125,9 @@ Then `organella process cells/ -o report.parquet --object-mask cell` and `organe
 | Folder, file | What it pins down |
 | --- | --- |
 | `arrays/` | The chunked primitives (`test_per_label.py`, `test_transform.py`) against the in-memory answer, across chunk borders |
-| `plugins/measurements/` | Every measurement on small arrays with a known answer, against scipy where one exists (`test_measurements.py`), and each metric (`test_contacts.py`, `test_boundary.py`, `test_skeletons.py`, `test_polarity.py`) |
+| `plugins/metrics/` | Every metric on small arrays with a known answer, against scipy where one exists (`test_metrics.py`), and the computations of some on their own (`test_contacts.py`, `test_surface.py`, `test_skeletons.py`, `test_polarity.py`) |
 | `plugins/sources/` | Reading input: TIFF, NIfTI, label maps, N5 and Zarr |
-| `plugins/test_registry.py` | The measurements and kinds of source a run knows, and one a package registers |
+| `plugins/test_registry.py` | The metrics and kinds of source a run knows, one a package registers, and a metric placed before what it needs |
 | `report/` | The report file: its columns, footer and descriptions |
 | `run/` | A run end to end (`test_process.py`), resuming, and a run on a dask cluster |
 | `geometry/` | The geometry file, the surfaces and payloads in it, the tile files and the mesh worker processes |

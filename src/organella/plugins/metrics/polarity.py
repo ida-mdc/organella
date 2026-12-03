@@ -1,18 +1,54 @@
-"""Direction and distance from the object centre to points, and how elongated an instance is."""
+"""``polarity``: where things sit as seen from the object's centre, the direction and distance of each centroid,
+and which directions the object itself fills.
+
+    object rows    polar_shape_counts, polar_shape_reach: how many of the object's voxels lie in each direction, and how far out
+    entity rows    polar_* (of a mask): direction and distance of its centroid
+    instance rows  instance_polar_*: direction and distance of the centroid; instance_polar_spread_deg with --polarity-spread
+"""
 from __future__ import annotations
 
+import json
+from typing import Any, Mapping
+
+import dask
 import dask.array as da
 import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.core.settings import Settings
-from organella.core import Sample
 from organella.arrays.chunks import over_chunks, tree_merged, windowed
 from organella.arrays.windows import box, over_instances
+from organella.core import Kind, RowType, Sample
+from organella.core.contracts import Result
+from organella.core.rows import instance_columns, stacked
+from organella.core.settings import Settings
 
-# Below this share of the longest axis' variance an axis is rounding noise, not a shape.
-DEGENERATE = 1e-9
+
+class Polarity:
+    NAME = "polarity"
+    NEEDS = ("stats", "centroids", "centre")
+    PROVIDES = ()
+    ROWS = (RowType.OBJECT, RowType.ENTITY, RowType.INSTANCE)
+
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+        centre, stats = found["centre"], found["stats"]
+        if centre is None:   # nothing was segmented
+            return Result()
+        edge = np.array(sample.voxel_size.size)
+        counts, reach = dask.compute(direction_profile(sample.centre_region, edge, centre))[0]
+        shape = {"polar_shape_counts": json.dumps(counts.astype(int).tolist()), "polar_shape_reach": json.dumps(np.round(reach, 3).tolist())}
+        masks = [{"entity_name": s.name, **{k: float(v[0]) for k, v in polarity((found["centroids"][s.name] * edge - centre)[None, :]).items()}}
+                 for s in sample.structures.values() if s.kind is Kind.MASK and stats[s.name].height]
+        instances = []
+        for s in sample.labelled():
+            if not (settings.instances and stats[s.name].height):
+                continue
+            offsets = stats[s.name].select(f"c{i}" for i in range(len(edge))).to_numpy() * edge - centre
+            spread = {"instance_polar_spread_deg": _spreads(s.data, stats[s.name], edge, centre, settings)} if settings.polarity_spread else {}
+            instances.append(instance_columns(s.name, stats[s.name]["id"], **spread,
+                                              **{f"instance_{k}": v for k, v in polarity(offsets).items()}))
+        return Result({RowType.OBJECT: pl.DataFrame([shape]), RowType.ENTITY: pl.DataFrame(masks), RowType.INSTANCE: stacked(instances)})
+
 
 # The grid that directions are counted on. A plane has this many angles. A volume has this many bins in z by this many in azimuth.
 # The z bins are an equal share of the sphere each, so every bin spans the same solid angle.
@@ -105,15 +141,6 @@ def spread_deg(coords_voxels: np.ndarray, voxel_edge: np.ndarray, centre_phys: n
     return float(np.degrees(np.arccos(np.clip(unit @ mean, -1.0, 1.0))).std())
 
 
-def aspect_ratio(covariance: np.ndarray) -> np.ndarray:
-    """Longest principal axis over shortest, from covariances ``(n, ndim, ndim)``; NaN for a degenerate shape."""
-    eigenvalues = np.linalg.eigvalsh(covariance)
-    shortest, longest = eigenvalues[:, 0], eigenvalues[:, -1]
-    flat = shortest <= longest * DEGENERATE  # a point, a line or a plane has no shortest axis to divide by
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(flat, np.nan, np.sqrt(longest / shortest))
-
-
 def _spread_of(window: np.ndarray, label: int, low: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> float:
     return spread_deg(np.argwhere(window == label) + low, voxel_edge, centre_phys)
 
@@ -122,12 +149,7 @@ def lazy_spread(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, v
     return windowed(box(data, low, high), _spread_of, label, low, voxel_edge, centre_phys)
 
 
-def spreads(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings, centre: np.ndarray | None) -> dict[str, np.ndarray]:
-    """The angular spread of each instance's voxels around the object centre, for the labelled structures; none unless asked."""
-    if not (settings.polarity_spread and settings.instances and centre is not None):
-        return {}
-    voxel = np.array(sample.voxel_size.size)
-    return {s.name: np.array(over_instances(s.data, per_structure[s.name],
-                                            lambda data, low, high, label: lazy_spread(data, low, high, label, voxel, centre),
-                                            settings.surface_batch), dtype=np.float64)
-            for s in sample.labelled() if per_structure[s.name].height}
+def _spreads(data: da.Array, stats: pl.DataFrame, edge: np.ndarray, centre: np.ndarray, settings: Settings) -> np.ndarray:
+    """The angular spread of each instance's voxels around the object centre."""
+    return np.array(over_instances(data, stats, lambda d, low, high, label: lazy_spread(d, low, high, label, edge, centre),
+                                   settings.surface_batch), dtype=np.float64)

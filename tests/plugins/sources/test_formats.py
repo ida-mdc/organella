@@ -6,15 +6,15 @@ import pytest
 import SimpleITK as sitk
 import tifffile
 
-from organella.run.process import process
-from organella.core.settings import Settings
 from organella.core import Kind
-from organella.plugins.registry import measurements
-from organella.report.sink import ParquetSink
+from organella.core.settings import Settings
+from organella.plugins.registry import metrics
 from organella.plugins.sources import FolderSource
-from organella.plugins.sources.label_map import read_label_map
 from organella.plugins.sources.folder import object_files
+from organella.plugins.sources.label_map import read_label_map
 from organella.plugins.sources.readers import open_tiff
+from organella.report.sink import ParquetSink
+from organella.run.process import process
 
 
 def write_nifti(path, array, spacing_mm=(2.0, 0.5, 0.5)):
@@ -99,7 +99,7 @@ def test_split_volume_is_measured(organs, tmp_path):
     (tmp_path / "map.json").write_text(json.dumps({"1": "liver", "2": "spleen"}))
     assert read_label_map(tmp_path / "map.json") == {1: "liver", 2: "spleen"}
     out = tmp_path / "r.parquet"
-    failures = process(FolderSource(organs, label_map=read_label_map(tmp_path / "map.json")), measurements(), ParquetSink(out),
+    failures = process(FolderSource(organs, label_map=read_label_map(tmp_path / "map.json")), metrics(), ParquetSink(out),
                        Settings(reach=3000.0, chunk_edge=128, contacts=False))
     assert failures == {}
     entities = pl.read_parquet(out).filter(pl.col("row_type") == "entity")

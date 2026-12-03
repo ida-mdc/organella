@@ -1,22 +1,52 @@
-"""Which instances of one structure touch, and how closely.
+"""``contacts``: which instances of one structure touch, and how closely.
 
-Contacts are between instances of the same labelled structure. Distances to other structures are in the distance rows.
+Contacts are between instances of the same labelled structure; distances to other structures are the ``distances`` metric.
 The gap is the smallest voxel-to-voxel distance, so instances sharing a face are one voxel step apart.
+
+    object rows    contact_count
+    contact rows   a row per pair within --contact-max of each other: contact_entity, contact_label_a, contact_label_b, contact_gap
 """
 from __future__ import annotations
 
 from itertools import product
+from typing import Any, Mapping
 
 import dask.array as da
 import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.core.settings import Settings
-from organella.core import Sample, VoxelSize
-from organella.arrays.distance_field import distance_to_voxels
 from organella.arrays.chunks import tree_merged, windowed
+from organella.arrays.distance_field import distance_to_voxels
 from organella.arrays.windows import box, over_instances
+from organella.core import RowType, Sample, VoxelSize
+from organella.core.contracts import Result
+from organella.core.settings import Settings
+
+
+class Contacts:
+    NAME = "contacts"
+    NEEDS = ("stats",)
+    PROVIDES = ()
+    ROWS = (RowType.OBJECT, RowType.CONTACT)
+
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+        if not settings.contacts:
+            return Result()
+        if settings.contact_max is None and sample.labelled():
+            raise ValueError(f"{sample.id}: has labelled structures ({', '.join(s.name for s in sample.labelled())}), so --contact-max is required: "
+                             "the largest gap between two instances of one structure that still counts as touching, in the unit of the report. --no-contacts skips contacts.")
+        tables = []
+        for s in sample.labelled():
+            stats = found["stats"][s.name]
+            if stats.height < 2:
+                continue
+            frames = over_instances(s.data, stats, lambda data, low, high, label: lazy_gaps(data, low, high, label, sample.voxel_size, settings.contact_max),
+                                    settings.surface_batch)
+            tables.append(merged(frames, s.name))
+        pairs = pl.concat(tables) if tables else merged([], "")
+        return Result({RowType.OBJECT: pl.DataFrame({"contact_count": [pairs.height]}), RowType.CONTACT: pairs})
+
 
 _PAIRS = {"a": pl.Int64, "b": pl.Int64, "gap": pl.Float64}
 # An instance whose box, widened by the contact distance, has more than this many voxels is searched a tile at a time.
@@ -68,19 +98,3 @@ def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:
     return (pairs.group_by("a", "b").agg(pl.col("gap").min()).sort("a", "b")
             .select(pl.lit(entity).alias("contact_entity"), pl.col("a").alias("contact_label_a"),
                     pl.col("b").alias("contact_label_b"), pl.col("gap").alias("contact_gap")))
-
-
-def contacts_of(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> pl.DataFrame:
-    """Each pair of instances of one structure within the contact distance of each other."""
-    if settings.contact_max is None and sample.labelled():
-        raise ValueError(f"{sample.id}: has labelled structures ({', '.join(s.name for s in sample.labelled())}), so --contact-max is required: "
-                         "the largest gap between two instances of one structure that still counts as touching, in the unit of the report. --no-contacts skips contacts.")
-    tables = []
-    for s in sample.labelled():
-        if per_structure[s.name].height < 2:
-            continue
-        frames = over_instances(s.data, per_structure[s.name],
-                                lambda data, low, high, label: lazy_gaps(data, low, high, label, sample.voxel_size, settings.contact_max),
-                                settings.surface_batch)
-        tables.append(merged(frames, s.name))
-    return pl.concat(tables) if tables else merged([], "")

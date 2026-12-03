@@ -1,23 +1,59 @@
-"""Curve skeletons of instances: how many branches, how long, how straight, and where they end.
+"""``skeletons``: the curve skeleton of each instance of the structures named by --skeletons: how many branches, how long, how straight,
+and where it ends.
 
 Traced one instance at a time in its own box: kimimaro's TEASAR in a volume, a thinning in a plane.
 Reach is relative to each instance's own width.
+
+    instance rows  instance_branches, instance_length, instance_tortuosity: for every labelled structure once any is traced,
+                   NaN where it is not
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any, Mapping
 
 import dask.array as da
 import kimimaro
 import numpy as np
-import polars as pl
 from dask.delayed import Delayed
 from skimage.morphology import skeletonize
 
-from organella.core.settings import Settings, SkeletonParams
-from organella.core import Sample
 from organella.arrays.chunks import windowed
 from organella.arrays.windows import box, over_instances
+from organella.core import RowType, Sample
+from organella.core.contracts import Result
+from organella.core.rows import instance_columns, stacked
+from organella.core.settings import Settings, SkeletonParams
+
+
+class Skeletons:
+    NAME = "skeletons"
+    NEEDS = ("stats",)
+    # skeletons: per traced structure, a Traced per instance in the order of its stats rows
+    # tips:      per traced structure, label -> the skeleton's end points (n, ndim) in µm
+    PROVIDES = ("skeletons", "tips")
+    ROWS = (RowType.INSTANCE,)
+
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+        stats, edge = found["stats"], tuple(sample.voxel_size.size)
+        measured = [s for s in sample.labelled() if settings.instances and stats[s.name].height]
+        traced = {s.name: over_instances(s.data, stats[s.name],
+                                         lambda data, low, high, label: lazy_skeleton(data, low, high, label, edge, settings.skeleton_params,
+                                                                                      settings.max_skeleton_voxels, settings.keep_skeletons),
+                                         settings.surface_batch)
+                  for s in measured if settings.wants_skeleton(s.name)}
+        tips = {name: {int(label): t.tips for label, t in zip(stats[name]["id"], each)} for name, each in traced.items()}
+        # Once any structure is traced, every one has the columns, NaN where it was not.
+        instances = [instance_columns(s.name, stats[s.name]["id"], **_columns(traced.get(s.name), stats[s.name].height))
+                     for s in measured] if traced else []
+        return Result({RowType.INSTANCE: stacked(instances)}, {"skeletons": traced, "tips": tips})
+
+
+def _columns(traced: list[Traced] | None, n: int) -> dict[str, np.ndarray]:
+    return {f"instance_{column}": (np.array([getattr(t, attribute) for t in traced], dtype=np.float64) if traced is not None
+                                   else np.full(n, np.nan))
+            for column, attribute in (("branches", "branches"), ("length", "length_phys"), ("tortuosity", "tortuosity"))}
+
 
 # Below this many voxels there is nothing to trace.
 DUST_VOXELS = 2
@@ -258,14 +294,3 @@ def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int,
     pad = 1 if len(low) == 3 else 0
     origin = np.maximum(low - pad, 0)
     return windowed(box(data, low, high, pad=pad), _summarise, label, origin, voxel_edge, params, max_voxels, keep)
-
-
-def trace_all(sample: Sample, per_structure: dict[str, pl.DataFrame], settings: Settings) -> dict[str, list[Traced]]:
-    """A skeleton traced for each instance of the structures asked for, in the order of their rows in ``per_structure``."""
-    voxel_edge = tuple(sample.voxel_size.size)
-    return {s.name: over_instances(s.data, per_structure[s.name],
-                                   lambda data, low, high, label: lazy_skeleton(data, low, high, label, voxel_edge, settings.skeleton_params,
-                                                                                settings.max_skeleton_voxels, settings.keep_skeletons),
-                                   settings.surface_batch)
-            for s in sample.labelled()
-            if settings.instances and settings.wants_skeleton(s.name) and per_structure[s.name].height}

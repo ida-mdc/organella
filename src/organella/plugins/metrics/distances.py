@@ -1,23 +1,29 @@
-"""The ``distances`` measurement: how far each instance is from every other structure, and the baseline over the whole object."""
+"""``distances``: how far each instance is from every other structure, and the same distance over every voxel of the object (the baseline,
+what an instance scattered anywhere in the object would read).
+
+    distance rows  a row per instance and target structure: nearest distance, the distances at its skeleton tips, a histogram if asked
+    baseline rows  a row per target structure: mean, median and histogram of the distance over the object's voxels
+"""
 from __future__ import annotations
 
 import json
 import logging
 import os
 from dataclasses import dataclass, replace
+from typing import Any, Mapping
 
 import dask
 import numpy as np
 import polars as pl
 
-from organella.progress import Counter, phase
-from organella.core.settings import Settings
-from organella.core.findings import Shared
-from organella.core import RowType, Sample, Structure, normalised
 from organella.arrays.chunks import over_chunks
 from organella.arrays.distance_field import distance_to, longest_distance, reach_cap
 from organella.arrays.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
                                          minimised, minimum_in_chunk, smallest, summed)
+from organella.core import RowType, Sample, Structure, normalised
+from organella.core.contracts import Result
+from organella.core.settings import Settings
+from organella.progress import Counter
 
 log = logging.getLogger(__name__)
 
@@ -28,34 +34,34 @@ WHOLE_OBJECT_BYTES_PER_VOXEL = 20
 
 
 class Distances:
-    """How far each instance is from every other structure, and how far anything in the object is.
-
-    Distances are exact up to ``Settings.reach``; ``distance_beyond_reach`` marks the ones cut off there. Without a reach they are exact
+    """Distances are exact up to ``Settings.reach``; ``distance_beyond_reach`` marks the ones cut off there. Without a reach they are exact
     everywhere, each target's field is one block of the whole object, and targets are measured one at a time so only one field is held.
     The baseline is the same distance over every voxel of the object.
     """
 
     NAME = "distances"
+    NEEDS = ("tips",)
+    PROVIDES = ()
+    ROWS = (RowType.DISTANCE, RowType.BASELINE)
 
-    def measure(self, sample: Sample, settings: Settings, shared: Shared) -> dict[RowType, pl.DataFrame]:
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
         if settings.reach is None:
             _require_whole_object_fits(sample)
         else:
             _require_halo_fits(sample, settings)
-        tips = _tip_voxels(sample, shared.tips)
+        tips = _tip_voxels(sample, found["tips"])
         targets = list(sample.structures.values())
         # With a reach the fields are small and lazy, so every target's slabs are computed together; without one a field is the whole object.
         groups = [targets] if settings.reach is not None else [[t] for t in targets]
         plans, reports = [], []
-        with phase(log, "distances"):
-            for group in groups:
-                these = [_Plan.of(sample, target, settings, tips) for target in group]
-                reports += _computed_by_slab(these)
-                plans += [replace(plan, slabs=[]) for plan in these]   # what the slabs held is let go
-        return {
+        for group in groups:
+            these = [_Plan.of(sample, target, settings, tips) for target in group]
+            reports += _computed_by_slab(these)
+            plans += [replace(plan, slabs=[]) for plan in these]   # what the slabs held is let go
+        return Result({
             RowType.DISTANCE: _distance_rows(plans, reports, settings),
             RowType.BASELINE: _baseline_rows(plans, reports, settings),
-        }
+        })
 
 
 @dataclass(frozen=True)

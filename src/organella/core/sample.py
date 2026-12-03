@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import reduce
 from typing import Mapping
 
 import dask.array as da
@@ -45,6 +46,13 @@ class Sample:
         if self.object_mask is None:
             return da.ones_like(self._any.data, dtype=bool)
         return self.structures[self.object_mask].foreground
+
+    @property
+    def centre_region(self) -> da.Array:
+        """What the object's centre is the centroid of: its mask, or without one everything that was segmented."""
+        if self.object_mask is not None:
+            return self.region
+        return reduce(da.logical_or, (s.foreground for s in self.structures.values()))
 
     def distance_target(self, name: str) -> da.Array:
         """The voxels "distance to ``name``" is measured to. For the object mask that is everything outside it,

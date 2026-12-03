@@ -1,4 +1,4 @@
-"""What the measurements come to on small arrays whose answer is known: against scipy where there is an exact one."""
+"""What the metrics come to on small arrays whose answer is known: against scipy where there is an exact one."""
 import json
 from dataclasses import replace
 
@@ -8,13 +8,12 @@ import polars as pl
 import pytest
 from scipy import ndimage
 
-from organella.run.process import _measure
-from organella.core.settings import Settings
 from organella.core import Kind, Sample, Structure, VoxelSize
-from organella.plugins.measurements import Statistics
-from organella.plugins.registry import measurements
-from organella.plugins.measurements.metrics.polarity import direction_counts
-from organella.plugins.measurements.metrics.polarity import direction_reach
+from organella.core.settings import Settings
+from organella.plugins.metrics.polarity import direction_counts, direction_reach
+from organella.plugins.registry import metrics
+from organella.run.measure import measure
+from organella.run.prepare import prepared
 
 
 def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_edge, mask=None) -> Sample:
@@ -23,7 +22,7 @@ def sample_of(arrays: dict[str, np.ndarray], kinds: dict[str, Kind], voxel_edge,
 
 
 def measure_all(sample: Sample, settings: Settings, chosen=None) -> pl.DataFrame:
-    return pl.concat(_measure(sample, chosen or measurements(), settings), how="diagonal_relaxed")
+    return pl.concat(measure(prepared(sample, settings), chosen or metrics(), settings), how="diagonal_relaxed")
 
 
 def distances(report: pl.DataFrame, target: str) -> pl.DataFrame:
@@ -265,7 +264,7 @@ def test_object_row_has_voxel_directions():
 
 
 def test_no_instances_keeps_structure_rows():
-    report = measure_all(blobs_in_a_cell(), Settings(reach=1.0, chunk_edge=48, instances=False, contacts=False), (Statistics(),))
+    report = measure_all(blobs_in_a_cell(), Settings(reach=1.0, chunk_edge=48, instances=False, contacts=False), metrics(without=("distances",)))
     assert set(report["row_type"]) == {"object", "entity"}
     entities = report.filter(pl.col("row_type") == "entity")
     assert entities.filter(pl.col("entity_name") == "blobs")["instance_count"][0] == 2 and "surface_area" in report.columns
@@ -302,7 +301,7 @@ def test_labels_below_min_voxels_are_background():
     labels[6, 6, 5:8] = 3          # three voxels
     sample = sample_of({"m": labels, "t": (labels == 2)}, {"m": Kind.LABEL, "t": Kind.MASK}, (1.0, 1.0, 1.0))
     def kept(minimum):
-        rows = measure_all(sample, Settings(min_voxels=minimum), (Statistics(),)).filter(pl.col("row_type") == "instance")
+        rows = measure_all(sample, Settings(min_voxels=minimum), metrics(without=("distances",))).filter(pl.col("row_type") == "instance")
         return sorted(rows["instance_label"].to_list()) if rows.height else []
 
     assert kept(0) == [1, 2, 3] and kept(1) == [1, 2, 3] and kept(2) == [2, 3] and kept(4) == [2] and kept(9) == []
@@ -330,7 +329,7 @@ def test_no_reach_measures_every_distance_exactly():
 
 
 def test_no_reach_is_refused_when_the_object_cannot_fit(monkeypatch):
-    from organella.plugins.measurements import distances as module
+    from organella.plugins.metrics import distances as module
     monkeypatch.setattr(module, "_physical_memory", lambda: 1000)
     s = blobs_in_a_cell()
     with pytest.raises(ValueError, match="give --reach"):

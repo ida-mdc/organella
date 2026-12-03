@@ -2,16 +2,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import tifffile
-from organella.run.process import process
-from organella.core.settings import Settings
-from organella.plugins.registry import measurements
-from organella.report.sink import ParquetSink
-from organella.plugins.sources import FolderSource
-from click.testing import CliRunner
 import synthetic
+import tifffile
+from click.testing import CliRunner
+
 from organella.cli import main
+from organella.core.settings import Settings
 from organella.geometry import multires
+from organella.plugins.registry import metrics
+from organella.plugins.sources import FolderSource
+from organella.report.sink import ParquetSink
+from organella.run.process import process
 
 VOXEL_UM = (0.1, 0.02, 0.02)
 SHAPE = (48, 96, 96)
@@ -55,7 +56,7 @@ def object_folder(tmp_path_factory, arrays) -> Path:
 def report_path(object_folder, tmp_path_factory) -> Path:
 
     out = tmp_path_factory.mktemp("report") / "report.parquet"
-    assert process(FolderSource(object_folder.parent, object_mask="cell"), measurements(), ParquetSink(out), Settings(reach=0.4)) == {}
+    assert process(FolderSource(object_folder.parent, object_mask="cell"), metrics(), ParquetSink(out), Settings(reach=0.4)) == {}
     return out
 
 

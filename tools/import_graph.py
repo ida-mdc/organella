@@ -77,7 +77,7 @@ def edges(source: Path = SOURCE) -> dict[str, set[str]]:
 
 
 def package_of(module: str) -> str:
-    """``organella.plugins.measurements.distances`` is in the package ``measure``; ``organella.progress`` is a package of its own."""
+    """``organella.plugins.metrics.distances`` is in the package ``plugins``; ``organella.progress`` is a package of its own."""
     parts = module.split(".")[1:]
     return parts[0] if parts else ""
 

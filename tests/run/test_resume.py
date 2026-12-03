@@ -2,25 +2,28 @@ import dask.array as da
 import numpy as np
 import polars as pl
 
-from organella.core.source import SampleRef
-from organella.run.process import process
-from organella.core.settings import Settings
 from organella.core import Kind, RowType, Sample, Structure, VoxelSize
+from organella.core.contracts import Result
+from organella.core.settings import Settings
+from organella.core.source import SampleRef
 from organella.report.sink import ParquetSink
 from organella.run.parts import ParquetParts
+from organella.run.process import process
 
 
 class Counting:
-    """A measurement that counts the samples it was asked about, and can be told to fail on one."""
+    """A metric that counts the samples it was asked about, and can be told to fail on one."""
+
+    NAME, NEEDS, PROVIDES, ROWS = "counting", (), (), (RowType.OBJECT,)
 
     def __init__(self, fail_on=()):
         self.seen, self.fail_on = [], set(fail_on)
 
-    def measure(self, sample, settings, shared):
+    def measure(self, sample, settings, found):
         if sample.id in self.fail_on:
             raise RuntimeError("broken on purpose")
         self.seen.append(sample.id)
-        return {RowType.OBJECT: pl.DataFrame({"size_x": [sample.shape[-1]]})}
+        return Result({RowType.OBJECT: pl.DataFrame({"size_x": [sample.shape[-1]]})})
 
 
 class Source:
@@ -34,8 +37,8 @@ class Source:
             yield SampleRef(i, lambda sample=sample: sample)
 
 
-def run(tmp_path, source, measurement, *, resume, settings=Settings(), name="r"):
-    return process(source, [measurement], ParquetSink(tmp_path / f"{name}.parquet"), settings, None,
+def run(tmp_path, source, metric, *, resume, settings=Settings(), name="r"):
+    return process(source, [metric], ParquetSink(tmp_path / f"{name}.parquet"), settings, None,
                    ParquetParts(tmp_path / f"{name}_parts", reuse=resume))
 
 

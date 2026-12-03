@@ -2,8 +2,8 @@ import dask.array as da
 import numpy as np
 import SimpleITK as sitk
 
-from organella.plugins.measurements.metrics.boundary import lazy_boundary
 from organella.arrays.windows import compute_in_batches
+from organella.plugins.metrics.surface import lazy_boundary
 
 
 def itk_on_the_whole_volume(labels, spacing):

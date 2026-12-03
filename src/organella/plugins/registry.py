@@ -1,15 +1,15 @@
-"""The measurements and kinds of source a run knows: the built-in ones, then those other installed packages register.
+"""The metrics and kinds of source a run knows: the built-in ones, then those other installed packages register.
 
 A package adds to them with an entry point whose value is a function returning a list of them::
 
-    [project.entry-points."organella.measurements"]
-    mine = "my_package:measurements"      # -> [MyMeasurement, ...] (classes with a NAME and ``measure``; instantiated here)
+    [project.entry-points."organella.metrics"]
+    mine = "my_package:metrics"           # -> [MyMetric, ...] (classes with NAME, NEEDS, PROVIDES, ROWS and ``measure``; see core.contracts.Metric)
 
     [project.entry-points."organella.sources"]
     mine = "my_package:sources"           # -> [MySource, ...] (classes with NAME, ``accepts`` and ``open``; see core.contracts.SourceKind)
 
-A package that fails to load is logged and left out. The built-in measurements come first, in the order a run takes them, and a
-registered one with the same NAME replaces the built-in. Kinds of source are tried registered first, then store, then folder.
+A package that fails to load is logged and left out. The built-in metrics come first, in the order a run takes them, then the registered
+ones; a registered one with the same NAME as a built-in one takes its place. Kinds of source are tried registered first, then store, then folder.
 """
 from __future__ import annotations
 
@@ -18,11 +18,11 @@ import logging
 from pathlib import Path
 from typing import Any, Sequence
 
-from organella.core.contracts import Measurement, SampleSource, SourceKind
+from organella.core.contracts import Metric, SampleSource, SourceKind
 from organella.core.source import SourceOptions
 
 log = logging.getLogger(__name__)
-MEASUREMENTS_GROUP = "organella.measurements"
+METRICS_GROUP = "organella.metrics"
 SOURCES_GROUP = "organella.sources"
 
 
@@ -37,16 +37,16 @@ def registered(group: str) -> list:
     return found
 
 
-def measurements(names: Sequence[str] | None = None) -> tuple[Measurement, ...]:
-    """The measurements of a run, all of them or the ones named, in order."""
-    from organella.plugins.measurements import Distances, Statistics
-    by_name = {m.NAME: m for m in (Statistics(), Distances())}
-    for kind in registered(MEASUREMENTS_GROUP):
-        by_name[kind.NAME] = kind()
-    unknown = set(names or ()) - set(by_name)
+def metrics(without: Sequence[str] = ()) -> tuple[Metric, ...]:
+    """The metrics of a run in the order it takes them, all but the ones named in ``without``."""
+    from organella.plugins.metrics import BUILT_IN
+    by_name = {m.NAME: m for m in BUILT_IN}
+    for kind in registered(METRICS_GROUP):
+        by_name[kind.NAME] = kind
+    unknown = set(without) - set(by_name)
     if unknown:
-        raise ValueError(f"no measurement called {', '.join(sorted(unknown))}; there are {', '.join(by_name)}")
-    return tuple(m for n, m in by_name.items() if names is None or n in names)
+        raise ValueError(f"no metric called {', '.join(sorted(unknown))}; there are {', '.join(by_name)}")
+    return tuple(kind() for name, kind in by_name.items() if name not in without)
 
 
 def source_kinds() -> list[type[SourceKind]]:

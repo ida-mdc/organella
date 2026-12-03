@@ -5,18 +5,18 @@ import numpy as np
 import polars as pl
 import pytest
 import SimpleITK as sitk
+from test_payloads import decode
 
-from organella.run.process import process
-from organella.core.source import SampleRef
-from organella.core.settings import Settings, parse_geometry_as
+from organella.arrays.per_label import counts_and_centroids
 from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.core.settings import Settings, parse_geometry_as
+from organella.core.source import SampleRef
+from organella.geometry import writer
 from organella.geometry.rows import ellipsoid_of
 from organella.geometry.writer import FILENAME, GeometryWriter
-from organella.plugins.registry import measurements
-from organella.arrays.per_label import counts_and_centroids
+from organella.plugins.registry import metrics
 from organella.report.sink import ParquetSink
-from test_payloads import decode
-from organella.geometry import writer
+from organella.run.process import process
 
 
 class OneSample:
@@ -73,7 +73,7 @@ def written(tmp_path_factory):
     settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, keep_skeletons=True,
                         geometry_as=parse_geometry_as("mito=skeleton"), mesh_target_reduction=0.0)
     report = folder / "report.parquet"
-    failures = process(OneSample(build_sample()), measurements(), ParquetSink(report), settings, GeometryWriter(folder / "meshes"))
+    failures = process(OneSample(build_sample()), metrics(), ParquetSink(report), settings, GeometryWriter(folder / "meshes"))
     assert failures == {}
     return pl.read_parquet(report), pl.read_parquet(folder / "meshes" / "cell_a" / FILENAME), folder
 
@@ -122,7 +122,7 @@ def test_geometry_reuse_needs_same_settings(tmp_path):
     settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     for reuse, expect_new in ((False, True), (True, False), (False, True)):
         before = (tmp_path / "m" / "cell_a" / FILENAME).stat().st_mtime_ns if (tmp_path / "m" / "cell_a" / FILENAME).exists() else 0
-        process(OneSample(build_sample()), measurements(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", reuse))
+        process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", reuse))
         after = (tmp_path / "m" / "cell_a" / FILENAME).stat().st_mtime_ns
         assert (after != before) == expect_new
 
@@ -140,7 +140,7 @@ def test_row_holds_its_own_surface(tmp_path):
         labels[(((z - c[0]) / stretch) ** 2 + (y - c[1]) ** 2 + (x - c[2]) ** 2) <= r ** 2] = label
     sample = Sample("many", None, voxel, {"m": Structure("m", Kind.LABEL, da.from_array(labels, chunks=32))}, None)
     settings = Settings(reach=0.5, chunk_edge=32, contacts=False, geometry_as=parse_geometry_as("m=mesh"), mesh_target_reduction=0.0)
-    process(OneSample(sample), measurements(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "g"))
+    process(OneSample(sample), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "g"))
     geometry = pl.read_parquet(tmp_path / "g" / "many" / FILENAME).filter(pl.col("row_type") == "instance")
     report = pl.read_parquet(tmp_path / "r.parquet").filter(pl.col("row_type") == "instance").sort("instance_label")
     checked = 0
@@ -160,7 +160,7 @@ def test_instance_over_cap_is_meshed_coarser(tmp_path):
 
     def kinked_extent(coarse_voxels):
         settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, mesh_target_reduction=0.0, coarse_voxels=coarse_voxels)
-        process(OneSample(build_sample()), measurements(), ParquetSink(tmp_path / f"r{coarse_voxels}.parquet"), settings,
+        process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / f"r{coarse_voxels}.parquet"), settings,
                 GeometryWriter(tmp_path / f"m{coarse_voxels}"))
         geometry = pl.read_parquet(tmp_path / f"m{coarse_voxels}" / "cell_a" / FILENAME)
         row = geometry.filter((pl.col("entity_name") == "mito") & (pl.col("label_id") == 2)).row(0, named=True)
@@ -181,6 +181,6 @@ def test_other_mesh_code_version_is_rewritten(tmp_path, monkeypatch):
     stamps = []
     for version in (writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION, writer.MESH_CODE_VERSION + 1):
         monkeypatch.setattr(writer, "MESH_CODE_VERSION", version)
-        process(OneSample(build_sample()), measurements(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", True))
+        process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", True))
         stamps.append(destination.stat().st_mtime_ns)
     assert stamps[0] == stamps[1] and stamps[2] != stamps[1]

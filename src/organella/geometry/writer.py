@@ -9,18 +9,18 @@ import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Mapping
 
 import polars as pl
 
-from organella.progress import phase
+from organella.arrays.windows import compute_in_batches
+from organella.core import Kind, RowType, Sample
 from organella.core.settings import Settings
-from organella.core.findings import Findings, Shared
-from organella.core import Kind, Sample
 from organella.geometry import multires
 from organella.geometry.file import write_parquet
 from organella.geometry.rows import contact_rows, instance_rows, mask_rows
 from organella.geometry.surfaces import ELLIPSOID_MIN_FIT
-from organella.arrays.windows import compute_in_batches
+from organella.progress import phase
 
 log = logging.getLogger(__name__)
 
@@ -37,14 +37,15 @@ class GeometryWriter:
     folder: Path
     reuse: bool = False
 
-    def write(self, sample: Sample, shared: Shared, settings: Settings) -> Path:
+    def write(self, sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings) -> Path:
+        """The geometry of one sample from its rows so far (entities, instances, contacts) and the metrics' products (``stats``, ``skeletons``)."""
         destination = self.folder / sample.id / FILENAME
         fingerprint = _fingerprint(sample, settings)
         if self.reuse and _usable(destination, fingerprint):
             log.info("%s: reusing the geometry already at %s", sample.id, destination)
             return destination.resolve()
         with phase(log, "geometry: rows and whole-structure surfaces"):
-            rows, jobs = self._rows(sample, shared.findings, settings)
+            rows, jobs = self._rows(sample, tables, found, settings)
         # Biggest boxes first.
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done = [None] * len(jobs)
@@ -70,21 +71,23 @@ class GeometryWriter:
         return path.resolve()
 
     @staticmethod
-    def _rows(sample: Sample, findings: Findings, settings: Settings):
+    def _rows(sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings):
         rows, jobs = [], []
-        entities = {e["entity_name"]: e for e in findings.entities.to_dicts()}
+        entities = {e["entity_name"]: e for e in tables[RowType.ENTITY].to_dicts()}
+        instances = tables.get(RowType.INSTANCE)
+        skeletons = found.get("skeletons", {})
         for structure in sample.structures.values():
-            stats = findings.stats[structure.name]
-            if structure.kind is Kind.LABEL and structure.name in findings.instances:
-                made = instance_rows(structure, sample, stats, findings.instances[structure.name],
-                                     findings.skeletons.get(structure.name), settings)
+            stats = found["stats"][structure.name]
+            if structure.kind is Kind.LABEL and instances is not None and stats.height and settings.instances:
+                own = instances.filter(pl.col("instance_entity") == structure.name)
+                made = instance_rows(structure, sample, stats, own, skeletons.get(structure.name), settings)
             elif structure.kind is Kind.MASK:
                 made = mask_rows(structure, sample, stats, entities[structure.name], settings)
             else:
                 continue
             rows += made[0]
             jobs += made[1]
-        return rows + contact_rows(findings.contacts), jobs
+        return rows + contact_rows(tables.get(RowType.CONTACT)), jobs
 
 
 def _fingerprint(sample: Sample, settings: Settings) -> str:

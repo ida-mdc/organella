@@ -125,8 +125,8 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     meshes = mesh_dir or output.with_name(output.stem + "_meshes")
     geometry = GeometryWriter(meshes, options["reuse_geometry"]) if with_mesh else None
     sink = None if geometry_only else ParquetSink(output, options["object_noun"], options["description"], read_colours(options["colours"]), options["groups"], input)
-    measurements = registry.measurements(("statistics",)) if options["no_instances"] or geometry_only else registry.measurements()
+    metrics = registry.metrics(without=("distances",) if options["no_instances"] or geometry_only else ())
     with dask.config.set(num_workers=threads) if threads else nullcontext(), _mesh_workers(mesh_workers, threads), _scheduler(scheduler):
-        failures = process(samples, measurements, sink,
+        failures = process(samples, metrics, sink,
                            settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume))
     _finish(failures, f"Geometry in {meshes}/" if geometry_only else _summary(output, started, meshes if with_mesh else None))

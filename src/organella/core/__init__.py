@@ -1,5 +1,5 @@
 """The vocabulary of a run: what a sample is made of, what a run is configured with, and the contracts a source and a measurement keep.
-No file is read here and no array is computed. ``contracts``, ``source``, ``settings``, ``findings`` and ``columns`` are imported from their own modules;
+No file is read here and no array is computed. ``contracts``, ``source``, ``settings``, ``rows`` and ``columns`` are imported from their own modules;
 this package exports the nouns below.
 
 - sample: ``Sample``, one measured thing on one voxel grid. The command line and the report call it an *object*

@@ -28,6 +28,7 @@ Used by `tests/test_real_data.py`; `tests/real_compare.py` holds the options and
 - `expected_{3d,2d}.parquet`: the report; `expected_{3d,2d}_geometry.parquet`: every geometry row, vertex arrays replaced by their byte length.
 - `cli_options.json`: the options `process --help` and `cells --help` list.
 - Written by the code at commit `c2fc720` (the last before the readability refactor `854bfa5`), ids mapped to `<group>-<folder>`.
+  The report's columns were put in the order of the metrics when Statistics was split into one metric per file; no value changed.
 - Left out: `mesh_geometry_file` (a temporary absolute path). The file metadata (timings, creation time) is not compared.
 - Numbers are compared with rtol 1e-6, atol 1e-9; text exactly, except JSON lists, which compare as numbers.
 

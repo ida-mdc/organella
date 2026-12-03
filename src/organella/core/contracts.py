@@ -1,16 +1,16 @@
-"""The two things a run is made of that can be swapped: where samples come from, and what is measured on them.
+"""The things a run is made of that can be swapped: where samples come from, and the metrics measured on them.
 
-Both are protocols: a class that has these members is one, with no base class to inherit. ``plugins/registry.py`` lists the built-in ones
+All are protocols: a class that has these members is one, with no base class to inherit. ``plugins/registry.py`` lists the built-in ones
 and finds those other packages register.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar, Iterable, Mapping, Protocol
+from typing import Any, ClassVar, Iterable, Mapping, Protocol
 
 import polars as pl
 
-from organella.core.findings import Shared
 from organella.core.rows import RowType
 from organella.core.sample import Sample
 from organella.core.settings import Settings
@@ -35,9 +35,29 @@ class SourceKind(Protocol):
     def open(cls, path: Path, options: SourceOptions) -> SampleSource: ...
 
 
-class Measurement(Protocol):
-    """One thing measured on a sample, as rows by type. One pass may feed several row types. ``NAME`` is what a run is asked for it by."""
+@dataclass(frozen=True)
+class Result:
+    """What a metric measured on one sample.
+
+    ``rows``: columns it adds, by row type. A frame of the object, entity or instance rows carries their key columns (``RowType.keys``)
+    and is joined onto the rows the first metric made; a frame of any other row type is rows of its own.
+    ``products``: what it leaves for later metrics and the geometry, by the names in its ``PROVIDES``.
+    """
+
+    rows: Mapping[RowType, pl.DataFrame] = field(default_factory=dict)
+    products: Mapping[str, Any] = field(default_factory=dict)
+
+
+class Metric(Protocol):
+    """One thing measured on a sample.
+
+    ``NAME`` is what a run asks for it by. ``NEEDS`` names the products of earlier metrics it reads from ``found``; ``PROVIDES`` the
+    products it leaves. ``ROWS`` the row types it writes columns or rows to.
+    """
 
     NAME: ClassVar[str]
+    NEEDS: ClassVar[tuple[str, ...]]
+    PROVIDES: ClassVar[tuple[str, ...]]
+    ROWS: ClassVar[tuple[RowType, ...]]
 
-    def measure(self, sample: Sample, settings: Settings, shared: Shared) -> Mapping[RowType, pl.DataFrame]: ...
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result: ...

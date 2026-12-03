@@ -1,4 +1,4 @@
-"""Reading the box around one instance, for measurements that need the instance whole."""
+"""Reading the box around one instance, for metrics that need the instance whole."""
 from __future__ import annotations
 
 import logging

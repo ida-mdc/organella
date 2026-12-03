@@ -1,21 +1,19 @@
 import json
-
-import pytest
+import shutil
 
 import numpy as np
 import polars as pl
 import pytest
 import tifffile
+from conftest import VOXEL_UM
 from scipy import ndimage
 
-from conftest import VOXEL_UM
-from organella.run.process import process
 from organella.core.settings import Settings
-from organella.plugins.registry import measurements
-from organella.report.sink import ParquetSink
-from organella.plugins.sources import FolderSource
-import shutil
 from organella.geometry.writer import GeometryWriter
+from organella.plugins.registry import metrics
+from organella.plugins.sources import FolderSource
+from organella.report.sink import ParquetSink
+from organella.run.process import process
 
 
 @pytest.fixture(scope="module")
@@ -57,7 +55,7 @@ def test_baseline_excludes_the_target(report, arrays):
 
 
 def test_reach_wider_than_chunk_is_refused(object_folder, tmp_path):
-    failures = process(FolderSource(object_folder.parent, object_mask="cell"), measurements(),
+    failures = process(FolderSource(object_folder.parent, object_mask="cell"), metrics(),
                        ParquetSink(tmp_path / "x.parquet"), Settings(reach=3.0, chunk_edge=24))
     assert "does not fit" in failures["cell_a"]
 
@@ -74,7 +72,7 @@ def test_masks_alone_are_measured_with_geometry(tmp_path, object_folder):
     shutil.copytree(object_folder, parent / "cell_m")
     (parent / "cell_m" / "sample_mito_label.tif").unlink()
     report = tmp_path / "masks.parquet"
-    failures = process(FolderSource(parent, object_mask="cell"), measurements(), ParquetSink(report), Settings(reach=0.4),
+    failures = process(FolderSource(parent, object_mask="cell"), metrics(), ParquetSink(report), Settings(reach=0.4),
                        GeometryWriter(tmp_path / "meshes"))
     assert failures == {}
     rows = pl.read_parquet(report)
@@ -87,9 +85,9 @@ def test_unopenable_sample_fails_alone(tmp_path, object_folder):
     tifffile.imwrite(batch / "a_broken" / "x_cell_mask.tif", np.ones((4, 4, 4), np.uint8))
     (batch / "z_good").symlink_to(object_folder)
     out = tmp_path / "r.parquet"
-    failures = process(FolderSource(batch, object_mask="cell"), measurements(), ParquetSink(out), Settings(reach=0.4))
+    failures = process(FolderSource(batch, object_mask="cell"), metrics(), ParquetSink(out), Settings(reach=0.4))
     assert list(failures) == ["a_broken"] and "voxel size" in failures["a_broken"]
     assert pl.read_parquet(out)["object_id"].unique().to_list() == ["z_good"]
     (tmp_path / "empty").mkdir()
-    nothing = process(FolderSource(tmp_path / "empty"), measurements(), ParquetSink(tmp_path / "none.parquet"), Settings())
+    nothing = process(FolderSource(tmp_path / "empty"), metrics(), ParquetSink(tmp_path / "none.parquet"), Settings())
     assert nothing and not (tmp_path / "none.parquet").exists()      # nothing to measure is a failure too
