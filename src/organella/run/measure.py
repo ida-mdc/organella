@@ -85,7 +85,13 @@ def _added(table: pl.DataFrame | None, frame: pl.DataFrame, row_type: RowType, m
         raise ValueError(f"metric {metric.NAME} writes {', '.join(sorted(clash))}, which a metric before it wrote")
     if not keys:   # the one object row
         return pl.concat([table, frame], how="horizontal")
-    return table.join(frame, on=list(keys), how="left", maintain_order="left")
+    unknown = frame.join(table.select(keys), on=list(keys), how="anti").height
+    if unknown:
+        raise ValueError(f"metric {metric.NAME} writes {unknown} {row_type.value} row(s) that no metric before it wrote, so they would be dropped")
+    try:
+        return table.join(frame, on=list(keys), how="left", maintain_order="left", validate="m:1")
+    except pl.exceptions.ComputeError as error:
+        raise ValueError(f"metric {metric.NAME} writes more than one {row_type.value} row for the same {', '.join(keys)}") from error
 
 
 def _stamped(rows: pl.DataFrame, row_type: RowType, sample: Sample) -> pl.DataFrame:

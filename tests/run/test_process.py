@@ -135,3 +135,33 @@ def test_a_failed_samples_traceback_is_written_to_the_failure_log(tmp_path):
     failures = process(Source(), metrics(), None, Settings(), failure_log=log)
     assert failures == {"a": "KeyError: 'no such thing'"}
     assert "== a" in log.read_text() and "in broken" in log.read_text()
+
+
+def _joined(first, second):
+    from organella.core import RowType
+    from organella.run.measure import _added
+
+    class Named:
+        NAME = "second"
+
+    return _added(first, second, RowType.INSTANCE, Named)
+
+
+def _instances(labels, **columns):
+    from organella.core.rows import instance_columns
+    return instance_columns("mito", pl.Series(labels), **columns)
+
+
+def test_columns_join_on_the_instance_keys():
+    both = _joined(_instances([1, 2], a=[1.0, 2.0]), _instances([2, 1], b=[20.0, 10.0]))
+    assert both["b"].to_list() == [10.0, 20.0]
+
+
+def test_a_metric_cannot_write_rows_for_instances_that_are_not_there():
+    with pytest.raises(ValueError, match="dropped"):
+        _joined(_instances([1, 2], a=[1.0, 2.0]), _instances([1, 3], b=[1.0, 3.0]))
+
+
+def test_a_metric_cannot_write_two_rows_for_one_instance():
+    with pytest.raises(ValueError, match="more than one"):
+        _joined(_instances([1, 2], a=[1.0, 2.0]), _instances([1, 1], b=[1.0, 2.0]))

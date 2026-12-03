@@ -98,6 +98,11 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     voxel = np.array(sample.voxel_size.size)
     ndim, planar = len(voxel), len(voxel) == 2
     forced = settings.forced_surface(structure.name)
+    # The report's instance rows, the stats and the traced skeletons are paired by position: refuse rows that are not the same instances.
+    if report["instance_label"].to_list() != stats["id"].to_list():
+        raise ValueError(f"{structure.name}: the instance rows of the report are not the instances the statistics were taken of, in the same order")
+    if traced is not None and len(traced) != stats.height:
+        raise ValueError(f"{structure.name}: {len(traced)} traced skeletons for {stats.height} instances")
     measured = report.rename({c: c.removeprefix("instance_") for c in report.columns}).to_dicts()
     rows, jobs = [], []
     for r, found in enumerate(measured):
