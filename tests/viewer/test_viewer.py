@@ -108,7 +108,7 @@ class Logged(server._Handler):
     def log_request(self, code="-", size="-"):
         with open(log, "a") as out:
             out.write(f"{self.command} {self.path} {self.headers.get('Range')} {code}\\n")
-handler = functools.partial(Logged, page=build().encode(), directory=str(report.parent))
+handler = functools.partial(Logged, page=build().encode(), directory=str(report.parent), allowed=(report.name, report.stem + "_meshes"))
 http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
 """
 
