@@ -43,7 +43,7 @@ mesh_workers_option = click.option("--mesh-workers", type=click.IntRange(min=0),
 
 
 scheduler_option = click.option("--scheduler", metavar="ADDRESS", help="Run on a dask.distributed cluster, e.g. tcp://host:8786, to use many machines: "
-                                "every cell is sent to it as one task, so a cluster that scales with its queue (dask-jobqueue on Slurm) grows to the number of cells, and its workers need the same file system as the run. Without it the cells run in processes of this machine. Needs the 'distributed' extra: "
+                                "every cell is sent to it as one task, or, when the cluster has more workers than there are cells and the cells are in a Zarr or N5 store and have a --reach, as a graph spread over all the workers (a cluster that scales with its queue, dask-jobqueue on Slurm, then grows to what that asks). The workers need the same file system as the run. Without it the cells run in processes of this machine. Needs the 'distributed' extra: "
                                 "pip install 'organella[distributed]'.")
 
 

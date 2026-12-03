@@ -67,7 +67,7 @@ class StoreSource:
     def samples(self) -> Iterator[SampleRef]:
         for manifest in _manifests(self.root):
             sample_id = manifest.parent.name if manifest.name == MANIFEST else manifest.stem
-            yield SampleRef(sample_id, partial(self._open, manifest, sample_id), self._signature(manifest))
+            yield SampleRef(sample_id, partial(self._open, manifest, sample_id), self._signature(manifest), workers_read=True)
 
     def _signature(self, manifest: Path) -> str:
         """What the sample's rows depend on besides the settings: the manifest, any mask files beside it, and the options."""

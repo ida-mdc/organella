@@ -6,7 +6,7 @@ import multiprocessing
 import sys
 import time
 import traceback
-from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Sequence
 
@@ -71,9 +71,10 @@ def process(
 
     With ``cells`` above 1, that many cells are measured at once, each as one task in a process of its own with ``threads`` threads (the measuring
     is Python code, which threads of one process cannot run in parallel), and a cell is not started while the ones running are estimated to hold
-    more than ``memory`` bytes. When a dask cluster is the default scheduler every cell is sent to it instead, and what the workers' memory and
-    number allow is theirs to decide: a cluster that scales with its queue (dask-jobqueue on Slurm) grows to the number of cells. The geometry is
-    written by the process that measures the cell, so a cluster's workers must share a file system with the run."""
+    more than ``memory`` bytes. When a dask cluster is the default scheduler every cell is sent to it instead: as one task on a worker, or, where
+    there is room (``spread_over_cluster``), as a graph over all of them, up to ``cells`` of those at a time. A cluster that scales with its queue
+    (dask-jobqueue on Slurm) grows to what that asks. The geometry is written by the process that measures the cell (this one, for a spread
+    cell), so a cluster's workers must share a file system with the run."""
     check_order(metrics)   # a mistake in the metrics is one error now, not the same failure for every sample
     frames: list[pl.DataFrame] = []
     failures: dict[str, str] = {}
@@ -162,6 +163,28 @@ def _estimate(ref: SampleRef, geometry: GeometryWriter | None) -> int:
     return max(LEAST_BYTES, voxels * (BYTES_PER_VOXEL_MESHED if geometry else BYTES_PER_VOXEL))
 
 
+def spread_over_cluster(ref: SampleRef, settings: Settings, geometry: GeometryWriter | None, cells: int, workers: int, worker_memory: int | None) -> bool:
+    """Whether a cell is measured as a graph over the whole cluster (its chunks go to every worker) rather than as one task on one worker.
+
+    Spread, a cell finishes sooner (measured at 142 Mvoxel to 1.1 Gvoxel on workers of 5 cores: 1.5 to 2.1 times as fast on 4 times the cores)
+    but uses the cores less well, about half as well. So it is spread when the cluster has room to spare: fewer cells than workers, or no
+    worker yet (a cluster that grows with its queue grows further for a graph than for a few tasks), and always when the cell
+    is too big for a worker's memory. A cell is never spread without a reach (the distance field is then one block of the whole object, which
+    has no chunks to send) or when it is read into the memory of this process (its data would travel in the graph)."""
+    if settings.reach is None or not ref.workers_read:
+        return False
+    if worker_memory and _estimate(ref, geometry) > worker_memory:
+        return True
+    return workers == 0 or cells < workers
+
+
+def _cluster_size(client) -> tuple[int, int | None]:
+    """The workers connected now, and the least memory (bytes) any of them is limited to."""
+    found = client.scheduler_info().get("workers", {})
+    limits = [w.get("memory_limit") or 0 for w in found.values()]
+    return len(found), (min(limits) or None) if limits else None
+
+
 def _in_cell_process(threads: int | None) -> None:
     """A cell's process measures on ``threads`` threads and meshes in itself: its neighbours are the parallelism."""
     if threads:
@@ -183,8 +206,19 @@ def _measured_together(refs: list[SampleRef], metrics: Sequence[Metric], setting
     """Every cell as one task, ``cells`` at a time in processes here, or all at once on a cluster. Returns the outcomes by id."""
     client = _cluster()
     if client is not None:
-        futures = {ref.id: client.submit(remote_cell_task, ref, metrics, settings, geometry, pure=False, key=f"cell-{ref.id}-{time.time_ns()}") for ref in refs}
-        return {i: f.result() for i, f in futures.items()}
+        workers, worker_memory = _cluster_size(client)
+        big = [ref for ref in refs if spread_over_cluster(ref, settings, geometry, len(refs), workers, worker_memory)]
+        whole = {ref.id: client.submit(remote_cell_task, ref, metrics, settings, geometry, pure=False, key=f"cell-{ref.id}-{time.time_ns()}")
+                 for ref in refs if ref not in big}
+        outcomes: dict[str, Remote] = {}
+        if big:
+            log.info("spread over the cluster: %s; one task each: %s", ", ".join(r.id for r in big) or "none", ", ".join(whole) or "none")
+            # Measured from threads here, each cell's graph goes to the cluster, which runs the graphs of all of them side by side.
+            with ThreadPoolExecutor(max(1, min(cells, len(big))), thread_name_prefix="cell") as graphs:
+                spread = {ref.id: graphs.submit(cell_task, ref, metrics, settings, geometry) for ref in big}
+                outcomes.update({i: (*f.result(), {}) for i, f in spread.items()})   # type: ignore[misc]   # its phases are counted here already
+        outcomes.update({i: f.result() for i, f in whole.items()})
+        return outcomes
     pool = ProcessPoolExecutor(cells, mp_context=multiprocessing.get_context("spawn"), initializer=_in_cell_process, initargs=(threads,))
     running: dict = {}      # future -> (id, estimated bytes)
     done: dict[str, Remote] = {}

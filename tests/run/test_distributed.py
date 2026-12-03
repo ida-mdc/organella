@@ -58,26 +58,42 @@ def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
     assert result.exit_code != 0 and "uv sync --extra distributed" in result.output
 
 
-def test_every_cell_goes_to_the_cluster_as_one_task(tmp_path):
-    """Two cells on a cluster: the report is the one threads give, and each cell's geometry is written by its worker."""
+@pytest.mark.parametrize("workers, spread", [(1, False), (3, True)])
+def test_cells_go_to_the_cluster_as_tasks_or_as_graphs_by_how_much_room_it_has(tmp_path, caplog, workers, spread):
+    """Two cells: on one worker each is a task, on three there is room and each is spread over them. The report is the same either way."""
 
+    import logging
     first = make_cell(tmp_path)
     second = first.parent.parent / "cell_b"
     second.mkdir()
     (second / "source.json").write_text(first.read_text())
     options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach", "0.05", "--contact-max", "0.5"]
-    for name, extra in (("threads", ["--cells", "1"]), ("cluster", None)):
-        if extra is not None:
-            run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / f"{name}.parquet"), "--mesh-dir", str(tmp_path / name), *options, *extra])
-        else:
-            with LocalCluster(n_workers=2, threads_per_worker=1, dashboard_address=None) as cluster, Client(cluster):
-                run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / f"{name}.parquet"), "--mesh-dir", str(tmp_path / name),
-                                                "--scheduler", cluster.scheduler_address, *options])
-        assert run.exit_code == 0, run.output
+    threads = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "threads.parquet"), "--mesh-dir", str(tmp_path / "m1"), *options, "--cells", "1"])
+    assert threads.exit_code == 0, threads.output
+    with LocalCluster(n_workers=workers, threads_per_worker=1, dashboard_address=None) as cluster, Client(cluster), caplog.at_level(logging.INFO, logger="organella.run.process"):
+        run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "cluster.parquet"), "--mesh-dir", str(tmp_path / "m2"),
+                                        "--scheduler", cluster.scheduler_address, *options])
+    assert run.exit_code == 0, run.output
+    assert ("spread over the cluster" in caplog.text) is spread, caplog.text
     a, b = read_report(tmp_path / "threads.parquet")[0], read_report(tmp_path / "cluster.parquet")[0]
     columns = [c for c in a.columns if c in b.columns and c != "mesh_geometry_file"]
     keys = [c for c in ("object_id", "row_type", "entity_name", "instance_label", "contact_label_a", "contact_label_b", "distance_label",
                         "distance_target", "baseline_target") if c in columns]
     assert sorted(b["object_id"].unique()) == ["cell_a", "cell_b"]
     assert_frame_equal(a.select(columns).sort(keys), b.select(columns).sort(keys), check_exact=False, rel_tol=1e-9)
-    assert all((tmp_path / "cluster" / name / "geometry.parquet").is_file() for name in ("cell_a", "cell_b"))
+    assert all((tmp_path / "m2" / name / "geometry.parquet").is_file() for name in ("cell_a", "cell_b"))
+
+
+def test_which_cells_are_spread_over_a_cluster():
+    from organella.core.settings import Settings
+    from organella.core.source import SampleRef
+    from organella.run.process import spread_over_cluster
+    store = SampleRef("a", lambda: None, workers_read=True)           # type: ignore[arg-type, return-value]
+    tiff = SampleRef("b", lambda: None)                               # type: ignore[arg-type, return-value]
+    with_reach, without = Settings(reach=1.0), Settings()
+    decide = lambda ref, settings=with_reach, cells=3, workers=50, memory=None: spread_over_cluster(ref, settings, None, cells, workers, memory)
+    assert decide(store)                                              # 3 cells, 50 workers: room to spare
+    assert not decide(store, cells=60)                                # more cells than workers: one task each uses the cluster better
+    assert decide(store, cells=60, workers=0)                         # no worker yet: a cluster that grows with its queue grows further for graphs
+    assert not decide(store, without) and not decide(tiff)            # no reach: no chunks to send; a TIFF cell would travel in the graph
+    assert decide(store, cells=60, memory=1)                          # too big for a worker's memory: spread, whatever else
