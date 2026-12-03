@@ -88,7 +88,12 @@ function pinFromUrl() {
   var at = +(p.get('chartAt') || 0);
   var buttons = Array.from(document.querySelectorAll('.pin-3d')).filter(function(b){ return b.dataset.explain === key; });
   var button = buttons[at] || buttons[0];
-  if (button) return button.click();
+  if (button) {
+    var picked = scene.state.focus;     // pressing a chart lets go of a picked instance; the address's own pick stays
+    button.click();
+    scene.state.focus = picked;
+    return;
+  }
   // A connected-or-not view chosen in the viewer has no chart to press when the page is on another structure.
   var parts = key.split('|');
   if (parts[0] === 'distance' && parts[parts.length - 1] === 'connected') pinToViewer(connectedSpec(parts[2], parts[3]));

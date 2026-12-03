@@ -33,6 +33,7 @@ function renderEntityStats() {
     })), function(name){ return view.statsEntity === name; }, function(name) {
       view.statsEntity = name;
       renderEntityStats();
+      repinToRedrawnChart();
     });
   // The instance gallery goes where the charts go, once; a filter change keeps the reader's choice.
   if (view.statsEntity !== '__all__' && view.statsEntity !== scene.dock.followed) {

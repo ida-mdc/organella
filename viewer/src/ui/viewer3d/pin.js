@@ -14,11 +14,30 @@ function explainButton(cell, spec) {
   button.title = 'Draw what this chart measures on a ' + noun() + ', in the viewer';
   button.setAttribute('aria-label', button.title);
   button.dataset.explain = explainKey(spec);
+  button.spec = spec;
   button.addEventListener('click', function(){ pinToViewer(spec, pinIndexOf(button)); });
   cell.classList.add('pinnable');
   cell.appendChild(button);
   markPinned();
 }
+
+// When a dot last picked an instance: the click that did it must not also be the click that lets go.
+var focusSetAt = 0;
+
+/** Let go of the picked instance, and redraw. */
+function clearFocus() {
+  if (!scene.state.focus) return;
+  scene.state.focus = null;
+  if (hasGeometry()) renderScene();
+}
+
+// A click anywhere but on the viewer (where a click is an orbit) or a dot that picks an instance lets go of the instance; so does Escape.
+document.addEventListener('click', function(event) {
+  if (!scene.state.focus || Date.now() - focusSetAt < 300) return;
+  if (event.target.closest && event.target.closest('#s-3d, .pin-3d')) return;
+  clearFocus();
+});
+document.addEventListener('keydown', function(event){ if (event.key === 'Escape') clearFocus(); });
 
 /** Show one cell in the viewer, as a diamond in a chart was pressed. With an instance (`{entity, label}`) that one is picked
  *  out and the rest drawn faint; pressing the same instance again lets go. */
@@ -29,6 +48,7 @@ function showCellInViewer(id, instance) {
   var same = focus && scene.state.focus && scene.state.focus.object === focus.object
     && scene.state.focus.entity === focus.entity && scene.state.focus.label === focus.label;
   scene.state.focus = same ? null : focus;
+  focusSetAt = Date.now();
   scene.state.objectId = object.id;
   if (focus && scene.state.entities) scene.state.entities.add(focus.entity);
   if (scene.state.explain) scene.state.entities = new Set(explainEntities(scene.state.explain));
@@ -40,6 +60,28 @@ function showCellInViewer(id, instance) {
     dock.classList.add('flash');
   }
   renderScene();
+}
+
+/** What a chart is, whichever structure it is drawn for: its key with the structure blanked. */
+function familyKey(spec) {
+  return explainKey(Object.assign({}, spec, { entity: '', structure: spec.kind === 'polarity' ? '' : spec.structure }));
+}
+
+/**
+ * The charts were drawn again, perhaps for another structure (mito to granules). The viewer follows the one it explains:
+ * the same chart, at the same place among its kind, of the structure now shown. Nothing happens when the chart is still
+ * there, or when the new structure has no such chart.
+ */
+function repinToRedrawnChart() {
+  var spec = scene.state.explain;
+  if (!spec || !hasGeometry()) return;
+  var key = explainKey(spec);
+  var buttons = [].slice.call(document.querySelectorAll('.pin-3d'));
+  if (buttons.some(function(b){ return b.dataset.explain === key; })) return;
+  var family = familyKey(spec);
+  var same = buttons.filter(function(b){ return b.spec && familyKey(b.spec) === family; });
+  if (!same.length) return;
+  pinToViewer(same[0].spec, pinIndexOf(same[0]));
 }
 
 /** The contacts slider moved: if the viewer is showing groups, it follows. */

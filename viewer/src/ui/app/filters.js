@@ -97,4 +97,5 @@ function renderAll() {
   drawSections();
   buildSubnav();
   syncStickyBars();
+  repinToRedrawnChart();
 }

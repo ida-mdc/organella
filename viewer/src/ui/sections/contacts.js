@@ -23,6 +23,7 @@ function initContactsControls() {
   }), function(name){ return name === chosen; }, function(name) {
     sel.value = name;
     renderContacts();
+    repinToRedrawnChart();
   });
 
   // The slider spans the recorded gaps. It starts at a quarter of the range: at the maximum everything links into a few giant groups.
@@ -36,7 +37,7 @@ function initContactsControls() {
     slider.value = maxGap * 0.25;
     setText('ct-thr-val', fmtGap(maxGap * 0.25));
     _ctInited = true;
-    sel.onchange = renderContacts;
+    sel.onchange = function(){ renderContacts(); repinToRedrawnChart(); };
     slider.oninput = function() {
       setText('ct-thr-val', fmtGap(+this.value));
       renderContacts();

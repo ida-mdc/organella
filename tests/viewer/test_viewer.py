@@ -141,3 +141,25 @@ def test_meshes_refine_as_camera_closes_in(multires_report, tmp_path):
     # DuckDB reads the geometry file by byte range too: a whole-file GET is the page downloading everything before it draws.
     geometry = [line.split() for line in log.read_text().splitlines() if "geometry.parquet" in line and line.startswith("GET")]
     assert geometry and all(line[-2] != "None" and line[-1] == "206" for line in geometry), geometry
+
+
+@needs_tools
+def test_a_picked_instance_lets_go_and_a_pinned_chart_follows_the_structure(served):
+    dimension, url = served
+    if dimension != "3d":
+        pytest.skip("needs geometry")
+    run = subprocess.run(["node", "pin-check.mjs", url], cwd=TOOLS, capture_output=True, text=True, timeout=240)
+    if run.returncode == SKIPPED:
+        pytest.skip(run.stderr.strip())
+    assert run.returncode == 0, run.stderr[-2000:]
+    seen = json.loads(run.stdout)
+    assert seen["problems"] == [] and seen["pinned"]["explain"] and seen["pinned"]["marked"] == 1, seen
+    assert seen["picked"]["focus"], seen
+    for step in ("afterClick", "afterEscape", "afterOtherChart"):
+        assert seen[step]["focus"] is None, (step, seen)
+    assert seen["afterOtherChart"]["explain"]["metric"] != seen["first"]["metric"], seen
+    if "afterStructure" in seen:
+        assert seen["afterStructure"]["explain"]["entity"] != seen["first"]["entity"], seen
+        assert seen["afterStructure"]["explain"]["metric"] == seen["first"]["metric"] and seen["afterStructure"]["marked"] == 1, seen
+    else:
+        pytest.fail(f"no second structure to switch to: {seen['structures']}")

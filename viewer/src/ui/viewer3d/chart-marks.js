@@ -34,6 +34,7 @@ function pinSpec(spec, index) {
     scene.state.pinnedIndex = index;
     return false;
   }
+  scene.state.focus = null;    // another chart, or none: a picked instance belonged to the last one
   scene.state.threshold = null;
   scene.state.wedge = null;
   scene.state.t = 0;
