@@ -3,7 +3,7 @@
 A package adds to them with an entry point whose value is a function returning a list of them::
 
     [project.entry-points."organella.metrics"]
-    mine = "my_package:metrics"           # -> [MyMetric, ...] (classes with NAME, NEEDS, PROVIDES, ROWS and ``measure``; see core.contracts.Metric)
+    mine = "my_package:metrics"           # -> [MyMetric, ...] (classes with NAME, NEEDS, PROVIDES, ROWS, COLUMNS and ``measure``; see core.contracts.Metric)
 
     [project.entry-points."organella.sources"]
     mine = "my_package:sources"           # -> [MySource, ...] (classes with NAME, ``accepts`` and ``open``; see core.contracts.SourceKind)

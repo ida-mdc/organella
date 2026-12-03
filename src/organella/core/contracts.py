@@ -53,6 +53,10 @@ class Metric(Protocol):
 
     ``NAME`` is what a run asks for it by. ``NEEDS`` names the products of earlier metrics it reads from ``found``; ``PROVIDES`` the
     products it leaves. ``ROWS`` the row types it writes columns or rows to.
+
+    A metric that is not built in also has ``COLUMNS``, a mapping of each column it writes to what it means: a run refuses a column
+    nobody describes, and the report shows the text under the column. (The built-in metrics' columns are described in
+    ``report.column_descriptions``.)
     """
 
     NAME: ClassVar[str]

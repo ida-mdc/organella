@@ -165,3 +165,23 @@ def test_a_metric_cannot_write_rows_for_instances_that_are_not_there():
 def test_a_metric_cannot_write_two_rows_for_one_instance():
     with pytest.raises(ValueError, match="more than one"):
         _joined(_instances([1, 2], a=[1.0, 2.0]), _instances([1, 1], b=[1.0, 2.0]))
+
+
+def _plugin_metric(columns):
+    from organella.core import RowType
+    from organella.core.contracts import Result
+
+    class Mine:
+        NAME, NEEDS, PROVIDES, ROWS = "mine", (), (), (RowType.OBJECT,)
+        COLUMNS = columns
+
+    return Mine, Result({RowType.OBJECT: pl.DataFrame({"my_count": [1], "size_x": [2]})})
+
+
+def test_a_metric_cannot_write_a_column_nobody_describes():
+    from organella.run.measure import _check_result
+    mine, result = _plugin_metric({})
+    with pytest.raises(ValueError, match="my_count without saying what it means"):
+        _check_result(mine, result)
+    mine, result = _plugin_metric({"my_count": "How many of something."})
+    _check_result(mine, result)      # size_x is a built-in column and needs no words of its own

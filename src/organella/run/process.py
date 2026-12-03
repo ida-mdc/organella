@@ -65,7 +65,8 @@ def process(
     if not frames and not failures:
         failures["input"] = "no samples found"
     if frames and sink is not None:
-        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit, _resources(meter)))
+        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit,
+                                                    {c: d for m in metrics for c, d in getattr(m, "COLUMNS", {}).items()}, _resources(meter)))
         if parts and not failures:
             parts.discard()   # kept after a failure, for the next attempt
     return failures

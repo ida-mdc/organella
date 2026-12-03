@@ -22,6 +22,7 @@ class Mine:
     NEEDS = ("stats",)
     PROVIDES = ()
     ROWS = (RowType.ENTITY,)
+    COLUMNS = {"mine": "A number, one for every structure."}
 
     def measure(self, sample, settings, found):
         import polars as pl
@@ -47,3 +48,18 @@ def test_a_metric_before_what_it_needs_is_refused():
     with pytest.raises(ValueError, match="mine needs stats, which no metric before it provides"):
         check_order([Mine(), Sizes()])
     check_order([Sizes(), Mine()])
+
+
+def test_a_registered_metrics_words_reach_the_report_footer(monkeypatch, object_folder, tmp_path):
+    import json
+    from organella.core.settings import Settings
+    from organella.plugins import registry
+    from organella.plugins.sources import FolderSource
+    from organella.report.file import DESCRIPTIONS_KEY, read_report
+    from organella.report.sink import ParquetSink
+    from organella.run.process import process
+    monkeypatch.setattr(registry, "registered", lambda group: [Mine] if group == registry.METRICS_GROUP else [])
+    report = tmp_path / "r.parquet"
+    assert process(FolderSource(object_folder.parent, object_mask="cell"), registry.metrics(without=("distances",)), ParquetSink(report),
+                   Settings(reach=0.4)) == {}
+    assert json.loads(read_report(report)[1][DESCRIPTIONS_KEY])["mine"] == "A number, one for every structure."

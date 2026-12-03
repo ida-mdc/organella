@@ -27,7 +27,7 @@ class ParquetSink:
 
     def write(self, rows: pl.DataFrame, run: RunInfo) -> None:
         rows = rows.sort("object_id", "obs_level", maintain_order=True).pipe(cast_null_columns).pipe(self._coloured)
-        write_report(rows, self.path, run_footer(run, self.path.stem, self.description, self.paths, self.noun))
+        write_report(rows, self.path, run_footer(run, self.path.stem, self.description, self.paths, self.noun), extra=run.descriptions)
 
     def _coloured(self, rows: pl.DataFrame) -> pl.DataFrame:
         if not self.colours or "entity_name" not in rows.columns:

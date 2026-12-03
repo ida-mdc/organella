@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 import polars as pl
 import pyarrow as pa
@@ -30,11 +30,16 @@ def read_report(path: Path) -> tuple[pl.DataFrame, dict[str, str]]:
     return pl.read_parquet(path), footer
 
 
-def write_report(rows: pl.DataFrame, path: Path, footer: dict[str, str]) -> None:
+def write_report(rows: pl.DataFrame, path: Path, footer: dict[str, str], extra: Mapping[str, str] | None = None) -> None:
     """Rows, a description on every field that has one, and the footer, which holds the descriptions too: a browser's
-    parquet reader drops field metadata, so the page reads the footer copy to explain a metric under its chart."""
+    parquet reader drops field metadata, so the page reads the footer copy to explain a metric under its chart.
+
+    ``extra`` describes columns the built-in text does not (those of a metric from another package); what a footer already says
+    about a column of ``rows`` is kept, so a report rewritten in place keeps them."""
     planar = "spatial_dims" in rows.columns and rows["spatial_dims"].drop_nulls().unique().to_list() == [2]
-    described = descriptions_for(rows.columns, footer.get(NOUN_KEY), planar, footer.get(UNIT_KEY))
+    kept = json.loads(footer.get(DESCRIPTIONS_KEY) or "{}")
+    described = {**{c: t for c, t in kept.items() if c in rows.columns}, **{c: t for c, t in (extra or {}).items() if c in rows.columns},
+                 **descriptions_for(rows.columns, footer.get(NOUN_KEY), planar, footer.get(UNIT_KEY))}
     table = rows.to_arrow()
     fields = [f.with_metadata({**(f.metadata or {}), b"description": described[f.name].encode()}) if f.name in described else f
               for f in table.schema]
@@ -90,9 +95,10 @@ def merge_reports(sources: Sequence[Path], output: Path) -> int:
         raise ValueError(f"these reports are in different units ({', '.join(sorted(str(u) for u in units))}); a merged report has one.")
     # Distances are exact only up to the shortest reach any part was measured with.
     reaches = [float(f[REACH_KEY]) for f in footers if REACH_KEY in f]
+    said = {c: t for f in footers for c, t in json.loads(f.get(DESCRIPTIONS_KEY) or "{}").items()}
     write_report(rows, output, {**footers[0], FOOTER + "project_name": output.stem, STATS_KEY: json.dumps(_combined(footers)),
                                 **({REACH_KEY: repr(min(reaches))} if reaches else {}),
-                                FOOTER + "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+                                FOOTER + "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}, extra=said)
     return len(seen)
 
 

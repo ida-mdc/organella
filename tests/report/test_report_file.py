@@ -130,3 +130,18 @@ def test_descriptions_read_in_the_reports_unit():
     assert "µm³" in descriptions_for(["volume"], unit="um")["volume"]
     said = descriptions_for(["volume", "distance"], unit="nm")
     assert "nm³" in said["volume"] and "µm" not in said["distance"] and "nm" in said["distance"]
+
+
+def test_the_words_of_a_plugin_column_are_kept_when_the_report_is_rewritten(written, tmp_path):
+    from organella.report.file import DESCRIPTIONS_KEY, merge_reports, read_report, recolour, write_report
+    rows, footer = read_report(written)
+    path = tmp_path / "plugin.parquet"
+    write_report(rows.with_columns(my_count=pl.lit(1)), path, footer, extra={"my_count": "How many of something."})
+    assert json.loads(read_report(path)[1][DESCRIPTIONS_KEY])["my_count"] == "How many of something."
+    recolour(path, {"mito": "#d62728"})
+    assert json.loads(read_report(path)[1][DESCRIPTIONS_KEY])["my_count"] == "How many of something."
+    other = tmp_path / "other.parquet"
+    write_report(rows.with_columns(object_id=pl.lit("other"), my_count=pl.lit(2)), other, footer, extra={"my_count": "How many of something."})
+    merged = tmp_path / "merged.parquet"
+    merge_reports([path, other], merged)
+    assert json.loads(read_report(merged)[1][DESCRIPTIONS_KEY])["my_count"] == "How many of something."

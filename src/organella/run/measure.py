@@ -17,6 +17,7 @@ from organella.core.contracts import Metric, Result
 from organella.core.settings import Settings
 from organella.geometry.writer import GeometryWriter
 from organella.progress import phase
+from organella.report.column_descriptions import description_of
 
 log = logging.getLogger(__name__)
 
@@ -65,10 +66,16 @@ def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geome
 
 
 def _check_result(metric: Metric, result: Result) -> None:
+    """The metric left the products and wrote the row types it said, and every column it wrote has a description."""
     if set(result.products) != set(metric.PROVIDES):
         raise ValueError(f"metric {metric.NAME} provides {sorted(metric.PROVIDES)} but left {sorted(result.products)}")
     if set(result.rows) - set(metric.ROWS):
         raise ValueError(f"metric {metric.NAME} writes {sorted(metric.ROWS)} but wrote {sorted(result.rows)}")
+    own = getattr(metric, "COLUMNS", {})
+    for row_type, frame in result.rows.items():
+        undescribed = [c for c in frame.columns if c not in (row_type.keys or ()) and not description_of(c) and c not in own]
+        if undescribed:
+            raise ValueError(f"metric {metric.NAME} writes {', '.join(undescribed)} without saying what {'it means' if len(undescribed) == 1 else 'they mean'}: add {'it' if len(undescribed) == 1 else 'them'} to its COLUMNS")
 
 
 def _added(table: pl.DataFrame | None, frame: pl.DataFrame, row_type: RowType, metric: Metric) -> pl.DataFrame | None:

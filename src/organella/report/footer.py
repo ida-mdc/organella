@@ -25,6 +25,7 @@ class RunInfo:
     reach: float | None = None   # how far a distance to another structure is exact; past it, it reads as this
 
     unit: str = "um"                # what the report's lengths are in
+    descriptions: Mapping[str, str] = field(default_factory=dict)   # what the columns of metrics from other packages mean
     resources: Mapping[str, object] = field(default_factory=dict)   # what the run cost: ``run.resources.Meter.snapshot``
 
     @property
