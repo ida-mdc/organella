@@ -25,8 +25,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 import synthetic                                      # noqa: E402  (tests/synthetic.py)
 
 
+def _smooth_zoom(mask: np.ndarray, factor: int) -> np.ndarray:
+    """A mask's smoothed field (Gaussian, sigma one voxel) sampled ``factor`` times finer per axis, linearly."""
+    return ndimage.zoom(ndimage.gaussian_filter(mask.astype(np.float32), 1.0), factor, order=1)
+
+
+def _smooth_labels(labels: np.ndarray, factor: int) -> np.ndarray:
+    """Labels sampled ``factor`` times finer with smooth outlines. Each label is copied to the fine grid in its own box,
+    blurred by half a coarse voxel, and cut at the level that keeps its volume (``factor``³ fine voxels per coarse one):
+    the voxel steps round off and thin labels do not shrink. A fine voxel goes to the label it lies furthest above its
+    cut, so labels stay apart and keep their ids. A label the cut would break into more pieces than it had (a thin neck)
+    keeps its copied voxels as well."""
+    out = np.zeros(tuple(n * factor for n in labels.shape), labels.dtype)
+    depth = np.zeros(out.shape, np.float32)
+    for index, box in enumerate(ndimage.find_objects(labels), start=1):
+        if box is None:
+            continue
+        box = tuple(slice(max(s.start - 2, 0), min(s.stop + 2, n)) for s, n in zip(box, labels.shape))
+        mine = labels[box] == index
+        copied = ndimage.zoom(mine, factor, order=0)
+        field = ndimage.gaussian_filter(copied.astype(np.float32), factor / 2)
+        keep = int(mine.sum()) * factor ** 3
+        values = np.partition(field.ravel(), field.size - keep)
+        field -= 0.5 * (values[field.size - keep] + values[field.size - keep - 1])   # midway between the last kept and the first dropped
+        if ndimage.label(field > 0)[1] > ndimage.label(mine)[1]:
+            field[copied & (field <= 0)] = 1e-3
+        fine = tuple(slice(s.start * factor, s.stop * factor) for s in box)
+        wins = (field > 0) & (field > depth[fine])
+        out[fine][wins], depth[fine][wins] = index, field[wins]
+    return out
+
+
 def make_scaled(root: Path, factor: int) -> None:
-    """The 3D batch with every voxel cut into ``factor`` per axis (smooth masks, labels copied), the voxel size divided to match."""
+    """The 3D batch with every voxel cut into ``factor`` per axis, outlines smoothed, the voxel size divided to match."""
     spec = synthetic.SPEC[3]
     voxel = [v / factor for v in spec["voxel"]]
     for group, names in synthetic.OBJECTS.items():
@@ -38,9 +69,9 @@ def make_scaled(root: Path, factor: int) -> None:
                              metadata={"unit": "micron", "spacing": voxel[0]})
             for structure, array in synthetic.arrays_of(3, group, name).items():
                 if structure in synthetic.LABELLED:
-                    big = ndimage.zoom(array, factor, order=0)
+                    big = _smooth_labels(array, factor)
                 else:
-                    big = (ndimage.zoom(ndimage.gaussian_filter(array.astype(np.float32), 1.0), factor, order=1) > 0.5).astype(np.uint8)
+                    big = (_smooth_zoom(array, factor) > 0.5).astype(np.uint8)
                 suffix = "label" if structure in synthetic.LABELLED else "mask"
                 tifffile.imwrite(folder / f"sample_{structure}_{suffix}.tif", big)
 
