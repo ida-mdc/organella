@@ -154,7 +154,7 @@ def _histogram_top(field, target_voxels, sample: Sample, settings: Settings) -> 
 def _report_of_chunk(origin: np.ndarray, field: np.ndarray, region: np.ndarray, *rest) -> ChunkReport:
     """``rest`` is the chunk of each source, then what every chunk shares: the sources' names, the tips, the options."""
     *labels, names, tips, instance_bins, upper, fine_bins = rest
-    return ChunkReport.of_chunk(origin, field, region, dict(zip(names, labels)), tips, instance_bins, upper, fine_bins)
+    return ChunkReport.of_chunk(origin, field, region, dict(zip(names, labels, strict=True)), tips, instance_bins, upper, fine_bins)
 
 
 def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
@@ -165,7 +165,7 @@ def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
     counter = Counter(log, "slabs", len(plans[0].slabs))
     for slab in range(len(plans[0].slabs)):
         computed = iter(dask.compute(*(report for plan in plans for report in plan.slabs[slab])))
-        for plan, so_far in zip(plans, merged_slabs):
+        for plan, so_far in zip(plans, merged_slabs, strict=True):
             so_far.append(ChunkReport.merged([next(computed) for _ in plan.slabs[slab]]))
         counter.reached(slab + 1)
     return [ChunkReport.merged(slabs).finished() for slabs in merged_slabs]
@@ -173,13 +173,13 @@ def _computed_by_slab(plans: list[_Plan]) -> list[ChunkReport]:
 
 def _distance_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Settings) -> pl.DataFrame:
     frames = [_distance_frame(source, plan.target, report, settings, plan.upper)
-              for plan, report in zip(plans, reports) for source in plan.sources if report.minima[source.name].height]
+              for plan, report in zip(plans, reports, strict=True) for source in plan.sources if report.minima[source.name].height]
     return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
 
 
 def _baseline_rows(plans: list[_Plan], reports: list[ChunkReport], settings: Settings) -> pl.DataFrame:
     frames = [_baseline_frame(plan.target, report.fine, plan.excluded, settings, plan.upper)
-              for plan, report in zip(plans, reports) if report.exists]
+              for plan, report in zip(plans, reports, strict=True) if report.exists]
     return pl.concat(frames) if frames else pl.DataFrame()
 
 

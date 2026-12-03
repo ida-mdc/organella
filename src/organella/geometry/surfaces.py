@@ -115,9 +115,9 @@ class _SurfaceField:
         if isinstance(smooth_sigma, (int, float)):
             sigma_phys = (max(0.0, float(smooth_sigma)) * self.finest,) * len(self.spacing)
         else:
-            sigma_phys = tuple(max(0.0, float(v)) * s for v, s in zip(smooth_sigma, self.spacing))
+            sigma_phys = tuple(max(0.0, float(v)) * s for v, s in zip(smooth_sigma, self.spacing, strict=True))
         # Padded with background so the field settles to "outside" before the border.
-        self.pads = tuple(1 if su <= 0 else int(math.ceil(3.0 * su / s)) + 1 for su, s in zip(sigma_phys, self.spacing))
+        self.pads = tuple(1 if su <= 0 else int(math.ceil(3.0 * su / s)) + 1 for su, s in zip(sigma_phys, self.spacing, strict=True))
         padded = np.pad(binary.astype(bool), [(p, p) for p in self.pads])
         inside = _distance_to_background(padded, self.spacing)
         self.values = inside - _distance_to_background(~padded, self.spacing)
@@ -126,7 +126,7 @@ class _SurfaceField:
         sigma_phys = tuple(min(su, radius_phys / 2.0) for su in sigma_phys)
         self.first_step = max(1, min(step_size, int(radius_phys / coarsest) - 1))
         if any(su > 0 for su in sigma_phys):
-            self.values = gaussian_filter(self.values, sigma=tuple(su / s for su, s in zip(sigma_phys, self.spacing)))
+            self.values = gaussian_filter(self.values, sigma=tuple(su / s for su, s in zip(sigma_phys, self.spacing, strict=True)))
         count = int(np.count_nonzero(binary))
         self.iso = _keeping_count(self.values, count) if level is None else level
         self.free_level = level is None

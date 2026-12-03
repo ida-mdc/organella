@@ -88,7 +88,7 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
             continue
         where = np.argwhere(found)
         low, high = where.min(0), where.max(0) + 1
-        edge = "".join(a for a, lo, hi, n in zip("zyx", low, high, labels.shape) if lo == 0 or hi == n)
+        edge = "".join(a for a, lo, hi, n in zip("zyx", low, high, labels.shape, strict=True) if lo == 0 or hi == n)
         if drop_edge and edge:
             continue
         window, picks = [], []
@@ -98,9 +98,9 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
             window.append(slice(start, stop))
             at = np.floor((np.arange(start, stop) + 0.5) * ratio[axis]).astype(int)
             picks.append(np.clip(at, low[axis], high[axis] - 1) - low[axis])
-        coarse = found[tuple(slice(int(lo), int(hi)) for lo, hi in zip(low, high))]
+        coarse = found[tuple(slice(int(lo), int(hi)) for lo, hi in zip(low, high, strict=True))]
         # Working voxels per coarse voxel, for the volume.
-        weights = [np.bincount(pick, minlength=n) for pick, n in zip(picks, coarse.shape)]
+        weights = [np.bincount(pick, minlength=n) for pick, n in zip(picks, coarse.shape, strict=True)]
         voxels = float(np.einsum("ijk,i,j,k->", coarse.astype(np.float64), *weights)) if coarse.ndim == 3 else \
             float(np.einsum("ij,i,j->", coarse.astype(np.float64), *weights))
         cells.append(Cell(number, tuple(window), coarse, tuple(picks), edge, voxels * float(np.prod(work_voxel))))

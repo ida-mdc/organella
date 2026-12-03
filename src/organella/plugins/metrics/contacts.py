@@ -88,7 +88,7 @@ def lazy_gaps(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, vox
         return windowed(box(data, low, high, pad=pad), _gaps_around, label, spacing, max_gap)
     tiles = [windowed(box(data, np.array(start), np.minimum(np.array(start) + TILE_EDGE - 1, high), pad=pad),
                       _gaps_in_tile, label, spacing, max_gap)
-             for start in product(*(range(int(lo), int(hi) + 1, TILE_EDGE) for lo, hi in zip(low, high)))]
+             for start in product(*(range(int(lo), int(hi) + 1, TILE_EDGE) for lo, hi in zip(low, high, strict=True)))]
     return tree_merged(tiles, pl.concat)
 
 

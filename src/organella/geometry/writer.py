@@ -56,10 +56,10 @@ class GeometryWriter:
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done = [None] * len(jobs)
         with phase(log, "geometry: instance surfaces"):
-            for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch, "surfaces")):
+            for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch, "surfaces"), strict=True):
                 done[i] = result
         field = "outline" if len(sample.voxel_size.size) == 2 else "surface"
-        for job, (kind, payload, coarser) in zip(jobs, done):
+        for job, (kind, payload, coarser) in zip(jobs, done, strict=True):
             row = job.row
             row[field], row["surface_kind"] = payload, kind
             if coarser:

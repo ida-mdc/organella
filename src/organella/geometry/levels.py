@@ -170,7 +170,7 @@ def _fragments(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, side: flo
     starts = np.flatnonzero(np.r_[True, keys[1:] != keys[:-1]])
     stops = np.r_[starts[1:], len(keys)]
     level = Level(error_phys=_edge_error(xyz, faces) if error_phys is None else error_phys, origin=tuple(float(v) for v in origin), cell_edge=(side, side, side))
-    for start, stop in zip(starts, stops):
+    for start, stop in zip(starts, stops, strict=True):
         used, local = np.unique(faces[start:stop], return_inverse=True)
         level.fragments.append(Fragment(tuple(int(v) for v in cells[start]), glb(xyz[used], local.reshape(-1, 3), None if ids is None else ids[used]), len(used), int(stop - start)))
     return level
@@ -325,7 +325,7 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         ids = np.concatenate([np.full(len(x), i, dtype=np.uint32) for i, (x, _) in current.items()])
         starts = np.cumsum([0] + [len(x) for x, _ in current.values()])[:-1]
         xyz = np.concatenate([x for x, _ in current.values()])
-        faces = np.concatenate([f + start for (_, f), start in zip(current.values(), starts)])
+        faces = np.concatenate([f + start for (_, f), start in zip(current.values(), starts, strict=True)])
         error_phys += deviation(fine, xyz, faces)
         out.append(_fragments(xyz, faces, origin, side * 2 ** (first + len(out)), ids, error_phys))
         out[-1].merged = True
@@ -394,7 +394,7 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
         meshes = [ladder[min(k, len(ladder) - 1)] for ladder in instances]
         counts = np.array([len(m[0]) for m in meshes])
         xyz = np.concatenate([m[0] for m in meshes]).astype(np.float32)
-        faces = np.concatenate([m[1].astype(np.int64) + start for m, start in zip(meshes, np.cumsum(counts) - counts)])
+        faces = np.concatenate([m[1].astype(np.int64) + start for m, start in zip(meshes, np.cumsum(counts) - counts, strict=True)])
         # The error of the first level is its own edge length (about a voxel); each coarser one adds how far the finer is from it.
         error = _edge_error(xyz, faces) if previous is None else running + deviation(previous, xyz, faces)
         running, previous = error, xyz

@@ -26,7 +26,7 @@ def _count_and_sums(origin: np.ndarray, chunk: np.ndarray) -> pl.DataFrame:
     """Per instance in this chunk: voxel count, sums of each coordinate, sums of each coordinate product."""
     where = np.nonzero(chunk)
     present, inverse = np.unique(chunk[where], return_inverse=True)
-    coords = [c.astype(np.float64) + o for c, o in zip(where, origin)]
+    coords = [c.astype(np.float64) + o for c, o in zip(where, origin, strict=True)]
     sums = {f"s{i}": np.bincount(inverse, weights=c, minlength=present.size).astype(np.float64)
             for i, c in enumerate(coords)}
     cross = {f"m{i}{j}": np.bincount(inverse, weights=coords[i] * coords[j], minlength=present.size).astype(np.float64)

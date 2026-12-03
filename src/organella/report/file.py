@@ -77,7 +77,7 @@ def merge_reports(sources: Sequence[Path], output: Path) -> int:
         raise ValueError("no reports to merge")
     parts = [read_report(path) for path in sources]
     seen: dict[str, Path] = {}
-    for path, (rows, _) in zip(sources, parts):
+    for path, (rows, _) in zip(sources, parts, strict=True):
         for object_id in rows["object_id"].unique().to_list():
             if object_id in seen:
                 raise ValueError(f"{object_id} is in both {seen[object_id]} and {path}: an object may be in only one report.")

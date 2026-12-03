@@ -42,7 +42,7 @@ class Skeletons:
                                                                                       settings.max_skeleton_voxels, settings.keep_skeletons),
                                          settings.surface_batch)
                   for s in measured if settings.wants_skeleton(s.name)}
-        tips = {name: {int(label): t.tips for label, t in zip(stats[name]["id"], each)} for name, each in traced.items()}
+        tips = {name: {int(label): t.tips for label, t in zip(stats[name]["id"], each, strict=True)} for name, each in traced.items()}
         # Once any structure is traced, every one has the columns, NaN where it was not.
         instances = [instance_columns(s.name, stats[s.name]["id"], **_columns(traced.get(s.name), stats[s.name].height))
                      for s in measured] if traced else []

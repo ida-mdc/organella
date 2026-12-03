@@ -24,5 +24,5 @@ def pyramids_command(folders: tuple[Path, ...], jobs: int) -> None:
     if not objects:
         raise UserError("No geometry.parquet in these folders or in the folders directly under them.")
     with ProcessPoolExecutor(max(1, jobs)) as pool:
-        for folder, (merged, measured) in zip(objects, pool.map(improve_pyramids, objects)):
+        for folder, (merged, measured) in zip(objects, pool.map(improve_pyramids, objects), strict=True):
             click.echo(f"{folder.name}: {merged} tileset(s) got merged levels, {measured} got measured errors")

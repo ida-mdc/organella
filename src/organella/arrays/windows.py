@@ -19,7 +19,7 @@ def box(data: da.Array, low: np.ndarray, high: np.ndarray, pad: np.ndarray | int
     every ``step``-th along each axis."""
     pad = np.broadcast_to(pad, low.shape)
     lo, hi = np.maximum(low - pad, 0), np.minimum(high + pad + 1, data.shape)
-    return data[tuple(slice(int(a), int(b), step) for a, b in zip(lo, hi))]
+    return data[tuple(slice(int(a), int(b), step) for a, b in zip(lo, hi, strict=True))]
 
 
 def compute_in_batches(lazies: list[Delayed], batch: int, what: str = "instances") -> list[pl.DataFrame]:

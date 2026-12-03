@@ -62,7 +62,7 @@ def _grown(binary: np.ndarray, origin_zyx: Sequence[float], voxel_edge: Sequence
     spacing, origin = np.asarray(voxel_edge, float), np.asarray(origin_zyx, float)
     before = np.maximum(np.ceil(origin - low_um / spacing).astype(int) + 1, 0)
     after = np.maximum(np.ceil(high_um / spacing - (origin + np.array(binary.shape) - 1)).astype(int) + 1, 0)
-    return np.pad(binary, list(zip(before, after))), origin - before
+    return np.pad(binary, list(zip(before, after, strict=True))), origin - before
 
 
 def _centres(shape: Sequence[int], origin: np.ndarray, spacing: np.ndarray, low: np.ndarray) -> np.ndarray:
@@ -97,7 +97,7 @@ def tube_voxels(shape: Sequence[int], origin_zyx: Sequence[float], voxel_edge: S
         high = np.minimum(np.ceil(high_um / spacing - origin).astype(int) + 1, shape)
         if np.any(high <= low):
             return
-        inside[tuple(slice(a, b) for a, b in zip(low, high))] |= test(_centres(high - low, origin, spacing, low)).reshape(tuple(high - low))
+        inside[tuple(slice(a, b) for a, b in zip(low, high, strict=True))] |= test(_centres(high - low, origin, spacing, low)).reshape(tuple(high - low))
 
     for a, b in np.asarray(edges, int):
         pa, pb, ra, rb = vertices_zyx[a], vertices_zyx[b], radii[a], radii[b]

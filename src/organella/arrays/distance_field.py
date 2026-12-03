@@ -42,7 +42,7 @@ def distance_to(target: da.Array, voxel_size: VoxelSize, reach: float | None) ->
         return np.minimum(distance_to_voxels(chunk, voxel_size.size), cap)
 
     # A halo longer than the volume holds nothing past its edge, so it is cut to the volume.
-    halo = tuple(min(h, n) for h, n in zip(voxel_size.voxels_within(reach), target.shape))
+    halo = tuple(min(h, n) for h, n in zip(voxel_size.voxels_within(reach), target.shape, strict=True))
     field = target.map_overlap(per_chunk, depth=halo, boundary=0, dtype=np.float32)
     return field.rechunk(target.chunks)  # overlap rechunks a trailing chunk shorter than the halo
 

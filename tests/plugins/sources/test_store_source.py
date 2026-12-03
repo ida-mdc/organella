@@ -134,7 +134,8 @@ def test_crop_accepts_open_ends(tmp_path):
         return ref.open()
     assert sample(":,:,:").shape == (8, 8, 8)
     assert sample("-5:,0:3,:3").shape == (5, 3, 3)
-    for bad in ("5:2,0:3,0:3", "::2,:,:"):
+    assert sample(None).shape == (8, 8, 8)
+    for bad in ("5:2,0:3,0:3", "::2,:,:", ":,:,:,:"):
         with pytest.raises(ValueError):
             sample(bad)
 

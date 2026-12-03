@@ -41,7 +41,7 @@ class Sizes:
             counts_and_centroids(sample.centre_region.astype(np.uint8)),
             *(_counts(s) for s in structures),
             _covered_voxels(sample))
-        stats = dict(zip((s.name for s in structures), stats))
+        stats = dict(zip((s.name for s in structures), stats, strict=True))
         edge = np.array(sample.voxel_size.size)
         centre = None if whole.height == 0 else np.array(whole.select(f"c{i}" for i in range(len(edge))).row(0)) * edge
         instances = [instance_columns(s.name, stats[s.name]["id"], **{
@@ -77,8 +77,8 @@ def _object_row(sample: Sample, whole: pl.DataFrame, centre: np.ndarray | None, 
     axes, edge = sample.voxel_size.axes, sample.voxel_size.size
     row = {
         "imported_path_short": sample.group,
-        **{f"pixel_size_{a}": e for a, e in zip(axes, edge)},
-        **{f"size_{a}": n for a, n in zip(axes, sample.shape)},
+        **{f"pixel_size_{a}": e for a, e in zip(axes, edge, strict=True)},
+        **{f"size_{a}": n for a, n in zip(axes, sample.shape, strict=True)},
         "object_mask_name": sample.object_mask,
         "spatial_dims": len(edge),
         columns.segmented_size(len(edge)): float(segmented) * sample.voxel_size.volume,
@@ -86,7 +86,7 @@ def _object_row(sample: Sample, whole: pl.DataFrame, centre: np.ndarray | None, 
     if sample.object_mask:
         row[columns.object_size(len(edge))] = float(whole["count"].sum()) * sample.voxel_size.volume
     if centre is not None:
-        row.update({f"object_center_{a}": float(c) for a, c in zip(axes, centre)})
+        row.update({f"object_center_{a}": float(c) for a, c in zip(axes, centre, strict=True)})
     return pl.DataFrame([row])
 
 

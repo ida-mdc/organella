@@ -115,7 +115,10 @@ def open_store_array(url: str, array_path: str, context: ts.Context | None = Non
     if _is_n5(url):
         store = store.T
     if window is not None:   # tensorstore does not count a negative start from the end, as a slice does
-        resolved = tuple(slice(*w.indices(n)) for w, n in zip(window, store.shape))
+        if len(window) > store.ndim:
+            raise ValueError(f"the crop {window} has {len(window)} axes but '{array_path}' of {url} has {store.ndim}")
+        window = (*window, *[slice(None)] * (store.ndim - len(window)))    # axes the crop does not name are whole
+        resolved = tuple(slice(*w.indices(n)) for w, n in zip(window, store.shape, strict=True))
         if any(r.stop <= r.start for r in resolved):
             raise ValueError(f"the crop {window} is empty in '{array_path}' of {url}, whose shape is {tuple(store.shape)}")
         store = store[resolved].translate_to[0]

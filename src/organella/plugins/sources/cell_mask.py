@@ -19,7 +19,7 @@ class _Upsampled:
         self.shape, self.ndim = tuple(len(p) for p in picks), len(picks)
 
     def __getitem__(self, index):
-        return self._coarse[np.ix_(*(pick[where] for pick, where in zip(self._picks, index)))]
+        return self._coarse[np.ix_(*(pick[where] for pick, where in zip(self._picks, index, strict=True)))]
 
 
 def open_cell_mask(path: Path, chunks: int = DEFAULT_CHUNK_EDGE) -> da.Array:

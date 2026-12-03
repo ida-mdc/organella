@@ -35,7 +35,7 @@ class Depth:
             boundary = dask.compute(boundary_voxels(mask))[0]
             at = np.clip(np.rint(np.array(list(located.values()))).astype(np.int64), 0, np.array(sample.shape) - 1)
             inside = mask.vindex[tuple(at.T)].compute()
-            depths.update(zip(located, np.where(inside, depth_phys(boundary, np.array(sample.voxel_size.size), at.astype(float)), 0.0).tolist()))
+            depths.update(zip(located, np.where(inside, depth_phys(boundary, np.array(sample.voxel_size.size), at.astype(float)), 0.0).tolist(), strict=True))
         return Result({RowType.ENTITY: pl.DataFrame({"entity_name": names, "polar_depth": list(depths.values())})})
 
 

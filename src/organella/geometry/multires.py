@@ -62,7 +62,7 @@ def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: li
     feature id, the id count, the row's sphere (``centre``, ``radius``) and the tileset's (``tileset_centre``, ``tileset_radius``)."""
     name = f"{DIRNAME}/{_tile_name(rows[0])}{archive.EXTENSION}"
     whole = write_tileset(folder / name, levels)
-    for position, (row, sphere) in enumerate(zip(rows, spheres)):
+    for position, (row, sphere) in enumerate(zip(rows, spheres, strict=True)):
         row["multires"] = json.dumps({"tileset": name, "id": position, "count": len(rows), **sphere,
                                       "tileset_centre": whole["centre"], "tileset_radius": whole["radius"]}, separators=(",", ":")).encode()
 
@@ -90,7 +90,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                     window = members[start:start + 2 * width]
                     stored_limit = MASK_STORED_VERTICES if is_mask(window[0]) else 0
                     made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
-                                                                             row.pop(COARSER, None), stored_limit), window))
+                                                                             row.pop(COARSER, None), stored_limit), window), strict=True)
                 # A mesh with no coarser level stays one payload in the geometry file.
                 kept = [(row, ladder, stored) for row, (ladder, stored) in made if len(ladder) >= 2]
                 if not kept:
@@ -232,12 +232,12 @@ def remeasure_errors(folder: Path) -> int:
             fine = cells[level - 1]
             picked = [fine[i] for i in rng.choice(len(fine), min(TILES_SAMPLED, len(fine)), replace=False)]
             wanted = {tuple(c >> 1 for c in cell) for cell in picked}
-            wanted = {tuple(c + d for c, d in zip(cell, shift)) for cell in wanted for shift in itertools.product((-1, 0, 1), repeat=3)}
+            wanted = {tuple(c + d for c, d in zip(cell, shift, strict=True)) for cell in wanted for shift in itertools.product((-1, 0, 1), repeat=3)}
             fine_xyz = np.concatenate([read_glb(files[f"{level - 1}_{'_'.join(map(str, cell))}.glb"])[0] for cell in picked])
             parts = [read_glb(files[f"{level}_{'_'.join(map(str, cell))}.glb"]) for cell in sorted(wanted & set(cells[level]))]
             starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
             xyz = np.concatenate([x for x, _ in parts])
-            faces = np.concatenate([f + start for (_, f), start in zip(parts, starts)])
+            faces = np.concatenate([f + start for (_, f), start in zip(parts, starts, strict=True)])
             measured[level] = measured[level - 1] + deviation(fine_xyz, xyz, faces)
         for level, error in measured.items():
             old[level].error_phys = error
