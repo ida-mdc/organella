@@ -15,7 +15,6 @@ boundary and the volume they enclose, without filling them in.
 from __future__ import annotations
 
 import struct
-from typing import Sequence
 
 import edt
 import numpy as np
@@ -147,7 +146,7 @@ def mesh_edge_distance(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Float
 
 def surface_fits(kind: str, payload: bytes, binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats) -> bool:
     """Whether a stored surface of ``kind`` (mesh, ellipsoid or tube, as the geometry file has it) fits the voxels of ``binary``."""
-    from organella.geometry.payloads import decode_quantised, Floats
+    from organella.geometry.payloads import decode_quantised
     if kind == "ellipsoid":
         return ellipsoid_fits(binary, origin_zyx, voxel_edge, payload)
     if kind == "tube":

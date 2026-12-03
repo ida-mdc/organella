@@ -249,7 +249,7 @@ function sceneBuildControls(ctx, summary) {
       sceneDraw(ctx, false);
     }));
   }
-  // Exploding needs each instance's direction, which is in the geometry file; older files have none.
+  // Exploding needs each instance's direction, which is in the geometry file.
   if (!report.planar && ctx.loaded && (ctx.loaded.masks.filter(function(m){ return !m.flat; }).length > 1
       || ctx.loaded.instances.some(function(item){ return item.polar.dist > 0; }))) {
     ctx.controls.appendChild(slider('Explode', {

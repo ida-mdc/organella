@@ -67,8 +67,18 @@ def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int 
                  spacing_phys: tuple[float, ...], max_voxels: int) -> Delayed:
     """The estimate for the box ``low``..``high`` (inclusive), as a one-row frame.
 
-    A box over ``max_voxels`` is read every n-th voxel along each axis, with the spacing grown to match.
+    A box over ``max_voxels`` is coarsened: every n-th-voxel cube along each axis counts as inside if any of its voxels is, with the
+    spacing grown to match. Picking every n-th voxel instead would lose a structure thinner than n voxels, or part of it. The price:
+    a shape is thickened by about half a step, so a ball's area reads a few percent high (about 11% at a step of 3).
     """
-    step = max(1, int(np.ceil((np.prod(high - low + 1) / max_voxels) ** (1 / len(low)))))
-    return windowed(box(data, low, high, step=step), _crofton, label, tuple(s * step for s in spacing_phys))
+    ndim = len(low)
+    step = max(1, int(np.ceil((np.prod(high - low + 1) / max_voxels) ** (1 / ndim))))
+    if step == 1:
+        return windowed(box(data, low, high), _crofton, label, tuple(spacing_phys))
+    whole = box(data, low, high)
+    inside = whole > 0 if label is None else whole == label
+    short = [-n % step for n in inside.shape]
+    inside = da.pad(inside, [(0, p) for p in short], constant_values=False)
+    inside = da.coarsen(np.any, inside.rechunk([max(step, c // step * step) for c in inside.chunksize]), dict.fromkeys(range(ndim), step))
+    return windowed(inside, _crofton, None, tuple(s * step for s in spacing_phys))
 

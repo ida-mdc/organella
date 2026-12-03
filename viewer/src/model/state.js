@@ -4,7 +4,7 @@ var report = {
   ents: [],          // one per object x structure (row_type='entity')
   instances: [],     // one per instance, distances widened onto it
   contacts: [],      // one per touching pair (row_type='contact')
-  // object -> target -> the distance from everywhere in the object (row_type='baseline'). Empty for older reports.
+  // object -> target -> the distance from everywhere in the object (row_type='baseline').
   chance: {},
   cols: [],          // the columns `instances` actually carry
   distTargets: [],   // structures instances were measured to

@@ -302,17 +302,11 @@ async function readGalleryRows(shell, g) {
   var columns = Math.max(1, getComputedStyle(shell.grid).gridTemplateColumns.split(' ')
     .filter(Boolean).length);
   var wanted = thumbsWanted(columns, state.rows);
-  // Objects whose geometry has levels of detail give the look at one instance its finest level.
-  var hasLevels = await Promise.all(g.objects.map(async function(o) {
-    if (o.hasLevels === undefined) o.hasLevels = await geometryHasColumn(o.path, 'multires');
-    return o.hasLevels;
-  }));
-  var withLevels = hasLevels.some(Boolean);
-  var source = sourceOf(g.objects, withLevels && !hasLevels.every(Boolean));
+  var source = sourceOf(g.objects);
   var totals = await queryRows(
     galleryCountSql(source, g.entity, state.metric, g.rowType));
   var rows = await queryRows(
-    gallerySql(source, g.entity, state.metric, state.order, wanted, g.rowType, withLevels));
+    gallerySql(source, g.entity, state.metric, state.order, wanted, g.rowType));
   return { rows: rows, total: Number((totals[0] || {}).n || 0) };
 }
 

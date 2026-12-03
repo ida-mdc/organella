@@ -82,9 +82,8 @@ function defaultGeometryBase(reportUrl) {
 function hasGeometry() { return report.geometry.length > 0; }
 
 /** The geometry of these objects as one queryable source. */
-function sourceOf(objects, byName) {
-  // `byName` lets files with and without a column be read together: the ones without it give NULL.
-  return 'read_parquet([' + objects.map(function(o){ return esc(o.path); }).join(', ') + ']' + (byName ? ', union_by_name = true' : '') + ')';
+function sourceOf(objects) {
+  return 'read_parquet([' + objects.map(function(o){ return esc(o.path); }).join(', ') + '])';
 }
 
 // A row has a surface (a volume) or an outline (a plane); surface_kind says mesh, ellipsoid or tube. SURFACE_BUILDERS makes positions and indices.
@@ -115,12 +114,10 @@ function sceneGapSql(source) {
 }
 
 /** The geometry to draw: the largest instances of the chosen structures, bounded, with the colouring and explode columns. */
-function sceneGeometrySql(source, names, metricCols, withLevels) {
+function sceneGeometrySql(source, names, metricCols) {
   return 'SELECT "entity_name" AS entity, "row_type" AS row_type, "label_id" AS label, '
     + metricCols.map(function(m){ return '"' + m + '"'; }).join(', ')
-    // multires only where the file has the column; older files fail on it.
-    + ', "surface" AS surface, "surface_kind" AS surface_kind, "outline" AS outline'
-    + (withLevels ? ', "multires" AS multires' : '')
+    + ', "surface" AS surface, "surface_kind" AS surface_kind, "outline" AS outline, "multires" AS multires'
     + ' FROM ' + source
     + ' WHERE ' + HAS_GEOMETRY_SQL
     + ' AND "entity_name" IN (' + names.map(esc).join(', ') + ')'
@@ -147,19 +144,13 @@ function galleryCountSql(source, entity, metric, rowType) {
 }
 
 /** The instances to draw: the tails of a metric, or a sample. "random" samples first and sorts after, so the grid reads in metric order. */
-function gallerySql(source, entity, metric, order, limit, rowType, withLevels) {
+function gallerySql(source, entity, metric, order, limit, rowType) {
   var pick = order === 'random'
     ? 'ORDER BY random() LIMIT ' + limit
     : 'ORDER BY "' + metric + '"' + (order === 'lowest' ? ' ASC' : ' DESC') + ' LIMIT ' + limit;
   return 'SELECT * FROM (SELECT "object_id" AS object_id, "label_id" AS label, "'
     + metric + '" AS value, "surface" AS surface, "surface_kind" AS surface_kind,'
-    + ' "outline" AS outline, "skeleton" AS skeleton' + (withLevels ? ', "multires" AS multires' : '')
+    + ' "outline" AS outline, "skeleton" AS skeleton, "multires" AS multires'
     + ' FROM ' + source + galleryWhereSql(entity, metric, rowType) + ' ' + pick
     + ') ORDER BY value DESC';
-}
-
-/** Whether a registered geometry file has a column, read from its footer: how a file with levels of detail is told from one without. */
-async function geometryHasColumn(path, column) {
-  var rows = await queryRows('SELECT 1 AS found FROM parquet_schema(' + esc(path) + ') WHERE name = ' + esc(column) + ' LIMIT 1');
-  return rows.length > 0;
 }

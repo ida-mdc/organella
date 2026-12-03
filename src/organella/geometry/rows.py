@@ -12,7 +12,7 @@ from dask.delayed import Delayed
 from organella.core.settings import Settings
 from organella.core import Sample, Structure
 from organella.geometry.fit import ellipsoid_fits, tube_fits
-from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload, Floats
+from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma
 from organella.geometry.tubes import fitted_tube
 from organella.arrays.chunks import windowed

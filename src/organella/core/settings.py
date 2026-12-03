@@ -86,7 +86,7 @@ class Settings:
     histogram_bins: int = 128
     instance_histogram_bins: int = 20
     chunk_edge: int = DEFAULT_CHUNK_EDGE
-    coarse_voxels: int = 200_000_000  # a whole-structure surface is read every n-th voxel past this many
+    coarse_voxels: int = 200_000_000  # a surface is measured on n-voxel cubes (inside if any voxel is) past this many
     surface_batch: int = 100_000  # instances whose windows are read together
 
     def fingerprint(self, *extra) -> str:

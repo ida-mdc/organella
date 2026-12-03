@@ -116,8 +116,7 @@ function metricHelp(col, prefer) {
   var text = prefer && report.columnHelp[prefer + col] ? report.columnHelp[prefer + col]
     : report.columnHelp[col] ? report.columnHelp[col]
     : report.columnHelp['instance_' + col] ? report.columnHelp['instance_' + col] : '';
-  // Older reports append examples to the description; cut them.
-  if (text) return escHtml(text.replace(/\s*Flat or faceted shapes read well below[^]*$/, ''));
+  if (text) return escHtml(text);
   var mean = /^distance_to_(.+)_mean$/.exec(col);
   if (mean && report.columnHelp.distance_mean) {
     return escHtml(report.columnHelp.distance_mean) + ' Measured to ' + dataName(mean[1]) + '.';

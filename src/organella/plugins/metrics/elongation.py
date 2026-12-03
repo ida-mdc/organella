@@ -46,10 +46,14 @@ def aspect_ratio(covariance: np.ndarray) -> np.ndarray:
 
 
 def covariance(stats: pl.DataFrame, edge: np.ndarray) -> np.ndarray:
-    """Covariances ``(n, ndim, ndim)`` of each row's voxel coordinates, in µm."""
+    """Covariances ``(n, ndim, ndim)`` of each row's voxel volume, in µm².
+
+    The voxels' centres give the spread between them; each voxel is itself a cube of that edge, whose own variance is edge²/12
+    along its axis. Without it a block 2 voxels thick would read as 1 voxel thick, and a one-voxel-thick sheet as having no thickness."""
     ndim = len(edge)
     found = np.empty((stats.height, ndim, ndim))
     for i in range(ndim):
         for j in range(i, ndim):
             found[:, i, j] = found[:, j, i] = stats[f"v{i}{j}"].to_numpy() * edge[i] * edge[j]
+        found[:, i, i] += edge[i] ** 2 / 12.0
     return found

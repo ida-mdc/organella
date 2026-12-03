@@ -25,8 +25,7 @@ async function sceneReadSummary(ctx) {
 /** Read the structures not yet in the cache, decoded, with the file's metrics. False if a newer render took over. */
 async function sceneReadMissing(ctx, summary, missing, metricCols) {
   var source = sourceOf([ctx.current]);
-  if (ctx.current.hasLevels === undefined) ctx.current.hasLevels = await geometryHasColumn(ctx.current.path, 'multires');
-  var rows = await queryRows(sceneGeometrySql(source, missing, metricCols, ctx.current.hasLevels));
+  var rows = await queryRows(sceneGeometrySql(source, missing, metricCols));
   if (!ctx.isLatest()) return false;
   // Every instance of every structure switched on is drawn; the tessellation gets coarser to fit.
   setSurfaceDetail(summary.entities
