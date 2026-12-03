@@ -41,6 +41,14 @@ def _usage() -> tuple[float, int | None]:
             int(max(own.ru_maxrss, children.ru_maxrss) * unit))
 
 
+_REMOTE_CPU = [0.0]
+
+
+def add_remote_cpu(after: dict[str, float], before: dict[str, float]) -> None:
+    """Count CPU seconds used by cluster workers over a stretch of the run: what each worker present at both ends used in between."""
+    _REMOTE_CPU[0] += sum(max(0.0, used - before[name]) for name, used in after.items() if name in before)
+
+
 @dataclass
 class Meter:
     """Started when a run starts; ``snapshot`` says what it cost up to then, as the footer records it."""
@@ -50,6 +58,7 @@ class Meter:
 
     def __post_init__(self) -> None:
         reset_phase_seconds()
+        _REMOTE_CPU[0] = 0.0
 
     def snapshot(self) -> dict:
         """Wall and CPU seconds of the run, the peak memory of its largest process (None where the system does not say), the machine it ran on,
@@ -57,7 +66,7 @@ class Meter:
         cpu, peak = _usage()
         return {
             "wall_s": round(time.perf_counter() - self.began, 3),
-            "cpu_s": round(cpu - self.cpu_began, 3),
+            "cpu_s": round(cpu - self.cpu_began + _REMOTE_CPU[0], 3),
             "peak_memory_bytes": peak,
             "cores": _cores(),
             "memory_total_bytes": physical_memory(),

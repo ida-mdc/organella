@@ -58,9 +58,9 @@ def test_scheduler_names_missing_distributed(monkeypatch, tmp_path):
     assert result.exit_code != 0 and "uv sync --extra distributed" in result.output
 
 
-@pytest.mark.parametrize("workers, spread", [(1, False), (3, True)])
-def test_cells_go_to_the_cluster_as_tasks_or_as_graphs_by_how_much_room_it_has(tmp_path, caplog, workers, spread):
-    """Two cells: on one worker each is a task, on three there is room and each is spread over them. The report is the same either way."""
+@pytest.mark.parametrize("workers, memory, spread", [(3, "4GB", False), (2, "500MB", True)])
+def test_cells_go_to_the_cluster_as_tasks_or_as_graphs_by_what_a_worker_can_hold(tmp_path, caplog, workers, memory, spread):
+    """Two cells: each is a task where a worker can hold it, a graph over all the workers where one cannot. The report is the same either way."""
 
     import logging
     first = make_cell(tmp_path)
@@ -70,7 +70,7 @@ def test_cells_go_to_the_cluster_as_tasks_or_as_graphs_by_how_much_room_it_has(t
     options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach", "0.05", "--contact-max", "0.5"]
     threads = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "threads.parquet"), "--mesh-dir", str(tmp_path / "m1"), *options, "--cells", "1"])
     assert threads.exit_code == 0, threads.output
-    with LocalCluster(n_workers=workers, threads_per_worker=1, dashboard_address=None) as cluster, Client(cluster), caplog.at_level(logging.INFO, logger="organella.run.process"):
+    with LocalCluster(n_workers=workers, threads_per_worker=1, memory_limit=memory, dashboard_address=None) as cluster, Client(cluster), caplog.at_level(logging.INFO, logger="organella.run.process"):
         run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "cluster.parquet"), "--mesh-dir", str(tmp_path / "m2"),
                                         "--scheduler", cluster.scheduler_address, *options])
     assert run.exit_code == 0, run.output
@@ -91,9 +91,7 @@ def test_which_cells_are_spread_over_a_cluster():
     store = SampleRef("a", lambda: None, workers_read=True)           # type: ignore[arg-type, return-value]
     tiff = SampleRef("b", lambda: None)                               # type: ignore[arg-type, return-value]
     with_reach, without = Settings(reach=1.0), Settings()
-    decide = lambda ref, settings=with_reach, cells=3, workers=50, memory=None: spread_over_cluster(ref, settings, None, cells, workers, memory)
-    assert decide(store)                                              # 3 cells, 50 workers: room to spare
-    assert not decide(store, cells=60)                                # more cells than workers: one task each uses the cluster better
-    assert decide(store, cells=60, workers=0)                         # no worker yet: a cluster that grows with its queue grows further for graphs
-    assert not decide(store, without) and not decide(tiff)            # no reach: no chunks to send; a TIFF cell would travel in the graph
-    assert decide(store, cells=60, memory=1)                          # too big for a worker's memory: spread, whatever else
+    decide = lambda ref, settings=with_reach, memory=None: spread_over_cluster(ref, settings, None, memory)
+    assert not decide(store) and not decide(store, memory=10**15)     # fits a worker (or none is known yet): one task, which measured faster than a graph
+    assert decide(store, memory=1)                                    # too big for a worker's memory: spread
+    assert not decide(store, without, 1) and not decide(tiff, memory=1)   # no reach: no chunks to send; a TIFF cell would travel in the graph
