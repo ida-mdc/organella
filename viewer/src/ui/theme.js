@@ -105,7 +105,7 @@ function entPalette() {
     report.objects.forEach(function(o) {
       if (o.object_mask_name) _entPal[o.object_mask_name] = OBJECT_MASK_GREY;
     });
-    report.ents.forEach(function(r){ if (r.entity_colour) _entPal[r.entity_name] = r.entity_colour; });
+    report.ents.forEach(function(r){ var colour = safeColour(r.entity_colour); if (colour) _entPal[r.entity_name] = colour; });
   }
   return _entPal;
 }

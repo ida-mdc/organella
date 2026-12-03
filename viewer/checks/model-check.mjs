@@ -23,6 +23,12 @@ function near(name, got, want, tolerance = 1e-9) {
   }
 }
 
+// A colour from a report goes into a style attribute: only #rrggbb passes.
+if (run("safeColour('#d62728')") !== '#d62728') failures.push('safeColour drops a hex colour');
+for (const bad of ['red', '#fff', '#d62728;x', 'red" onmouseover="x', 5, null]) {
+  if (run(`safeColour(${JSON.stringify(bad)})`) !== null) failures.push(`safeColour lets ${JSON.stringify(bad)} through`);
+}
+
 // Box: 1..20 plus three outliers. numpy: quartiles 4.5, 10, 15.5; whiskers 1 and 20; outliers -50, -40, 100.
 const box = run('boxSummary([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,100,-50,-40,null,NaN], 120)');
 near('box n', box.n, 23);

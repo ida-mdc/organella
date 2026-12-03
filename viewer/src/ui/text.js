@@ -5,6 +5,11 @@ function dataName(value) {
   return '<span class="data-name">' + escHtml(value) + '</span>';
 }
 
+/** A colour read from a report, as `#rrggbb`, or null for anything else: colours go into style attributes, so only that form is let through. */
+function safeColour(value) {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : null;
+}
+
 /** A small coloured dot, the swatch of a legend entry, a heading or a table cell; `extra` adds classes (`square`, `lead`). */
 function dotHtml(colour, extra) {
   return '<span class="dot' + (extra ? ' ' + extra : '') + '" style="background:' + colour + '"></span>';
