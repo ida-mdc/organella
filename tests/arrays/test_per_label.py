@@ -81,3 +81,21 @@ def test_chunk_reports_merge_to_the_whole_and_build_fast():
     assert time.time() - began < 5                    # a delayed call per chunk took 25 s here
     assert isinstance(lazy, Delayed)
     assert lazy.compute()[0] == data.sum()
+
+
+def test_instance_tasks_are_made_a_batch_at_a_time():
+    import dask
+    import dask.array as da
+    import numpy as np
+    import polars as pl
+    from organella.arrays.windows import over_instances
+
+    made, computed_at = [], []
+    stats = pl.DataFrame({"id": [1, 2, 3, 4, 5], "lo0": [0] * 5, "hi0": [3] * 5})
+
+    def task(data, low, high, label):
+        made.append(label)
+        return dask.delayed(lambda: computed_at.append(len(made)) or label * 10)()
+
+    assert over_instances(da.zeros(4, chunks=4), stats, task, 2) == [10, 20, 30, 40, 50]
+    assert computed_at == [2, 2, 4, 4, 5]       # each batch was computed before the next was made

@@ -33,9 +33,16 @@ def compute_in_batches(lazies: list[Delayed], batch: int, what: str = "instances
 
 def over_instances(data: da.Array, stats: pl.DataFrame, task, batch: int) -> list:
     """``task(data, low, high, label)``, a lazy result, for every instance in ``stats`` (``id`` and a bounding box
-    ``lo0``..``hi0``..), computed ``batch`` at a time. Results come back in row order."""
+    ``lo0``..``hi0``..), computed ``batch`` at a time. Results come back in row order.
+
+    A batch's tasks are made when it is about to be computed, so the graphs of a million instances are never held at once."""
     ndim = sum(c.startswith("lo") for c in stats.columns)
     low = stats.select(f"lo{i}" for i in range(ndim)).to_numpy()
     high = stats.select(f"hi{i}" for i in range(ndim)).to_numpy()
     ids = stats["id"].to_list()
-    return compute_in_batches([task(data, low[r], high[r], int(ids[r])) for r in range(stats.height)], batch)
+    counter, results = Counter(log, "instances", stats.height), []
+    for start in range(0, stats.height, batch):
+        rows = range(start, min(start + batch, stats.height))
+        results += dask.compute(*[task(data, low[r], high[r], int(ids[r])) for r in rows])
+        counter.reached(len(results))
+    return results
