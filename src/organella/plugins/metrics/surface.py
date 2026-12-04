@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import functools
+import itertools
 from typing import Any, Mapping
 
 import dask.array as da
@@ -15,7 +17,7 @@ import SimpleITK as sitk
 from dask.delayed import Delayed
 
 import organella.core.columns as columns
-from organella.arrays.chunks import windowed
+from organella.arrays.chunks import combined, over_chunks, tree_merged
 from organella.arrays.windows import box, over_instances
 from organella.core import Kind, RowType, Sample
 from organella.core.contracts import Result
@@ -40,7 +42,7 @@ class Surface:
             labelled = s.kind is Kind.LABEL
             shape = pl.concat(over_instances(
                 s.data if labelled else s.foreground, stats,
-                lambda data, low, high, label: lazy_boundary(data, low, high, label if labelled else None, spacing, settings.coarse_voxels),
+                lambda data, low, high, label: lazy_boundary(data, low, high, label if labelled else None, spacing, settings.chunk_edge),
                 settings.surface_batch))
             if labelled:
                 instances.append(instance_columns(s.name, stats["id"], **{f"instance_{boundary}": shape["boundary"],
@@ -50,35 +52,73 @@ class Surface:
         return Result({RowType.ENTITY: pl.DataFrame(masks), RowType.INSTANCE: stacked(instances)})
 
 
-def _crofton(window: np.ndarray, label: int | None, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
-    """The estimate for one region, padded with background so a region at the edge is bounded like any other."""
-    region = np.pad(window == label if label is not None else window > 0, 1)
-    if not region.any():
-        return pl.DataFrame({"boundary": [np.nan], "roundness": [np.nan]})
+def _patterns(region: np.ndarray) -> np.ndarray:
+    """How many times each pattern of inside and outside voxels occurs in the 2x2(x2) windows of ``region``: entry k counts the
+    windows whose corner c is inside for every bit c of k."""
+    ndim, inner = region.ndim, tuple(n - 1 for n in region.shape)
+    index = np.zeros(inner, np.uint8)
+    for bit, corner in enumerate(itertools.product((0, 1), repeat=ndim)):
+        index |= region[tuple(slice(c, c + n) for c, n in zip(corner, inner, strict=True))].astype(np.uint8) << bit
+    return np.bincount(index.ravel(), minlength=2 ** (2 ** ndim))
+
+
+def _itk_estimate(region: np.ndarray, spacing_phys: tuple[float, ...]) -> float:
     image = sitk.GetImageFromArray(region.astype(np.uint8))
     image.SetSpacing(tuple(float(s) for s in reversed(spacing_phys)))  # ITK orders x, y, z
     statistics = sitk.LabelShapeStatisticsImageFilter()
     statistics.SetComputePerimeter(True)
     statistics.Execute(image)
-    return pl.DataFrame({"boundary": [statistics.GetPerimeter(1)], "roundness": [statistics.GetRoundness(1)]})
+    return statistics.GetPerimeter(1)
+
+
+@functools.lru_cache(maxsize=64)
+def _weights(spacing_phys: tuple[float, ...]) -> np.ndarray:
+    """What each window pattern adds to ITK's Crofton estimate. The estimate is a sum over the windows of a region padded with
+    background, so a region cut into blocks that overlap by one voxel adds up to the estimate of the whole. The weights are read off
+    ITK itself, from random regions, so the sum is ITK's number rather than a second implementation of it."""
+    ndim = len(spacing_phys)
+    rng = np.random.default_rng(0)
+    shape = (7,) * ndim
+    regions = [np.pad(rng.random(shape) < density, 1) for density in np.linspace(0.1, 0.9, 9).repeat(60)]
+    counts = np.array([_patterns(r) for r in regions], float)
+    measured = np.array([_itk_estimate(r, spacing_phys) for r in regions])
+    weights = np.linalg.lstsq(counts, measured, rcond=None)[0]
+    if not np.allclose(counts @ weights, measured, rtol=1e-9):
+        raise RuntimeError("the window patterns do not reproduce ITK's estimate")
+    return weights
+
+
+def _block_report(origin: np.ndarray, block: np.ndarray) -> np.ndarray:
+    """The pattern counts of one block, which reads the voxel layer after it too."""
+    return _patterns(block) if all(n > 1 for n in block.shape) else np.zeros(2 ** (2 ** block.ndim), np.int64)
+
+
+def _merge_reports(reports: list[np.ndarray]) -> np.ndarray:
+    return np.sum(reports, axis=0)
+
+
+def _frame(counts: np.ndarray, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
+    ndim = len(spacing_phys)
+    # Corner 0 of a window is the voxel it is anchored at, and every voxel anchors one window (the last layer is padding).
+    inside = int(counts[np.arange(len(counts)) & 1 == 1].sum())
+    if not inside:
+        return pl.DataFrame({"boundary": [np.nan], "roundness": [np.nan]})
+    boundary = float(counts @ _weights(spacing_phys))
+    size = inside * float(np.prod(spacing_phys))
+    equal = np.pi ** (1 / 3) * (6 * size) ** (2 / 3) if ndim == 3 else 2 * np.sqrt(np.pi * size)  # of a ball or disc of this size
+    return pl.DataFrame({"boundary": [boundary], "roundness": [equal / boundary]})
 
 
 def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int | None,
-                 spacing_phys: tuple[float, ...], max_voxels: int) -> Delayed:
+                  spacing_phys: tuple[float, ...], block_edge: int) -> Delayed:
     """The estimate for the box ``low``..``high`` (inclusive), as a one-row frame.
 
-    A box over ``max_voxels`` is coarsened: every n-th-voxel cube along each axis counts as inside if any of its voxels is, with the
-    spacing grown to match. Picking every n-th voxel instead would lose a structure thinner than n voxels, or part of it. The price:
-    a shape is thickened by about half a step, so a ball's area reads a few percent high (about 11% at a step of 3).
-    """
-    ndim = len(low)
-    step = max(1, int(np.ceil((np.prod(high - low + 1) / max_voxels) ** (1 / ndim))))
-    if step == 1:
-        return windowed(box(data, low, high), _crofton, label, tuple(spacing_phys))
+    The box is padded with background and measured in blocks of ``block_edge`` voxels, each reading one voxel into the next block,
+    so no block holds more than its own voxels however big the box is, and the sum is the estimate of the whole box at full
+    resolution."""
     whole = box(data, low, high)
     inside = whole > 0 if label is None else whole == label
-    short = [-n % step for n in inside.shape]
-    inside = da.pad(inside, [(0, p) for p in short], constant_values=False)
-    inside = da.coarsen(np.any, inside.rechunk([max(step, c // step * step) for c in inside.chunksize]), dict.fromkeys(range(ndim), step))
-    return windowed(inside, _crofton, None, tuple(s * step for s in spacing_phys))
-
+    padded = da.pad(inside, 1, constant_values=False).rechunk(block_edge)
+    overlapped = da.overlap.overlap(padded, depth=dict.fromkeys(range(padded.ndim), (0, 1)), boundary="none")
+    reports = [report for _, report in over_chunks(_block_report, [overlapped])]
+    return combined(lambda report: _frame(report, tuple(spacing_phys)), tree_merged(reports, _merge_reports))

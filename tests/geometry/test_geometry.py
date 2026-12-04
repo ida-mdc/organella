@@ -159,11 +159,11 @@ def test_row_holds_its_own_surface(tmp_path):
 
 def test_instance_over_cap_is_meshed_coarser(tmp_path):
 
-    def kinked_extent(coarse_voxels):
-        settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, mesh_target_reduction=0.0, coarse_voxels=coarse_voxels)
-        process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / f"r{coarse_voxels}.parquet"), settings,
-                GeometryWriter(tmp_path / f"m{coarse_voxels}"))
-        geometry = pl.read_parquet(tmp_path / f"m{coarse_voxels}" / "cell_a" / FILENAME)
+    def kinked_extent(mesh_max_voxels):
+        settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, mesh_target_reduction=0.0, mesh_max_voxels=mesh_max_voxels)
+        process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / f"r{mesh_max_voxels}.parquet"), settings,
+                GeometryWriter(tmp_path / f"m{mesh_max_voxels}"))
+        geometry = pl.read_parquet(tmp_path / f"m{mesh_max_voxels}" / "cell_a" / FILENAME)
         row = geometry.filter((pl.col("entity_name") == "mito") & (pl.col("label_id") == 2)).row(0, named=True)
         vertices, _, _ = decode(row["surface"])
         return vertices.min(axis=0), vertices.max(axis=0), len(vertices)
@@ -193,7 +193,7 @@ def test_every_setting_is_in_the_geometry_fingerprint_unless_listed_as_not_geome
     sample = build_sample()
     base = writer._fingerprint(sample, Settings())
     changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "instances": False, "multires_min_vertices": 1, "keep_skeletons": True,
-               "contact_max": 0.9, "coarse_voxels": 5, "geometry_as": {"*": "mesh"}}
+               "contact_max": 0.9, "mesh_max_voxels": 5, "geometry_as": {"*": "mesh"}}
     for name in {f.name for f in dataclasses.fields(Settings)} - writer.NOT_GEOMETRY:
         value = changed.get(name)
         if value is None:

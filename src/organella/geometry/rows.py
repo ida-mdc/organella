@@ -85,8 +85,8 @@ def draw_surface(window: np.ndarray, label: int | None, origin: np.ndarray, voxe
 
 
 def _step_for(voxels: float, settings: Settings, ndim: int) -> int:
-    """The stride along each axis for a box past ``coarse_voxels``."""
-    return max(1, int(np.ceil((voxels / settings.coarse_voxels) ** (1 / ndim))))
+    """The stride along each axis for a box past ``mesh_max_voxels``, for drawing only."""
+    return max(1, int(np.ceil((voxels / settings.mesh_max_voxels) ** (1 / ndim))))
 
 
 def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.ndarray]:
