@@ -95,3 +95,11 @@ def test_which_cells_are_spread_over_a_cluster():
     assert not decide(store) and not decide(store, memory=10**15)     # fits a worker (or none is known yet): one task, which measured faster than a graph
     assert decide(store, memory=1)                                    # too big for a worker's memory: spread
     assert not decide(store, without, 1) and not decide(tiff, memory=1)   # no reach: no chunks to send; a TIFF cell would travel in the graph
+
+
+def test_skeletons_may_name_a_structure_of_cells_that_are_manifests(tmp_path):
+    """The names of a folder of TIFFs are read from their headers; a folder of manifests has none to read, and is not refused for it."""
+    first = make_cell(tmp_path)
+    run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "r.parquet"), "--object-noun", "cell", "--contact-max", "0.5",
+                                    "--skeletons", "mito"])
+    assert run.exit_code == 0, run.output

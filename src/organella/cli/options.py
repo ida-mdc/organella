@@ -63,8 +63,8 @@ def _geometry_as(_ctx, _param, value: str) -> dict[str, str]:
 def check_structures(root: Path, groups: tuple[str, ...], **named: frozenset[str]) -> None:
     """Each option in ``named`` (``skeletons``, ``baseline_exclude``) may only name a structure some object has.
 
-    Names are read from the file headers of a folder; a store or manifest is not checked here."""
-    if not root.is_dir() or not any(named.values()):
+    Names are read from the file headers of a folder; a store or manifest, or a folder of cells that are manifests, is not checked here."""
+    if not root.is_dir() or not any(named.values()) or any(root.glob("*/source.json")):
         return
     check_groups(root, groups)
     known = {normalised(n) for entry in survey(root, groups) for n in entry.entities}
