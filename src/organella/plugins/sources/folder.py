@@ -70,14 +70,22 @@ def object_folders(root: Path, groups: Sequence[str]) -> Iterator[tuple[Path, st
     if groups:
         for group in groups:
             yield from ((f, group) for f in _children_with_entities(root / group))
-    elif object_files(root).entities:
+    elif _holds_entities(root):
         yield root, None
     else:
         yield from ((f, None) for f in _children_with_entities(root))
 
 
 def _children_with_entities(folder: Path) -> list[Path]:
-    return [c for c in sorted(folder.iterdir()) if c.is_dir() and object_files(c).entities]
+    return [c for c in sorted(folder.iterdir()) if c.is_dir() and _holds_entities(c)]
+
+
+def _holds_entities(folder: Path) -> bool:
+    """Whether the folder has structure files. One with two files for one structure has them too: it is an object, and the survey says what is wrong with it."""
+    try:
+        return bool(object_files(folder).entities)
+    except ValueError:
+        return True
 
 
 def _kind_from_content(data: da.Array) -> Kind:

@@ -215,3 +215,14 @@ def test_contact_distance_is_not_needed_for_masks_alone(tmp_path):
     for name in ("a_mask", "b_mask"):
         tifffile.imwrite(folder / f"x_{name}.tif", np.ones((4, 4, 4), np.uint8))
     assert run("process", folder.parent, "-o", tmp_path / "r.parquet", "--object-mask", "x_a", "--voxel-size", "0.1,0.1,0.1").exit_code == 0
+
+
+def test_dry_run_names_a_folder_with_two_files_for_one_structure(object_folder, tmp_path):
+    import shutil
+    folder = tmp_path / "batch" / "cell_x"
+    shutil.copytree(object_folder, folder)
+    cell = next(folder.glob("*cell*mask*"))
+    shutil.copy(cell, cell.with_name(cell.name.replace("mask", "labels")))      # the structure now has a mask and a label file
+    result = CliRunner().invoke(main, ["dry-run", str(tmp_path / "batch")])
+    assert result.exit_code == 1 and "more than one file for 'cell'" in result.output and "cell_x" in result.output
+    assert "Traceback" not in result.output
