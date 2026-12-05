@@ -28,6 +28,9 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         'contact_count': (
             'Number of instance pairs of one structure within the recorded gap threshold; on the object row.'
         ),
+        'object_error': (
+            'Why this object could not be measured. Every other column of its row is empty. Null for an object that was measured.'
+        ),
         'imported_path_short': (
             'The experimental group this object was imported as, from the -p path it was found under.'
         ),

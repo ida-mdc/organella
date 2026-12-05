@@ -1,6 +1,6 @@
 var SUBNAV = [['s-overview', 'Overview'], ['s-3d', null],
               ['s-entities', 'Structures'], ['s-groups', 'Contact groups'],
-              ['s-polarity', 'Polarity'], ['s-structure', 'Files']];
+              ['s-polarity', 'Polarity'], ['s-structure', 'Files'], ['s-failed', 'Not processed']];
 
 /** The section nav under the top bar: only the sections there are, numbered as they are. */
 function buildSubnav() {

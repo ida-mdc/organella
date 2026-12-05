@@ -1,6 +1,7 @@
 /** Everything the report holds, read once on opening. Written only by io/, which reads it. */
 var report = {
-  objects: [],       // one per object folder (row_type='object')
+  objects: [],       // one per object folder that was measured (row_type='object')
+  failed: [],        // the object folders that could not be measured, with why: [{ object_id, error }]
   ents: [],          // one per object x structure (row_type='entity')
   instances: [],     // one per instance, distances widened onto it
   contacts: [],      // one per touching pair (row_type='contact')

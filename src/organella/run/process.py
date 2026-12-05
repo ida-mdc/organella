@@ -16,6 +16,7 @@ import polars as pl
 
 from organella.code_version import code_digest
 from organella.core.contracts import Metric, SampleSource
+from organella.core.rows import RowType
 from organella.core.settings import Settings
 from organella.core.source import SampleRef
 from organella.geometry import workers
@@ -116,12 +117,19 @@ def process(
         failure_log.write_text("\n".join(tracebacks))
     if not frames and not failures:
         failures["input"] = "no samples found"
-    if frames and sink is not None:
-        sink.write(pl.concat(frames, how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit,
+    # An object that failed keeps its row, with nothing in it but the reason, so the report says which objects are missing and why.
+    rows_of_failures = [failed_row(sample_id, reason) for sample_id, reason in failures.items() if sample_id in fingerprints]
+    if (frames or rows_of_failures) and sink is not None:
+        sink.write(pl.concat([*frames, *rows_of_failures], how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit,
                                                     {c: d for m in metrics for c, d in getattr(m, "COLUMNS", {}).items()}, _resources(meter)))
         if parts and not failures:
             parts.discard()   # kept after a failure, for the next attempt
     return failures
+
+
+def failed_row(sample_id: str, reason: str) -> pl.DataFrame:
+    """The row of an object that could not be measured: its name and why, and no measurement."""
+    return pl.DataFrame({"object_id": [sample_id], "row_type": [RowType.OBJECT.value], "obs_level": [RowType.OBJECT.level], "object_error": [reason]})
 
 
 def remote_cell_task(ref: SampleRef, metrics: Sequence[Metric], settings: Settings, geometry: GeometryWriter | None) -> Remote:

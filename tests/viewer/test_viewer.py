@@ -9,8 +9,15 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
+import tifffile
 
+from organella.core.settings import Settings
+from organella.plugins.registry import metrics
+from organella.plugins.sources import FolderSource
+from organella.report.sink import ParquetSink
+from organella.run.process import process
 from organella.viewer.build import build
 
 TOOLS = Path(__file__).resolve().parents[2] / "viewer" / "checks"
@@ -41,6 +48,40 @@ def served(synthetic_reports, request):
             time.sleep(0.1)
     yield request.param, f"http://127.0.0.1:{port}/?data=/{report.name}"
     server.terminate()
+
+
+@pytest.fixture
+def served_with_a_failed_object(tmp_path, object_folder):
+    """A report of one measured object and one that could not be read, served."""
+    batch = tmp_path / "batch"
+    (batch / "a_broken").mkdir(parents=True)
+    tifffile.imwrite(batch / "a_broken" / "x_cell_mask.tif", np.ones((4, 4, 4), np.uint8))
+    (batch / "z_good").symlink_to(object_folder)
+    report, port = tmp_path / "report.parquet", free_port()
+    assert list(process(FolderSource(batch, object_mask="cell"), metrics(), ParquetSink(report), Settings(reach=0.4))) == ["a_broken"]
+    server = subprocess.Popen([sys.executable, "-c",
+        f"from pathlib import Path; from organella.viewer.server import serve; serve(Path({str(report)!r}), {port}, False)"], stdout=subprocess.DEVNULL)
+    for _ in range(50):
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            break
+        except OSError:
+            time.sleep(0.1)
+    yield f"http://127.0.0.1:{port}/?data=/{report.name}"
+    server.terminate()
+
+
+@needs_tools
+def test_an_object_that_failed_is_listed_and_not_drawn(served_with_a_failed_object):
+    run = subprocess.run(["node", "browser-check.mjs", served_with_a_failed_object, "120"], cwd=TOOLS, capture_output=True, text=True, timeout=180)
+    if run.returncode == SKIPPED:
+        pytest.skip(run.stderr.strip())
+    assert run.returncode == 0, run.stderr[-2000:]
+    seen = json.loads(run.stdout)
+    assert seen["loadError"] is None and seen["problems"] == [] and seen["drawn"], seen
+    assert seen["objects"] == ["z_good"] and [f["object_id"] for f in seen["failed"]] == ["a_broken"], seen
+    assert seen["failedShown"] and len(seen["failedRows"]) == 1 and seen["failedRows"][0].startswith("a_broken") and "voxel size" in seen["failedRows"][0], seen
+    assert seen["nav"][-1].endswith("Not processed"), seen["nav"]
 
 
 def test_page_is_one_complete_file():

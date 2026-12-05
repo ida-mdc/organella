@@ -88,7 +88,7 @@ def _finish(failures: dict[str, str], written: str | None = None, log: Path | No
 
 
 def _summary(output: Path, started: float, geometry: Path | None) -> str | None:
-    """``Report written to X: 4 objects, 12.7 s``; none if this run wrote no report (every object failed)."""
+    """``Report written to X: 4 objects, 12.7 s``; none if this run wrote no report."""
     if not output.is_file() or output.stat().st_mtime < started:
         return None
     raw = pq.read_metadata(output).metadata or {}

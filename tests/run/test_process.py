@@ -3,6 +3,7 @@ import shutil
 
 import numpy as np
 import polars as pl
+import pyarrow.parquet as pq
 import pytest
 import tifffile
 from polars.testing import assert_frame_equal
@@ -89,7 +90,14 @@ def test_unopenable_sample_fails_alone(tmp_path, object_folder):
     out = tmp_path / "r.parquet"
     failures = process(FolderSource(batch, object_mask="cell"), metrics(), ParquetSink(out), Settings(reach=0.4))
     assert list(failures) == ["a_broken"] and "voxel size" in failures["a_broken"]
-    assert pl.read_parquet(out)["object_id"].unique().to_list() == ["z_good"]
+    rows = pl.read_parquet(out)
+    # The failed object keeps a row with its name and the reason; the measured one has no error.
+    assert rows["object_id"].unique().sort().to_list() == ["a_broken", "z_good"]
+    failed = rows.filter(pl.col("object_id") == "a_broken")
+    assert failed.height == 1 and failed["row_type"][0] == "object" and failed["obs_level"][0] == 0 and "voxel size" in failed["object_error"][0]
+    assert failed.drop("object_id", "row_type", "obs_level", "object_error").select(pl.all().is_null().all()).row(0) == (True,) * (failed.width - 4)
+    assert rows.filter(pl.col("object_id") == "z_good")["object_error"].is_null().all()
+    assert json.loads(pq.read_metadata(out).metadata[b"organella_processing_stats"])["n_failed"] == 1
     (tmp_path / "empty").mkdir()
     nothing = process(FolderSource(tmp_path / "empty"), metrics(), ParquetSink(tmp_path / "none.parquet"), Settings())
     assert nothing and not (tmp_path / "none.parquet").exists()      # nothing to measure is a failure too
@@ -213,4 +221,6 @@ def test_a_cell_that_fails_among_cells_measured_together_fails_alone(tmp_path, o
     failures = process(FolderSource(batch, object_mask="cell"), metrics(), ParquetSink(tmp_path / "r.parquet"), Settings(reach=0.4), cells=2, threads=2,
                        failure_log=tmp_path / "f.log")
     assert list(failures) == ["cell_b"] and "== cell_b" in (tmp_path / "f.log").read_text()
-    assert read_report(tmp_path / "r.parquet")[0]["object_id"].unique().to_list() == ["cell_a"]
+    rows = read_report(tmp_path / "r.parquet")[0]
+    assert rows["object_id"].unique().sort().to_list() == ["cell_a", "cell_b"]            # the failed cell keeps a row, with its reason and no measurement
+    assert rows.filter(pl.col("object_error").is_not_null())["object_id"].to_list() == ["cell_b"]

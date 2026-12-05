@@ -63,7 +63,14 @@ function checkReadable(rows, label) {
 function adapt(rows) {
   var byType = { object: [], entity: [], instance: [], distance: [], contact: [], baseline: [] };
   rows.forEach(function(r) { if (byType[r.row_type]) byType[r.row_type].push(r); });
-  var objectRows = byType.object;
+  // An object that failed has a row with nothing in it but its name and the reason; it is listed, and nothing else reads it.
+  var objectRows = byType.object.filter(function(r) { return r.object_error == null; });
+  report.failed = byType.object.filter(function(r) { return r.object_error != null; })
+    .map(function(r) { return { object_id: String(r.object_id), error: String(r.object_error) }; });
+  if (!objectRows.length) {
+    throw new Error('Every object failed, so there is nothing to show: '
+      + report.failed.map(function(f) { return f.object_id + ': ' + f.error; }).join('; '));
+  }
   report.dropped = 0;
 
   // What every deep row needs joined back on.

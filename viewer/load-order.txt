@@ -67,6 +67,7 @@ ui/sections/overview
 ui/sections/scene
 ui/sections/connected
 ui/sections/contacts
+ui/sections/failed
 ui/sections/file-table
 ui/sections/glance
 ui/sections/polarity

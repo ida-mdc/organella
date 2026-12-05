@@ -12,6 +12,11 @@ const snapshot = `JSON.stringify({
   charts: document.querySelectorAll('.js-plotly-plot').length,
   planar: typeof report === 'undefined' ? null : report.planar,
   pin: (document.querySelector('.pin-3d span') || {}).textContent || null,
+  failed: typeof report === 'undefined' ? null : report.failed,
+  failedShown: !!document.getElementById('s-failed') && !document.getElementById('s-failed').classList.contains('d-none'),
+  failedRows: [...document.querySelectorAll('#failed-body tr')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim()),
+  objects: typeof report === 'undefined' ? null : report.objects.map((o) => o.object_id),
+  nav: [...document.querySelectorAll('#subnav a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim()),
   loadError: document.getElementById('landing-error') && !document.getElementById('landing-error').classList.contains('d-none')
     ? document.getElementById('landing-error-msg').textContent : null,
   sections: Object.fromEntries([...document.querySelectorAll('section[id^="s-"], [id^="s-"]')].filter((e) => /^s-[a-z0-9]+$/.test(e.id))
