@@ -87,3 +87,13 @@ def test_a_request_for_another_host_is_refused(served):
     connection.request("GET", "/", headers={"Host": "attacker.example:8052"})
     assert connection.getresponse().status == 403
     connection.close()
+
+
+def test_serve_prints_the_address_opens_the_browser_and_stops_on_ctrl_c(tmp_path, monkeypatch, capsys):
+    import http.server
+    from organella.viewer import server
+    opened = []
+    monkeypatch.setattr(server.webbrowser, "open", opened.append)
+    monkeypatch.setattr(http.server.ThreadingHTTPServer, "serve_forever", lambda self: (_ for _ in ()).throw(KeyboardInterrupt()))
+    server.serve(tmp_path / "report.parquet", 0, True)
+    assert opened and opened[0].endswith("/?data=/report.parquet") and "serving http://127.0.0.1:0/" in capsys.readouterr().out

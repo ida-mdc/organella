@@ -16,3 +16,4 @@ report.parquet
 # What `uv build` leaves behind
 dist/
 viewer/dist/
+.coverage
