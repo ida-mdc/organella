@@ -1,0 +1,31 @@
+{
+  "tags": {
+    "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css": "sha384-tViUnnbYAV00FLIhhi3v/dWt3Jxw4gZQcNoSCxCIFNJVCx7/D55/wXsrNIRANwdD",
+    "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css": "sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH",
+    "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js": "sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz",
+    "https://cdn.jsdelivr.net/npm/plotly.js@2.27.0/dist/plotly.min.js": "sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC"
+  },
+  "modules": {
+    "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.4/build/index.three.js": "sha384-5UTHddjbgoOFYx3sUxtuf1jFExiBrZGh/hZ0smaw0RYDzF61I7SbOFjfeQMpZK0j",
+    "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.4/build/renderer-SRMU5zhW.js": "sha384-QZEMu25MMQm+ZO/jx3upP6W6M2CJYnYCx24SBbOkSo1u6QtCZm8imF+ZNNSSsLDh",
+    "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.4/build/renderer-k6QvS8mu.js": "sha384-tAN4wyib+CHGLcB6SLWtPrCWV8buXtjfQYLTrDHRfGOfeUezTTMDVoMxrD1ISxCg",
+    "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm": "sha384-uIGgJgCndOLby3tJZH0ArnERiNehoe7L3fB6A9hXVQ07JKjsiUY9hbujXMiHmhDA",
+    "https://cdn.jsdelivr.net/npm/apache-arrow@17.0.0/+esm": "sha384-EzZLPOtWBlnrvdnpaH2VJM2UiyH4TouFRMyo/WZvX1rfp3nDBJQhdcwCF6xb6FSm",
+    "https://cdn.jsdelivr.net/npm/flatbuffers@24.3.25/+esm": "sha384-9t2LsOpj4opUuy/f9D4vSA+NfESv+rqXvUoQ19ZhmNsA6j4TI+V8q87FY16S+KjY",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js": "sha384-mdKeCwPEcbDvzaxwhm+MVuLoMou+E7jQqrs4tmu/n8HBYPGI1kZt0MkJxlMR4zFM",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js": "sha384-m8JoFX52V6NGv2usipnlLJKnJfL7IE8dbniPDDCSGSQv3Hm4n6PjfV6syVwfuoRc",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/DRACOLoader.js": "sha384-6vtmq3WPvctEi9PzdgMxiAGLRIRtWQSrgL9Pxy26rq+Lu2s8qY/tRpq2Ked1wfLW",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js": "sha384-jmhN0si8z6E7+h0t9KiwQ71oyrC3PhTpols1FXeN/vODuFa/L4bPIe9sLbOlhjq7",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/BufferGeometryUtils.js": "sha384-Rm97j4mcjlLkGsYC2LX3nZG9VU2R8lgK0QE+DmBr4thue+H7J+SHm+68If2ZLBVg",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/SkeletonUtils.js": "sha384-Pozn8j5+YFr3ak8Pm90ayqDrGYn/DV7vVs/YIIqzJhzeJT0LQksoS1fZQ5lfsYlw",
+    "https://cdn.jsdelivr.net/npm/tslib@2.6.3/+esm": "sha384-BXphtxj4LOPhlu1vuQhAtk80EyXwQgrmUdz9TPZICalKSfjqkv3XgQgOL60e9gmG"
+  },
+  "files": {
+    "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/dist/duckdb-browser-eh.worker.js": "sha384-a2Q5wPfMJHriw96D3xhtkym83ST11xUIm6e27q9d3v4ykPqSzeY7WCXK6CTlJFwb",
+    "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/dist/duckdb-browser-mvp.worker.js": "sha384-ABB4QFgUoQqfiMRv4Eme20RCo+rO//OBEOJfiUbiZFBRH/4T4xy8Vcu4hLXgPxQ0",
+    "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/dist/duckdb-eh.wasm": "sha384-hw3GjeJZY5QapQ8mwqMHXBPVmTLO+jKm5dlDwkGsEfjyu/HcXx1d0Rwlr/ZAShjq",
+    "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/dist/duckdb-mvp.wasm": "sha384-aPxDmtovNQyMTy8S7zolNUiHoQNvtkLGOWJdPtQpW1T52DQuqeGutmEdb0ycBoNs",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm": "sha384-gJ9GFHPLIX0iGgdYbwba9tNN3lQhBPDtvr64s9owC5NUXLC9oXiSxHT3JqpqgqEY",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js": "sha384-mpx8Y6zmHZEVxr3r2cZhLFOKjJscyKOeHFqkK/LrOh8wC3HGDgGcy6fB37yQntEz"
+  }
+}

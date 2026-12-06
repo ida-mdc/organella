@@ -33,7 +33,7 @@ for (let step = 0; step < 60 && Date.now() < deadline && !(now.finest > 0); step
   const raw = await evaluate(state); if (raw) now = JSON.parse(raw);
 }
 // Stopped zooming: the tiles asked for come, and the structures switch from their coarse copies to them.
-for (let k = 0; k < 40 && Date.now() < deadline + 30000 && !now.refined; k++) { await sleep(500); const raw = await evaluate(state); if (raw) now = JSON.parse(raw); }
+for (let k = 0; k < 200 && Date.now() < deadline + 90000 && !now.refined; k++) { await sleep(500); const raw = await evaluate(state); if (raw) now = JSON.parse(raw); }
 // The full-size look at one instance reads its finest level whole: its vertices must be the finest level's.
 const whole = await evaluate(`(async () => {
   const entry = [..._tiles.entries.values()][0]; if (!entry) return null;
@@ -53,6 +53,7 @@ const pinned = await evaluate(`(async () => {
 const meshBin = [...requests.values()].filter((r) => /\.3tz$/.test(r.url));
 console.log(JSON.stringify({ first, ...now, whole: whole ? JSON.parse(whole) : null, pinned: pinned ? JSON.parse(pinned) : null, statuses: [...new Set(meshBin.map((r) => r.status).filter((v) => v !== undefined))],
   tileRequests: meshBin.length,
+  cdn: [...new Set([...requests.values()].map((r) => r.url).filter((u) => /^https:\/\/(?!127\.)/.test(u) && !/helmholtz|pixelpatrol/i.test(u)))].sort(),
   geometry: [...requests.values()].filter((r) => /geometry\.parquet/.test(r.url)).map((r) => [r.status, r.range]), problems }));
 await close();
 process.exit(0);

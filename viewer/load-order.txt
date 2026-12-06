@@ -30,6 +30,7 @@ analysis/cells
 
 # io: reading the report and its geometry (DuckDB, SQL, mesh archives), and turning what was read into the report
 io/report-rows
+io/pinned
 io/duckdb
 io/geometry-files
 io/tiles3tz

@@ -5,15 +5,23 @@ var _duckdbPromise = null;
 
 var _duckdbModule = null;
 
+var DUCKDB_DIST = 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/dist/';
+var DUCKDB_MODULE = 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
+var DUCKDB_BUNDLES = {
+  mvp: { mainModule: DUCKDB_DIST + 'duckdb-mvp.wasm', mainWorker: DUCKDB_DIST + 'duckdb-browser-mvp.worker.js' },
+  eh: { mainModule: DUCKDB_DIST + 'duckdb-eh.wasm', mainWorker: DUCKDB_DIST + 'duckdb-browser-eh.worker.js' },
+};
+
 function getDuckDB() {
   if (!_duckdbPromise) {
     _duckdbPromise = (async function() {
-      var duckdb = await import('https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm');
+      var duckdb = await import(DUCKDB_MODULE);
       _duckdbModule = duckdb;
-      var bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
-      var worker = await duckdb.createWorker(bundle.mainWorker);
+      // The library's own list of bundles points at files that are not pinned: the worker script and the wasm are fetched here instead.
+      var bundle = await duckdb.selectBundle(DUCKDB_BUNDLES);
+      var worker = new Worker(await pinnedBlobUrl(bundle.mainWorker, 'text/javascript'));
       var db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING), worker);
-      await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+      await db.instantiate(await pinnedBlobUrl(bundle.mainModule, 'application/wasm'));
       // Without these DuckDB-wasm 1.32 downloads a whole file however little a query needs. With them it probes with HEAD + Range: bytes=0-; a 206 means ranges work.
       await db.open({ filesystem: { reliableHeadRequests: true, allowFullHTTPReads: true, forceFullHTTPReads: false } });
       return db;

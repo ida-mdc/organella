@@ -1,6 +1,7 @@
 """The report page: built as one file, its script checked by node, and drawn in a real browser. If the node tools are
 missing locally, the tests skip. Under CI that is a failure."""
 import json
+import re
 import os
 import shutil
 import socket
@@ -166,7 +167,7 @@ def test_meshes_refine_as_camera_closes_in(multires_report, tmp_path):
             except OSError:
                 time.sleep(0.1)
         run = subprocess.run(["node", "multires-check.mjs", f"http://127.0.0.1:{port}/?data=/{multires_report.name}", "150"],
-                             cwd=TOOLS, capture_output=True, text=True, timeout=240)
+                             cwd=TOOLS, capture_output=True, text=True, timeout=360)
     finally:
         server.terminate()
     if run.returncode == SKIPPED:
@@ -174,6 +175,10 @@ def test_meshes_refine_as_camera_closes_in(multires_report, tmp_path):
     assert run.returncode == 0, run.stderr[-2000:]
     seen = json.loads(run.stdout)
     assert seen["problems"] == [] and seen["records"] > 0, seen
+    pinned = {url for kind in json.loads((TOOLS.parent / "cdn-pins.json").read_text()).values() for url in kind}
+    # Nothing comes from another site without a hash, but the icon font a pinned stylesheet names (a font runs no code).
+    loose = {url for url in seen["cdn"] if url not in pinned and not re.search(r"/font/fonts/bootstrap-icons\.woff2\?", url)}
+    assert not loose, sorted(loose)
     assert seen["finest"] > 0 and seen["refined"] > 0, seen                  # an instance reached its finest level
     assert seen["shared"] > 0 and seen["records"] < seen["members"] and seen["stray"] == 0, seen    # a structure is one renderer for all its instances
     assert seen["statuses"] == [206] and seen["tileRequests"] > 0, seen     # a range of an archive at a time, a tile at a time

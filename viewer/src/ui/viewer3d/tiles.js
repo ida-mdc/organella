@@ -13,6 +13,7 @@ var TILES_MIN_PX = 24;
 // minimum, so one smaller than a lap loads every tile again on every lap. Machines that say they have little memory keep the library's default.
 var TILES_CACHE_BYTES = { min: 1.1 * 1073741824, max: 1.3 * 1073741824 };
 var DRACO_DECODERS = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/';
+var DRACO_FILES = ['draco_wasm_wrapper.js', 'draco_decoder.wasm'];
 
 var _tilesLibrary = null;
 var _tilesLoader = null;
@@ -37,8 +38,13 @@ function tilesCacheSize(cache) {
 /** The glTF loader that reads a tile: Draco-compressed, as the tiles are written. Shared by every mesh. */
 function tilesGltfLoader() {
   if (!_tilesLoader) {
-    _tilesLoader = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]).then(function(m) {
-      var draco = new m[1].DRACOLoader().setDecoderPath(DRACO_DECODERS);
+    _tilesLoader = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js'), import('three')]).then(async function(m) {
+      // The decoder is read through the pins: the loader asks for these addresses and is handed the checked copies.
+      var copies = {};
+      for (var file of DRACO_FILES) copies[DRACO_DECODERS + file] = await pinnedBlobUrl(DRACO_DECODERS + file, file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript');
+      var manager = new m[2].LoadingManager();
+      manager.setURLModifier(function(url) { return copies[url] || url; });
+      var draco = new m[1].DRACOLoader(manager).setDecoderPath(DRACO_DECODERS);
       return new m[0].GLTFLoader().setDRACOLoader(draco);
     });
   }

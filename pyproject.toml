@@ -84,6 +84,7 @@ exclude = ["node_modules"]
 "viewer/index.html" = "organella/viewer/source/index.html"
 "viewer/load-order.txt" = "organella/viewer/source/load-order.txt"
 "viewer/layer-order.txt" = "organella/viewer/source/layer-order.txt"
+"viewer/cdn-pins.json" = "organella/viewer/source/cdn-pins.json"
 
 # hatch reads only the root .gitignore, so the sdist lists what goes in; node_modules lives in a nested one
 [tool.hatch.build.targets.sdist]
