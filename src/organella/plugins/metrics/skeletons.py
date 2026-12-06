@@ -167,9 +167,10 @@ def _branch_segments(adjacent: list[list[int]], degree: np.ndarray) -> list[list
     seen: set[tuple[int, int]] = set()
     segments: list[list[int]] = []
     breakpoints = [v for v in range(len(adjacent)) if adjacent[v] and degree[v] != 2]
-    if not breakpoints:  # a closed loop has none; seed from any vertex so it still yields one segment
-        breakpoints = [v for v in range(len(adjacent)) if adjacent[v]][:1]
-    for start in breakpoints:
+    # A closed loop has no breakpoint, also when another part of the skeleton has: every chain between breakpoints is walked from them
+    # first, and the edges left over, which are loops, are walked from any of their vertices.
+    listed = set(breakpoints)
+    for start in [*breakpoints, *(v for v in range(len(adjacent)) if adjacent[v] and v not in listed)]:
         for neighbour in adjacent[start]:
             if key(start, neighbour) in seen:
                 continue
@@ -262,7 +263,8 @@ def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge
 
 def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...]):
     """One instance's medial axis in a plane: TEASAR is 3D only, so a plane gets a thinning.
-    It has an edge between every 8-connected pair, so a diagonal step costs the square root of two pixels."""
+    It has an edge between every 4-connected pair and between a diagonal pair with no skeleton pixel next to both, so a junction is
+    one node and a diagonal step is the square root of two pixels long."""
     region = window == label
     if int(region.sum()) < DUST_VOXELS:
         return None
@@ -271,7 +273,8 @@ def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge:
         return _Polyline(np.zeros((0, 2)), np.zeros((0, 2), dtype=int))
     index = {(int(y), int(x)): i for i, (y, x) in enumerate(coords)}
     edges = [(i, index[(int(y) + dy, int(x) + dx)]) for i, (y, x) in enumerate(coords)
-             for dy, dx in _PLANAR_NEIGHBOURS if (int(y) + dy, int(x) + dx) in index]
+             for dy, dx in _PLANAR_NEIGHBOURS if (int(y) + dy, int(x) + dx) in index
+             and not (dy and dx and ((int(y) + dy, int(x)) in index or (int(y), int(x) + dx) in index))]
     vertices = (coords + origin).astype(np.float64) * np.asarray(voxel_edge, dtype=float)
     return _Polyline(vertices, np.asarray(edges, dtype=int).reshape(-1, 2))
 

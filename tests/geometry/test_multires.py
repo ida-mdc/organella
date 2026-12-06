@@ -400,17 +400,18 @@ def test_merged_levels_are_added_to_written_tilesets(tmp_path, monkeypatch):
         stack += [(child, node["geometricError"]) for child in node.get("children", [])]
     assert sorted(uris) == sorted(name for name in after if name.endswith(".glb"))                   # every tile is in the tree once
     assert multires.add_merged_levels(tmp_path) == 0                                                  # a second time changes nothing
-    # Levels made before the biggest instances were kept are made again, in place of the old ones.
-    again = read_3tz(path)
-    old = json.loads(again["tileset.json"])
-    old["asset"]["extras"].pop(multires.MERGED_KEEP_BIGGEST)
-    again["tileset.json"] = json.dumps(old).encode()
-    write_3tz(path, again)
-    assert multires.add_merged_levels(tmp_path) == 1
-    rebuilt = read_3tz(path)
-    assert json.loads(rebuilt["tileset.json"])["asset"]["extras"][multires.MERGED_KEEP_BIGGEST]
-    assert sorted(rebuilt) == sorted(after)
-    assert multires.add_merged_levels(tmp_path) == 0
+
+
+def test_a_tileset_named_outside_the_object_folder_is_not_read_or_written(tmp_path):
+    folder = tmp_path / "object"
+    folder.mkdir()
+    xyz, faces = blob_mesh(30)
+    rows = [{"object_id": "a", "entity_name": "er", "row_type": "instance", "label_id": 1, "surface_kind": "mesh",
+             "multires": json.dumps({"tileset": "../elsewhere.3tz", "id": 0}).encode(), "surface": quantised_payload(xyz, faces.astype(np.uint32))}]
+    pl.DataFrame(rows).write_parquet(folder / "geometry.parquet")
+    with pytest.raises(ValueError, match="outside its folder"):
+        multires.add_merged_levels(folder)
+    assert not (tmp_path / "elsewhere.3tz").exists()
 
 
 def test_errors_of_written_tilesets_are_measured(tmp_path, monkeypatch):

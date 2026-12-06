@@ -112,3 +112,11 @@ def test_smoothed_small_mesh_keeps_its_volume():
     binary = (z - 7) ** 2 + (y - 7) ** 2 + (x - 7) ** 2 <= 2.6 ** 2
     vertices, indices, _ = decode(generate_mesh(binary, (0, 0, 0), (0.1,) * 3, smooth_sigma=1.4, target_reduction=0))
     assert enclosed_volume(vertices, indices.reshape(-1, 3).astype(np.int64)) == pytest.approx(binary.sum() * 0.1 ** 3, rel=0.2)
+
+
+def test_a_small_smoothing_option_never_smooths_more_than_it_says():
+    from organella.geometry.surfaces import instance_sigma
+    for option in (0.05, 0.1, 0.5, 2.0):
+        for sphericity, fill in ((1.0, 0.6), (0.2, 0.05), (float("nan"), float("nan"))):
+            assert 0 < instance_sigma(option, sphericity, fill) <= 2 * option + 1e-12
+    assert instance_sigma(0, 1.0, 0.6) == 0.0

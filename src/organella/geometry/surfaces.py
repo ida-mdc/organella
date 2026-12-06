@@ -73,7 +73,7 @@ def sigma_for_shape(sphericity: float, fill_ratio: float, sigma_min: float = 0.3
 def instance_sigma(option: float | Floats, sphericity: float, fill_ratio: float):
     """The option's smoothing for one instance, shape-scaled: a number, or one per axis. 0 is no smoothing."""
     def one(value: float) -> float:
-        return 0.0 if value <= 0 else sigma_for_shape(sphericity, fill_ratio, sigma_max=value * 2)
+        return 0.0 if value <= 0 else sigma_for_shape(sphericity, fill_ratio, sigma_min=min(0.3, value * 2), sigma_max=value * 2)
 
     return one(float(option)) if isinstance(option, (int, float)) else tuple(one(float(v)) for v in option)
 

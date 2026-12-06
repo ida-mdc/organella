@@ -82,3 +82,33 @@ def test_plane_instance_has_one_branch():
     result = dask.compute(lazy_skeleton(da.from_array(labels, chunks=16), where.min(axis=0), where.max(axis=0), 1,
                                         (0.1, 0.1), SkeletonParams(), None))[0]
     assert result.branches == 1 and result.length_phys == pytest.approx(4.9, rel=0.1)
+
+
+def _plane_trace(labels, spacing=(0.1, 0.1)):
+    where = np.argwhere(labels == 1)
+    return dask.compute(lazy_skeleton(da.from_array(labels, chunks=32), where.min(axis=0), where.max(axis=0), 1, spacing, SkeletonParams(), None))[0]
+
+
+def test_a_junction_in_a_plane_is_one_node_not_a_triangle_of_them():
+    plus = np.zeros((61, 61), np.uint16)
+    plus[27:34, 5:56] = 1
+    plus[5:56, 27:34] = 1
+    tee = np.zeros((61, 61), np.uint16)
+    tee[5:12, 5:56] = 1
+    tee[5:56, 27:34] = 1
+    cross, t = _plane_trace(plus), _plane_trace(tee)
+    assert cross.branches == 4 and t.branches == 3
+    # The plus is two bars of 50 pixels, the tee a bar of 50 and a stem of 45 pixels (the skeleton stops half a bar-width short of
+    # each end): the junction adds no length of its own.
+    assert cross.length_phys == pytest.approx(2 * 4.4, rel=0.1) and t.length_phys == pytest.approx(4.4 + 4.6, rel=0.1)
+
+
+def test_a_ring_next_to_a_cross_in_one_label_keeps_its_own_branch():
+    from organella.plugins.metrics.skeletons import _branch_segments
+    # A cross (one junction, four tips) and a ring of six vertices, as an adjacency list of a skeleton graph.
+    cross = {0: [1, 2, 3, 4], 1: [0], 2: [0], 3: [0], 4: [0]}
+    ring = {5 + i: [5 + (i - 1) % 6, 5 + (i + 1) % 6] for i in range(6)}
+    adjacent = [sorted(cross.get(v, ring.get(v, []))) for v in range(11)]
+    degree = np.array([len(a) for a in adjacent])
+    segments = _branch_segments(adjacent, degree)
+    assert len(segments) == 4 + 1
