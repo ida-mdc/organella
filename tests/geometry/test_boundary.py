@@ -52,3 +52,13 @@ def test_boundary_of_a_label_in_a_box_and_of_nothing():
     assert found["boundary"][0] == pytest.approx(itk_whole(labels[2:12, 2:12, 2:12] == 3, (1, 1, 1))[0], rel=1e-9)
     (nothing,) = dask.compute(lazy_boundary(da.from_array(labels, chunks=6), low, high, 5, (1, 1, 1), 4))
     assert np.isnan(nothing["boundary"][0])
+
+
+def test_a_box_of_one_block_is_one_task_and_a_bigger_one_a_graph_of_blocks():
+    from organella.plugins.metrics.surface import lazy_boundary
+    data = da.from_array(np.ones((40, 40, 40), np.uint8), chunks=40)
+    low, high = np.array([0, 0, 0]), np.array([39, 39, 39])
+    one = lazy_boundary(data, low, high, None, (1.0, 1.0, 1.0), 64)
+    many = lazy_boundary(data, low, high, None, (1.0, 1.0, 1.0), 16)
+    assert len(one.__dask_graph__()) <= 4 < len(many.__dask_graph__())
+    assert one.compute()["boundary"][0] == pytest.approx(many.compute()["boundary"][0], rel=1e-9)

@@ -17,7 +17,7 @@ import SimpleITK as sitk
 from dask.delayed import Delayed
 
 import organella.core.columns as columns
-from organella.arrays.chunks import combined, over_chunks, tree_merged
+from organella.arrays.chunks import combined, over_chunks, tree_merged, windowed
 from organella.arrays.windows import box, over_instances
 from organella.core import Kind, RowType, Sample
 from organella.core.contracts import Result
@@ -109,14 +109,21 @@ def _frame(counts: np.ndarray, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
     return pl.DataFrame({"boundary": [boundary], "roundness": [equal / boundary]})
 
 
+def _whole(window: np.ndarray, label: int | None, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
+    """The estimate for a box that is read whole, as one task."""
+    return _frame(_patterns(np.pad(window == label if label is not None else window > 0, 1)), spacing_phys)
+
+
 def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int | None,
                   spacing_phys: tuple[float, ...], block_edge: int) -> Delayed:
     """The estimate for the box ``low``..``high`` (inclusive), as a one-row frame.
 
     The box is padded with background and measured in blocks of ``block_edge`` voxels, each reading one voxel into the next block,
     so no block holds more than its own voxels however big the box is, and the sum is the estimate of the whole box at full
-    resolution."""
+    resolution; a box of one block is measured in one task."""
     whole = box(data, low, high)
+    if np.prod(high - low + 1) <= block_edge ** len(low):     # one block: a graph of blocks costs more than the box
+        return windowed(whole, _whole, label, tuple(spacing_phys))
     inside = whole > 0 if label is None else whole == label
     padded = da.pad(inside, 1, constant_values=False).rechunk(block_edge)
     overlapped = da.overlap.overlap(padded, depth=dict.fromkeys(range(padded.ndim), (0, 1)), boundary="none")
