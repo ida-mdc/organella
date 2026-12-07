@@ -17,3 +17,6 @@ report.parquet
 dist/
 viewer/dist/
 .coverage
+
+# What examples/synthetic.py writes (generated, not kept)
+synthetic_demo/
