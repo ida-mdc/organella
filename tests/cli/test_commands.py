@@ -195,11 +195,13 @@ def test_cells_missing_store_says_so(tmp_path):
             "--seed", "labels/n", "--scale", "s0", says="No N5 or Zarr store at")
 
 
-def test_unit_is_written_to_the_report_and_needs_a_voxel_size(object_folder, tmp_path):
+def test_unit_is_written_to_the_report_and_must_match_the_voxel_sizes(object_folder, tmp_path):
     out = tmp_path / "nm.parquet"
     assert run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--voxel-size", "100,100,100", "--unit", "nm", "--reach", "400", "--contact-max", "500").exit_code == 0
     assert read_report(out)[1]["organella_unit"] == "nm"
-    refused("process", object_folder.parent, "-o", tmp_path / "x.parquet", "--object-mask", "cell", "--unit", "nm", says="--unit says what --voxel-size")
+    # --unit alone says the run is in nm; the sizes read from the files are in um, and every cell says so
+    result = run("process", object_folder.parent, "-o", tmp_path / "x.parquet", "--object-mask", "cell", "--unit", "nm", "--contact-max", "500")
+    assert result.exit_code == 1 and "its voxel size is in um but the run is in nm" in result.output
 
 
 def test_process_needs_a_contact_distance(object_folder, tmp_path):

@@ -32,5 +32,6 @@ def test_report_ignores_thread_count(tmp_path):
 
 @pytest.mark.parametrize("command", ["process", "cells"])
 def test_command_options_are_unchanged(command):
+    """The option names of `process` and `cells` against the list in cli_options.json, so that removing or renaming one, which breaks a user's script, fails here. Adding one means adding it to the list."""
     want = json.loads((rc.DATA / "cli_options.json").read_text())[command]
     assert sorted(o for p in main.get_command(None, command).params for o in p.opts if o.startswith("--")) == want

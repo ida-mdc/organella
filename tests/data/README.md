@@ -26,7 +26,7 @@ Used by `tests/test_real_data.py`; `tests/real_compare.py` holds the options and
 ## Stored reports
 
 - `expected_{3d,2d}.parquet`: the report; `expected_{3d,2d}_geometry.parquet`: every geometry row, vertex arrays replaced by their byte length.
-- `cli_options.json`: the options `process --help` and `cells --help` list.
+- `cli_options.json` (not a report): the option names `process --help` and `cells --help` list, so that a removed or renamed option fails a test.
 - Written by the code at commit `c2fc720` (the last before the readability refactor `854bfa5`), ids mapped to `<group>-<folder>`.
   The report's columns were put in the order of the metrics when Statistics was split into one metric per file; no value changed.
 - `expected_3d_geometry.parquet` was rewritten when every drawn surface became checked against its voxels (`organella.geometry.fit`):

@@ -5,7 +5,7 @@
      "masks": {"cell": "cell_mask.tif"}, "object_mask": "cell"}
 
 ``scale`` names the resolution level under every array. ``masks`` are files beside the manifest, already cut to the crop.
-A list of names instead marks entities of the store as masks. ``voxel_size`` (with ``unit``, default um) is read from the arrays' ``transform`` if omitted.
+A list of names instead marks entities of the store as masks. ``voxel_size`` (with ``unit``, default um) is read from the arrays' ``transform`` if omitted; ``--voxel-size`` and ``--unit`` replace either.
 """
 from __future__ import annotations
 
@@ -51,6 +51,8 @@ class StoreSource:
     cache_bytes: int = DEFAULT_CACHE_BYTES  # decoded chunks kept in memory, shared by the sample's arrays
     entities: frozenset[str] = frozenset()
     chunk_edge: int | None = None           # edge in voxels of the blocks the arrays are read in; the store's own if None
+    voxel_size: tuple[float, ...] | None = None   # --voxel-size: used instead of the manifest's and the store's own
+    unit: str = "um"                        # what ``voxel_size`` is in
 
     NAME: ClassVar[str] = "store"
 
@@ -62,7 +64,7 @@ class StoreSource:
     @classmethod
     def open(cls, path: Path, options: SourceOptions) -> StoreSource:
         cache = DEFAULT_CACHE_BYTES if options.cache_bytes is None else options.cache_bytes
-        return cls(path, options.object_mask, cache, options.entities, options.chunk_edge)
+        return cls(path, options.object_mask, cache, options.entities, options.chunk_edge, options.voxel_size, options.unit)
 
     def samples(self) -> Iterator[SampleRef]:
         for manifest in _manifests(self.root):
@@ -78,7 +80,7 @@ class StoreSource:
         masks = spec.get("masks", {})
         files = [manifest.parent / f for f in (masks.values() if isinstance(masks, dict) else ())]
         stamped = [(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in files if f.is_file()]
-        return json.dumps([spec, stamped, self.object_mask, sorted(self.entities), self.chunk_edge], sort_keys=True, default=str)
+        return json.dumps([spec, stamped, self.object_mask, sorted(self.entities), self.chunk_edge, self.voxel_size, self.unit], sort_keys=True, default=str)
 
     def _open(self, manifest: Path, sample_id: str) -> Sample:
         spec = json.loads(manifest.read_text())
@@ -100,7 +102,7 @@ class StoreSource:
         return Sample(
             id=sample_id,
             group=spec.get("group"),
-            voxel_size=self._voxel_size(spec, arrays),
+            voxel_size=VoxelSize(self.voxel_size, self.unit) if self.voxel_size is not None else self._voxel_size(spec, arrays),
             structures=selected(structures, self.entities, mask_name),
             object_mask=mask_name,
         )

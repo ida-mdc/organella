@@ -86,7 +86,7 @@ source_options = _group(
     click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
     click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre."),
     click.option("--voxel-size", callback=parse_voxel_size, help="Voxel size (Z,Y,X, or Y,X for a plane), in --unit, for images that do not store it. The files' own value is used when left out."),
-    click.option("--unit", help="What --voxel-size is measured in, as plain text: um (the default), nm, mm. The whole report is in it: lengths, areas as its square, volumes as its cube. Needs --voxel-size."),
+    click.option("--unit", help="What --voxel-size is measured in, as plain text: um (the default), nm, mm. The whole report is in it: lengths, areas as its square, volumes as its cube. A size read from image files is always um; a manifest or store may declare another."),
     click.option("--entities", callback=_names, help="Measure only these structures, e.g. mito,er. The object mask is always included."),
     click.option("--label-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                  help='JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own.'),
@@ -151,11 +151,8 @@ report_options = _group(
 
 
 def voxel_size_of(o: dict) -> tuple[float, ...] | None:
-    """``--voxel-size``; --unit only says what a given size is in, so it needs one."""
-    size = o["voxel_size"]
-    if o["unit"] and not size:
-        raise UserError("--unit says what --voxel-size is measured in: give --voxel-size too. Without it the voxel size is read from the files, in um.")
-    return size
+    """``--voxel-size``. With ``--unit`` alone the run is in that unit and every sample must say its size in it (a manifest can; files are read in um)."""
+    return o["voxel_size"]
 
 
 def source_from(path: Path, o: dict):

@@ -11,8 +11,8 @@
 | `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. |
 | `--description TEXT` | Text shown at the top of the report: what the data is, who made it, how to cite it. |
 | `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. |
-| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it. The files' own value is used when left out, and is converted to µm whatever unit the file names. |
-| `--unit TEXT` | What `--voxel-size` is measured in, as plain text: `um` (the default), `nm`, `mm`. The whole report is in it: lengths, areas as its square, volumes as its cube. Nothing is converted, so the numbers are in `--unit` only because `--voxel-size` was given in it. Needs `--voxel-size`; a size read from the files is always µm. |
+| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it, or to replace what a Zarr or N5 manifest says. The files' own value is used when left out, and is converted to µm whatever unit the file names. |
+| `--unit TEXT` | What `--voxel-size` is measured in, as plain text: `um` (the default), `nm`, `mm`. The whole report is in it: lengths, areas as its square, volumes as its cube. Nothing is converted, so the numbers are in `--unit` only because `--voxel-size` was given in it. A size read from image files is always µm; a store manifest may declare another, and then `--unit` alone names it. |
 | `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. |
 | `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. |
 

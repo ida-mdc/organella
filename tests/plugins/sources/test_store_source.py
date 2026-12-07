@@ -199,3 +199,16 @@ def test_separate_cell_jobs_join_into_one_report(tmp_path):
     rows, _ = read_report(merged)
     assert sorted(rows["object_id"].unique().to_list()) == ["cell_a", "cell_b"]
     assert all((meshes / name / "geometry.parquet").is_file() for name in ("cell_a", "cell_b"))
+
+
+def test_a_voxel_size_and_unit_given_on_the_command_line_replace_the_stores_own(tmp_path):
+    root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
+    array = root.create_array("labels/mito/s1", data=np.ones((4, 6, 6), np.uint16), chunks=(4, 6, 6))
+    array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [20.0, 10.0, 10.0], "units": ["nm", "nm", "nm"]}
+    manifest = tmp_path / "cell.json"
+    manifest.write_text(json.dumps({"store": str(tmp_path / "cell.zarr"), "scale": "s1", "entities": {"mito": "labels/mito"}}))
+    (own,) = open_source(manifest).samples()
+    (given,) = open_source(manifest, voxel_size=(40.0, 16.0, 16.0), unit="nm").samples()
+    assert own.open().voxel_size.size == pytest.approx((0.02, 0.01, 0.01)) and own.open().voxel_size.unit == "um"
+    assert given.open().voxel_size.size == (40.0, 16.0, 16.0) and given.open().voxel_size.unit == "nm"
+    assert own.signature != given.signature
