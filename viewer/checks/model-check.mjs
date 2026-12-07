@@ -63,6 +63,11 @@ const holm = run('(function(){ var t = [{p:0.01,pMin:0.01},{p:0.04,pMin:0.01},{p
 near('holmAdjust', holm.map((t) => t.p), [0.03, 0.06, 0.06]);
 near('holmAdjust keeps the raw p', holm.map((t) => t.pRaw), [0.01, 0.04, 0.03]);
 
+// A distance chart says which groups have values on the run's reach, and that their median is then only a bound.
+const capped = run("cappedLine({ cap: 1 }, [{ label: 'a', values: [0.2, 1, 1] }, { label: 'b', values: [0.5, 0.4] }])");
+if (!capped.includes('a 2 of 3') || capped.includes('b ') || !capped.includes('For a the median')) failures.push('cappedLine: ' + capped);
+if (run("cappedLine({ cap: 1 }, [{ label: 'a', values: [0.2, 0.9] }])") !== '' || run("cappedLine({}, [{ label: 'a', values: [1] }])") !== '') failures.push('cappedLine speaks without values at the reach');
+
 // Pearson r against numpy.corrcoef.
 near('pearsonR', run('pearsonR([1,2,3,4,5,6,7], [2.1,3.9,6.2,7.8,10.5,11.9,14.2])'), 0.9985361029462119, 1e-12);
 

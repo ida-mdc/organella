@@ -269,6 +269,23 @@ function addPanelNotes(el, opts, series, comparisons, dotsDrawn) {
   }
 }
 
+/**
+ * For a distance chart: how many values of each group sit at the run's reach, which is where a distance further than the reach is
+ * written, so they are "that far or further". Where more than half of a group does, its median is only a lower bound. Empty when none do.
+ */
+function cappedLine(opts, series) {
+  if (opts.cap == null) return '';
+  var floor = opts.cap * (1 - 1e-6);
+  var counted = series.map(function(f) {
+    return { name: f.label || f.name, at: f.values.filter(function(v){ return v >= floor; }).length, of: f.values.length };
+  }).filter(function(c){ return c.at > 0; });
+  if (!counted.length) return '';
+  var bound = counted.filter(function(c){ return c.at * 2 > c.of; }).map(function(c){ return escHtml(c.name); });
+  return '<b>At the reach:</b> ' + counted.map(function(c){ return escHtml(c.name) + ' ' + c.at + ' of ' + c.of; }).join('; ')
+    + ' sit on the dashed line, ' + fmtValue(opts.cap) + ' ' + U.len + ': they are that far or further.'
+    + (bound.length ? ' For ' + bound.join(', ') + ' the median is therefore that far or further, not an exact distance.' : '');
+}
+
 /** "Where this comes from", folded under a chart: the rows and column it is made of, what a box and a diamond are, what was compared. */
 function sourceFold(opts, series, comparisons) {
   var spec = opts.explain;
@@ -290,6 +307,8 @@ function sourceFold(opts, series, comparisons) {
   lines.push('<b>Drawn:</b> ' + (withUnits
     ? 'the box is every value of a group; each diamond is the median of one ' + escHtml(noun()) + '.'
     : 'one box per ' + (isUngrouped(series) ? escHtml(noun()) : 'group') + ', over the values above.'));
+  var capped = cappedLine(opts, series);
+  if (capped) lines.push(capped);
   var tested = comparisons.filter(function(c){ return c.test; })[0];
   if (tested) {
     var t = tested.test;
