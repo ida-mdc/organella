@@ -154,6 +154,24 @@ function withEffect(test, a, b) {
   return test;
 }
 
+/**
+ * Holm's step-down adjustment of the p of every test in one family: the pairs of one chart, or the measurements of one table. Many tests
+ * at 0.05 each give a star by chance somewhere, so the p of the smallest is multiplied by how many there are, the next by one fewer,
+ * and so on, never falling below the one before. `p` becomes the adjusted value, the test's own is kept as `pRaw`, and `adjustedOver`
+ * says how many tests it was adjusted for. The smallest p a pair can reach rises by the same factor, so `floor` follows it.
+ */
+function holmAdjust(tests) {
+  var live = tests.filter(function(t){ return t; });
+  var m = live.length;
+  if (m < 2) return;
+  var running = 0;
+  live.slice().sort(function(x, y){ return x.p - y.p; }).forEach(function(t, i) {
+    running = Math.max(running, Math.min(1, (m - i) * t.p));
+    t.pRaw = t.p; t.p = running; t.adjustedOver = m;
+  });
+  live.forEach(function(t){ t.floor = Math.min(1, t.pMin * m) > 0.05; });
+}
+
 /** The conventional stars, with "ns" spelled out where a blank might stand. */
 function significanceStars(p) {
   if (p == null) return '';
@@ -213,6 +231,7 @@ function pairwiseSignificance(series) {
                  aName: a.name, bName: b.name, aLabel: a.label, bLabel: b.label });
     }
   }
+  holmAdjust(out.map(function(c){ return c.test; }));
   return out;
 }
 

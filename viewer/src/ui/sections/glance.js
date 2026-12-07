@@ -75,7 +75,7 @@ function renderDifferences() {
     + (controls ? '<div class="diff-controls">' + controls + '</div>' : '')
     + key + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
     + '<div class="diff-blocks">' + found.entityOrder.map(function(ent) { return differenceBlock(sides, N, ent, found.forEntity[ent]); }).join('') + '</div>'
-    + '<p class="diff-note">Press a row to go to its chart. The bar is Cliff’s delta between the two sets, from −1 to +1.</p>';
+    + '<p class="diff-note">Press a row to go to its chart. The bar is Cliff’s delta between the two sets, from −1 to +1. Each p is adjusted for all the measurements listed (Holm).</p>';
   host.onclick = host.onkeydown = function(event) {
     if (event.type === 'keydown' && event.key !== 'Enter') return;
     var row = event.target.closest && event.target.closest('.diff-row');
@@ -121,6 +121,10 @@ function collectDifferences(sides) {
     });
   });
   entityOrder.sort(function(x, y){ return (x === '' ? -1 : 0) - (y === '' ? -1 : 0); });
+  // Every measurement listed is a test of the same two sets: one family.
+  var every = [];
+  entityOrder.forEach(function(ent){ forEntity[ent].forEach(function(i){ every.push(i.test); }); });
+  holmAdjust(every);
   return { forEntity: forEntity, entityOrder: entityOrder };
 }
 
@@ -161,7 +165,8 @@ function differenceBlock(sides, N, ent, list) {
 function differenceNotes(sides, found, N) {
   var A = sides.a, B = sides.b, notes = [];
   var floor = smallestPFor(A.ids.length, B.ids.length);
-  if (!floor.reachable) {
+  var tests = found.entityOrder.reduce(function(n, ent){ return n + found.forEntity[ent].length; }, 0);
+  if (Math.min(1, floor.p * tests) > 0.05) {
     notes.push('With ' + A.ids.length + ' and ' + B.ids.length + ' ' + N + ' no difference can reach p &lt; 0.05, so the bars say how far apart they are, not whether it is real.');
   }
   var saturated = 0;

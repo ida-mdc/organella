@@ -58,6 +58,11 @@ near('isotropic plane', run('isotropicShares(4, true)'), [0.25, 0.25, 0.25, 0.25
 const mw = run('mannWhitney([1.1,2.3,3.2,4.8,5.1,6.7], [3.9,5.5,7.2,8.1,9.4])');
 near('mannWhitney u, p', [mw.u, mw.p], [4, 0.05194805194805195]);
 
+// Holm's adjustment, as statsmodels multipletests(method='holm') gives it: [0.01, 0.04, 0.03] becomes [0.03, 0.06, 0.06].
+const holm = run('(function(){ var t = [{p:0.01,pMin:0.01},{p:0.04,pMin:0.01},{p:0.03,pMin:0.01}]; holmAdjust(t); return t; })()');
+near('holmAdjust', holm.map((t) => t.p), [0.03, 0.06, 0.06]);
+near('holmAdjust keeps the raw p', holm.map((t) => t.pRaw), [0.01, 0.04, 0.03]);
+
 // Pearson r against numpy.corrcoef.
 near('pearsonR', run('pearsonR([1,2,3,4,5,6,7], [2.1,3.9,6.2,7.8,10.5,11.9,14.2])'), 0.9985361029462119, 1e-12);
 

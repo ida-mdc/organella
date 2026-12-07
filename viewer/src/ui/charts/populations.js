@@ -294,7 +294,7 @@ function sourceFold(opts, series, comparisons) {
   if (tested) {
     var t = tested.test;
     lines.push('<b>Compared:</b> Mann–Whitney U, two-sided (' + t.method + '), on one median per '
-      + escHtml(noun()) + '.');
+      + escHtml(noun()) + '.' + (t.adjustedOver ? ' Each p is adjusted for the ' + t.adjustedOver + ' pairs in this chart (Holm).' : ''));
     var hidden = comparisons.filter(function(c){ return c.test && !c.test.floor && c.test.p > 0.05; });
     var shownBrackets = comparisons.filter(function(c){ return c.test && c.test.p <= 0.05; });
     if (hidden.length && shownBrackets.length !== comparisons.length) {
