@@ -2,8 +2,12 @@
 //   * a deep row has only `object_id` and what was measured; the group, provenance and structure kind are joined back on from the row above, which is also what makes it honour the filter;
 //   * distances are long (one row per instance x target) but every question is per instance, so they are widened onto the instance.
 
+/** The unit and the noun go into the page's text as markup, so only plain words are taken from a report. */
+var PLAIN_UNIT = /^[\p{L}µ][\p{L}µ0-9 .\/^-]{0,15}$/u, PLAIN_NOUN = /^\p{L}[\p{L} \/-]{0,39}$/u;
+
 /** Take the unit a report says (`um` is the plain-text name of µm). */
 function setUnit(name) {
+  if (name && !PLAIN_UNIT.test(name)) throw new Error('The report names its unit ' + JSON.stringify(name) + ', which is not a plain unit such as um or nm.');
   report.unit = name || 'um';
 }
 
@@ -11,6 +15,7 @@ function setUnit(name) {
 function settleNoun(given, bounded) {
   var fallback = bounded ? 'object' : 'dataset';
   var raw = (given || fallback).trim();
+  if (!PLAIN_NOUN.test(raw)) throw new Error('The report names what it measures ' + JSON.stringify(raw) + ', which is not a plain word such as cell or tomogram.');
   var slash = raw.indexOf('/');
   var one = slash < 0 ? raw : raw.slice(0, slash);
   var many = slash < 0 ? pluralise(one) : raw.slice(slash + 1);

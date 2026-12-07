@@ -67,6 +67,7 @@ async function loadParquetBuffer(buffer, label) {
 }
 
 function resetLoadState() {
+  geometryReset();
   sceneReset();
   paletteReset();
   contactsReset();
@@ -161,6 +162,7 @@ function loadFile(file) {
     return;
   }
   startLoading(file.name);
+  setReportUrl(null);
   file.arrayBuffer()
     .then(function(buffer) {
       history.replaceState(null, '', window.location.pathname);

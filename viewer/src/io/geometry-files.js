@@ -1,3 +1,6 @@
+/** Forget the geometry of the report that was open, so a report opened next does not draw it. */
+function geometryReset() { report.geometry = []; }
+
 /** Objects the report says have geometry, whether or not it has been handed over. */
 function objectsClaimingGeometry() {
   return report.objects.filter(function(r){ return r.mesh_geometry_file != null; });
@@ -60,8 +63,8 @@ async function useGeometryBase(base) {
   var against = report.url || window.location.href;
   var trimmed = new URL(String(base).replace(/\/+$/, '') + '/', against).href;
   report.geometry = [];
-  for (const object of objectsClaimingGeometry()) {
-    var name = 'geom_url_' + object.object_id.replace(/[^A-Za-z0-9_.-]/g, '_') + '.parquet';
+  for (const [at, object] of objectsClaimingGeometry().entries()) {
+    var name = 'geom_url_' + at + '.parquet';       // by position: two ids can differ only in characters a file name cannot hold
     // directIO reads by byte range. DuckDB-wasm decides from a probe whether the host answers ranges (see `getDuckDB`); a host that fails is read whole.
     await db.registerFileURL(name,
       trimmed + encodeURIComponent(object.object_id) + '/geometry.parquet',

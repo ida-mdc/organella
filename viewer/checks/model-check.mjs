@@ -100,6 +100,20 @@ near('cell share and coverage', [cells.share, cells.coverage], [20, 50]);
 near('smallest p for 3 v 4', [cells.floor.p], [2 / 35], 1e-12);
 if (cells.floor.reachable) failures.push('3 v 4 cannot reach p < 0.05');
 
+// The unit and the noun of a report are written into the page as markup: markup in either is refused, plain words pass.
+for (const bad of ['<img src=x onerror=alert(1)>', 'um"onload="x', 'a'.repeat(40)]) {
+  if (!/Error/.test(String(run(`(() => { try { setUnit(${JSON.stringify(bad)}); return 'accepted'; } catch (e) { return String(e); } })()`))))
+    failures.push(`setUnit takes ${JSON.stringify(bad)}`);
+}
+for (const bad of ['<b>cell</b>', 'cell"x', '<i>/x', '1cell']) {
+  if (!/Error/.test(String(run(`(() => { try { settleNoun(${JSON.stringify(bad)}, true); return 'accepted'; } catch (e) { return String(e); } })()`))))
+    failures.push(`settleNoun takes ${JSON.stringify(bad)}`);
+}
+for (const good of ['um', 'nm', 'µm', 'Å', 'pixel']) {
+  if (run(`(setUnit(${JSON.stringify(good)}), report.unit)`) !== good) failures.push(`setUnit refuses ${good}`);
+}
+if (run(`(settleNoun('tomogram/tomograms', true), report.noun)`).many !== 'tomograms') failures.push('settleNoun refuses an irregular plural');
+
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);
