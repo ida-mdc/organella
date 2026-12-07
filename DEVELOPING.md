@@ -104,10 +104,10 @@ What each column means for a reader is in `report/column_descriptions.py`; `docs
 2. Add the class to `BUILT_IN` in `plugins/metrics/__init__.py`, after the metrics whose products it needs. The report's columns
    follow that order.
 3. Describe each column in `report/column_descriptions.py`: a test fails for a column without a description.
-4. If it takes an option, add a field to `Settings` and a click option of the same name in `cli/options.py`; nothing
-   else maps one to the other. The report page lists every numeric instance column by itself.
+4. If it takes an option, add a field to `Settings`, a click option in `cli/options.py` and its line in `settings_from()` there
+   (every field is mapped by hand), and the option to `tests/data/cli_options.json`, which pins the option list. The report page lists every numeric instance column by itself.
 5. Test it on a tiny array with a known answer, in `tests/plugins/metrics/`.
-6. Add the option to `docs/parameters.md`; `tests/test_docs.py` fails without it.
+6. Add the option to `docs/parameters.md`; `tests/cli/test_docs.py` fails without it.
 
 ## Setup
 
@@ -157,7 +157,7 @@ io/        DuckDB, the SQL for geometry, where geometry files come from, and rep
 ui/       text, colour, theme, navigation, registry (each section registers itself: id, order, whether geometry redraws it)
   viewer3d/   the three.js stage, surfaces, instance gallery, the docked column and its chart specs
   charts/     the panels: distributions, pairs, significance marks
-  sections/   the report's own sections (overview, structures, contacts, polarity, files, glance)
+  sections/   the report's own sections (overview, 3d, entities, groups, polarity, structure, failed)
   app/        loading a file, filters, layout, boot
 ```
 

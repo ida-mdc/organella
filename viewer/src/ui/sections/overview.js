@@ -214,19 +214,21 @@ function foldLongTable(host, rows) {
 }
 
 /**
- * The voxel size of the objects in scope, in nm: "16 nm isotropic" when every axis is the same, else "21 × 16 × 16 nm (z, y, x)".
+ * The voxel size of the objects in scope: "16 nm isotropic" when every axis is the same, else "21 × 16 × 16 nm (z, y, x)".
+ * A report in µm shows it in nm; a report in another unit shows it in that unit, as the report has it.
  * Objects of different sizes are listed one after another; empty where the report does not say.
  */
 function resolutionText() {
   var seen = [];
+  var inNm = report.unit === 'um', scale = inNm ? 1000 : 1, name = inNm ? 'nm' : U.len;
   filteredObjects().forEach(function(object) {
     var axes = axisValue(object, 'pixel_size', 'Z') != null ? ['Z', 'Y', 'X'] : ['Y', 'X'];
     var sizes = axes.map(function(a){ return axisValue(object, 'pixel_size', a); });
     if (sizes.some(function(v){ return v == null || !isFinite(v); })) return;
-    var nm = sizes.map(function(v){ return Number((v * 1000).toPrecision(3)); });
+    var nm = sizes.map(function(v){ return Number((v * scale).toPrecision(3)); });
     var text = nm.every(function(v){ return v === nm[0]; })
-      ? nm[0] + ' nm isotropic'
-      : nm.join(' × ') + ' nm (' + axes.join(', ').toLowerCase() + ')';
+      ? nm[0] + ' ' + name + ' isotropic'
+      : nm.join(' × ') + ' ' + name + ' (' + axes.join(', ').toLowerCase() + ')';
     if (seen.indexOf(text) < 0) seen.push(text);
   });
   return seen.join('; ');

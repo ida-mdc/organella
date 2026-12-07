@@ -17,11 +17,11 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         ),
         'obs_level': (
             'The observation level / how deep in the report this row sits: 0 is the whole object, 1 is one structure of it, 2 is one '
-            'instance, distance or contact below that.'
+            'instance, distance, baseline or contact below that.'
         ),
         'row_type': (
             "What this row is: 'object' (obs_level 0), 'entity' (obs_level 1, one per structure), or one of "
-            "'instance', 'distance' and 'contact'."
+            "'instance', 'distance', 'baseline' and 'contact'."
         ),
     }),
     (RowType.OBJECT, 'Object rows', '`row_type` object: one row per object folder.', {
@@ -104,7 +104,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         ),
         'instance_count': (
             'How many separate instances of this structure the object holds. Null for a whole-structure mask, which '
-            'is one thing; on the object row, summed over the structures that have instances.'
+            'is one thing.'
         ),
         'perimeter': (
             "Perimeter of the whole structure in µm, by ITK's Crofton estimator: right on a smooth outline, and "
@@ -372,7 +372,8 @@ def with_noun(description: str, noun: str | None) -> str:
     """A description with "object" replaced by what the run calls one, whole words only, so ``object_id`` is left alone."""
     if not noun:
         return description
-    return re.sub(r"\bobject\b", noun.partition("/")[0], re.sub(r"\bobjects\b", plural_of(noun), description))
+    # A value in quotes ('object', in row_type) is what the file holds, not a word of the text.
+    return re.sub(r"(?<!')\bobject\b(?!')", noun.partition("/")[0], re.sub(r"\bobjects\b", plural_of(noun), description))
 
 
 def for_a_plane(description: str) -> str:
@@ -397,13 +398,13 @@ def descriptions_for(columns, noun: str | None = None, planar: bool = False, uni
 def metrics_markdown() -> str:
     """Every column and what it means, as the page ``docs/metrics.md``."""
     text = ("# What every column of a report means\n\nGenerated from `src/organella/report/column_descriptions.py`; "
-            "the report page shows the same text under each chart. Lengths are in the unit the report's footer names (`organella_unit`, "
-            "`um` unless the run said otherwise), areas in its square and volumes in its cube; the text below is written in µm, the default, "
-            "and the page and the report file read it in the report's own unit.\n")
+            "the report page shows the same text under each chart. Every length is in the report's unit: the one its footer names "
+            "(`organella_unit`), which is µm unless the run was given a voxel size in another unit with `--unit`. Nothing is converted "
+            "to µm. Below, `unit` is that unit, `unit²` an area in it and `unit³` a volume.\n")
     for row, title, intro, columns in SECTIONS:
-        rows = [f"| `{column}` | {words.replace('|', '/')} |" for column, words in sorted(columns.items())]
+        rows = [f"| `{column}` | {with_unit(words, 'unit').replace('|', '/')} |" for column, words in sorted(columns.items())]
         if row is RowType.OBJECT:
-            rows += [f"| `{pattern.strip('^$')}` | {words} |" for pattern, words in PATTERNS]
+            rows += [f"| `{pattern.strip('^$')}` | {with_unit(words, 'unit')} |" for pattern, words in PATTERNS]
         text += f"\n## {title}\n\n{intro}\n\n| Column | Meaning |\n| --- | --- |\n" + "\n".join(rows) + "\n"
     return text
 

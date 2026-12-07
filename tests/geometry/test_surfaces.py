@@ -120,3 +120,9 @@ def test_a_small_smoothing_option_never_smooths_more_than_it_says():
         for sphericity, fill in ((1.0, 0.6), (0.2, 0.05), (float("nan"), float("nan"))):
             assert 0 < instance_sigma(option, sphericity, fill) <= 2 * option + 1e-12
     assert instance_sigma(0, 1.0, 0.6) == 0.0
+
+
+@pytest.mark.parametrize("volume,unit,in_um3", [(0.1, "um", 0.1), (1e8, "nm", 0.1), (1e-10, "mm", 0.1), (5.0, "furlong", 5.0), (None, "nm", None)])
+def test_a_volume_is_read_in_um3_whatever_unit_the_run_is_in(volume, unit, in_um3):
+    from organella.geometry.rows import volume_in_um3
+    assert volume_in_um3(volume, unit) == pytest.approx(in_um3) if in_um3 is not None else volume_in_um3(volume, unit) is None

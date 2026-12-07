@@ -11,8 +11,8 @@
 | `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. |
 | `--description TEXT` | Text shown at the top of the report: what the data is, who made it, how to cite it. |
 | `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. |
-| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it. The files' own value is used when left out. |
-| `--unit TEXT` | What `--voxel-size` is measured in, as plain text: `um` (the default), `nm`, `mm`. The whole report is in it: lengths, areas as its square, volumes as its cube. Nothing is converted. Needs `--voxel-size`. |
+| `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it. The files' own value is used when left out, and is converted to µm whatever unit the file names. |
+| `--unit TEXT` | What `--voxel-size` is measured in, as plain text: `um` (the default), `nm`, `mm`. The whole report is in it: lengths, areas as its square, volumes as its cube. Nothing is converted, so the numbers are in `--unit` only because `--voxel-size` was given in it. Needs `--voxel-size`; a size read from the files is always µm. |
 | `--entities NAMES` | Measure only these structures, e.g. mito,er. The object mask is always included. |
 | `--label-map FILE` | JSON like {"1": "liver"} for one label image whose ids are different structures: each named id becomes a structure of its own. |
 
@@ -39,7 +39,7 @@ All of it only with `--with-mesh`.
 | `--mesh-dir DIR` | Folder for the geometry. Default: the report name without .parquet, plus _meshes. |
 | `--mesh-smooth-sigma SIGMA` | Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none. Default 0.7. |
 | `--mesh-target-reduction F` | Share of triangles removed after extraction to keep files small, from 0 up to but not including 1: 0.8 removes four in five. Default 0.8. |
-| `--multires-min-vertices N` | Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none. Default 6000; 0 writes none. |
+| `--multires-min-vertices N` | Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none. Default 6000. |
 | `--mesh-workers N` | Processes that extract and simplify surfaces. Meshing cannot share threads, so it runs in separate processes. Default: one per thread; 0 meshes in the main process. |
 | `--reuse-geometry` | Skip rebuilding an object's geometry when an earlier run already made it with the same settings. |
 
@@ -80,7 +80,7 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 | `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
 | `--mesh-max-vertices N` | Upper limit on the vertices of one surface; 0 is no limit. Default 0: no cap. |
 | `--mesh-step-size N` | Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser. Default 1. |
-| `--mesh-level L` | Where the surface sits relative to the edge of the segmentation, in µm: 0 is on the edge, positive moves it inwards, negative outwards. Default 0. |
+| `--mesh-level L` | Where the surface sits relative to the edge of the segmentation, in the report's unit: 0 is on the edge, positive moves it inwards, negative outwards. Default: chosen for each instance so that the surface encloses about the instance's own voxels. |
 | `--multires-fragment-vertices N` | About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece. Default 12000. |
 
 
@@ -109,9 +109,9 @@ Accepted by `organella cells` but not listed in its `--help`: the defaults are m
 
 | | |
 | --- | --- |
-| `--min-seed-um3 V` | Blobs smaller than this, in µm³, are not taken as a cell. Default 40. |
+| `--min-seed-um3 V` | Blobs smaller than this, in µm³ whatever `--unit` says, are not taken as a cell. Default 40. |
 | `--wall-voxels N` | How much the membrane is thickened before cells are separated, in voxels at --mask-scale, so that gaps in it do not let cells run together. Default 3. |
-| `--max-membrane-um D` | Voxels farther than this from any membrane, in µm, are left out of a cell. Off by default because it cuts into the middle of a cell the volume cuts off. Default 0: off, because it clips the middle of a cell the volume cuts off. |
+| `--max-membrane-um D` | Voxels farther than this from any membrane, in µm, are left out of a cell. Always µm, whatever `--unit` says. Default 0: off, because it clips the middle of a cell the volume cuts off. |
 | `--drop-edge` | Leave out cells that touch the edge of the volume. By default they are kept and marked in their manifest. |
 
 

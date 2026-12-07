@@ -145,3 +145,10 @@ def test_the_words_of_a_plugin_column_are_kept_when_the_report_is_rewritten(writ
     merged = tmp_path / "merged.parquet"
     merge_reports([path, other], merged)
     assert json.loads(read_report(merged)[1][DESCRIPTIONS_KEY])["my_count"] == "How many of something."
+
+
+def test_the_noun_leaves_the_quoted_row_type_value_alone():
+    from organella.report.column_descriptions import descriptions_for
+    text = descriptions_for(["row_type"], "cell")["row_type"]
+    assert "'object'" in text and "'cell'" not in text
+

@@ -90,7 +90,7 @@ def merge_reports(sources: Sequence[Path], output: Path) -> int:
     rows = pl.concat([r for r, _ in parts], how="diagonal_relaxed").sort("object_id", "obs_level", maintain_order=True)
     rows = cast_null_columns(rows)
     footers = [f for _, f in parts]
-    units = {f.get(UNIT_KEY) for f in footers}
+    units = {f.get(UNIT_KEY) or "um" for f in footers}
     if len(units) > 1:
         raise ValueError(f"these reports are in different units ({', '.join(sorted(str(u) for u in units))}); a merged report has one.")
     # Distances are exact only up to the shortest reach any part was measured with.

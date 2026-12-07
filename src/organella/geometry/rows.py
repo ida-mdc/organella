@@ -10,6 +10,7 @@ import polars as pl
 from dask.delayed import Delayed
 
 from organella.core.settings import Settings
+from organella.plugins.sources.voxel_size import micrometres_per
 from organella.core import Sample, Structure
 from organella.geometry.fit import ellipsoid_fits, tube_fits
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
@@ -89,6 +90,12 @@ def _step_for(voxels: float, settings: Settings, ndim: int) -> int:
     return max(1, int(np.ceil((voxels / settings.mesh_max_voxels) ** (1 / ndim))))
 
 
+def volume_in_um3(volume: float | None, unit: str) -> float | None:
+    """A volume measured in ``unit``³ as µm³, which is what the ellipsoid cut-off is written in; unchanged for a unit that is not a known length."""
+    scale = micrometres_per(unit)
+    return volume if volume is None or scale is None else volume * scale ** 3
+
+
 def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.ndarray]:
     return (np.array([stats[f"lo{i}"][row] for i in range(ndim)]), np.array([stats[f"hi{i}"][row] for i in range(ndim)]))
 
@@ -114,7 +121,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         has_skeleton = skeleton is not None and skeleton.vertices is not None and len(skeleton.vertices) > 0
         kind = "mesh" if planar else (forced or choose_surface(roundness, found.get("aspect_ratio_major_minor"),
                                                                  skeleton.branches if skeleton is not None else None, has_skeleton,
-                                                                 found.get("volume")))
+                                                                 volume_in_um3(found.get("volume"), sample.voxel_size.unit)))
         surface, centre_line = b"", None
         drawn = skeleton if has_skeleton else None      # the skeleton, only where it has vertices
         if kind == "ellipsoid":
