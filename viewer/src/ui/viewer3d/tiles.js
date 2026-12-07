@@ -154,22 +154,26 @@ function tilesHiddenOf(mesh) {
   return mesh.userData.hiddenRanges || (mesh.userData.hiddenRanges = new Set());
 }
 
-/** The merged mesh's index without the copies that are hidden, so they are neither drawn nor shaded nor cast shadows. */
-function tilesApplyIndex(mesh, THREE) {
+/** The merged mesh's index without the copies that are hidden, so they are neither drawn nor shaded nor cast shadows.
+ *  The geometry keeps the one index buffer it was made with: the kept copies are written into it from the start and the geometry
+ *  draws that many, so a change leaves no buffer behind on the GPU. */
+function tilesApplyIndex(mesh) {
   if (!mesh || !mesh.userData.indexDirty) return;
   mesh.userData.indexDirty = false;
-  var geometry = mesh.geometry, ranges = geometry.userData.ranges || [], hidden = tilesHiddenOf(mesh);
-  var full = geometry.userData.fullIndex || (geometry.userData.fullIndex = geometry.index.array);
-  if (!hidden.size) { geometry.setIndex(new THREE.BufferAttribute(full, 1)); return; }
-  var total = 0;
-  ranges.forEach(function(r) { if (!hidden.has(r)) total += r.count; });
-  var kept = new full.constructor(total), at = 0;
-  ranges.forEach(function(r) {
-    if (hidden.has(r)) return;
-    kept.set(full.subarray(r.start, r.start + r.count), at);
-    at += r.count;
-  });
-  geometry.setIndex(new THREE.BufferAttribute(kept, 1));
+  var geometry = mesh.geometry, ranges = geometry.userData.ranges || [], hidden = tilesHiddenOf(mesh), live = geometry.index;
+  var full = geometry.userData.fullIndex || (geometry.userData.fullIndex = live.array.slice());
+  var total = full.length;
+  if (!hidden.size) live.array.set(full);
+  else {
+    total = 0;
+    ranges.forEach(function(r) {
+      if (hidden.has(r)) return;
+      live.array.set(full.subarray(r.start, r.start + r.count), total);
+      total += r.count;
+    });
+  }
+  live.needsUpdate = true;
+  geometry.setDrawRange(0, total);
 }
 
 function tilesDispose(entry) {
@@ -179,6 +183,19 @@ function tilesDispose(entry) {
   entry.material.dispose();
   entry.depthMaterial.dispose();
   entry.lookup.texture.dispose();
+}
+
+/** Free the tiles of every object but this one. */
+function tilesDropOthers(objectId) {
+  _tiles.entries.forEach(function(entry, key) { if (entry.objectId !== objectId) { tilesDispose(entry); _tiles.entries.delete(key); } });
+}
+
+/** A report was opened: the tiles of the one before, and the archives read for them, are not this report's. */
+function tilesForgetAll() {
+  _tiles.generation++;
+  _tiles.entries.forEach(tilesDispose);
+  _tiles.entries.clear();
+  _archives.clear();
 }
 
 /** The stage was cleared: the merged meshes the entries hold are gone, and each one is attached again by what paints next. */
@@ -203,7 +220,7 @@ function tilesReset(stage) {
 function tilesAttach(ctx, stage, items, mesh) {
   var ranges = mesh.geometry.userData.ranges || [], wanted = [];
   items.forEach(function(item, i) { if (item.levels && ranges[i]) wanted.push({ item: item, range: ranges[i] }); });
-  if (!wanted.length) return;
+  if (!wanted.length) { tilesDropOthers(ctx.current.id); return; }       // a cell without tilesets frees the last cell's
   var meshes = ctx.current.meshes;
   if (!meshes) return;
   var generation = _tiles.generation, objectId = ctx.current.id;
@@ -211,7 +228,7 @@ function tilesAttach(ctx, stage, items, mesh) {
     var library = loaded[0], THREE = stage.THREE;
     if (generation !== _tiles.generation) return;            // painted again while the library loaded
     if (_tiles.stage !== stage) { _tiles.entries.forEach(tilesDispose); _tiles.entries.clear(); _tiles.stage = stage; }
-    _tiles.entries.forEach(function(entry, key) { if (entry.objectId !== objectId) { tilesDispose(entry); _tiles.entries.delete(key); } });
+    tilesDropOthers(objectId);
     stage.beforeRender = tilesUpdate;
     var structures = new Map();
     wanted.forEach(function(w) {
@@ -222,16 +239,16 @@ function tilesAttach(ctx, stage, items, mesh) {
     structures.forEach(function(group, path) {
       var key = objectId + '|' + path, entry = _tiles.entries.get(key), first = group[0].item.levels;
       if (!entry) {
-        entry = { key: key, objectId: objectId, stage: stage, ready: false, members: [], count: first.count, maxOffset: 0, levels: first,
-                  centre: first.tileset_centre, radius: first.tileset_radius };
-        entry.lookup = makeLookup(THREE, first.count);
-        entry.material = patchedWithLookup(mesh.material.clone(), entry.lookup, true);
-        entry.depthMaterial = patchedWithLookup(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), entry.lookup, false);
         // A dropped folder has no URL: tiles are asked for under a made-up one, and answered from the Files.
         var base = meshes.files ? 'https://dropped.invalid/' + encodeURIComponent(objectId) + '/' : meshes.url;
         // A tileset in a .3tz is asked for as <archive>/tileset.json; the plugin answers each tile from the archive.
         var archive = tilesArchive(meshes, path);
         if (!archive) { console.warn('the dropped folder has no ' + path); return; }
+        entry = { key: key, objectId: objectId, stage: stage, ready: false, members: [], count: first.count, maxOffset: 0, levels: first,
+                  centre: first.tileset_centre, radius: first.tileset_radius };
+        entry.lookup = makeLookup(THREE, first.count);
+        entry.material = patchedWithLookup(mesh.material.clone(), entry.lookup, true);
+        entry.depthMaterial = patchedWithLookup(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), entry.lookup, false);
         entry.tiles = new library.TilesRenderer(base + path + '/tileset.json');
         entry.tiles.registerPlugin(archivePlugin(archive, base + path + '/'));
         entry.tiles.manager.addHandler(/\.glb$/i, loaded[1]);
@@ -240,7 +257,7 @@ function tilesAttach(ctx, stage, items, mesh) {
         entry.tiles.setCamera(stage.camera);
         entry.tiles.addEventListener('load-model', function(event) { tilesModel(entry, event.scene); });
         // Every tile asked for has come: the coarse copies can go (not at the first tile, which covers its own corner).
-        entry.tiles.addEventListener('tiles-load-end', function() { entry.ready = true; if (entry.attached) { tilesHideCoarse(entry); tilesApplyIndex(entry.mesh, stage.THREE); } tilesRedraw(); });
+        entry.tiles.addEventListener('tiles-load-end', function() { entry.ready = true; if (entry.attached) { tilesHideCoarse(entry); tilesApplyIndex(entry.mesh); } tilesRedraw(); });
         entry.tiles.addEventListener('needs-update', tilesRedraw);
         entry.tiles.addEventListener('load-error', function(event) { console.warn('a mesh tile would not load:', event.url, event.error); });
         stage.scene.add(entry.tiles.group);

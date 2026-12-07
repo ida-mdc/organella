@@ -46,11 +46,18 @@ async function readReportRows(file, label) {
 }
 
 async function loadParquetBuffer(buffer, label) {
-  var file = await registerReport(buffer);
-  var footer = await readFooter(file);
-  readFooterFields(footer);
-  var rows = await readReportRows(file, label);
-  adapt(rows);
+  // A file that cannot be read leaves the open report as it was: what the footer and the rows set is put back.
+  var before = Object.assign({}, report);
+  try {
+    var file = await registerReport(buffer);
+    var footer = await readFooter(file);
+    var rows = await readReportRows(file, label);
+    readFooterFields(footer);
+    adapt(rows);
+  } catch (error) {
+    Object.assign(report, before);
+    throw error;
+  }
   resetLoadState();
   setText('report-source', 'Read from ' + label);
   var described = document.getElementById('report-description');
@@ -68,6 +75,7 @@ async function loadParquetBuffer(buffer, label) {
 
 function resetLoadState() {
   geometryReset();
+  tilesForgetAll();
   sceneReset();
   paletteReset();
   contactsReset();
@@ -180,7 +188,8 @@ function loadFromUrl(url) {
       return r.arrayBuffer();
     })
     .then(function(data) {
-      var params = new URLSearchParams(window.location.search);
+      // Another report opened over this one starts with none of the first one's view (cell, chart, geometry folder); a link keeps its own.
+      var params = reportIsOpen() ? new URLSearchParams() : new URLSearchParams(window.location.search);
       params.set('data', url);
       history.replaceState(null, '', '?' + params);
       // Said only when it came from elsewhere: `organella view` serves page and report from one origin.

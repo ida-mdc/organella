@@ -8,7 +8,10 @@ function sceneClearOverlay() {
   stage.scene.remove(stage.overlay);
   stage.overlay.traverse(function(node) {
     if (node.geometry) node.geometry.dispose();
-    if (node.material) node.material.dispose();
+    if (node.material) {
+      if (node.material.map) node.material.map.dispose();     // a text sprite's or a diamond's canvas texture is its own
+      node.material.dispose();
+    }
   });
   stage.overlay = null;
 }

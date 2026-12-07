@@ -168,6 +168,7 @@ function drawDistances(part) {
         series: facets.valuesOf(rows, col, fallback),
         title: panelTitle(ent, 'to ' + title), unit: U.len,
         noun: ent, showFacetTicks: !facets.many,
+        cap: report.reach,
         explain: distanceSpec(ent, col)
       });
     });
@@ -187,6 +188,7 @@ function drawEndDistances(part) {
         series: facets.valuesOf(rows, col, fallback),
         title: panelTitle(ent, 'end to ' + endTarget.replace(/_/g, ' ')), unit: U.len,
         noun: ent, showFacetTicks: !facets.many,
+        cap: report.reach,
         explain: distanceSpec(ent, col)
       });
     });
