@@ -391,3 +391,6 @@ function sceneRotateButton() {
   });
   return button;
 }
+
+// The 3D section: the viewer docked beside the charts, drawn by renderScene above.
+registerSection({ id: '3d', order: 2, usesGeometry: true, render: renderScene });

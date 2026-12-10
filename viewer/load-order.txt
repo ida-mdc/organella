@@ -63,9 +63,8 @@ ui/charts/pairs
 ui/charts/populations
 ui/charts/significance-marks
 
-# ui/sections: one file per section of the page (scene is the 3D section, drawn by viewer3d/dock), and the panels only one section draws (connected: structures, glance: overview)
+# ui/sections: one file per section of the page (the 3D section registers itself from viewer3d/dock), and the panels only one section draws (connected: structures, glance: overview)
 ui/sections/overview
-ui/sections/scene
 ui/sections/connected
 ui/sections/contacts
 ui/sections/failed
@@ -74,10 +73,9 @@ ui/sections/glance
 ui/sections/polarity
 ui/sections/structures
 
-# ui/app: loading a file, filters, laying the page out, starting up
+# ui/app: loading a file, filters, laying the page out; the last file starts the page
 ui/app/boot
 ui/app/file-loading
 ui/app/filters
 ui/app/url-state
 ui/app/layout
-ui/app/start

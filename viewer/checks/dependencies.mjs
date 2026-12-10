@@ -98,7 +98,7 @@ const owners = new Map();
 for (const f of files) for (const n of f.defines.keys()) owners.set(n, [...(owners.get(n) ?? []), f.name]);
 
 const problems = [];
-if (sections.at(-1) !== 'ui/app/start') problems.push(`ui/app/start must load last, so every initialiser has run before boot(); the last file is ${sections.at(-1)}`);
+if (sections.at(-1) !== 'ui/app/layout') problems.push(`ui/app/layout must load last: it calls boot(), and every initialiser has to have run before that; the last file is ${sections.at(-1)}`);
 const order = new Map(sections.map((s, i) => [s, i]));
 const result = files.map((f) => {
   const uses = {};

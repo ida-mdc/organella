@@ -362,5 +362,8 @@ organella process experiment/ \
 <script>
 /*@src*/
 </script>
+<!-- The one line that needs a page: everything above has run, so it can start. It is not in the script above because the checks
+     run that one without a DOM (and, as a file of its own, it would have to load after files it is itself loaded by). -->
+<script id="start">boot();</script>
 </body>
 </html>
