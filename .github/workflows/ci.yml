@@ -13,6 +13,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The default limit is six hours, which one hung test spent in full.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +48,8 @@ jobs:
         run: .venv/bin/mypy
 
       - name: Test
-        run: .venv/bin/python -m pytest -q
+        # -v names each test as it starts, so a stuck one is the last line of the log.
+        run: .venv/bin/python -m pytest -v
 
   blender:
     # geometry_to_blender.py runs inside Blender, so the test that matters runs it in Blender's own Python (the bpy

@@ -7,11 +7,11 @@ from click.testing import CliRunner
 
 from organella.cli import main
 from organella.report.file import read_report
-from distributed import Client, LocalCluster
 from polars.testing import assert_frame_equal
 import sys
 
 distributed = pytest.importorskip("distributed")
+from distributed import Client, LocalCluster  # after the skip: a missing distributed skips this file
 
 
 def make_cell(tmp_path):

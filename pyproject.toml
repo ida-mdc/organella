@@ -59,6 +59,8 @@ test = [
     "mypy",
     # tests/run/test_distributed.py and tests/cli/test_commands.py import it.
     "distributed>=2025.1",
+    # A test that hangs fails with every thread's stack instead of holding a CI job until its time limit.
+    "pytest-timeout>=2.3",
 ]
 
 [project.scripts]
@@ -100,3 +102,6 @@ ignore_missing_imports = true    # several dependencies ship no types
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+# The slowest single test takes a couple of minutes; one that takes fifteen is stuck. "thread" prints the stacks of all threads first.
+timeout = 900
+timeout_method = "thread"
