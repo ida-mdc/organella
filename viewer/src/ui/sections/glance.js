@@ -125,7 +125,7 @@ function collectDifferences(sides) {
   var every = [];
   entityOrder.forEach(function(ent){ forEntity[ent].forEach(function(i){ every.push(i.test); }); });
   holmAdjust(every);
-  return { forEntity: forEntity, entityOrder: entityOrder };
+  return { forEntity: forEntity, entityOrder: entityOrder, family: every.filter(function(t){ return t; }).length };
 }
 
 function differenceLabel(item) {
@@ -165,8 +165,8 @@ function differenceBlock(sides, N, ent, list) {
 function differenceNotes(sides, found, N) {
   var A = sides.a, B = sides.b, notes = [];
   var floor = smallestPFor(A.ids.length, B.ids.length);
-  var tests = found.entityOrder.reduce(function(n, ent){ return n + found.forEntity[ent].length; }, 0);
-  if (Math.min(1, floor.p * tests) > 0.05) {
+  // The family the p values were adjusted over; no larger factor than the one the smallest p got.
+  if (Math.min(1, floor.p * found.family) > 0.05) {
     notes.push('With ' + A.ids.length + ' and ' + B.ids.length + ' ' + N + ' no difference can reach p &lt; 0.05, so the bars say how far apart they are, not whether it is real.');
   }
   var saturated = 0;

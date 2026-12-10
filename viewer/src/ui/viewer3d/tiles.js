@@ -161,6 +161,8 @@ function tilesApplyIndex(mesh) {
   if (!mesh || !mesh.userData.indexDirty) return;
   mesh.userData.indexDirty = false;
   var geometry = mesh.geometry, ranges = geometry.userData.ranges || [], hidden = tilesHiddenOf(mesh), live = geometry.index;
+  // The index is only copied once something is hidden; until then the live array is still the whole one.
+  if (!hidden.size && !geometry.userData.fullIndex) return;
   var full = geometry.userData.fullIndex || (geometry.userData.fullIndex = live.array.slice());
   var total = full.length;
   if (!hidden.size) live.array.set(full);
