@@ -46,6 +46,7 @@ ENTITIES      = []   # e.g. ["granules", "mitochondria"] — empty = all
 EXCL_ENTITIES = []   # e.g. ["source"] — always exclude these
 IMPORT_MASKS  = True   # import file-row (whole-mask) meshes
 IMPORT_LABELS = True   # import instance-row meshes
+MASK_TRANSPARENCY = 0.97   # share of light a whole-structure mask lets through (1 = invisible)
 
 # ---------------------------------------------------------------------------
 # Colour palette (cycles by entity index — no hardcoded names)
@@ -284,10 +285,10 @@ def get_or_create_collection(name: str, parent=None):
     return col
 
 
-def make_material(name: str, rgb: tuple, roughness: float = 0.15):
-    if name in bpy.data.materials:
-        return bpy.data.materials[name]
-    mat = bpy.data.materials.new(name)
+def make_material(name: str, rgb: tuple, roughness: float = 0.15, transparency: float = 0.0):
+    """A glass material of the colour; ``transparency`` (0 to 1) is the share of light that passes through unbent, so 1 is invisible."""
+    # A material of this name from an earlier run is rebuilt, so a changed colour or transparency takes effect.
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
@@ -297,7 +298,15 @@ def make_material(name: str, rgb: tuple, roughness: float = 0.15):
     glass.inputs["Color"].default_value     = (*rgb, 1.0)
     glass.inputs["Roughness"].default_value = roughness
     glass.inputs["IOR"].default_value       = 1.45
-    links.new(glass.outputs["BSDF"], out.inputs["Surface"])
+    if transparency <= 0:
+        links.new(glass.outputs["BSDF"], out.inputs["Surface"])
+        return mat
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mix   = nodes.new("ShaderNodeMixShader")
+    mix.inputs["Fac"].default_value = transparency
+    links.new(glass.outputs["BSDF"], mix.inputs[1])
+    links.new(clear.outputs["BSDF"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], out.inputs["Surface"])
     return mat
 
 
@@ -346,6 +355,9 @@ def merge_shapes(rows_iter):
 # Scene setup
 # ---------------------------------------------------------------------------
 
+SUN_ENERGY = 5  # strength of the sun, for the light the file has and for one made here
+
+
 def setup_scene():
     if "Cube" in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects["Cube"])
@@ -360,7 +372,7 @@ def setup_scene():
     light = bpy.data.objects.get("Light")
     if light:
         light.data.type   = "SUN"
-        light.data.energy = 5
+        light.data.energy = SUN_ENERGY
 
     cam = bpy.context.scene.camera
     if cam:
@@ -374,29 +386,49 @@ def setup_scene():
 
 
 def frame_camera():
-    """Move the active camera to frame all mesh objects."""
+    """Aim the active camera, and the sun, at the middle of all mesh objects; the camera is far enough back that their bounding sphere fits the frame."""
+    from math import atan, sin
+    from mathutils import Vector
+
     cam = bpy.context.scene.camera
     if cam is None:
         return
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    # Only what this script imported: the objects with the surface counts add_mesh_object sets, so a ground plane or an old
+    # scale bar in the file does not move the middle.
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and "organella_n_mesh" in o]
     if not meshes:
         return
 
-    # Compute bounding box centre and radius across all meshes
-    all_corners = []
-    for obj in meshes:
-        for corner in obj.bound_box:
-            all_corners.append(obj.matrix_world @ bpy.context.scene.cursor.location.__class__(corner))
-    if not all_corners:
-        return
+    # Bounding box corners of every mesh in world space: the middle and the radius of the sphere around them.
+    coords = np.array([tuple(o.matrix_world @ Vector(c)) for o in meshes for c in o.bound_box])
+    centre = Vector(coords.mean(axis=0))
+    radius = float(np.linalg.norm(coords - coords.mean(axis=0), axis=1).max())
 
-    coords = np.array([(c.x, c.y, c.z) for c in all_corners])
-    centre = coords.mean(axis=0)
-    radius = np.linalg.norm(coords - centre, axis=1).max()
+    # The narrower of the two field-of-view angles decides how far back the sphere still fits.
+    data = cam.data
+    render = bpy.context.scene.render
+    rx, ry = render.resolution_x, render.resolution_y
+    sensor = data.sensor_width * min(rx, ry) / max(rx, ry)
+    half_fov = atan(sensor / 2 / data.lens)
+    distance = radius / sin(half_fov) * 1.05
 
-    from mathutils import Vector
-    cam.location = Vector(centre) + Vector((0, -radius * 2.5, radius * 0.5))
-    cam.rotation_euler = (1.1, 0.0, 0.0)
+    # In front of and a little above the cell (Blender's -Y and +Z), looking at its middle: the camera's -Z axis along
+    # the view direction and its +Y axis up.
+    direction = Vector((0.0, -1.0, 0.35)).normalized()
+    cam.location = centre + direction * distance
+    cam.rotation_euler = (centre - cam.location).to_track_quat("-Z", "Y").to_euler()
+    data.clip_start = distance / 1000
+    data.clip_end = distance + 2 * radius
+
+    # The sun shines onto the middle of the cell from above, to the camera's left and in front of the cell.
+    sun = bpy.data.objects.get("Light")
+    if sun is None or sun.type != "LIGHT":
+        sun = bpy.data.objects.new("Light", bpy.data.lights.new("Light", "SUN"))
+        bpy.context.scene.collection.objects.link(sun)
+    sun.data.type = "SUN"
+    sun.data.energy = SUN_ENERGY
+    sun.location = centre + Vector((-0.6, -0.8, 0.9)).normalized() * distance
+    sun.rotation_euler = (centre - sun.location).to_track_quat("-Z", "Y").to_euler()
 
 # ---------------------------------------------------------------------------
 # Main
@@ -463,7 +495,9 @@ def main():
         if key not in material_cache:
             rgb = color_map[entity_name]
             mat_name = f"{entity_name}_{'mask' if is_mask else 'label'}"
-            material_cache[key] = make_material(mat_name, rgb, roughness=0.3 if is_mask else 0.15)
+            # A whole-structure mask (the cell's outline) is almost clear, so what is inside it shows.
+            material_cache[key] = make_material(mat_name, rgb, roughness=0.3 if is_mask else 0.15,
+                                                transparency=MASK_TRANSPARENCY if is_mask else 0.0)
         return material_cache[key]
 
     root_col = get_or_create_collection("AlphaCells")
