@@ -86,7 +86,6 @@ def test_chunk_reports_merge_to_the_whole_and_build_fast():
 def test_instance_tasks_are_made_a_batch_at_a_time():
     import dask
     import dask.array as da
-    import numpy as np
     import polars as pl
     from organella.arrays.windows import over_instances
 

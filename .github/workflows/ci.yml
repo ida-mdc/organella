@@ -188,7 +188,7 @@ jobs:
           PYTHONIOENCODING: cp1252
         run: |
           "$ORG" dry-run partial -p control -p treated --object-mask pm
-          "$ORG" process batch -p control -p treated -o geometry-cp1252.parquet --object-mask pm --with-mesh
+          "$ORG" process batch -p control -p treated -o geometry-cp1252.parquet --object-mask pm --with-mesh --contact-max 0.5
 
       # The whole pipeline: the chunked measurements, kimimaro for the skeletons, the meshes, and a
       # parquet at the end.

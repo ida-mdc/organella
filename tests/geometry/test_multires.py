@@ -390,7 +390,7 @@ def test_merged_levels_are_added_to_written_tilesets(tmp_path, monkeypatch):
     assert len(after) > len(before)
     described = json.loads(after["tileset.json"])
     assert described["asset"]["extras"]["merged_levels"] >= 1
-    uris, errors = [], []
+    uris = []
     stack = [(described["root"], float("inf"))]
     while stack:
         node, parent_error = stack.pop()

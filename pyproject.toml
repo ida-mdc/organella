@@ -57,6 +57,8 @@ distributed = ["distributed>=2025.1"]
 test = [
     "pytest>=8.3.5",
     "mypy",
+    # tests/run/test_distributed.py and tests/cli/test_commands.py import it.
+    "distributed>=2025.1",
 ]
 
 [project.scripts]
