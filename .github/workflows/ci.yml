@@ -94,6 +94,9 @@ jobs:
         run: |
           uvx ruff check --select F,E9 src tests
           uvx ruff check --select B905 src
+          # PLW1514: a text file opened without an encoding is read with the console's code page on Windows (cp1252),
+          # which cannot decode the viewer's own sources.
+          uvx ruff check --preview --select PLW1514 src tests tools
 
   install:
     # The three platforms the package claims - pyproject says "Operating System ::

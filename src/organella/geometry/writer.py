@@ -70,7 +70,7 @@ class GeometryWriter:
             leveled = multires.give_levels(rows, destination.parent, settings.multires_min_vertices, settings.multires_fragment_vertices) \
                 if field == "surface" else 0
         path = write_parquet(destination, rows)
-        (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n")
+        (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n", encoding="utf-8")
         drawn = sum(1 for r in rows if r.get(field))
         log.info("%s: %d/%d rows drawable, %d with levels of detail -> %s (%.1f MB)", sample.id, drawn, len(rows), leveled, path,
                  path.stat().st_size / 1024 ** 2)
@@ -107,7 +107,7 @@ def _fingerprint(sample: Sample, settings: Settings) -> str:
 def _usable(path: Path, fingerprint: str) -> bool:
     """Whether an existing file was written under the same settings and holds rows."""
     try:
-        recorded = json.loads((path.parent / SETTINGS_FILENAME).read_text())["fingerprint"]
+        recorded = json.loads((path.parent / SETTINGS_FILENAME).read_text(encoding="utf-8"))["fingerprint"]
         return recorded == fingerprint and pl.scan_parquet(path).select(pl.len()).collect().item() > 0
     except FileNotFoundError:
         return False

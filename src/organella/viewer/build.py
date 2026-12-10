@@ -31,7 +31,7 @@ def inline_assets(text: str) -> str:
 
 
 def pins() -> dict[str, dict[str, str]]:
-    return json.loads((HERE / "cdn-pins.json").read_text())
+    return json.loads((HERE / "cdn-pins.json").read_text(encoding="utf-8"))
 
 
 def pinned_tags(page: str, tags: dict[str, str]) -> str:
@@ -46,7 +46,7 @@ def pinned_tags(page: str, tags: dict[str, str]) -> str:
 
 
 def sections() -> list[str]:
-    lines = (HERE / "load-order.txt").read_text().splitlines()
+    lines = (HERE / "load-order.txt").read_text(encoding="utf-8").splitlines()
     listed = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
     on_disk = {p.relative_to(HERE / "src").with_suffix("").as_posix() for p in (HERE / "src").rglob("*.js")}
     unlisted = on_disk - set(listed)
@@ -56,10 +56,10 @@ def sections() -> list[str]:
 
 
 def build() -> str:
-    page = (HERE / "index.html").read_text()
+    page = (HERE / "index.html").read_text(encoding="utf-8")
     for marker in re.findall(r"/\*@(styles/[\w.-]+)\*/", page):
-        page = page.replace(f"/*@{marker}*/", (HERE / marker).read_text().rstrip("\n"))
-    scripts = "".join((HERE / "src" / f"{name}.js").read_text() for name in sections())
+        page = page.replace(f"/*@{marker}*/", (HERE / marker).read_text(encoding="utf-8").rstrip("\n"))
+    scripts = "".join((HERE / "src" / f"{name}.js").read_text(encoding="utf-8") for name in sections())
     page = page.replace("/*@src*/", scripts.rstrip("\n"))
     table = pins()
     page = pinned_tags(page, table["tags"])
@@ -71,4 +71,4 @@ def build() -> str:
 if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "dist" / "organella_report.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build())
+    out.write_text(build(), encoding="utf-8")

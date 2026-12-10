@@ -32,5 +32,5 @@ def write_cell_folder(folder: Path, cell: Cell, *, store: str, scale: str, sourc
         manifest["source"] = source
     if voxel_size is not None:      # for arrays whose store records no voxel size of its own, in µm
         manifest["voxel_size"], manifest["unit"] = list(voxel_size), "um"
-    (folder / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+    (folder / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return folder

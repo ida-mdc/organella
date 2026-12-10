@@ -66,7 +66,7 @@ def edges(source: Path = SOURCE) -> dict[str, set[str]]:
     known = modules(source)
     graph: dict[str, set[str]] = {name: set() for name in known}
     for name, path in known.items():
-        for node in _top_level_imports(ast.parse(path.read_text())):
+        for node in _top_level_imports(ast.parse(path.read_text(encoding="utf-8"))):
             targets = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
             if isinstance(node, ast.ImportFrom) and node.module:
                 targets = [node.module] + [f"{node.module}.{alias.name}" for alias in node.names]

@@ -26,5 +26,5 @@ def page_command(output: Path) -> None:
 
     The page is one file that opens a report dropped on it. OUTPUT is the file to write (default organella_report.html).
     """
-    output.write_text(build())
+    output.write_text(build(), encoding="utf-8")
     click.echo(output.resolve())

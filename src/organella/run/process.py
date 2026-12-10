@@ -114,7 +114,7 @@ def process(
         seconds[ref.id] = took
     if tracebacks and failure_log is not None:
         failure_log.parent.mkdir(parents=True, exist_ok=True)
-        failure_log.write_text("\n".join(tracebacks))
+        failure_log.write_text("\n".join(tracebacks), encoding="utf-8")
     if not frames and not failures:
         failures["input"] = "no samples found"
     # An object that failed keeps its row, with nothing in it but the reason, so the report says which objects are missing and why.

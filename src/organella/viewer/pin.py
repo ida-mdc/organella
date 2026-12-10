@@ -46,7 +46,7 @@ def main() -> None:
         ap.add_argument(f"--{kind}", nargs="*", default=[], metavar="URL")
     args = ap.parse_args()
     path = HERE / "cdn-pins.json"
-    table = json.loads(path.read_text()) if path.exists() else {kind: {} for kind in KINDS}
+    table = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {kind: {} for kind in KINDS}
     for kind in KINDS:
         for url in getattr(args, kind):
             table[kind].setdefault(url, "")
@@ -69,7 +69,7 @@ def main() -> None:
             table[kind][url] = sri(fetch(url))
     for kind in KINDS:
         table[kind] = dict(sorted(table[kind].items()))
-    path.write_text(json.dumps(table, indent=2) + "\n")
+    path.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

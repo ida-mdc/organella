@@ -15,7 +15,7 @@ def colours_from_file(path: Path) -> dict[str, str]:
 
     Structures the file does not name keep the page's palette. Raises ``ValueError`` for a bad file or a value that is not a hex colour."""
     try:
-        chosen = json.loads(path.read_text())
+        chosen = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         raise ValueError(f"{path} is not JSON: {error}") from error
     if not isinstance(chosen, dict):

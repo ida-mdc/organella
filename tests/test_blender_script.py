@@ -75,7 +75,7 @@ ELLIPSOIDS = [((1, 2, 3), (4, 2, 1), (1, 0, 0, 0, 1, 0, 0, 0, 1)), ((6, 6, 6), (
 
 def _obj_arrays(path):
     vertices, faces = [], []
-    for line in Path(path).read_text().splitlines():
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         if line.startswith("v "):
             vertices.append([float(v) for v in line.split()[1:4]])
         elif line.startswith("f "):

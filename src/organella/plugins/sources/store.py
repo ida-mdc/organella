@@ -74,7 +74,7 @@ class StoreSource:
     def _signature(self, manifest: Path) -> str:
         """What the sample's rows depend on besides the settings: the manifest, any mask files beside it, and the options."""
         try:
-            spec = json.loads(manifest.read_text())
+            spec = json.loads(manifest.read_text(encoding="utf-8"))
         except ValueError:
             return ""    # opening it fails the same way, and that is reported as this sample's failure
         masks = spec.get("masks", {})
@@ -83,7 +83,7 @@ class StoreSource:
         return json.dumps([spec, stamped, self.object_mask, sorted(self.entities), self.chunk_edge, self.voxel_size, self.unit], sort_keys=True, default=str)
 
     def _open(self, manifest: Path, sample_id: str) -> Sample:
-        spec = json.loads(manifest.read_text())
+        spec = json.loads(manifest.read_text(encoding="utf-8"))
         window = _crop(spec.get("crop"))
         level = f"/{spec['scale']}" if spec.get("scale") else ""
         masks = spec.get("masks", [])

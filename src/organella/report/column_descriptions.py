@@ -412,4 +412,4 @@ def metrics_markdown() -> str:
 if __name__ == "__main__":   # python -m organella.report.column_descriptions docs/metrics.md
     import sys
     from pathlib import Path
-    Path(sys.argv[1]).write_text(metrics_markdown())
+    Path(sys.argv[1]).write_text(metrics_markdown(), encoding="utf-8")

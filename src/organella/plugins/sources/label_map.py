@@ -13,7 +13,7 @@ from organella.core import Kind, Structure, normalised
 
 def read_label_map(path: Path) -> dict[int, str]:
     """``{"1": "liver", "2": "spleen"}`` as ``{1: "liver", 2: "spleen"}``."""
-    return {int(value): str(name) for value, name in json.loads(path.read_text()).items()}
+    return {int(value): str(name) for value, name in json.loads(path.read_text(encoding="utf-8")).items()}
 
 
 def split_label_map(structures: Mapping[str, Structure], label_map: Mapping[int, str], entity: str | None) -> dict[str, Structure]:
