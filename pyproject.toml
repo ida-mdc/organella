@@ -102,6 +102,6 @@ ignore_missing_imports = true    # several dependencies ship no types
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
-# The slowest single test takes a couple of minutes; one that takes fifteen is stuck. "thread" prints the stacks of all threads first.
-timeout = 900
+# The viewer and CLI tests, 70 of them, take four minutes together, so one that takes five is stuck. "thread" prints the stacks of all threads first.
+timeout = 300
 timeout_method = "thread"
