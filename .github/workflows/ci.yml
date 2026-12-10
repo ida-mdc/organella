@@ -32,7 +32,7 @@ jobs:
       # Without node and its packages those tests fail; they do not skip.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Node tools for the viewer tests
         run: npm ci
@@ -65,7 +65,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install
         run: |

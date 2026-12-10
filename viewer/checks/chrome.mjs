@@ -34,6 +34,7 @@ export async function openPage(url, { domains = [], width = null, height = null,
     browser.stderr.on('data', (chunk) => { seen += chunk; const m = seen.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); });
     browser.on('exit', () => reject(new Error(`chrome exited: ${seen.slice(-300)}`)));
   });
+  if (typeof WebSocket === 'undefined') throw new Error(`these checks drive Chrome over a WebSocket, which Node has built in from version 22; this is ${process.version}`);
   const socket = new WebSocket(endpoint);
   await new Promise((resolve) => socket.addEventListener('open', resolve));
 

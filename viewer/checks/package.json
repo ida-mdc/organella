@@ -9,5 +9,8 @@
   },
   "devDependencies": {
     "3d-tiles-validator": "^0.6.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

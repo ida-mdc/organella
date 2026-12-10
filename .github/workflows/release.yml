@@ -21,7 +21,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       # The tag names the version that will be on PyPI forever, and organella.__version__
       # names the version that is actually built - pyproject reads it from there, and so does
