@@ -15,16 +15,20 @@ Needs organella installed (it brings numpy, scipy and tifffile).
 """
 from __future__ import annotations
 
+import json
 import sys
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import SimpleITK as sitk
 import tifffile
 from scipy import ndimage
+from scipy.spatial import cKDTree
 import polars as pl
 
 from organella.geometry.fit import surface_fits
+from organella.geometry.payloads import decode_quantised, payload_counts
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
 REACH_UM = 1.0
@@ -50,9 +54,11 @@ def _radius(grid, centre, semi_axes) -> np.ndarray:
 
 
 def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, length: tuple[int, int], radius: float,
-                    bend: float, flat: float) -> None:
-    """``count`` rods with round ends, straight or bent, each label painted only where nothing is yet, inside ``region``."""
-    ndim, placed = labels.ndim, 0
+                    bend: float, flat: float) -> dict[int, tuple[np.ndarray, float, int]]:
+    """``count`` rods with round ends, straight or bent, each label painted only where nothing is yet, inside ``region``. Returns
+    each label's centreline, the corners of its path in voxels, its radius in voxels, and how many voxels the rod has before
+    the cell and the rods already there take theirs: what it was made around."""
+    ndim, placed, lines = labels.ndim, 0, {}
     inside = np.argwhere(region)
     while placed < count:
         start = inside[rng.integers(len(inside))].astype(float)
@@ -78,11 +84,18 @@ def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, len
         if shape.sum() >= 12:
             placed += 1
             labels[box][shape] = placed
+            lines[placed] = (np.array(points), r, int((nearest <= r).sum()))
+    return lines
+
+
+def arrays_of(ndim: int, group: str, name: str) -> dict[str, np.ndarray]:
+    """The five structures of one object, with everything clipped to the cell."""
+    return _build(ndim, group, name)[0]
 
 
 @lru_cache(maxsize=None)
-def arrays_of(ndim: int, group: str, name: str) -> dict[str, np.ndarray]:
-    """The five structures of one object, with everything clipped to the cell."""
+def _build(ndim: int, group: str, name: str) -> tuple[dict[str, np.ndarray], dict[int, tuple[np.ndarray, float, int]]]:
+    """The arrays of one object, and the centreline of each mitochondrion that was painted around."""
     spec = SPEC[ndim]
     rng = np.random.default_rng(1000 * (ndim == 3) + 10 * list(OBJECTS).index(group) + OBJECTS[group].index(name) + 7)
     shape, centre = spec["shape"], np.array(spec["shape"]) / 2
@@ -101,11 +114,11 @@ def arrays_of(ndim: int, group: str, name: str) -> dict[str, np.ndarray]:
     cytoplasm = (pm > 0) & (nucleus == 0) & (golgi == 0)
     mitochondria, granules, fat = spec["counts"][group]
     mito = np.zeros(shape, np.uint16)
-    _paint_capsules(mito, cytoplasm, rng, mitochondria + int(rng.integers(-2, 3)), (16, 44), fat, bend=0.55, flat=0.3)
+    centrelines = _paint_capsules(mito, cytoplasm, rng, mitochondria + int(rng.integers(-2, 3)), (16, 44), fat, bend=0.55, flat=0.3)
     granule = np.zeros(shape, np.uint16)
     _paint_capsules(granule, cytoplasm & (mito == 0), rng, granules + int(rng.integers(-5, 6)), (2, 3), 2.6 if ndim == 3 else 3.6,
                     bend=0.0, flat=1.0)
-    return {"pm": pm, "nucleus": nucleus, "golgi": golgi, "mito": mito, "granule": granule}
+    return {"pm": pm, "nucleus": nucleus, "golgi": golgi, "mito": mito, "granule": granule}, centrelines
 
 
 def make_batch(root: Path, ndim: int) -> None:
@@ -142,10 +155,353 @@ def _contacts(labels: np.ndarray, voxel: np.ndarray) -> dict[tuple[int, int], fl
     return found
 
 
-def check(report: Path, ndim: int) -> None:
-    """Assert that ``report``, measured from this batch with ``--object-mask pm --skeletons mito`` and geometry, says what the
-    arrays say."""
+# ---------------------------------------------------------------------------------------------------------------------
+# What the report's numbers are, worked out again from the arrays. Each follows docs/metrics.md and uses numpy, scipy or ITK
+# directly; nothing here calls the package's metrics.
+# ---------------------------------------------------------------------------------------------------------------------
 
+HISTOGRAM_BINS, INSTANCE_BINS = 128, 20      # the defaults of --histogram-bins and the per-instance histogram
+FINE_PER_BIN = 32                            # the baseline is read from bins this many times finer than it is stored in
+PLANE_ANGLES, VOLUME_BINS = 360, 32          # the grid the object's outline is counted on
+
+
+def _itk_boundary(binary: np.ndarray, voxel: np.ndarray) -> float:
+    """ITK's Crofton estimate of the surface area (3D) or perimeter (2D) of one object, in a box padded with background."""
+    where = ndimage.find_objects(binary.astype(np.uint8))[0]
+    box = np.pad(binary[where], 1).astype(np.uint8)
+    image = sitk.GetImageFromArray(box)
+    image.SetSpacing(tuple(float(v) for v in reversed(voxel)))
+    statistics = sitk.LabelShapeStatisticsImageFilter()
+    statistics.SetComputePerimeter(True)
+    statistics.Execute(image)
+    return statistics.GetPerimeter(1)
+
+
+def _roundness(boundary: float, count: int, voxel: np.ndarray) -> float:
+    """Sphericity (3D) or circularity (2D): the surface of the ball, or the perimeter of the disc, of the same size."""
+    size = count * float(np.prod(voxel))
+    equal = np.pi ** (1 / 3) * (6 * size) ** (2 / 3) if len(voxel) == 3 else 2 * np.sqrt(np.pi * size)
+    return equal / boundary
+
+
+def _aspect_ratio(binary: np.ndarray, voxel: np.ndarray) -> float:
+    """Longest over shortest principal axis: the square root of the ratio of the covariance's eigenvalues, the covariance of the
+    voxel centres plus the variance a voxel has itself (edge squared over twelve)."""
+    points = np.argwhere(binary) * voxel
+    moments = np.cov(points.T, bias=True).reshape(len(voxel), len(voxel)) + np.diag(voxel ** 2 / 12)
+    values = np.linalg.eigvalsh(moments)
+    return float("nan") if values[0] <= values[-1] * 1e-9 else float(np.sqrt(values[-1] / values[0]))
+
+
+def _polar(offset: np.ndarray) -> dict[str, float]:
+    """Distance, unit vector and angles of a point seen from the centre, named as the report names them."""
+    dist = float(np.linalg.norm(offset))
+    unit = offset / dist if dist > 0 else np.full(len(offset), np.nan)
+    if len(offset) == 2:
+        return {"polar_dist": dist, "polar_ny": unit[0], "polar_nx": unit[1], "polar_angle_deg": float(np.degrees(np.arctan2(unit[0], unit[1])))}
+    return {"polar_dist": dist, "polar_nz": unit[0], "polar_ny": unit[1], "polar_nx": unit[2],
+            "polar_az_deg": float(np.degrees(np.arctan2(unit[1], unit[2]))), "polar_el_deg": float(np.degrees(np.arcsin(np.clip(unit[0], -1, 1))))}
+
+
+def _direction_grid(offsets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How many of the offsets lie in each direction, and how far out the furthest does, on an equal-share grid of directions:
+    360 angles in a plane; in a volume 32 bins of the z component of the direction (each an equal share of the sphere) by 32 azimuths."""
+    dist = np.linalg.norm(offsets, axis=1)
+    offsets, dist = offsets[dist > 0], dist[dist > 0]
+    unit = offsets / dist[:, None]
+    if offsets.shape[1] == 2:
+        bins = np.minimum(((np.arctan2(unit[:, 0], unit[:, 1]) + np.pi) / (2 * np.pi) * PLANE_ANGLES).astype(int), PLANE_ANGLES - 1)
+        shape = (PLANE_ANGLES,)
+    else:
+        z = np.minimum(((unit[:, 0] + 1) / 2 * VOLUME_BINS).astype(int), VOLUME_BINS - 1)
+        azimuth = np.minimum(((np.arctan2(unit[:, 1], unit[:, 2]) + np.pi) / (2 * np.pi) * VOLUME_BINS).astype(int), VOLUME_BINS - 1)
+        bins, shape = z * VOLUME_BINS + azimuth, (VOLUME_BINS, VOLUME_BINS)
+    counts = np.bincount(bins, minlength=int(np.prod(shape)))
+    reach = np.zeros(int(np.prod(shape)))
+    np.maximum.at(reach, bins, dist)
+    return counts.reshape(shape), reach.reshape(shape)
+
+
+def _angular_spread(points: np.ndarray, voxel: np.ndarray, centre: np.ndarray) -> float:
+    """The standard deviation, in degrees, of the angle between the direction of each voxel from the centre and their mean direction."""
+    offsets = points * voxel - centre
+    radius = np.linalg.norm(offsets, axis=1)
+    offsets, radius = offsets[radius > 0], radius[radius > 0]
+    if len(offsets) < 3:
+        return float("nan")
+    unit = offsets / radius[:, None]
+    mean = unit.mean(axis=0)
+    mean = mean / np.linalg.norm(mean)
+    return float(np.degrees(np.arccos(np.clip(unit @ mean, -1, 1))).std())
+
+
+def _depth(mask: np.ndarray, at: np.ndarray, voxel: np.ndarray) -> float:
+    """How deep a point sits inside a mask: half way between the mask's outermost voxels and the voxels just outside it, so the mean of
+    the distances to the nearest of each. 0 where the point's voxel is not in the mask."""
+    if not mask[tuple(np.clip(np.rint(at).astype(int), 0, np.array(mask.shape) - 1))]:
+        return 0.0
+    ring = np.ones((3,) * mask.ndim, bool)
+    outside = np.argwhere(ndimage.binary_dilation(mask, ring) & ~mask) * voxel
+    inside = np.argwhere(mask & ndimage.binary_dilation(~mask, ring)) * voxel
+    return float((cKDTree(outside).query(at * voxel)[0] + cKDTree(inside).query(at * voxel)[0]) / 2)
+
+
+def _histogram_within_rounding(got: np.ndarray, values: np.ndarray, upper: float, what: str) -> None:
+    """``got`` is the histogram of ``values`` over ``0..upper`` in ``len(got)`` equal bins, a value past ``upper`` counted in the last. Distances of
+    this batch lie on the lattice of the voxel size, so many sit exactly on a bin's edge and the float32 distance transform may put one on
+    either side of it: a value within 1e-5 of an edge may count in either bin, and every other value in its own."""
+    bins = len(got)
+    def at_or_below(shift: float) -> np.ndarray:
+        return np.cumsum(np.bincount(np.clip(((values + shift) / upper * bins).astype(int), 0, bins - 1), minlength=bins))
+    fewest, most = at_or_below(1e-5), at_or_below(-1e-5)
+    cumulative = np.cumsum(got)
+    assert cumulative[-1] == len(values) and (fewest <= cumulative).all() and (cumulative <= most).all(), \
+        f"{what}: histogram {got.tolist()}, which the arrays put between {np.diff(fewest, prepend=0).tolist()} and {np.diff(most, prepend=0).tolist()}"
+
+
+def _skeleton_facts(blob: bytes, ndim: int) -> dict:
+    """What the drawn skeleton is, read from its segments: its vertices (µm, array order), cable length, branches (chains between
+    tips and junctions), tips, and the tortuosity it has before any smoothing (arc over chord of each chain, weighted by arc)."""
+    vertices, edges = decode_quantised(blob, 2)
+    vertices = vertices[:, ::-1] if ndim == 3 else vertices[:, [1, 0]]       # drawn as x, y, z; the plane's z is 0
+    degree = np.bincount(edges.ravel(), minlength=len(vertices))
+    adjacent = [[] for _ in vertices]
+    for a, b in edges:
+        adjacent[a].append(int(b))
+        adjacent[b].append(int(a))
+    chains = set()
+    for start in np.flatnonzero((degree != 2) & (degree > 0)):
+        for first in adjacent[start]:
+            path, previous = [int(start), first], int(start)
+            while degree[path[-1]] == 2:
+                step = [n for n in adjacent[path[-1]] if n != previous]
+                previous = path[-1]
+                path.append(step[0])
+            chains.add(tuple(path) if path[0] < path[-1] else tuple(path[::-1]))
+    arcs = np.array([np.linalg.norm(np.diff(vertices[list(c)], axis=0), axis=1).sum() for c in chains])
+    chords = np.array([np.linalg.norm(vertices[c[-1]] - vertices[c[0]]) for c in chains])
+    return {"vertices": vertices, "length": float(np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1).sum()),
+            "branches": len(chains), "tips": vertices[degree == 1],
+            "tortuosity": float((arcs * arcs / np.maximum(chords, 1e-12)).sum() / arcs.sum()) if len(chains) else float("nan")}
+
+
+class _Ledger:
+    """Compares the report with the arrays and remembers which columns of which rows it has compared."""
+
+    def __init__(self) -> None:
+        self.seen: set[tuple[str, str]] = set()
+
+    def close(self, kind: str, column: str, got, want, where: str, atol: float = 1e-6, rtol: float = 1e-6) -> None:
+        got, want = np.asarray(got, float), np.asarray(want, float)
+        assert got.shape == want.shape, f"{where}: {kind}.{column}: {got.shape} values for {want.shape}"
+        bad = ~np.isclose(got, want, atol=atol, rtol=rtol, equal_nan=True)
+        assert not bad.any(), f"{where}: {kind}.{column}: {int(bad.sum())} differ, first {got[bad][:3]} but the arrays say {want[bad][:3]}"
+        self.seen.add((kind, column))
+
+    def equal(self, kind: str, column: str, got, want, where: str) -> None:
+        assert list(got) == list(want), f"{where}: {kind}.{column}: {list(got)[:5]} but the arrays say {list(want)[:5]}"
+        self.seen.add((kind, column))
+
+    def note(self, kind: str, *columns: str) -> None:
+        self.seen.update((kind, c) for c in columns)
+
+
+def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray], lines: dict, geometry: pl.DataFrame, mine, of) -> None:
+    """Everything of one object the report says beyond sizes, distances and contacts."""
+    spec = SPEC[ndim]
+    voxel, cell = np.array(spec["voxel"]), float(np.prod(spec["voxel"]))
+    axes, size = "zyx"[-ndim:], "area" if ndim == 2 else "volume"
+    boundary, roundness = ("perimeter", "circularity") if ndim == 2 else ("surface_area", "sphericity")
+    pm = arrays["pm"] > 0
+    structures = {"pm": pm, "nucleus": arrays["nucleus"] > 0, "golgi": arrays["golgi"] > 0}
+    labelled = {t: arrays[t] for t in LABELLED}
+    object_row = mine(of("object")).row(0, named=True)
+
+    # The object: its centre, what the structures cover together, how many pairs touch, and the outline seen from the centre.
+    centre = np.array(ndimage.center_of_mass(pm)) * voxel
+    L.close("object", f"object_center_{axes[0]}", [object_row[f"object_center_{a}"] for a in axes], centre, name)
+    L.note("object", *(f"object_center_{a}" for a in axes))
+    covered = structures["nucleus"] | structures["golgi"] | (arrays["mito"] > 0) | (arrays["granule"] > 0)
+    L.close("object", f"segmented_{size}", object_row[f"segmented_{size}"], covered.sum() * cell, name, atol=1e-9)
+    L.equal("object", "contact_count", [object_row["contact_count"]], [mine(of("contact")).height], name)
+    counts, reach = _direction_grid((np.argwhere(pm) * voxel) - centre)
+    L.equal("object", "polar_shape_counts", json.loads(object_row["polar_shape_counts"]), counts.tolist(), name)
+    L.close("object", "polar_shape_reach", np.array(json.loads(object_row["polar_shape_reach"])), reach, name, atol=6e-4)
+
+    # Each structure that is one thing: its whole size, shape, and where it lies.
+    entities = mine(of("entity"))
+    for structure, binary in structures.items():
+        row = entities.filter(pl.col("entity_name") == structure).row(0, named=True)
+        at = f"{name}/{structure}"
+        count = int(binary.sum())
+        edge = _itk_boundary(binary, voxel)
+        L.close("entity", size, row[size], count * cell, at, atol=1e-9)
+        L.close("entity", boundary, row[boundary], edge, at)
+        L.close("entity", roundness, row[roundness], _roundness(edge, count, voxel), at)
+        L.close("entity", "aspect_ratio_major_minor", row["aspect_ratio_major_minor"], _aspect_ratio(binary, voxel), at)
+        where = np.array(ndimage.center_of_mass(binary))
+        polar = _polar(where * voxel - centre)
+        for column, want in polar.items():
+            L.close("entity", column, row[column], want, at)
+        L.close("entity", "polar_depth", row["polar_depth"], _depth(pm, where, voxel), at, atol=1e-5)
+    for structure, labels in labelled.items():
+        row = entities.filter(pl.col("entity_name") == structure).row(0, named=True)
+        L.equal("entity", "instance_count", [row["instance_count"]], [len(np.unique(labels)) - 1], f"{name}/{structure}")
+    for structure in (*structures, *labelled):
+        row = entities.filter(pl.col("entity_name") == structure).row(0, named=True)
+        assert row["entity_kind"] == ("label" if structure in LABELLED else "mask"), f"{name}/{structure}: kind {row['entity_kind']}"
+    L.note("entity", "entity_name", "entity_kind", f"total_{size}")
+
+    # Each instance: its shape, where it lies, how crowded it is, and how its voxels are spread around the object.
+    for structure, labels in labelled.items():
+        ids = [int(i) for i in np.unique(labels) if i]
+        rows = mine(of("instance")).filter(pl.col("instance_entity") == structure).sort("instance_label")
+        at = f"{name}/{structure}"
+        edges = [_itk_boundary(labels == i, voxel) for i in ids]
+        counts_of = np.array(ndimage.sum(labels > 0, labels, ids)).astype(int)
+        L.close("instance", f"instance_{boundary}", rows[f"instance_{boundary}"], edges, at)
+        L.close("instance", f"instance_{roundness}", rows[f"instance_{roundness}"],
+                [_roundness(e, c, voxel) for e, c in zip(edges, counts_of)], at)
+        L.close("instance", "instance_aspect_ratio_major_minor", rows["instance_aspect_ratio_major_minor"],
+                [_aspect_ratio(labels == i, voxel) for i in ids], at)
+        centroids = np.array(ndimage.center_of_mass(labels > 0, labels, ids)) * voxel
+        for column in _polar(centroids[0] - centre):
+            L.close("instance", f"instance_{column}", rows[f"instance_{column}"], [_polar(c - centre)[column] for c in centroids], at)
+        apart = np.linalg.norm(centroids[:, None] - centroids[None], axis=2) + np.diag(np.full(len(ids), np.inf))
+        L.close("instance", "instance_distance_to_closest_same_type", rows["instance_distance_to_closest_same_type"],
+                np.minimum(apart.min(axis=1), REACH_UM), at)
+        L.note("instance", "instance_entity", "instance_label")
+        if "instance_polar_spread_deg" in rows.columns and rows["instance_polar_spread_deg"].null_count() < rows.height:
+            L.close("instance", "instance_polar_spread_deg", rows["instance_polar_spread_deg"],
+                    [_angular_spread(np.argwhere(labels == i), voxel, centre) for i in ids], at, atol=1e-4)
+
+    # Distances beyond what the nearest-distance check above already holds: where it is cut off, and how the voxels spread over it.
+    away = {t: ndimage.distance_transform_edt(arrays[t] == 0, sampling=voxel) for t in ("nucleus", "golgi", *LABELLED)}
+    away["pm"] = ndimage.distance_transform_edt(pm, sampling=voxel)
+    for structure, labels in labelled.items():
+        ids = [int(i) for i in np.unique(labels) if i]
+        for target in ("pm", "nucleus", "golgi", *(t for t in LABELLED if t != structure)):
+            rows = mine(of("distance")).filter((pl.col("distance_entity") == structure) & (pl.col("distance_target") == target)).sort("distance_label")
+            at = f"{name}/{structure} to {target}"
+            nearest = np.array([float(ndimage.minimum(away[target], labels, i)) for i in ids])
+            safe = np.abs(nearest - REACH_UM) > 1e-4           # a distance within rounding of the reach may fall either side
+            L.equal("distance", "distance_beyond_reach", np.array(rows["distance_beyond_reach"])[safe], (nearest >= REACH_UM)[safe], at)
+            L.note("distance", "distance_entity", "distance_label", "distance_target", "distance")
+            if "distance_hist_counts" not in rows.columns or rows["distance_hist_counts"].null_count() == rows.height:
+                continue
+            capped = np.minimum(away[target], REACH_UM)
+            L.close("distance", "distance_mean", rows["distance_mean"], [float(capped[labels == i].mean()) for i in ids], at, atol=1e-4)
+            L.close("distance", "distance_hist_min", rows["distance_hist_min"], np.zeros(len(ids)), at)
+            L.close("distance", "distance_hist_max", rows["distance_hist_max"], np.full(len(ids), REACH_UM), at)
+            for label, counts_json in zip(ids, rows["distance_hist_counts"]):
+                _histogram_within_rounding(np.array(json.loads(counts_json)), capped[labels == label], REACH_UM, f"{at} {label}")
+            L.note("distance", "distance_hist_counts")
+
+    # The skeletons, read from the segments drawn beside the report. The report's columns must say what is drawn, and what is drawn
+    # must be a rod's centreline: no rod is shorter than the path it was made around, nor much longer than that and a radius at each end
+    # (a path through voxels runs a little long). Rods that lost nothing to the cell or to each other are held to it.
+    for structure in LABELLED:
+        rows = mine(of("instance")).filter(pl.col("instance_entity") == structure).sort("instance_label")
+        if "instance_branches" not in rows.columns or rows["instance_branches"].null_count() == rows.height:
+            continue
+        at = f"{name}/{structure}"
+        if rows["instance_branches"].is_nan().all():            # not named in --skeletons: nothing traced, nothing drawn
+            assert all(not b for b in geometry.filter(pl.col("entity_name") == structure)["skeleton"]), f"{at}: a skeleton drawn, none traced"
+            assert rows["instance_length"].is_nan().all() and rows["instance_tortuosity"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
+            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity")
+            continue
+        tips_of = {}
+        for row in rows.iter_rows(named=True):
+            label = row["instance_label"]
+            blob = geometry.filter((pl.col("entity_name") == structure) & (pl.col("label_id") == label))["skeleton"][0]
+            if not blob:
+                assert not row["instance_branches"] and not row["instance_length"], f"{at} {label}: skeleton numbers in the report, none drawn"
+                continue
+            drawn = _skeleton_facts(blob, ndim)
+            tips_of[label] = drawn["tips"]
+            assert row["instance_branches"] == drawn["branches"], f"{at} {label}: {row['instance_branches']} branches in the report, {drawn['branches']} drawn"
+            assert abs(row["instance_length"] - drawn["length"]) <= 2e-3 + 1e-3 * drawn["length"], \
+                f"{at} {label}: length {row['instance_length']} in the report, {drawn['length']} drawn"
+            assert 1 - 1e-6 <= row["instance_tortuosity"] <= drawn["tortuosity"] + 1e-6, \
+                f"{at} {label}: tortuosity {row['instance_tortuosity']}, between 1 and {drawn['tortuosity']} (the drawn skeleton's, unsmoothed)"
+            if structure == "mito":
+                points, radius, untouched = lines[label]
+                painted = int((arrays["mito"] == label).sum())
+                path = np.linalg.norm(np.diff(points * voxel, axis=0), axis=1).sum()
+                chord = np.linalg.norm((points[-1] - points[0]) * voxel)
+                assert row["instance_length"] > 0, f"{at} {label}: no skeleton length"
+                if painted >= 0.97 * untouched:
+                    assert 0.85 * path <= row["instance_length"] <= 1.3 * (path + 2 * radius * voxel.max()), \
+                        f"{at} {label}: skeleton {row['instance_length']:.3f} for a rod made around a path of {path:.3f}"
+                    assert row["instance_branches"] == 1, f"{at} {label}: {row['instance_branches']} branches in a bent rod"
+                    assert 0.8 * path / chord <= row["instance_tortuosity"] <= 1.1 * path / chord, \
+                        f"{at} {label}: tortuosity {row['instance_tortuosity']:.3f} for a path of {path / chord:.3f}"
+        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity")
+        # The distance from a skeleton's tips to a target: the nearest of the target's voxels to the tip's voxel, up to the reach.
+        for target in ("pm", "nucleus", "golgi", *(t for t in LABELLED if t != structure)):
+            found = mine(of("distance")).filter((pl.col("distance_entity") == structure) & (pl.col("distance_target") == target)).sort("distance_label")
+            if "distance_end_min" not in found.columns:
+                continue
+            capped = np.minimum(away[target], REACH_UM)
+            ends = {int(label): (np.nan, np.nan) for label in found["distance_label"]}
+            for label, tips in tips_of.items():
+                if len(tips):
+                    at_tips = capped[tuple(np.clip(np.rint(tips / voxel).astype(int), 0, np.array(pm.shape) - 1).T)]
+                    ends[label] = (float(at_tips.min()), float(at_tips.max()))
+            for column, index in (("distance_end_min", 0), ("distance_end_max", 1)):
+                L.close("distance", column, found[column].fill_null(np.nan), [ends[int(i)][index] for i in found["distance_label"]],
+                        f"{name}/{structure} to {target}", atol=1e-4)
+
+    # The baseline: the distance to each structure from every voxel of the object but the structure itself.
+    for target in ("pm", "nucleus", "golgi", *LABELLED):
+        row = mine(of("baseline")).filter(pl.col("baseline_target") == target).row(0, named=True)
+        at = f"{name} baseline {target}"
+        region = pm if target == "pm" else pm & (arrays[target] == 0)
+        values = np.minimum(away[target][region], REACH_UM)
+        fine = REACH_UM / (FINE_PER_BIN * HISTOGRAM_BINS)     # the baseline's mean and median are read from bins this wide
+        L.equal("baseline", "baseline_voxels", [row["baseline_voxels"]], [int(region.sum())], at)
+        L.close("baseline", "baseline_mean", row["baseline_mean"], values.mean(), at, atol=fine)
+        L.close("baseline", "baseline_median", row["baseline_median"], np.median(values), at, atol=1.5 * fine)
+        L.close("baseline", "baseline_hist_min", row["baseline_hist_min"], 0.0, at)
+        L.close("baseline", "baseline_hist_max", row["baseline_hist_max"], REACH_UM, at)
+        _histogram_within_rounding(np.array(json.loads(row["baseline_hist_counts"])), values, REACH_UM, at)
+        L.note("baseline", "baseline_target", "baseline_hist_counts", "baseline_excluded")
+
+
+def _check_geometry_file(file: pl.DataFrame, ndim: int, name: str, mine, of) -> None:
+    """The geometry file beside the report agrees with it: the values it carries are the report's, its contacts are the report's, and the
+    vertex and element counts it states are the ones its payloads hold."""
+    size = "area" if ndim == 2 else "volume"
+    carried = [size, *(("perimeter", "circularity") if ndim == 2 else ("surface_area", "sphericity")), "aspect_ratio_major_minor", "branches", "length",
+               "tortuosity", "distance_to_closest_same_type", "polar_dist", "polar_nz", "polar_ny", "polar_nx", "polar_az_deg", "polar_el_deg",
+               "polar_angle_deg", "polar_spread_deg"]
+    instances = file.filter(pl.col("row_type") == "instance").sort("entity_name", "label_id")
+    reported = mine(of("instance")).sort("instance_entity", "instance_label")
+    assert instances["entity_name"].to_list() == reported["instance_entity"].to_list(), f"{name}: instances in the geometry file"
+    assert instances["label_id"].to_list() == reported["instance_label"].to_list(), f"{name}: instance labels in the geometry file"
+    for column in carried:
+        if column in instances.columns and f"instance_{column}" in reported.columns:
+            got, want = instances[column].cast(pl.Float64).fill_null(np.nan).to_numpy(), reported[f"instance_{column}"].cast(pl.Float64).fill_null(np.nan).to_numpy()
+            assert np.allclose(got, want, rtol=1e-6, atol=1e-9, equal_nan=True), f"{name}: {column} in the geometry file differs from the report"
+    contacts = {(e, a, b, round(g, 6)) for e, a, b, g in zip(*(mine(of("contact"))[c] for c in ("contact_entity", "contact_label_a", "contact_label_b", "contact_gap")))}
+    stored = file.filter(pl.col("row_type") == "contact")
+    assert {(e, a, b, round(g, 6)) for e, a, b, g in zip(stored["entity_a"], stored["label_a"], stored["label_b"], stored["gap"])} == contacts, \
+        f"{name}: contacts in the geometry file differ from the report's"
+    for count, (payload, which) in {"surface_vertices": ("surface", 0), "surface_elements": ("surface", 1), "skeleton_vertices": ("skeleton", 0),
+                                     "skeleton_edges": ("skeleton", 1), "outline_vertices": ("outline", 0), "outline_edges": ("outline", 1)}.items():
+        for stated, blob, kind in zip(file[count], file[payload], file["surface_kind"]):
+            if payload == "surface" and kind != "mesh":     # an ellipsoid or a tube is a few numbers, not vertices
+                continue
+            held = payload_counts(blob)[which] if blob else None
+            assert stated == held, f"{name}: {count} says {stated}, the {payload} holds {held}"
+
+
+def check(report: Path, ndim: int) -> _Ledger:
+    """Assert that ``report``, measured from this batch with ``--object-mask pm --skeletons mito --reach 1 --contact-max 0.5`` and
+    geometry, says what the arrays say; ``--distance-histograms`` and ``--polarity-spread`` add the columns that go with them. Returns
+    which columns of which rows were compared."""
+
+    ledger = _Ledger()
     spec, rows = SPEC[ndim], pl.read_parquet(report)
     voxel, cell = np.array(spec["voxel"]), float(np.prod(spec["voxel"]))
     axes, size = "zyx"[-ndim:], "area" if ndim == 2 else "volume"
@@ -161,6 +517,8 @@ def check(report: Path, ndim: int) -> None:
         assert [obj[f"size_{a}"] for a in axes] == list(spec["shape"]), f"{name}: shape"
         assert np.allclose([obj[f"pixel_size_{a}"] for a in axes], voxel, rtol=1e-5), f"{name}: voxel size"
         assert obj["spatial_dims"] == ndim, f"{name}: dimensions"
+        assert obj["object_mask_name"] == "pm", f"{name}: object mask {obj['object_mask_name']}"
+        assert (report.parent / obj["mesh_geometry_file"]).is_file(), f"{name}: no geometry file"
         assert abs(obj[f"object_{size}"] - arrays["pm"].sum() * cell) < 1e-9, f"{name}: object {size}"
 
         entities = mine(of("entity"))
@@ -198,6 +556,15 @@ def check(report: Path, ndim: int) -> None:
             assert clear <= got_pairs.keys() <= truth.keys(), f"{name}/{structure}: contact pairs differ by {set(got_pairs) ^ set(truth)}"
             assert all(abs(got_pairs[k] - truth[k]) < 1e-5 for k in got_pairs), f"{name}/{structure}: contact gaps"
 
+        ledger.note("object", "object_id", "row_type", "obs_level", "imported_path_short", "spatial_dims", f"object_{size}",
+                    "object_mask_name", "mesh_geometry_file",
+                    *(f"size_{a}" for a in axes), *(f"pixel_size_{a}" for a in axes))
+        ledger.note("entity", "object_id", "row_type", "obs_level")
+        ledger.note("instance", "object_id", "row_type", "obs_level", f"instance_{size}", *(f"instance_centroid_{a}" for a in axes))
+        ledger.note("distance", "object_id", "row_type", "obs_level")
+        ledger.note("contact", "object_id", "row_type", "obs_level", "contact_entity", "contact_label_a", "contact_label_b", "contact_gap")
+        ledger.note("baseline", "object_id", "row_type", "obs_level")
+
         # Skeletons on the mitochondria: at least half as long as the rod.
         rods = mine(of("instance")).filter((pl.col("instance_entity") == "mito") & (pl.col(f"instance_{size}") > 200 * cell))
         extent = {int(i): float(np.ptp(np.argwhere(arrays["mito"] == i) * voxel, axis=0).max()) for i in rods["instance_label"]}
@@ -206,7 +573,10 @@ def check(report: Path, ndim: int) -> None:
 
         # Geometry beside the report, a drawable row for nearly every instance.
         drawn = "outline" if ndim == 2 else "surface"
-        geometry = pl.read_parquet(report.parent / obj["mesh_geometry_file"]).filter(pl.col("row_type") == "instance")
+        whole_file = pl.read_parquet(report.parent / obj["mesh_geometry_file"])
+        geometry = whole_file.filter(pl.col("row_type") == "instance")
+        _check_geometry_file(whole_file, ndim, f"{group}-{name}", mine, of)
+        _check_object(ledger, ndim, f"{group}-{name}", arrays, _build(ndim, group, name)[1], geometry, mine, of)
         for structure in LABELLED:
             have = geometry.filter(pl.col("entity_name") == structure)
             assert have.height == len(np.unique(arrays[structure])) - 1, f"{name}/{structure}: geometry rows"
@@ -222,6 +592,7 @@ def check(report: Path, ndim: int) -> None:
                 binary = arrays[structure] > 0 if label is None else arrays[structure] == label
                 assert surface_fits(row["surface_kind"], row["surface"], binary, (0, 0, 0), voxel), \
                     f"{name}/{structure} {label}: the {row['surface_kind']} does not match its voxels"
+    return ledger
 
 
 if __name__ == "__main__":

@@ -202,15 +202,16 @@ jobs:
         run: |
           "$ORG" process batch -p control -p treated -o report.parquet \
             --object-mask pm --object-noun cell \
-            --with-mesh --skeletons mito --distance-histograms --reach 1 --contact-max 0.5
+            --with-mesh --skeletons mito --distance-histograms --polarity-spread --reach 1 --contact-max 0.5
 
-      # Measured, not merely written: every number in the report is compared with what numpy and scipy say of the arrays
-      # the batch was made from, and the geometry file of each object is opened. The 2D batch goes the same way.
+      # Measured, not merely written: every number in the report is worked out again from the arrays the batch was made from, with
+      # numpy, scipy and ITK (shape, polarity, distances and their histograms, baselines, skeletons against the rods they were made
+      # around), and the geometry file of each object is opened. The 2D batch goes the same way.
       - name: The report says what the arrays say
         run: |
           "$PY" tests/synthetic.py check 3d report.parquet
           "$ORG" process batch2d -p control -p treated -o report2d.parquet --object-mask pm --object-noun cell \
-            --with-mesh --skeletons mito --reach 1 --contact-max 0.5
+            --with-mesh --skeletons mito --distance-histograms --polarity-spread --reach 1 --contact-max 0.5
           "$PY" tests/synthetic.py check 2d report2d.parquet
 
       # Both rewrite the parquet where it already is. On Windows a file cannot be replaced

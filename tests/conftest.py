@@ -71,7 +71,8 @@ def synthetic_reports(tmp_path_factory) -> dict[str, Path]:
         synthetic.make_batch(folder / "batch", ndim)
         reports[f"{ndim}d"] = folder / "report.parquet"
         result = CliRunner().invoke(main, ["process", str(folder / "batch"), "-p", "control", "-p", "treated", "-o", str(reports[f"{ndim}d"]),
-                                           "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1", "--contact-max", "0.5"])
+                                           "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1", "--contact-max", "0.5",
+                                           "--distance-histograms", "--polarity-spread"])
         assert result.exit_code == 0, result.output
     return reports
 
