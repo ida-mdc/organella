@@ -212,8 +212,8 @@ jobs:
       - name: Colour and describe the report in place
         run: |
           "$PY" -c "import json, pathlib; pathlib.Path('palette.json').write_text(json.dumps({'mito': '#d62728'}))"
-          "$ORG" colours report.parquet palette.json
-          "$ORG" describe report.parquet "Synthetic batch, from CI."
+          "$ORG" edit report.parquet --colours palette.json
+          "$ORG" edit report.parquet --description "Synthetic batch, from CI."
 
       # --resume reads back the per-object parts, and a finished run removes the directory
       # they were in.
