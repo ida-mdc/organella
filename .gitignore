@@ -15,3 +15,8 @@ report.parquet
 
 # What `uv build` leaves behind
 dist/
+viewer/dist/
+.coverage
+
+# What examples/synthetic.py writes (generated, not kept)
+synthetic_demo/

@@ -13,6 +13,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The default limit is six hours, which one hung test spent in full.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -25,23 +27,58 @@ jobs:
         with:
           enable-cache: true
 
-      # The report page is JavaScript, and parts of the suite run it through node: the way a
-      # report is read into the page, the geometry decoder, the merge arithmetic, the contact
-      # clustering, every query the geometry sections build, and every section drawn against a
-      # stub DOM. Without node those tests fail; they do not skip.
+      # The report page is JavaScript, and the suite checks it with node: which file may read which
+      # (acorn and eslint-scope), and the page drawn in headless Chrome, which the runner provides.
+      # Without node and its packages those tests fail; they do not skip.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      # With the remote extra, so the manifest reader is installed: a
-      # folder holding one source.json is an object too, and nothing else covers that path.
+      - name: Node tools for the viewer tests
+        run: npm ci
+        working-directory: viewer/checks
+
       - name: Install
         run: |
           uv venv --python ${{ matrix.python }} .venv
-          VIRTUAL_ENV=$PWD/.venv uv pip install -e '.[remote,test]'
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e '.[test]'
+
+      # The annotations are checked, not only written.
+      - name: Types
+        run: .venv/bin/mypy
 
       - name: Test
-        run: .venv/bin/python -m pytest -q
+        # -v names each test as it starts, so a stuck one is the last line of the log.
+        run: .venv/bin/python -m pytest -v
+
+  blender:
+    # geometry_to_blender.py runs inside Blender, so the test that matters runs it in Blender's own Python (the bpy
+    # module): import a geometry file of meshes, ellipsoids and tubes, save the scene, open it again, export it and compare
+    # the geometry with what the file holds. Without this job that test skips, and nothing else runs the script.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install
+        run: |
+          uv venv --python 3.12 .venv
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e '.[test]'
+          # bpy wants Python 3.11 and numpy 1.x; pyarrow has to be a release that still runs on numpy 1.
+          uv venv --python 3.11 bpyenv
+          VIRTUAL_ENV=$PWD/bpyenv uv pip install bpy pandas 'numpy<2' 'pyarrow<21'
+
+      - name: Test
+        env:
+          ORGANELLA_BPY_PYTHON: ${{ github.workspace }}/bpyenv/bin/python
+        run: .venv/bin/python -m pytest tests/test_blender_script.py -q
 
   lint:
     runs-on: ubuntu-latest
@@ -55,8 +92,14 @@ jobs:
       # Only the rules that catch a mistake, not a preference: an undefined name, an
       # unused import, a syntax error. The prose in this package is deliberate and the
       # docstring and complexity rules would argue with it on every file.
+      # B905: a zip of sequences that should be as long as each other says so (strict=True).
       - name: Ruff
-        run: uvx ruff check --select F,E9 src tests
+        run: |
+          uvx ruff check --select F,E9 src tests
+          uvx ruff check --select B905 src
+          # PLW1514: a text file opened without an encoding is read with the console's code page on Windows (cp1252),
+          # which cannot decode the viewer's own sources.
+          uvx ruff check --preview --select PLW1514 src tests tools
 
   install:
     # The three platforms the package claims - pyproject says "Operating System ::
@@ -100,8 +143,8 @@ jobs:
           echo "PY=$dir/python$exe" >> "$GITHUB_ENV"
           echo "ORG=$dir/organella$exe" >> "$GITHUB_ENV"
 
-      # The page is a data file inside the package, and the suite reads it out of the source
-      # tree - so a wheel built without it passes every test and still installs a CLI whose
+      # The page is built from files inside the package, and the suite reads them out of the source
+      # tree - so a wheel built without them passes every test and still installs a CLI whose
       # `view` and `page` have nothing to open.
       - name: The wheel carries the report page
         run: |
@@ -109,7 +152,8 @@ jobs:
           import glob, zipfile
           wheel = glob.glob("dist/*.whl")[0]
           inside = zipfile.ZipFile(wheel).namelist()
-          assert "organella/report/organella_report.html" in inside, inside
+          for needed in ("organella/viewer/source/index.html", "organella/viewer/source/load-order.txt", "organella/viewer/source/assets/masthead.png"):
+              assert needed in inside, (needed, inside)
           print(f"{wheel} carries the page")
           EOF
 
@@ -123,13 +167,14 @@ jobs:
         run: |
           "$PY" -m pip install --disable-pip-version-check "$(ls dist/*.whl)"
 
-      - name: A batch to measure
+      - name: A batch to measure, in 3D and in 2D
         run: |
-          "$PY" tests/synthetic.py batch
+          "$PY" tests/synthetic.py make 3d batch
+          "$PY" tests/synthetic.py make 2d batch2d
 
       - name: Survey it
         run: |
-          "$ORG" dry-run batch --object-mask pm
+          "$ORG" dry-run batch -p control -p treated --object-mask pm
 
       # dry-run's whole job is to say what is wrong with a batch, so it is run against one
       # that has something wrong with it: a structure present in three objects of four.
@@ -137,7 +182,7 @@ jobs:
         run: |
           cp -r batch partial
           rm partial/control/object_a/*nucleus*
-          "$ORG" dry-run partial --object-mask pm
+          "$ORG" dry-run partial -p control -p treated --object-mask pm
 
       # Not only on Windows, so the check is the same everywhere and does not depend on
       # which code page a runner happens to boot with. A Windows console is the reason it
@@ -148,58 +193,43 @@ jobs:
         env:
           PYTHONIOENCODING: cp1252
         run: |
-          "$ORG" dry-run partial --object-mask pm
-          "$ORG" mesh batch/control/object_a -o geometry-cp1252 --object-mask pm
+          "$ORG" dry-run partial -p control -p treated --object-mask pm
+          "$ORG" process batch -p control -p treated -o geometry-cp1252.parquet --object-mask pm --with-mesh --contact-max 0.5
 
-      # The whole pipeline: a spawned worker per object, a mesh pool inside each, kimimaro
-      # for the skeletons, and a parquet at the end.
+      # The whole pipeline: the chunked measurements, kimimaro for the skeletons, the meshes, and a
+      # parquet at the end.
       - name: Measure it
         run: |
-          "$ORG" process batch -o report.parquet \
+          "$ORG" process batch -p control -p treated -o report.parquet \
             --object-mask pm --object-noun cell \
-            --with-mesh --skeletons mito --distance-histograms
+            --with-mesh --skeletons mito --distance-histograms --polarity-spread --reach 1 --contact-max 0.5
 
-      - name: The report is a report
+      # Measured, not merely written: every number in the report is worked out again from the arrays the batch was made from, with
+      # numpy, scipy and ITK (shape, polarity, distances and their histograms, baselines, skeletons against the rods they were made
+      # around), and the geometry file of each object is opened. The 2D batch goes the same way.
+      - name: The report says what the arrays say
         run: |
-          "$PY" - <<'EOF'
-          import pathlib
-          import polars as pl
-          from organella import report_io
-
-          rows, footer = report_io.read("report.parquet")
-          objects = rows.filter(pl.col("obs_level") == 0)
-          assert objects.height == 4, f"{objects.height} object rows"
-          assert sorted(objects["object_id"]) == ["object_a", "object_b", "object_c",
-                                                  "object_d"]
-          # Measured, not merely written: a batch that read no pixels still has rows.
-          assert rows.filter(pl.col("row_type") == "instance").height > 0, "no instances"
-          assert objects["object_volume_um3"].min() > 0, "nothing was measured"
-          assert footer["organella_object_noun"] == "cell"
-
-          # The geometry goes beside the report, one file per object, and the object row is
-          # how a reader finds it - an absolute path, which is the part that differs by
-          # platform.
-          for path in objects["mesh_geometry_file"]:
-              assert pathlib.Path(path).is_file(), path
-          print(f"{rows.height} rows, {objects.height} objects, geometry for each")
-          EOF
+          "$PY" tests/synthetic.py check 3d report.parquet
+          "$ORG" process batch2d -p control -p treated -o report2d.parquet --object-mask pm --object-noun cell \
+            --with-mesh --skeletons mito --distance-histograms --polarity-spread --reach 1 --contact-max 0.5
+          "$PY" tests/synthetic.py check 2d report2d.parquet
 
       # Both rewrite the parquet where it already is. On Windows a file cannot be replaced
       # while something still holds it open, which is a failure no Linux run can produce.
       - name: Colour and describe the report in place
         run: |
           "$PY" -c "import json, pathlib; pathlib.Path('palette.json').write_text(json.dumps({'mito': '#d62728'}))"
-          "$ORG" colours report.parquet palette.json
-          "$ORG" describe report.parquet "Synthetic batch, from CI."
+          "$ORG" edit report.parquet --colours palette.json
+          "$ORG" edit report.parquet --description "Synthetic batch, from CI."
 
       # --resume reads back the per-object parts, and a finished run removes the directory
       # they were in.
       - name: Measure it again, resuming
         run: |
-          "$ORG" process batch -o resumed.parquet --object-mask pm --resume
-          "$ORG" process batch -o resumed.parquet --object-mask pm --resume
+          "$ORG" process batch -p control -p treated -o resumed.parquet --object-mask pm --reach 1 --contact-max 0.5 --resume
+          "$ORG" process batch -p control -p treated -o resumed.parquet --object-mask pm --reach 1 --contact-max 0.5 --resume
 
       - name: The installed CLI finds its page
         run: |
           "$ORG" page
-          "$PY" -c "from organella.report_page import report_page; p = report_page(); print(p); assert p.is_file()"
+          "$PY" -c "from organella.viewer.build import build; page = build(); assert page.lstrip().lower().startswith('<!doctype html'), page[:80]"

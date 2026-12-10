@@ -1,0 +1,16 @@
+{
+  "name": "organella-viewer-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "acorn": "^8.12.0",
+    "eslint-scope": "^8.0.0",
+    "globals": "^15.0.0"
+  },
+  "devDependencies": {
+    "3d-tiles-validator": "^0.6.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

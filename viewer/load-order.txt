@@ -1,0 +1,81 @@
+# The viewer is plain scripts, not modules: build.py concatenates these files, in the order listed, into one
+# <script>, so everything a file declares at top level is a global for the files after it. The order is the
+# dependency mechanism. A file may read a name from a file listed before it as soon as it runs; from a file listed
+# after it only inside a function, which runs later. Lines starting with # are comments.
+#
+# Layers, lowest first (layer-order.txt): a file reads from its own layer or one below, never above, and files never
+# read each other in a circle. tools/viewer/dependencies.mjs --check enforces all of that.
+
+# model: what the page holds and what it calls things (no page, no DOM): the report and the reader's choices (state), the names of the columns
+# (schema), asking for its objects and structures (queries), the object noun and the unit (words), what each column is called on screen (labels)
+model/state
+model/schema
+model/queries
+model/words
+model/labels
+
+# analysis: what is computed from the model: which columns to ask about, how big an object is, which objects a filter leaves,
+# contact groups, the table of objects, statistics
+analysis/columns
+analysis/extent
+analysis/scope
+analysis/contacts
+analysis/stats/chance
+analysis/stats/histograms
+analysis/stats/polarity
+analysis/stats/significance
+analysis/stats/trend
+analysis/stats/summaries
+analysis/cells
+
+# io: reading the report and its geometry (DuckDB, SQL, mesh archives), and turning what was read into the report
+io/report-rows
+io/pinned
+io/duckdb
+io/geometry-files
+io/tiles3tz
+
+# ui, the part every later ui file reads: text, colour, theme, navigation
+ui/text
+ui/colour
+ui/theme
+ui/navigation
+ui/registry
+
+# ui/viewer3d: the stage, the meshes, and the viewer docked beside the charts
+ui/viewer3d/scene-state
+ui/viewer3d/instances
+ui/viewer3d/scene-controls
+ui/viewer3d/stage
+ui/viewer3d/surfaces
+ui/viewer3d/tiles
+ui/viewer3d/polarity-overlay
+ui/viewer3d/specs
+ui/viewer3d/scene-data
+ui/viewer3d/scene-paint
+ui/viewer3d/chart-marks
+ui/viewer3d/explain-panel
+ui/viewer3d/dock
+ui/viewer3d/pin
+
+# ui/charts: panels every section draws with
+ui/charts/pairs
+ui/charts/populations
+ui/charts/significance-marks
+
+# ui/sections: one file per section of the page (the 3D section registers itself from viewer3d/dock), and the panels only one section draws (connected: structures, glance: overview)
+ui/sections/overview
+ui/sections/connected
+ui/sections/contacts
+ui/sections/failed
+ui/sections/file-table
+ui/sections/glance
+ui/sections/polarity
+ui/sections/structures
+
+# ui/app: loading a file, filters, laying the page out; the last file starts the page
+ui/app/boot
+ui/app/file-loading
+ui/app/filters
+ui/app/url-state
+ui/app/layout

@@ -2,7 +2,7 @@
 name = "organella"
 # Read from organella.__version__ by hatchling (see [tool.hatch.version])
 dynamic = ["version"]
-description ="Spatial analysis of segmented objects: measure a batch of them, and read the result in one standalone page"
+description = "Spatial analysis of segmented objects: measure a batch of them, and read the result in one standalone page"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -27,18 +27,21 @@ classifiers = [
 
 dependencies = [
     "click>=8.1",
-    "numpy>=2.0.0",
-    "pyarrow",
-    "polars>=1.0.0",
-    "scipy>=1.13.0",
-    "scikit-image>=0.23.0",
-    "SimpleITK>=2.3",
+    "dask[array]>=2025.1",
+    "zarr[remote]>=3",
+    "tensorstore",
     "tifffile>=2024.5.0",
     "imagecodecs",
     "edt>=2.4.0",
-    "fast-simplification>=0.1.6",
     "kimimaro>=4.0.0",
-    "psutil",
+    "fast-simplification>=0.1.6",
+    "DracoPy>=2.0",
+    "scikit-image>=0.23.0",
+    "SimpleITK>=2.3",
+    "polars>=1.0.0",
+    "pyarrow",
+    "numpy>=2.0.0",
+    "scipy>=1.13.0",
 ]
 
 [project.urls]
@@ -47,18 +50,21 @@ Repository = "https://github.com/ida-mdc/organella"
 Issues = "https://github.com/ida-mdc/organella/issues"
 
 [project.optional-dependencies]
-remote = [
-    "zarr>=2.16,<3",
-    "s3fs>=2023.6.0",
-]
-
+# Reading S3 stores is part of the install now; the extra stays so `pip install "organella[remote]"` still works.
+remote = []
+# Running a measurement on a dask.distributed cluster (organella process --scheduler), for a cell too big for one node.
+distributed = ["distributed>=2025.1"]
 test = [
     "pytest>=8.3.5",
-    "duckdb>=1.0",
+    "mypy",
+    # tests/run/test_distributed.py and tests/cli/test_commands.py import it.
+    "distributed>=2025.1",
+    # A test that hangs fails with every thread's stack instead of holding a CI job until its time limit.
+    "pytest-timeout>=2.3",
 ]
 
 [project.scripts]
-organella = "organella.cli:cli"
+organella = "organella.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -72,7 +78,30 @@ path = "src/organella/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/organella"]
+exclude = ["node_modules"]
+
+# The page is built from the viewer folder at the repository root; the wheel carries its sources beside build.py.
+[tool.hatch.build.targets.wheel.force-include]
+"viewer/src" = "organella/viewer/source/src"
+"viewer/styles" = "organella/viewer/source/styles"
+"viewer/assets" = "organella/viewer/source/assets"
+"viewer/index.html" = "organella/viewer/source/index.html"
+"viewer/load-order.txt" = "organella/viewer/source/load-order.txt"
+"viewer/layer-order.txt" = "organella/viewer/source/layer-order.txt"
+"viewer/cdn-pins.json" = "organella/viewer/source/cdn-pins.json"
+
+# hatch reads only the root .gitignore, so the sdist lists what goes in; node_modules lives in a nested one
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "viewer", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
+exclude = ["node_modules"]
+
+[tool.mypy]
+files = ["src"]
+ignore_missing_imports = true    # several dependencies ship no types
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+# The viewer and CLI tests, 70 of them, take four minutes together, so one that takes five is stuck. "thread" prints the stacks of all threads first.
+timeout = 300
+timeout_method = "thread"
