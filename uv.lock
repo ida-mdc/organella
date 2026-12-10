@@ -1718,6 +1718,7 @@ distributed = [
     { name = "distributed" },
 ]
 test = [
+    { name = "distributed" },
     { name = "mypy" },
     { name = "pytest" },
 ]
@@ -1727,6 +1728,7 @@ requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "dask", extras = ["array"], specifier = ">=2025.1" },
     { name = "distributed", marker = "extra == 'distributed'", specifier = ">=2025.1" },
+    { name = "distributed", marker = "extra == 'test'", specifier = ">=2025.1" },
     { name = "dracopy", specifier = ">=2.0" },
     { name = "edt", specifier = ">=2.4.0" },
     { name = "fast-simplification", specifier = ">=0.1.6" },
