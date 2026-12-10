@@ -105,7 +105,7 @@ What each column means for a reader is in `report/column_descriptions.py`; `docs
    follow that order.
 3. Describe each column in `report/column_descriptions.py`: a test fails for a column without a description.
 4. If it takes an option, add a field to `Settings`, a click option in `cli/options.py` and its line in `settings_from()` there
-   (every field is mapped by hand), and the option to `tests/data/cli_options.json`, which pins the option list. The report page lists every numeric instance column by itself.
+   (every field is mapped by hand), and the option to `tests/cli/cli_options.json`, which pins the option list. The report page lists every numeric instance column by itself.
 5. Test it on a tiny array with a known answer, in `tests/plugins/metrics/`.
 6. Add the option to `docs/parameters.md`; `tests/cli/test_docs.py` fails without it.
 
@@ -136,12 +136,11 @@ Then `organella process cells/ -o report.parquet --object-mask cell` and `organe
 | `cli/` | The commands and their errors, the options parsed into `Settings`, and `test_docs.py`: every option and command is in the docs and every command has a first line that fits `--help` |
 | `viewer/` | The page builds, its files respect their layers, a report draws in headless Chrome; the server answers byte ranges |
 | `test_layers.py` | The import rule above |
-| `test_end_to_end.py` | The command line on a synthetic 2D and 3D batch (`tests/synthetic.py`): every number in the report against the arrays |
-| `test_real_data.py` | A crop of the public platelet data against stored reports (`tests/data/README.md`); `real_compare.py` holds the comparison |
+| `test_end_to_end.py` | The command line on a synthetic 2D and 3D batch (`tests/synthetic.py`): every number in the report worked out again from the arrays, and every column of the report is one of them; the thread count changes nothing |
 
 `conftest.py` makes one small object folder, the report measured from it, and the two synthetic reports.
 
-`tests/synthetic.py` makes the synthetic batches (`make`) and checks a report against them (`check`).
+`tests/synthetic.py` makes the synthetic batches (`make`) and checks a report against them (`check`): the sizes, centroids, distances and contacts from numpy and scipy, the surface areas and perimeters from ITK, the shape, polarity, depth, histograms and baselines from their definitions in `docs/metrics.md`, and the skeletons against the skeleton drawn beside the report and the path each rod was made around. `check` says which columns it compared, and a test fails for a column it did not.
 CI's install job runs it on the installed wheel. The Pages workflow publishes both reports with their geometry as
 `examples/synthetic-3d.parquet` and `examples/synthetic-2d.parquet` (the published copies, not the folder of that name).
 
