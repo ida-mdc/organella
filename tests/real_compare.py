@@ -53,7 +53,10 @@ def _same(want: pl.Series, got: pl.Series, where: str) -> list[str]:
         return [f"{where}: type {want.dtype} -> {got.dtype}"]
     if want.dtype.is_numeric():
         a, b = want.cast(pl.Float64).to_numpy(), got.cast(pl.Float64).to_numpy()
-        bad = ~np.isclose(a, b, rtol=1e-6, atol=1e-9, equal_nan=True)
+        # The multires payload is JSON text of a dozen full-precision floats, so a last digit that rounds differently on another CPU or numpy
+        # build prints one character more or less: its length may differ by a byte per number, not by more.
+        atol = 12 if where.endswith(".multires_bytes") else 1e-9
+        bad = ~np.isclose(a, b, rtol=1e-6, atol=atol, equal_nan=True)
         return [f"{where}: {int(bad.sum())} numbers differ, first {a[bad][:3]} -> {b[bad][:3]}"] if bad.any() else []
     problems = []
     for i, (x, y) in enumerate(zip(want.to_list(), got.to_list())):
