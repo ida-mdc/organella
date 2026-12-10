@@ -1,5 +1,7 @@
 import json
 
+import dask
+
 import numpy as np
 import pytest
 import zarr
@@ -70,7 +72,11 @@ def test_cells_go_to_the_cluster_as_tasks_or_as_graphs_by_what_a_worker_can_hold
     options = ["--with-mesh", "--object-noun", "cell", "--chunk-edge", "12", "--reach", "0.05", "--contact-max", "0.5"]
     threads = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "threads.parquet"), "--mesh-dir", str(tmp_path / "m1"), *options, "--cells", "1"])
     assert threads.exit_code == 0, threads.output
-    with LocalCluster(n_workers=workers, threads_per_worker=1, memory_limit=memory, dashboard_address=None) as cluster, Client(cluster), caplog.at_level(logging.INFO, logger="organella.run.process"):
+    # The limit is only a number for the run to read (what a worker can hold). A worker process of numpy, scipy and pyarrow is itself a few
+    # hundred MB, so with the limit this small dask would pause it at 80% before it took a task, and the run would wait for it for ever.
+    no_pausing = {"distributed.worker.memory.pause": False, "distributed.worker.memory.terminate": False,
+                  "distributed.worker.memory.target": False, "distributed.worker.memory.spill": False}
+    with dask.config.set(no_pausing), LocalCluster(n_workers=workers, threads_per_worker=1, memory_limit=memory, dashboard_address=None) as cluster, Client(cluster), caplog.at_level(logging.INFO, logger="organella.run.process"):
         run = CliRunner().invoke(main, ["process", str(first.parent.parent), "-o", str(tmp_path / "cluster.parquet"), "--mesh-dir", str(tmp_path / "m2"),
                                         "--scheduler", cluster.scheduler_address, *options])
     assert run.exit_code == 0, run.output
