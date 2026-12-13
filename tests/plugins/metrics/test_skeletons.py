@@ -112,3 +112,15 @@ def test_a_ring_next_to_a_cross_in_one_label_keeps_its_own_branch():
     degree = np.array([len(a) for a in adjacent])
     segments = _branch_segments(adjacent, degree)
     assert len(segments) == 4 + 1
+
+
+def test_tracing_one_instance_leaves_the_instances_beside_it_alone():
+    from organella.plugins.metrics.skeletons import _trace_volume
+    window = np.zeros((16, 16, 60), np.uint16)
+    window[tube(window.shape, [(4, 4, 6), (4, 4, 53)], 3.5)] = 1
+    window[tube(window.shape, [(12, 12, 6), (12, 12, 53)], 3.5)] = 2
+    window = np.asfortranarray(window)           # a chunk in this order is traced as it is, not copied
+    before = window.copy()
+    skeleton = _trace_volume(window, 1, np.zeros(3), VOXEL, SkeletonParams())
+    assert skeleton is not None and len(skeleton.vertices) > 2
+    assert np.array_equal(window, before)         # label 2 is still there for its own trace

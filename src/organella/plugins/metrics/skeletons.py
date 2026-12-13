@@ -243,14 +243,13 @@ def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge
                   params: SkeletonParams):
     """One instance's centre line, in the volume's frame. The window is grown by a voxel wherever the volume has one
     to spare, so only an instance that really reaches the volume's face is anchored there."""
-    crop = np.asfortranarray(window)
-    if crop.dtype.kind not in "iu":     # labels stored as floats (a TIFF written that way): kimimaro takes integer ids only
-        crop = crop.astype(np.uint32)
-    crop[crop != label] = 0  # the box holds whatever else passes through it, and kimimaro traces every id
+    # A fresh mask of this one label: the box holds whatever else passes through it, kimimaro traces every id, and the
+    # window may be a view of a chunk shared with other instances, which must not be written to.
+    crop = np.asfortranarray(window == label, dtype=np.uint8)
     skeleton = kimimaro.skeletonize(
         crop, teasar_params=_teasar(params, voxel_edge), anisotropy=voxel_edge, dust_threshold=DUST_VOXELS,
         fix_branching=True, fix_borders=True, progress=False, parallel=1, in_place=True,
-    ).get(label)
+    ).get(1)
     if skeleton is None:
         return None
     # Into the volume's frame in voxels first: a vertex is a voxel centre, so the micrometres that come back are the
