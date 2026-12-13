@@ -196,7 +196,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'Label id of this instance within its structure.'
         ),
         'instance_length': (
-            "Total length of this instance's curve skeleton in µm - the length along it, not end to end."
+            "Total length of this instance's curve skeleton in µm - the length along it, not end to end, on the line with the voxel staircase smoothed out."
         ),
         'instance_perimeter': (
             "Perimeter of this instance in µm, by ITK's Crofton estimator: right on a smooth outline, and short on a "

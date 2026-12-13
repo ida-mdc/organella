@@ -259,6 +259,16 @@ def _histogram_within_rounding(got: np.ndarray, values: np.ndarray, upper: float
         f"{what}: histogram {got.tolist()}, which the arrays put between {np.diff(fewest, prepend=0).tolist()} and {np.diff(most, prepend=0).tolist()}"
 
 
+def _smooth_arc(points: np.ndarray) -> float:
+    """Length of a chain after the voxel staircase is taken out (docs/metrics.md): two passes of a moving average over the two vertices on
+    each side (fewer at the ends), the ends fixed."""
+    p = points.astype(np.float64)
+    for _ in range(2):
+        if len(p) > 2:
+            p = np.array([p[0], *(p[max(0, i - 2):i + 3].mean(axis=0) for i in range(1, len(p) - 1)), p[-1]])
+    return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+
+
 def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     """What the drawn skeleton is, read from its segments: its vertices (µm, array order), cable length, branches (chains between
     tips and junctions), tips, and the tortuosity it has before any smoothing (arc over chord of each chain, weighted by arc)."""
@@ -281,6 +291,7 @@ def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     arcs = np.array([np.linalg.norm(np.diff(vertices[list(c)], axis=0), axis=1).sum() for c in chains])
     chords = np.array([np.linalg.norm(vertices[c[-1]] - vertices[c[0]]) for c in chains])
     return {"vertices": vertices, "length": float(np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1).sum()),
+            "smooth_length": sum(_smooth_arc(vertices[list(c)]) for c in chains),
             "branches": len(chains), "tips": vertices[degree == 1],
             "tortuosity": float((arcs * arcs / np.maximum(chords, 1e-12)).sum() / arcs.sum()) if len(chains) else float("nan")}
 
@@ -420,8 +431,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             drawn = _skeleton_facts(blob, ndim)
             tips_of[label] = drawn["tips"]
             assert row["instance_branches"] == drawn["branches"], f"{at} {label}: {row['instance_branches']} branches in the report, {drawn['branches']} drawn"
-            assert abs(row["instance_length"] - drawn["length"]) <= 2e-3 + 1e-3 * drawn["length"], \
-                f"{at} {label}: length {row['instance_length']} in the report, {drawn['length']} drawn"
+            assert abs(row["instance_length"] - drawn["smooth_length"]) <= 2e-3 + 1e-3 * drawn["smooth_length"], \
+                f"{at} {label}: length {row['instance_length']} in the report, {drawn['smooth_length']} along the drawn skeleton once smoothed"
+            assert row["instance_length"] <= drawn["length"] * (1 + 1e-6), f"{at} {label}: smoothed length above the raw path"
             assert 1 - 1e-6 <= row["instance_tortuosity"] <= drawn["tortuosity"] + 1e-6, \
                 f"{at} {label}: tortuosity {row['instance_tortuosity']}, between 1 and {drawn['tortuosity']} (the drawn skeleton's, unsmoothed)"
             if structure == "mito":
@@ -431,7 +443,7 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                 chord = np.linalg.norm((points[-1] - points[0]) * voxel)
                 assert row["instance_length"] > 0, f"{at} {label}: no skeleton length"
                 if painted >= 0.97 * untouched:
-                    assert 0.85 * path <= row["instance_length"] <= 1.3 * (path + 2 * radius * voxel.max()), \
+                    assert 0.78 * path <= row["instance_length"] <= 1.3 * (path + 2 * radius * voxel.max()), \
                         f"{at} {label}: skeleton {row['instance_length']:.3f} for a rod made around a path of {path:.3f}"
                     assert row["instance_branches"] == 1, f"{at} {label}: {row['instance_branches']} branches in a bent rod"
                     assert 0.8 * path / chord <= row["instance_tortuosity"] <= 1.1 * path / chord, \

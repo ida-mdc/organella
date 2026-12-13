@@ -203,7 +203,9 @@ def _smoothed(points: np.ndarray, window: int = 2, passes: int = 2) -> np.ndarra
 def graph_metrics(skeleton) -> tuple[float, float, float]:
     """``(branches, cable length in µm, tortuosity)`` of a skeleton.
 
-    Branches are chains between tips and junctions. Tortuosity is the length-weighted mean of arc over chord per branch (1 is straight).
+    Branches are chains between tips and junctions. The cable length is the sum of their smoothed arcs, so that it follows the same
+    path the tortuosity does: the raw voxel-to-voxel path is a staircase about 10% longer than the line it follows. Tortuosity is the
+    length-weighted mean of arc over chord per branch (1 is straight).
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
         return 0, 0.0, np.nan
@@ -214,15 +216,16 @@ def graph_metrics(skeleton) -> tuple[float, float, float]:
         adjacent[int(a)].append(int(b))
         adjacent[int(b)].append(int(a))
     segments = _branch_segments(adjacent, degree)
-    total_arc = weighted = 0.0
+    total_arc = weighted = length = 0.0
     for path in segments:
         points = _smoothed(vertices[path])
         arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
+        length += arc      # a closed loop has no chord but has a length
         chord = float(np.linalg.norm(points[-1] - points[0]))
         if arc > 0 and chord > 0:
             weighted += arc * (arc / chord)
             total_arc += arc
-    return len(segments), float(skeleton.cable_length()), weighted / total_arc if total_arc > 0 else np.nan
+    return len(segments), length, weighted / total_arc if total_arc > 0 else np.nan
 
 
 def tips_phys(skeleton) -> np.ndarray:
