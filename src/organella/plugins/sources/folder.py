@@ -65,6 +65,11 @@ def object_files(folder: Path) -> ObjectFiles:
     return ObjectFiles(plain[0] if plain else None, found)
 
 
+def _group_label(group: str) -> str:
+    """A group path as one name: ``a/b`` is ``a-b``."""
+    return re.sub(r"[/\\]+", "-", group.strip("/\\"))
+
+
 def object_folders(root: Path, groups: Sequence[str]) -> Iterator[tuple[Path, str | None]]:
     """Object folders under ``root``, with the group each was found in."""
     if groups:
@@ -125,7 +130,7 @@ class FolderSource:
             # The folder name is the id, so two groups that both hold a `cell1` would write one report row, one parts file
             # and one geometry folder. With groups (-p) every id therefore starts with its group: `control-cell1`.
             # A group that is a nested path (a/b) gives one id, not a folder inside the geometry and parts folders.
-            sample_id = f"{re.sub(r'[/\\\\]+', '-', group.strip('/\\\\'))}-{folder.name}" if group else folder.name
+            sample_id = f"{_group_label(group)}-{folder.name}" if group else folder.name
             yield SampleRef(sample_id, partial(self._open, folder, group, sample_id), self._signature(folder, group))
 
     def _signature(self, folder: Path, group: str | None) -> str:
