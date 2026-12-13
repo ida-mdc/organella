@@ -307,6 +307,22 @@ def test_labels_below_min_voxels_are_background():
     assert kept(0) == [1, 2, 3] and kept(1) == [1, 2, 3] and kept(2) == [2, 3] and kept(4) == [2] and kept(9) == []
 
 
+def test_labels_below_min_volume_are_background_whatever_the_voxel_size():
+    labels = np.zeros((8, 8, 8), np.uint16)
+    labels[0, 0, 0] = 1            # one voxel
+    labels[3:5, 3:5, 3:5] = 2      # eight voxels
+    labels[6, 6, 5:8] = 3          # three voxels
+    def kept(voxel, minimum):
+        sample = sample_of({"m": labels}, {"m": Kind.LABEL}, (voxel,) * 3)
+        rows = measure_all(sample, Settings(min_volume=minimum), metrics(without=("distances",))).filter(pl.col("row_type") == "instance")
+        return sorted(rows["instance_label"].to_list()) if rows.height else []
+
+    # A label of n voxels is n * voxel**3 large: the same minimum keeps different labels at different voxel sizes, and the size itself is what is compared.
+    assert kept(0.5, 0) == [1, 2, 3]
+    assert kept(0.5, 0.2) == [2, 3] and kept(0.5, 0.5) == [2] and kept(0.5, 1.1) == []
+    assert kept(1.0, 3.0) == [2, 3] and kept(1.0, 3.5) == [2]
+
+
 def test_no_reach_measures_every_distance_exactly():
     s = blobs_in_a_cell()
     report = measure_all(s, Settings(chunk_edge=48, contacts=False, distance_histograms=True))

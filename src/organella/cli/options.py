@@ -110,6 +110,9 @@ measure_options = _group(
     click.option("--min-voxels", type=click.IntRange(min=0), default=Settings.min_voxels, show_default=True,
                  help="Treat labels with fewer voxels than this as background: they get no row and count for nothing, not even as a "
                       "target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label."),
+    click.option("--min-volume", type=click.FloatRange(min=0), default=Settings.min_volume, show_default=True,
+                 help="Like --min-voxels, but in the report's unit cubed (squared for 2D data), so one value means the same size at any voxel size. "
+                      "With both, a label has to pass both."),
     click.option("--no-clip", hidden=True, is_flag=True, help="Also measure what lies outside the object mask. By default everything is clipped to it."),
     click.option("--no-contacts", hidden=True, is_flag=True, help="Skip finding instances of one structure that touch each other."),
     click.option("--contact-max", type=float,
@@ -188,6 +191,7 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
         instances=not o["no_instances"] if "no_instances" in o else defaults.instances,
         contacts=not o["no_contacts"],
         min_voxels=o["min_voxels"],
+        min_volume=o["min_volume"],
         polarity_spread=o.get("polarity_spread", defaults.polarity_spread),
         distance_histograms=o.get("distance_histograms", defaults.distance_histograms),
         baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),

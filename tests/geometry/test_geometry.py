@@ -217,7 +217,7 @@ def test_every_setting_is_in_the_geometry_fingerprint_unless_listed_as_not_geome
     assert writer.NOT_GEOMETRY <= {f.name for f in dataclasses.fields(Settings)}
     sample = build_sample()
     base = writer._fingerprint(sample, Settings())
-    changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "instances": False, "multires_min_vertices": 1, "keep_skeletons": True,
+    changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "min_volume": 2.0, "instances": False, "multires_min_vertices": 1, "keep_skeletons": True,
                "contact_max": 0.9, "mesh_max_voxels": 5, "geometry_as": {"*": "mesh"}}
     for name in {f.name for f in dataclasses.fields(Settings)} - writer.NOT_GEOMETRY:
         value = changed.get(name)

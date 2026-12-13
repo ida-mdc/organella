@@ -21,6 +21,7 @@
 |  |  |
 | --- | --- |
 | `--min-voxels N` | Treat labels with fewer voxels than this as background: they get no row and count for nothing, not even as a target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label. Default 0. |
+| `--min-volume V` | Like `--min-voxels`, but a size in the report's unit cubed (squared for 2D data), so one value keeps the same labels at any voxel size. With both, a label has to pass both. Default 0. |
 | `--no-instances` | Measure whole structures only: no per-instance, distance or baseline rows. Much faster for large label images. |
 | `--skeletons NAMES` | Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for. |
 | `--distance-histograms` | For each instance and target structure, store the distribution of all its voxels' distances to that structure instead of only the nearest, to show where along an instance it is close. |
