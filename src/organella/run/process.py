@@ -6,9 +6,9 @@ import multiprocessing
 import sys
 import time
 import traceback
-from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, as_completed, wait
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 import dask
 import numpy as np
@@ -96,20 +96,27 @@ def process(
         else:
             log.info("%s: reusing the rows an earlier run measured", ref.id)
             outcomes[ref.id] = (kept, 0.0, "", "")
+
+    def keep(sample_id: str, outcome: Sequence) -> None:
+        """A cell's rows are written the moment it finishes, so a run that is killed keeps every cell done before."""
+        rows, took = outcome[0], outcome[1]
+        if parts and rows is not None and took:
+            parts.save(sample_id, fingerprints[sample_id], rows)
+
     if (cells > 1 or _cluster() is not None) and len(todo) > 1:
-        for sample_id, (*outcome, phases) in _measured_together(todo, metrics, settings, geometry, cells, memory, threads).items():
+        for sample_id, (*outcome, phases) in _measured_together(todo, metrics, settings, geometry, cells, memory, threads, keep).items():
             outcomes[sample_id] = tuple(outcome)   # type: ignore[assignment]
             add_phase_seconds(phases)
     else:
-        outcomes.update({ref.id: cell_task(ref, metrics, settings, geometry) for ref in todo})
+        for ref in todo:
+            outcomes[ref.id] = cell_task(ref, metrics, settings, geometry)
+            keep(ref.id, outcomes[ref.id])
     for ref in refs:
         rows, took, failure, trace = outcomes[ref.id]
         if rows is None:
             failures[ref.id] = failure
             tracebacks.append(trace)
             continue
-        if parts and took:
-            parts.save(ref.id, fingerprints[ref.id], rows)
         frames.extend(rows)
         seconds[ref.id] = took
     if tracebacks and failure_log is not None:
@@ -212,8 +219,9 @@ def _cluster():
 
 
 def _measured_together(refs: list[SampleRef], metrics: Sequence[Metric], settings: Settings, geometry: GeometryWriter | None,
-                       cells: int, memory: int | None, threads: int | None) -> dict[str, Remote]:
-    """Every cell as one task, ``cells`` at a time in processes here, or all at once on a cluster. Returns the outcomes by id."""
+                       cells: int, memory: int | None, threads: int | None, keep: Callable[[str, Sequence], None]) -> dict[str, Remote]:
+    """Every cell as one task, ``cells`` at a time in processes here, or all at once on a cluster. Returns the outcomes by id.
+    ``keep`` gets each cell's outcome as soon as it is in."""
     client = _cluster()
     if client is not None:
         _, worker_memory = _cluster_size(client)
@@ -227,8 +235,14 @@ def _measured_together(refs: list[SampleRef], metrics: Sequence[Metric], setting
             # Measured from threads here, each cell's graph goes to the cluster, which runs the graphs of all of them side by side.
             with ThreadPoolExecutor(max(1, min(cells, len(big))), thread_name_prefix="cell") as graphs:
                 spread = {ref.id: graphs.submit(cell_task, ref, metrics, settings, geometry) for ref in big}
-                outcomes.update({i: (*f.result(), {}) for i, f in spread.items()})   # type: ignore[misc]   # its phases are counted here already
-        outcomes.update({i: f.result() for i, f in whole.items()})
+                for i, f in spread.items():
+                    outcomes[i] = (*f.result(), {})   # type: ignore[assignment]   # its phases are counted here already
+                    keep(i, outcomes[i])
+        by_future = {future: i for i, future in whole.items()}
+        from distributed import as_completed as cluster_completed   # dask futures, not concurrent.futures
+        for future in cluster_completed(list(whole.values())):
+            outcomes[by_future[future]] = future.result()
+            keep(by_future[future], outcomes[by_future[future]])
         add_remote_cpu(_worker_cpu(client), cpu_before)
         return outcomes
     pool = ProcessPoolExecutor(cells, mp_context=multiprocessing.get_context("spawn"), initializer=_in_cell_process, initargs=(threads,))
@@ -240,10 +254,14 @@ def _measured_together(refs: list[SampleRef], metrics: Sequence[Metric], setting
             while running and (len(running) >= cells or (memory is not None and sum(w for _, w in running.values()) + wanted > memory)):
                 finished, _ = wait(running, return_when=FIRST_COMPLETED)
                 for future in finished:
-                    done[running.pop(future)[0]] = future.result()
+                    sample_id = running.pop(future)[0]
+                    done[sample_id] = future.result()
+                    keep(sample_id, done[sample_id])
             running[pool.submit(remote_cell_task, ref, metrics, settings, geometry)] = (ref.id, wanted)
-        for future, (sample_id, _) in running.items():
+        for future in as_completed(list(running)):
+            sample_id = running[future][0]
             done[sample_id] = future.result()
+            keep(sample_id, done[sample_id])
     finally:
         pool.shutdown(wait=True, cancel_futures=True)   # a run that stops does not start the cells still waiting
     return done

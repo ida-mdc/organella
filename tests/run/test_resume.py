@@ -1,4 +1,5 @@
 import dask.array as da
+import pytest
 import numpy as np
 import polars as pl
 
@@ -99,3 +100,18 @@ def test_parts_made_by_other_code_are_not_reused(tmp_path, monkeypatch):
     again = Counting()
     run(tmp_path, Source("a", "b"), again, resume=True)
     assert again.seen == ["a", "b"]
+
+
+def test_an_interrupted_run_keeps_the_cells_it_finished(tmp_path):
+    class Interrupted(Counting):
+        def measure(self, sample, settings, found):
+            if sample.id == "c":
+                raise KeyboardInterrupt      # Ctrl-C, not a failure of the sample: the run stops here
+            return super().measure(sample, settings, found)
+
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, Source("a", "b", "c"), Interrupted(), resume=False)
+    assert sorted(p.name for p in (tmp_path / "r_parts").glob("*.parquet")) == ["a.parquet", "b.parquet"]
+    again = Counting()
+    run(tmp_path, Source("a", "b", "c"), again, resume=True)
+    assert again.seen == ["c"]                                                  # only the cell the stop interrupted

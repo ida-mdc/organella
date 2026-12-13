@@ -224,3 +224,14 @@ def test_a_cell_that_fails_among_cells_measured_together_fails_alone(tmp_path, o
     rows = read_report(tmp_path / "r.parquet")[0]
     assert rows["object_id"].unique().sort().to_list() == ["cell_a", "cell_b"]            # the failed cell keeps a row, with its reason and no measurement
     assert rows.filter(pl.col("object_error").is_not_null())["object_id"].to_list() == ["cell_b"]
+
+
+def test_cells_measured_together_are_kept_as_each_one_finishes(tmp_path, object_folder):
+    batch = tmp_path / "batch"
+    for name in ("cell_a", "cell_b", "cell_c"):
+        shutil.copytree(object_folder, batch / name)
+    kept = []
+    refs = list(FolderSource(batch, object_mask="cell").samples())
+    from organella.run.process import _measured_together
+    done = _measured_together(refs, metrics(), Settings(reach=0.4), None, 2, None, 1, lambda sample_id, outcome: kept.append((sample_id, outcome[0] is not None)))
+    assert sorted(kept) == [("cell_a", True), ("cell_b", True), ("cell_c", True)] and set(done) == {"cell_a", "cell_b", "cell_c"}
