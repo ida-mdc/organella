@@ -128,6 +128,31 @@ def test_geometry_reuse_needs_same_settings(tmp_path):
         assert (after != before) == expect_new
 
 
+def test_geometry_is_not_reused_when_an_input_file_or_the_structures_changed(tmp_path):
+    class Signed(OneSample):
+        def __init__(self, sample, signature):
+            super().__init__(sample)
+            self.signature = signature
+
+        def samples(self):
+            yield SampleRef(self.sample.id, lambda: self.sample, self.signature)
+
+    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    where = tmp_path / "m" / "cell_a" / FILENAME
+
+    def remeshed(sample, signature):
+        before = where.stat().st_mtime_ns if where.exists() else 0
+        process(Signed(sample, signature), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", True))
+        return where.stat().st_mtime_ns != before
+
+    sample = build_sample()
+    assert remeshed(sample, "files-1")
+    assert not remeshed(sample, "files-1")                 # nothing changed: kept
+    assert remeshed(sample, "files-2")                     # a segmentation file of the same shape was replaced
+    extra = Structure("extra", Kind.MASK, da.from_array(np.zeros(sample.shape, np.uint8), chunks=32))
+    assert remeshed(Sample(sample.id, sample.group, sample.voxel_size, {**sample.structures, "extra": extra}, sample.object_mask), "files-2")
+
+
 def test_row_holds_its_own_surface(tmp_path):
     """Many instances of different sizes and kinds: a payload on the wrong row puts a surface far from its centroid."""
     rng = np.random.default_rng(7)

@@ -7,6 +7,7 @@ import sys
 import time
 import traceback
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, as_completed, wait
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -166,7 +167,7 @@ def _rows_of(ref: SampleRef, metrics: Sequence[Metric], settings: Settings, geom
     sample = ref.open()
     if sample.voxel_size.unit != settings.unit:
         raise ValueError(f"its voxel size is in {sample.voxel_size.unit} but the run is in {settings.unit}: pass --unit {sample.voxel_size.unit}")
-    return measure(prepared(sample, settings), metrics, settings, geometry)
+    return measure(prepared(sample, settings), metrics, settings, replace(geometry, signature=ref.signature) if geometry else None)
 
 
 def _estimate(ref: SampleRef, geometry: GeometryWriter | None) -> int:

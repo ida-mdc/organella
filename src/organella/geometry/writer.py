@@ -38,6 +38,7 @@ class GeometryWriter:
 
     folder: Path
     reuse: bool = False
+    signature: str = ""    # the sample's own files as they are now and how they are read (``SampleRef.signature``), set for each sample; part of what makes geometry reusable
 
     def reference(self, sample_id: str) -> str:
         """Where the geometry of ``sample_id`` is, as the report names it: from the folder that holds the geometry folder, so it moves with them."""
@@ -46,7 +47,7 @@ class GeometryWriter:
     def write(self, sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings) -> Path:
         """The geometry of one sample from its rows so far (entities, instances, contacts) and the metrics' products (``stats``, ``skeletons``)."""
         destination = self.folder / sample.id / FILENAME
-        fingerprint = _fingerprint(sample, settings)
+        fingerprint = _fingerprint(sample, settings, self.signature)
         if self.reuse and _usable(destination, fingerprint):
             log.info("%s: reusing the geometry already at %s", sample.id, destination)
             return destination.resolve()
@@ -96,11 +97,12 @@ class GeometryWriter:
         return rows + contact_rows(tables.get(RowType.CONTACT)), jobs
 
 
-def _fingerprint(sample: Sample, settings: Settings) -> str:
+def _fingerprint(sample: Sample, settings: Settings, signature: str = "") -> str:
     """A digest of what the geometry depends on, the code that makes it included: anything not identical means meshing again."""
     plain = {k: (sorted(v) if isinstance(v, frozenset) else v) for k, v in asdict(settings).items() if k not in NOT_GEOMETRY}
     blob = json.dumps({**plain, "fit": [fit.MAX_EDGE_VOXELS, *fit.VOLUME_RANGE], "code": code_digest(), "voxel": sample.voxel_size.size,
-                       "mask": sample.object_mask, "shape": sample.shape}, sort_keys=True, default=str).encode()
+                       "mask": sample.object_mask, "shape": sample.shape,
+                       "structures": sorted((name, s.kind.name) for name, s in sample.structures.items()), "files": signature}, sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
 
 
