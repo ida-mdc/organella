@@ -24,10 +24,10 @@ from organella.cli.group import UserError, main
 @click.option("--mask-scale", metavar="LEVEL", help="The level the cells are found at, e.g. s4. It is read whole into memory, so choose one that fits; the cells are then measured at --scale. Default: --scale.")
 @click.option("--name", "object_name", default="cell", show_default=True, help="The name of the cell mask that is written for each cell.")
 @click.option("--min-seed-um3", hidden=True, type=float, default=40.0, show_default=True, help="Blobs smaller than this, in µm³, are not taken as a cell.")
-@click.option("--max-membrane-um", hidden=True, type=float, default=0.0, show_default=True,
+@click.option("--max-membrane-um", hidden=True, type=click.FloatRange(min=0), default=0.0, show_default=True,
               help="Voxels farther than this from any membrane, in µm, are left out of a cell. Off by default because it cuts into the middle of a cell the volume cuts off.")
 @click.option("--prefix", default="cell", show_default=True, help="The cell folders are named <prefix>_01, <prefix>_02, and so on.")
-@click.option("--wall-voxels", hidden=True, type=int, default=3, show_default=True, help="How much the membrane is thickened before cells are separated, in voxels at --mask-scale, so that gaps in it do not let cells run together.")
+@click.option("--wall-voxels", hidden=True, type=click.IntRange(min=0), default=3, show_default=True, help="How much the membrane is thickened before cells are separated, in voxels at --mask-scale, so that gaps in it do not let cells run together.")
 @click.option("--drop-edge", hidden=True, is_flag=True, help="Leave out cells that touch the edge of the volume. By default they are kept and marked in their manifest.")
 def cells_command(store, out_dir, source, entities, instances, mask_names, membrane, seed, outside, scale, mask_scale, object_name,
                   min_seed_um3, max_membrane_um, prefix, wall_voxels, drop_edge) -> None:

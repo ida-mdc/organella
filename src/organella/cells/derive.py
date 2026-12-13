@@ -20,6 +20,10 @@ from scipy import ndimage as ndi
 from skimage.segmentation import watershed
 
 
+def _dilated(mask: np.ndarray, structure: np.ndarray, voxels: int) -> np.ndarray:
+    """``mask`` grown by ``voxels``. scipy reads 0 iterations as "until nothing changes", which fills the volume; here 0 is no growth."""
+    return ndi.binary_dilation(mask, structure=structure, iterations=voxels) if voxels > 0 else mask
+
 def derive_cell_labels(membrane: np.ndarray, outside: np.ndarray | None, seed: np.ndarray, voxel_edge: Sequence[float], *,
                        min_seed_um3: float = 40.0, wall_voxels: int = 3, max_membrane_um: float | None = None) -> np.ndarray:
     """One id per cell, 0 elsewhere, from the cell with the largest nucleus down.
@@ -39,10 +43,10 @@ def derive_cell_labels(membrane: np.ndarray, outside: np.ndarray | None, seed: n
         return np.zeros(membrane.shape, np.uint16)
 
     structure = ndi.generate_binary_structure(membrane.ndim, membrane.ndim)
-    walls = ndi.binary_dilation(membrane, structure=structure, iterations=wall_voxels) | outside_mask
+    walls = _dilated(membrane, structure, wall_voxels) | outside_mask
     free_labels, _ = ndi.label(~walls)
     reached = np.isin(free_labels, np.unique(free_labels[np.isin(seed_labels, wanted) & (free_labels > 0)]))
-    cell = ndi.binary_dilation(reached, structure=structure, iterations=wall_voxels) & ~outside_mask   # the band the walls took off
+    cell = _dilated(reached, structure, wall_voxels) & ~outside_mask   # the band the walls took off
     cell |= membrane & ndi.binary_dilation(cell, structure=structure)   # the membrane is the cell's own surface
     del walls, free_labels, reached
 

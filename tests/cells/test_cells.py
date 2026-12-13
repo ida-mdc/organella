@@ -100,3 +100,14 @@ def test_cut_cells_without_a_source_array(tmp_path):
     cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec)
     manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
     assert [c.number for c in cells] == [1, 2] and "source" not in manifest
+
+
+def test_no_wall_thickening_still_finds_the_cells():
+    membrane, nuclei = two_touching_cells()
+    labels = derive_cell_labels(membrane, None, nuclei, (0.1,) * 3, min_seed_um3=0.1, wall_voxels=0)
+    assert sorted(np.unique(labels)) == [0, 1, 2] and (labels > 0).sum() < labels.size      # scipy's 0 iterations would have walled the volume
+
+
+def test_negative_wall_voxels_are_refused(tmp_path):
+    result = CliRunner().invoke(main, ["cells", "s.n5", str(tmp_path), "--entity", "a=b", "--membrane", "m", "--seed", "n", "--scale", "s0", "--wall-voxels", "-1"])
+    assert result.exit_code == 2 and "wall-voxels" in result.output
