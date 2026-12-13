@@ -136,6 +136,7 @@ function adapt(rows) {
       gap: r.contact_gap
     };
   });
+  report.whole = { instances: report.instances, ents: report.ents, contacts: report.contacts };
 }
 
 /** An instance row with its `instance_*` columns read as the metric, the names of those that have a value added to `columns`. */

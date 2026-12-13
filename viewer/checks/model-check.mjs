@@ -124,6 +124,27 @@ for (const good of ['um', 'nm', 'µm', 'Å', 'pixel']) {
 }
 if (run(`(settleNoun('tomogram/tomograms', true), report.noun)`).many !== 'tomograms') failures.push('settleNoun refuses an irregular plural');
 
+// The smallest instance shown: instances under it, their pairs, and their share of a structure's count and total go; a size the report lacks stays.
+const sized = run(`(function() {
+  report.planar = false; report.cols = ['volume'];
+  var inst = function(label, volume) { return { object_id: 'a', entity_name: 'mito', label_id: label, volume: volume }; };
+  report.whole = {
+    instances: [inst(1, 0.5), inst(2, 2), inst(3, 5), { object_id: 'a', entity_name: 'mito', label_id: 4 }],
+    ents: [{ object_id: 'a', entity_name: 'mito', entity_kind: 'label', instance_count: 4, total_volume: 7.5 },
+           { object_id: 'a', entity_name: 'cell', entity_kind: 'mask', total_volume: 100 }],
+    contacts: [{ object_id: 'a', entity_name: 'mito', label_a: 1, label_b: 2 }, { object_id: 'a', entity_name: 'mito', label_a: 2, label_b: 3 }]
+  };
+  view.minSize = 1; applyMinSize();
+  var shown = { labels: report.instances.map(function(r){ return r.label_id; }), pairs: report.contacts.length,
+                count: report.ents[0].instance_count, total: report.ents[0].total_volume, mask: report.ents[1].total_volume, sizes: hasInstanceSizes() };
+  view.minSize = 0; applyMinSize();
+  shown.back = [report.instances.length, report.ents[0].instance_count, report.contacts.length];
+  return shown;
+})()`);
+if (JSON.stringify(sized.labels) !== '[2,3,4]') failures.push('smallest instance keeps ' + JSON.stringify(sized.labels));
+if (sized.pairs !== 1 || sized.count !== 3 || sized.total !== 7 || sized.mask !== 100 || !sized.sizes) failures.push('smallest instance: ' + JSON.stringify(sized));
+if (JSON.stringify(sized.back) !== '[4,4,2]') failures.push('no smallest instance does not restore everything: ' + JSON.stringify(sized.back));
+
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);

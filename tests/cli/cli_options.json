@@ -22,6 +22,7 @@
     "--mesh-step-size",
     "--mesh-target-reduction",
     "--mesh-workers",
+    "--min-volume",
     "--min-voxels",
     "--multires-fragment-vertices",
     "--multires-min-vertices",

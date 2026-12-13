@@ -14,6 +14,7 @@ var report = {
   columnHelp: {},
   givenNoun: null,   // what the run called an object, applied once the rows say whether a mask bounds it
   unit: 'um',        // what every length in the report is in, from the footer; areas are its square, volumes its cube
+  whole: null,       // everything the report holds, before the smallest-instance filter (view.minSize) leaves out instances of `instances`, `ents` and `contacts`
   reach: null,     // how far a distance is exact, from the footer; null if the report does not say
   // Rows that name no structure. They are counted and shown.
   dropped: 0,
@@ -33,6 +34,8 @@ var report = {
 var view = {
   // One facet value to narrow to: a group or an object, depending on groupBy. Empty means all.
   only: '',
+  // The smallest instance shown, in the report's unit cubed (squared in a plane); 0 shows all.
+  minSize: 0,
   // Set in initFilters: by group where there is more than one, else by object.
   groupBy: 'object',     // 'group', 'object' (one facet per object) or 'all' (everything pooled)
   // How a population is drawn: 'distribution' (a box per facet) or 'histogram' (a binned shape per facet on a shared grid).

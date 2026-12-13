@@ -63,6 +63,12 @@
       <span class="small" style="color:var(--ink-3);white-space:nowrap">Showing</span>
       <select id="flt-only" class="form-select form-select-sm" style="width:auto"></select>
     </div>
+    <!-- Leaves out the instances below this size, as --min-volume does in a run. -->
+    <div id="flt-min-size-wrap" class="align-items-center" style="display:none;gap:.35rem">
+      <span class="small" style="color:var(--ink-3);white-space:nowrap">Smallest instance</span>
+      <input id="flt-min-size" type="number" min="0" step="any" placeholder="all" class="form-control form-control-sm" style="width:5.5rem">
+      <span id="flt-min-size-unit" class="small" style="color:var(--ink-3)"></span>
+    </div>
     <div class="d-flex align-items-center" style="gap:.35rem">
       <span class="small" style="color:var(--ink-3);white-space:nowrap">Show as</span>
       <select id="plot-style" class="form-select form-select-sm" style="width:auto">

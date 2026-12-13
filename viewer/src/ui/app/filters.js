@@ -73,6 +73,16 @@ function initFilters() {
     sayWhatIsTested();
     renderAllWithNotice('Regrouping the charts…');
   };
+  var smallest = document.getElementById('flt-min-size');
+  document.getElementById('flt-min-size-wrap').style.display = hasInstanceSizes() ? 'flex' : 'none';
+  document.getElementById('flt-min-size-unit').textContent = extentTerms().unit;
+  smallest.value = view.minSize || '';
+  smallest.onchange = function(){
+    view.minSize = Math.max(0, parseFloat(this.value) || 0);
+    this.value = view.minSize || '';
+    applyMinSize();
+    renderAllWithNotice(view.minSize ? 'Leaving out the smallest instances…' : 'Showing every instance…');
+  };
   var style = document.getElementById('plot-style');
   style.value = view.plotStyle;
   style.onchange = function(){

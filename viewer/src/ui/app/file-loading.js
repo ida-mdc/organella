@@ -82,7 +82,7 @@ function resetLoadState() {
   pinSpec(null);
   urlSceneReset();
   scene.state.objectId = null;
-  view.only = ''; view.statsEntity = null;
+  view.only = ''; view.minSize = 0; view.statsEntity = null;
   view.polarRef = null; view.polarFold = null; view.polarHidden = {};
 }
 

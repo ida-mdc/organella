@@ -2,7 +2,7 @@
 //   group (group plots by), only, plot, significance=0, structure (on the Structures page),
 //   cell, colour, metric, show (drawn structures), explode, gap (structure:µm, connected or not), focus (structure:label), chart (the chart shown in 3D) and chartAt.
 
-var URL_KEYS = ['group', 'only', 'plot', 'significance', 'structure', 'cell', 'colour', 'metric', 'show', 'explode', 'gap', 'focus', 'chart', 'chartAt'];
+var URL_KEYS = ['group', 'only', 'minsize', 'plot', 'significance', 'structure', 'cell', 'colour', 'metric', 'show', 'explode', 'gap', 'focus', 'chart', 'chartAt'];
 var urlWrite = 0;
 var urlSceneDone = false;
 // The address as the report was opened with it: the viewer's part is applied once its geometry has arrived, and the address is rewritten before that.
@@ -17,6 +17,7 @@ function writeUrlState() {
   var set = function(k, v){ if (v !== null && v !== undefined && v !== '') p.set(k, String(v)); };
   if (view.groupBy !== defaultGroupBy()) set('group', view.groupBy);
   set('only', view.only);
+  if (view.minSize > 0) set('minsize', view.minSize);
   if (view.plotStyle !== 'distribution') set('plot', view.plotStyle);
   if (!view.significance) set('significance', 0);
   set('structure', view.statsEntity);
@@ -51,6 +52,8 @@ function applyUrlView() {
     groupBy.value = by;
   }
   view.only = p.get('only') || '';
+  var smallest = parseFloat(p.get('minsize'));
+  if (hasInstanceSizes() && smallest > 0) { view.minSize = smallest; applyMinSize(); document.getElementById('flt-min-size').value = smallest; }
   fillFacetFilter();
   var style = p.get('plot');
   if (style === 'histogram' || style === 'distribution') { view.plotStyle = style; document.getElementById('plot-style').value = style; }
