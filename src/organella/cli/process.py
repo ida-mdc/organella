@@ -122,9 +122,11 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
     """
     started = time.time()
     with_mesh = with_mesh or geometry_only
+    if options["no_instances"] or (geometry_only and contact_max_given(options) is None):
+        options = {**options, "no_contacts": True}   # contacts are pairs of instances; a geometry-only run has no gap to count unless it is given
     check_structures(input, options["groups"], skeletons=options["skeletons"], baseline_exclude=options["baseline_exclude"])
     samples = source_from(input, options)
-    if contact_max_given(options) is None and not (options["no_contacts"] or geometry_only) and input.is_dir() and any(
+    if contact_max_given(options) is None and not options["no_contacts"] and input.is_dir() and any(
             e.names(Kind.LABEL) for e in survey(input, options["groups"])):
         raise click.UsageError("--contact-max is required for labelled structures: the largest gap between two instances of one structure that still counts as touching, "
                                "in the unit of the report (the one --voxel-size is given in, or --unit). --no-contacts skips contacts.")

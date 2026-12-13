@@ -31,7 +31,7 @@ class Contacts:
     ROWS = (RowType.OBJECT, RowType.CONTACT)
 
     def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
-        if not settings.contacts:
+        if not settings.contacts or not settings.instances:
             return Result()
         if settings.contact_max is None and sample.labelled():
             raise ValueError(f"{sample.id}: has labelled structures ({', '.join(s.name for s in sample.labelled())}), so --contact-max is required: "

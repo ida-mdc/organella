@@ -53,6 +53,11 @@ def check_groups(root: Path, groups: tuple[str, ...]) -> None:
             raise UserError(f"No folder '{group}' under {root}" + (f" (found: {', '.join(found)})." if found else "."))
 
 
+def _group_paths(_ctx, _param, value: tuple[str, ...]) -> tuple[str, ...]:
+    """``-p control/`` is the group ``control``: a trailing separator would end up in every object id."""
+    return tuple(stripped for stripped in (v.rstrip("/\\") for v in value) if stripped)
+
+
 def _geometry_as(_ctx, _param, value: str) -> dict[str, str]:
     try:
         return parse_geometry_as(value)
@@ -83,7 +88,7 @@ def _group(*options: Callable) -> Callable:
 
 
 source_options = _group(
-    click.option("-p", "--paths", "groups", multiple=True, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
+    click.option("-p", "--paths", "groups", multiple=True, callback=_group_paths, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
     click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre."),
     click.option("--voxel-size", callback=parse_voxel_size, help="Voxel size (Z,Y,X, or Y,X for a plane), in --unit, for images that do not store it. The files' own value is used when left out."),
     click.option("--unit", help="What --voxel-size is measured in, as plain text: um (the default), nm, mm. The whole report is in it: lengths, areas as its square, volumes as its cube. A size read from image files is always um; a manifest or store may declare another."),

@@ -124,7 +124,8 @@ class FolderSource:
         for folder, group in object_folders(self.root, self.groups):
             # The folder name is the id, so two groups that both hold a `cell1` would write one report row, one parts file
             # and one geometry folder. With groups (-p) every id therefore starts with its group: `control-cell1`.
-            sample_id = f"{group}-{folder.name}" if group else folder.name
+            # A group that is a nested path (a/b) gives one id, not a folder inside the geometry and parts folders.
+            sample_id = f"{re.sub(r'[/\\\\]+', '-', group.strip('/\\\\'))}-{folder.name}" if group else folder.name
             yield SampleRef(sample_id, partial(self._open, folder, group, sample_id), self._signature(folder, group))
 
     def _signature(self, folder: Path, group: str | None) -> str:
