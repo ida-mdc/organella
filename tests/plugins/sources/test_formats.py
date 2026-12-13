@@ -162,3 +162,15 @@ def test_structure_names_ignore_case(tmp_path):
     tifffile.imwrite(tmp_path / "o1" / "er_label.tif", np.zeros((4, 4, 4), np.uint8))
     with pytest.raises(ValueError, match="'er'"):
         object_files(tmp_path / "o1")
+
+
+def test_an_nrrd_file_is_read_in_the_units_it_declares(tmp_path):
+    from organella.plugins.sources.voxel_size import voxel_size_from_file
+    header = ("NRRD0004\ntype: uint8\ndimension: 3\nspace dimension: 3\nsizes: 4 4 4\nencoding: raw\nendian: little\n"
+              'space directions: (0.5,0,0) (0,0.5,0) (0,0,1)\nspace units: "microns" "microns" "microns"\n\n')
+    (tmp_path / "a.nrrd").write_bytes(header.encode() + bytes(64))
+    assert voxel_size_from_file(tmp_path / "a.nrrd").size == pytest.approx((1.0, 0.5, 0.5))      # (z, y, x) in um, not 1000x that
+    (tmp_path / "b.nrrd").write_bytes(header.replace('"microns" "microns" "microns"', '"mm" "mm" "mm"').encode() + bytes(64))
+    assert voxel_size_from_file(tmp_path / "b.nrrd").size == pytest.approx((1000.0, 500.0, 500.0))
+    (tmp_path / "c.nrrd").write_bytes(header.replace('space units: "microns" "microns" "microns"\n', "").encode() + bytes(64))
+    assert voxel_size_from_file(tmp_path / "c.nrrd").size == pytest.approx((1000.0, 500.0, 500.0))   # no unit declared: millimetres, as for NIfTI
