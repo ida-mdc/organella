@@ -54,6 +54,20 @@ def set_description(path: Path, text: str) -> None:
     write_report(rows, path, {**footer, DESCRIPTION_KEY: text})
 
 
+def link_geometry(path: Path, references: Mapping[str, str]) -> int:
+    """Name the geometry of each object in an existing report (``references``: object id -> where its geometry file is), so a
+    report measured without meshes shows the ones made afterwards; returns how many objects were linked."""
+    rows, footer = read_report(path)
+    if "mesh_geometry_file" not in rows.columns:
+        rows = rows.with_columns(mesh_geometry_file=pl.lit(None, pl.String))
+    is_object = pl.col("row_type") == "object"
+    linked = rows.filter(is_object & pl.col("object_id").is_in(list(references)))["object_id"].n_unique()
+    write_report(rows.with_columns(pl.when(is_object & pl.col("object_id").is_in(list(references)))
+                                   .then(pl.col("object_id").replace_strict(references, default=None, return_dtype=pl.String))
+                                   .otherwise(pl.col("mesh_geometry_file")).alias("mesh_geometry_file")), path, footer)
+    return linked
+
+
 def cast_null_columns(rows: pl.DataFrame) -> pl.DataFrame:
     """A column that is empty everywhere has no type; the viewer's parquet reader needs one."""
     return rows.with_columns(pl.col(c).cast(pl.String) for c, t in rows.schema.items() if t == pl.Null)

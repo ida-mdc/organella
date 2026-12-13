@@ -20,9 +20,9 @@ from organella.cli.options import (
     check_structures, distance_options, geometry_options, measure_options, read_colours, contact_max_given, report_options, settings_from, source_from,
     source_options, statistics_options,
 )
-from organella.geometry.writer import GeometryWriter
+from organella.geometry.writer import FILENAME, GeometryWriter
 from organella.plugins import registry
-from organella.report.file import STATS_KEY
+from organella.report.file import STATS_KEY, link_geometry
 from organella.report.sink import ParquetSink
 from organella.run.parts import ParquetParts
 
@@ -141,5 +141,9 @@ def process_command(input: Path, output: Path, with_mesh: bool, geometry_only: b
                            settings_from(options, geometry=with_mesh), geometry, None if geometry_only else parts_for(output, resume),
                            output.with_name(output.stem + "_failures.log"), cells, default_memory(),
                            threads or max(1, cores // cells))
+    if geometry_only and not failures and output.is_file():
+        # The report of an earlier run without meshes names no geometry; it does now, for every object that has some.
+        made = {folder.name: geometry.reference(folder.name) for folder in sorted(meshes.iterdir()) if (folder / FILENAME).is_file()} if geometry else {}
+        click.echo(f"Linked the geometry of {link_geometry(output, made)} objects in {output}")
     _finish(failures, f"Geometry in {meshes}/" if geometry_only else _summary(output, started, meshes if with_mesh else None),
             output.with_name(output.stem + "_failures.log"))

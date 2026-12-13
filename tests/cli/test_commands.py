@@ -243,3 +243,15 @@ def test_a_trailing_slash_in_a_group_path_is_not_part_of_the_object_id(object_fo
     result = run("process", object_folder.parent.parent, "-p", f"{object_folder.parent.name}/", "-o", tmp_path / "r.parquet", "--object-mask", "cell", "--reach", "0.4", "--contact-max", "0.5")
     assert result.exit_code == 0, result.output
     assert read_report(tmp_path / "r.parquet")[0]["object_id"].unique().to_list() == [f"{object_folder.parent.name}-cell_a"]
+
+
+def test_geometry_only_after_a_run_without_meshes_links_the_geometry_in_the_report(object_folder, tmp_path):
+    out = tmp_path / "r.parquet"
+    first = run("process", object_folder.parent, "-o", out, "--object-mask", "cell", "--reach", "0.4", "--contact-max", "0.5")
+    assert first.exit_code == 0, first.output
+    assert "mesh_geometry_file" not in read_report(out)[0].columns          # which is why the page offers no meshes
+    again = run("process", object_folder.parent, "-o", out, "--geometry-only", "--object-mask", "cell", "--contact-max", "0.5")
+    assert again.exit_code == 0 and "Linked the geometry of 1 objects" in again.output, again.output
+    objects = read_report(out)[0].filter(pl.col("row_type") == "object")
+    assert objects["mesh_geometry_file"].to_list() == ["r_meshes/cell_a/geometry.parquet"]
+    assert (tmp_path / "r_meshes" / "cell_a" / "geometry.parquet").is_file()
