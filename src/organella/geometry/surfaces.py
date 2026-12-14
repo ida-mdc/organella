@@ -18,7 +18,7 @@ from scipy.ndimage import gaussian_filter
 from skimage.measure import find_contours, marching_cubes
 
 from organella.geometry import levels
-from organella.geometry.fit import enclosed_volume
+from organella.geometry.fit import enclosed_volume, topology_defects
 from organella.geometry.levels import DECIMATION_AGGRESSION, MAX_PIECES_GROWTH, MIN_FACES_TO_SIMPLIFY, PIECES_SLACK, decimated, pieces
 from organella.geometry.payloads import quantised_payload, Floats
 
@@ -190,6 +190,23 @@ def _keeping_volume(field: _SurfaceField, xyz: np.ndarray, faces: np.ndarray, st
     return best[2], best[3]
 
 
+# The finest mesh is simplified by this share of its faces, or by the largest half of it that leaves no more edges that are not a surface's.
+# Below this share simplifying is not worth the work.
+MIN_REDUCTION = 0.05
+
+
+def _decimated_as_a_surface(xyz: np.ndarray, faces: np.ndarray, reduction: float) -> tuple[np.ndarray, np.ndarray]:
+    """The mesh with ``reduction`` of its faces removed, or the most of that which does not make it less of a surface (an edge of three triangles,
+    a flipped neighbour: see ``fit.topology_defects``) than it was; the mesh itself where nothing does."""
+    before = topology_defects(faces)
+    while reduction >= MIN_REDUCTION:
+        smaller_xyz, smaller_faces = decimated(xyz, faces, reduction, agg=DECIMATION_AGGRESSION)
+        if topology_defects(smaller_faces) <= before:
+            return smaller_xyz, smaller_faces
+        reduction /= 2
+    return xyz, faces
+
+
 def _finest_mesh(field: _SurfaceField, target_reduction: float, max_vertices: int) -> tuple[np.ndarray, np.ndarray, int]:
     """The mesh the object is drawn with, and the step it was sampled at."""
     step = field.first_step
@@ -200,7 +217,7 @@ def _finest_mesh(field: _SurfaceField, target_reduction: float, max_vertices: in
         step *= 2
         xyz, faces = field.mesh(step, field.grown(step))
     if target_reduction > 0 and step == field.first_step and len(faces) > MIN_FACES_TO_SIMPLIFY:
-        xyz, faces = decimated(xyz, faces, target_reduction, agg=DECIMATION_AGGRESSION)
+        xyz, faces = _decimated_as_a_surface(xyz, faces, target_reduction)
     if max_vertices and len(xyz) > max_vertices and len(faces) > MIN_FACES_TO_SIMPLIFY:
         xyz, faces = decimated(xyz, faces, 1.0 - max_vertices / len(xyz))
     return xyz, faces, step

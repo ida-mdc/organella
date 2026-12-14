@@ -18,6 +18,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from organella.geometry import workers
+from organella.geometry.fit import topology_defects
 from organella.geometry.tileset import glb
 
 # A mesh with fewer vertices than this is not worth fragmenting: one payload in the geometry file is as cheap.
@@ -61,6 +62,14 @@ MERGED_COARSEST_VERTICES = 20_000
 MAX_MERGED_LEVELS = 8
 # The fewest vertices a stand-in for an instance has (an icosahedron). An instance with a smaller share than this is left out.
 MIN_PROXY_VERTICES = 12
+# An ellipsoid stands in for an instance only if the instance's vertices are within this share of the ellipsoid's smallest diameter of it.
+# Measured on the HeLa-3 cells: mitochondria, lysosomes, lipid droplets and endosomes have a median of 0.3 and 90 % under 0.6; an ER
+# network, whose sheets spread through the volume the ellipsoid encloses, has a median of 0.8. A network that fails this is simplified or kept.
+PROXY_MAX_DEVIATION = 0.6
+# A level has at least this share of the vertices of the one before. Each is asked to keep a quarter, so one that keeps a twentieth has lost
+# surface: the ladder ends before it.
+MIN_LEVEL_SIZE = 0.05
+SEAM_SLACK = 1.25
 # Decimation in two threads at once returned wrong surfaces for some meshes.
 _DECIMATION_LOCK = threading.Lock()
 
@@ -135,8 +144,11 @@ def _folded(xyz: np.ndarray, faces: np.ndarray) -> float:
 
 
 def _still_the_same_surface(xyz: np.ndarray, faces: np.ndarray, smaller_xyz: np.ndarray, smaller_faces: np.ndarray) -> bool:
-    """Whether the coarser mesh keeps the surface: most of its area, and no more pieces than before."""
+    """Whether the coarser mesh keeps the surface: most of its area, no more pieces than before, and no more edges that are not a surface's."""
     if len(smaller_faces) == 0:
+        return False
+    # Simplifying can make an edge of three triangles or flip a neighbour: the coarser mesh is no worse than the finer in that.
+    if topology_defects(smaller_faces) > topology_defects(faces):
         return False
     if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(xyz, faces):
         return False
@@ -256,20 +268,33 @@ def proxy(xyz: np.ndarray, vertices: int) -> tuple[np.ndarray, np.ndarray]:
     return (centre + (unit * radii) @ axes.T).astype(np.float32), faces.copy()
 
 
+def _stands_in(xyz: np.ndarray, stand_in: tuple[np.ndarray, np.ndarray]) -> bool:
+    """Whether the stand-in (an ellipsoid) is a fair picture of the mesh: its vertices are within ``PROXY_MAX_DEVIATION`` of the ellipsoid's smallest
+    diameter of it. A compact body is; a network of sheets that fills the ellipsoid is not."""
+    points = np.asarray(xyz, dtype=np.float64)
+    values = np.linalg.eigvalsh(np.cov((points - points.mean(axis=0)).T)) if len(points) > 3 else np.zeros(3)
+    smallest_diameter = 2 * float(np.sqrt(3 * max(values[0], 1e-18)))
+    return deviation(xyz, *stand_in) <= PROXY_MAX_DEVIATION * smallest_diameter
+
+
 def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int) -> tuple[np.ndarray, np.ndarray] | None:
-    """The mesh at about ``vertices`` vertices: simplified, or an ellipsoid where it is too few for a surface; None where it is too few for that."""
+    """The mesh at about ``vertices`` vertices.
+
+    It is simplified where that keeps the surface (its area, its pieces, no fold). Where the simplifier stops short, as it does at a couple of
+    hundred vertices for a closed blob, an ellipsoid takes its place if the mesh is compact enough for one (see ``_stands_in``). A mesh that is
+    neither, such as an ER network, stays as it is. None where there is not room for even an ellipsoid."""
     if vertices >= len(xyz) * 0.9:
         return xyz, faces
     if vertices >= 60:
-        smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=DECIMATION_AGGRESSION)
-        # A closed blob stops simplifying at a couple of hundred vertices: where that is more than asked for, the ellipsoid is nearer.
-        if len(smaller_xyz) <= 1.5 * vertices or vertices < 42:
-            return smaller_xyz, np.asarray(smaller_faces, dtype=np.int64)
-    if vertices >= 24:
-        return proxy(xyz, 42)
-    if vertices >= MIN_PROXY_VERTICES:
-        return proxy(xyz, 12)
-    return None
+        for aggression in (DECIMATION_AGGRESSION, COARSE_AGGRESSION):
+            smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=aggression)
+            smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
+            if len(smaller_xyz) <= 1.5 * vertices and _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
+                return smaller_xyz, smaller_faces
+    if vertices < MIN_PROXY_VERTICES:
+        return None
+    stand_in = proxy(xyz, 42 if vertices >= 24 else 12)
+    return stand_in if _stands_in(xyz, stand_in) else (xyz, faces)
 
 
 def deviation(fine_xyz: np.ndarray, coarse_xyz: np.ndarray, coarse_faces: np.ndarray, samples: int = 400_000,
@@ -319,7 +344,7 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
             if result is not None:
                 made[i] = (np.asarray(result[0], dtype=np.float32), np.asarray(result[1], dtype=np.int64))
         smaller = sum(len(x) for x, _ in made.values())
-        if not made or smaller >= total * MAX_LEVEL_SIZE:
+        if not made or smaller >= total * MAX_LEVEL_SIZE or smaller < total * MIN_LEVEL_SIZE:
             break
         fine = np.concatenate([x for x, _ in current.values()])
         current, total = made, smaller
@@ -366,7 +391,7 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
     while len(current[0]) > MERGED_COARSEST_VERTICES and len(out) < MAX_MERGED_LEVELS:
         smaller_xyz, smaller_faces = decimated(*current, 1.0 - LEVEL_KEEP, agg=COARSE_AGGRESSION)
         smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
-        if len(smaller_faces) == 0 or len(smaller_xyz) >= len(current[0]) * MAX_LEVEL_SIZE:
+        if len(smaller_faces) == 0 or not MIN_LEVEL_SIZE * len(current[0]) <= len(smaller_xyz) < MAX_LEVEL_SIZE * len(current[0]):
             break
         if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(*current):
             break
@@ -410,3 +435,20 @@ def cut_levels(instances: list[list[tuple[np.ndarray, np.ndarray]]], fragment_ve
     if len(instances) > 1 and last is not None and origin is not None:
         levels += merged_levels(last, origin, side, len(levels), levels[-1].error_phys)
     return levels
+
+
+def ladder_problems(sizes: list[int], errors: list[float]) -> list[str]:
+    """What is wrong with a ladder, finest level first: ``sizes`` are the vertices of each level and ``errors`` its errors (µm).
+
+    A level may be as big as the one before (the instances' own ladders end at different levels) but not more than ``SEAM_SLACK`` times, a level has at least
+    ``MIN_LEVEL_SIZE`` of the one before, and the error does not fall towards the coarser levels."""
+    found = []
+    for k in range(1, len(sizes)):
+        # A fragment repeats the vertices on its seams, so a level that is no smaller than the one before can count a little more.
+        if sizes[k] > SEAM_SLACK * sizes[k - 1]:
+            found.append(f"level {k} has {sizes[k]} vertices, more than the {sizes[k - 1]} of the finer level")
+        if sizes[k] < MIN_LEVEL_SIZE * sizes[k - 1]:
+            found.append(f"level {k} has {sizes[k]} vertices, under {MIN_LEVEL_SIZE:.0%} of the {sizes[k - 1]} of the finer level")
+        if errors[k] < errors[k - 1]:
+            found.append(f"level {k} has an error of {errors[k]:.3g}, under the {errors[k - 1]:.3g} of the finer level")
+    return found

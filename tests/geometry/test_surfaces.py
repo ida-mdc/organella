@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from organella.geometry.rows import ellipsoid_of
-from organella.geometry.fit import ellipsoid_fits
+from organella.geometry import surfaces
+from organella.geometry.fit import ellipsoid_fits, topology_defects
 from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
 from test_payloads import decode
 from concurrent.futures import ThreadPoolExecutor
@@ -126,3 +127,34 @@ def test_a_small_smoothing_option_never_smooths_more_than_it_says():
 def test_a_volume_is_read_in_um3_whatever_unit_the_run_is_in(volume, unit, in_um3):
     from organella.geometry.rows import volume_in_um3
     assert volume_in_um3(volume, unit) == pytest.approx(in_um3) if in_um3 is not None else volume_in_um3(volume, unit) is None
+
+
+def test_topology_defects_count_an_edge_of_three_triangles_and_a_flipped_neighbour():
+    tetrahedron = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]])
+    assert topology_defects(tetrahedron) == 0
+    assert topology_defects(tetrahedron[:3]) == 0                                   # an open edge is a cut, not a defect
+    flipped = tetrahedron.copy()
+    flipped[0] = flipped[0][::-1]
+    assert topology_defects(flipped) == 3                                            # the three edges it shares with its neighbours
+    fin = np.vstack([tetrahedron, [[0, 1, 4]]])
+    assert topology_defects(fin) >= 1                                                # a third triangle on the edge 0-1
+
+
+def test_the_finest_mesh_of_a_tangled_network_is_still_a_surface():
+    from scipy import ndimage
+    network = ndimage.gaussian_filter(np.random.default_rng(1).normal(size=(64, 64, 64)), 2) > 0.15
+    payload, _ = generate_mesh_levels(network, (0, 0, 0), (0.016,) * 3, min_vertices=10 ** 9)
+    vertices, indices, _ = decode(payload)
+    assert topology_defects(indices.reshape(-1, 3).astype(np.int64)) == 0            # simplified by 0.8 it had edges of three triangles
+
+
+def test_a_simplification_that_breaks_the_surface_is_halved_until_it_does_not(monkeypatch):
+    xyz = np.zeros((4, 3), dtype=np.float32)
+    faces = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]])
+    asked = []
+    def decimated(xyz, faces, reduction, **options):
+        asked.append(reduction)
+        return xyz, (np.array([[0, 1, 2], [0, 1, 3], [0, 1, 4]]) if reduction > 0.3 else faces)      # three triangles on one edge, until 0.3
+    monkeypatch.setattr(surfaces, "decimated", decimated)
+    surfaces._decimated_as_a_surface(xyz, faces, 0.8)
+    assert asked == [0.8, 0.4, 0.2]

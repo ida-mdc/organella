@@ -1,9 +1,11 @@
 """Whether a drawn surface stands for its voxels: one test for every kind of surface.
 
-A surface fits when both hold:
+A surface fits when these hold:
 
     edge     95% of its boundary lies within MAX_EDGE_VOXELS of the voxels' boundary, and 95% of theirs within that of it
     volume   it encloses between VOLUME_RANGE[0] and VOLUME_RANGE[1] times the voxels' volume
+    surface  a mesh is a surface: no edge belongs to more than two triangles and no two triangles turn opposite ways along one
+             (see topology_defects), so it can be shaded, simplified and measured as one
 
 Distances are counted in voxels of each axis, so an anisotropic grid is held to the same number of its own voxels along
 every axis. The edge alone lets a thin object pass at half its volume (its whole surface is within a voxel or two of the
@@ -158,8 +160,22 @@ def surface_fits(kind: str, payload: bytes, binary: np.ndarray, origin_zyx: Floa
     return mesh_fits(binary, origin_zyx, voxel_edge, xyz, faces)
 
 
+def topology_defects(faces: np.ndarray) -> int:
+    """How many edges of a triangle mesh make it something other than a surface: an edge that belongs to more than two triangles, and an edge
+    that two triangles run along the same way (one of them is flipped). Zero for a surface; an open edge, where it is cut off, is not counted."""
+    faces = np.asarray(faces, dtype=np.int64)
+    if len(faces) == 0:
+        return 0
+    directed = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    base = int(faces.max()) + 1
+    shared = np.unique(np.minimum(directed[:, 0], directed[:, 1]) * base + np.maximum(directed[:, 0], directed[:, 1]), return_counts=True)[1]
+    along = np.unique(directed[:, 0] * base + directed[:, 1], return_counts=True)[1]
+    return int((shared > 2).sum() + (along > 1).sum())
+
+
 def mesh_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: np.ndarray, faces: np.ndarray) -> bool:
     """Whether a closed mesh (vertices in µm, x, y, z) fits the voxels of ``binary``. One direction only: the mesh's
     vertices to the voxels' surface; the volume catches a mesh that leaves part of the voxels out."""
     voxel_volume = float(binary.sum()) * float(np.prod(voxel_edge))
-    return within(mesh_edge_distance(binary, origin_zyx, voxel_edge, xyz), volume_ratio(enclosed_volume(xyz, faces), voxel_volume))
+    return (topology_defects(faces) == 0
+            and within(mesh_edge_distance(binary, origin_zyx, voxel_edge, xyz), volume_ratio(enclosed_volume(xyz, faces), voxel_volume)))
