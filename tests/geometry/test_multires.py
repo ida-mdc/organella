@@ -510,18 +510,29 @@ def test_a_network_of_sheets_is_not_replaced_by_an_ellipsoid_but_a_blob_is(monke
     blob_xyz, blob_faces = blob_mesh()
     assert not mesh_levels._stands_in(xyz, mesh_levels.proxy(xyz, 42))               # sheets that fill an ellipsoid are not a picture of it
     assert mesh_levels._stands_in(blob_xyz, mesh_levels.proxy(blob_xyz, 42))
-    monkeypatch.setattr(mesh_levels, "decimated", lambda xyz, faces, reduction, **options: (xyz, faces))      # a simplifier that makes no progress
+    monkeypatch.setattr(mesh_levels, "_simplified", lambda xyz, faces, vertices: (xyz, faces))              # a simplifier that makes no progress
     kept = mesh_levels._reduced(xyz, faces, 200)
     assert kept is not None and len(kept[0]) == len(xyz)                              # the sheets stay as they are
     stand_in = mesh_levels._reduced(blob_xyz, blob_faces, 100)
     assert stand_in is not None and len(stand_in[0]) == 42                           # the blob gets its ellipsoid
 
 
+def test_pieces_too_small_to_be_seen_are_left_out_and_an_instance_of_nothing_else_is_too():
+    xyz, faces = blob_mesh(14)
+    far = xyz * 0.05 + np.array([9.0, 0, 0], dtype=np.float32)
+    both_xyz, both_faces = np.concatenate([xyz, far]), np.concatenate([faces, faces + len(xyz)])
+    kept_xyz, kept_faces = mesh_levels.cull_pieces(both_xyz, both_faces, 0.5)
+    assert mesh_levels.pieces(kept_xyz, kept_faces) == 1 and len(kept_faces) == len(faces) and kept_faces.max() < len(kept_xyz)
+    assert mesh_levels.cull_pieces(both_xyz, both_faces, 0.0)[1] is both_faces                # an error of nothing leaves everything
+    assert mesh_levels.cull_pieces(xyz, faces, 1e6) is None                                    # nothing big enough is left
+    assert mesh_levels._reduced(xyz, faces, 100, error=1e6) is None
+
+
 def test_a_level_that_keeps_a_sliver_of_the_one_below_ends_the_ladder(monkeypatch):
     xyz, faces = blob_mesh(14)
     meshes = [(xyz + np.array([4.0 * k, 0, 0], dtype=np.float32), faces) for k in range(10)]
     monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 10)
-    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices: mesh_levels.proxy(xyz, 12))
+    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, error=0.0: mesh_levels.proxy(xyz, 12))
     assert mesh_levels.merged_levels(meshes, np.zeros(3), 10.0, 0, 0.1) == []      # ten icosahedra are a hundredth of ten blobs
 
 
@@ -536,7 +547,7 @@ def test_ladder_problems_name_each_way_a_ladder_goes_wrong():
 def test_a_broken_coarse_level_is_made_again_and_nothing_else_changes(tmp_path, monkeypatch):
     with monkeypatch.context() as broken:
         broken.setattr(mesh_levels, "MIN_LEVEL_SIZE", 0.0)
-        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices: mesh_levels.proxy(xyz, 12))
+        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, error=0.0: mesh_levels.proxy(xyz, 12))
         rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
     path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
     pl.DataFrame(rows).write_parquet(tmp_path / "geometry.parquet")

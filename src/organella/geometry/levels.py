@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from organella.geometry import workers
+from organella.geometry import quadric, workers
 from organella.geometry.fit import topology_defects
 from organella.geometry.tileset import glb
 
@@ -70,6 +70,13 @@ PROXY_MAX_DEVIATION = 0.6
 # surface: the ladder ends before it.
 MIN_LEVEL_SIZE = 0.05
 SEAM_SLACK = 1.25
+# A level leaves out the connected pieces of an instance whose largest extent is under this many times the error of the level below: from
+# that far away such a piece is not seen. Measured on the HeLa-3 ER (2,679 pieces in one instance): the pieces under 0.2 um hold 1 % of the area,
+# under 0.5 um 30 %. On HeLa-3 cell 1, 8 leaves the ER and golgi ladders where they were and gives the mitochondrial membrane two levels of
+# errors 1.7 and 17.8 um; 2 changes no ladder there.
+CULL_EXTENT_FACTOR = 2.0
+# A mesh of more faces than this is simplified by fast_simplification, the quadric simplifier being written in Python.
+QUADRIC_MAX_FACES = 1_000_000
 # Decimation in two threads at once returned wrong surfaces for some meshes.
 _DECIMATION_LOCK = threading.Lock()
 
@@ -277,20 +284,54 @@ def _stands_in(xyz: np.ndarray, stand_in: tuple[np.ndarray, np.ndarray]) -> bool
     return deviation(xyz, *stand_in) <= PROXY_MAX_DEVIATION * smallest_diameter
 
 
-def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int) -> tuple[np.ndarray, np.ndarray] | None:
-    """The mesh at about ``vertices`` vertices.
+def cull_pieces(xyz: np.ndarray, faces: np.ndarray, extent: float) -> tuple[np.ndarray, np.ndarray] | None:
+    """The mesh without the connected pieces whose bounding box is no longer than ``extent`` along its diagonal; None if nothing is left."""
+    if extent <= 0 or len(faces) == 0:
+        return xyz, faces
+    n = len(xyz)
+    graph = coo_matrix((np.ones(len(faces) * 3), (np.r_[faces[:, 0], faces[:, 1], faces[:, 2]], np.r_[faces[:, 1], faces[:, 2], faces[:, 0]])),
+                       shape=(n, n))
+    count, label = connected_components(graph, directed=False)
+    low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
+    np.minimum.at(low, label, xyz)
+    np.maximum.at(high, label, xyz)
+    big = np.linalg.norm(high - low, axis=1) > extent
+    if big.all():
+        return xyz, faces
+    kept = faces[big[label[faces[:, 0]]]]
+    if len(kept) == 0:
+        return None
+    used, inverse = np.unique(kept, return_inverse=True)
+    return xyz[used], inverse.reshape(-1, 3).astype(np.int64)
 
-    It is simplified where that keeps the surface (its area, its pieces, no fold). Where the simplifier stops short, as it does at a couple of
-    hundred vertices for a closed blob, an ellipsoid takes its place if the mesh is compact enough for one (see ``_stands_in``). A mesh that is
-    neither, such as an ER network, stays as it is. None where there is not room for even an ellipsoid."""
+
+def _simplified(xyz: np.ndarray, faces: np.ndarray, vertices: int, aggression: int = DECIMATION_AGGRESSION) -> tuple[np.ndarray, np.ndarray]:
+    """The mesh at about ``vertices`` vertices: by ``quadric.simplify`` (which stays on the surface of a thin sheet and never makes an edge of
+    three triangles), or by ``decimated`` for a mesh too big for it."""
+    if len(faces) <= QUADRIC_MAX_FACES:
+        smaller_xyz, smaller_faces = quadric.simplify(xyz, faces, max(int(len(faces) * vertices / len(xyz)), 4))
+        return smaller_xyz.astype(np.float32), smaller_faces
+    return decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=aggression)
+
+
+def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int, error: float = 0.0) -> tuple[np.ndarray, np.ndarray] | None:
+    """The mesh at about ``vertices`` vertices, for a level whose level below has ``error``.
+
+    The pieces too small to be seen from that far (see ``CULL_EXTENT_FACTOR``) are left out first. The rest is simplified where that keeps the
+    surface (its area, its pieces, no fold). Where the simplifier stops short, as it does at a couple of hundred vertices for a closed blob, an
+    ellipsoid takes its place if the mesh is compact enough for one (see ``_stands_in``). A mesh that is neither, such as an ER network, stays
+    as it is. None where nothing is left, or there is not room for even an ellipsoid."""
+    culled = cull_pieces(xyz, faces, CULL_EXTENT_FACTOR * error)
+    if culled is None:
+        return None
+    xyz, faces = culled
     if vertices >= len(xyz) * 0.9:
         return xyz, faces
     if vertices >= 60:
-        for aggression in (DECIMATION_AGGRESSION, COARSE_AGGRESSION):
-            smaller_xyz, smaller_faces = decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=aggression)
-            smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
-            if len(smaller_xyz) <= 1.5 * vertices and _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
-                return smaller_xyz, smaller_faces
+        smaller_xyz, smaller_faces = _simplified(xyz, faces, vertices)
+        smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
+        if len(smaller_xyz) <= 1.5 * vertices and _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
+            return smaller_xyz, smaller_faces
     if vertices < MIN_PROXY_VERTICES:
         return None
     stand_in = proxy(xyz, 42 if vertices >= 24 else 12)
@@ -339,7 +380,7 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         made = {}
         for i in order:
             share = max(budget * areas[i] / whole, MIN_PROXY_VERTICES if affordable >= len(current) else 0)
-            result = _reduced(*current[i], int(share))
+            result = _reduced(*current[i], int(share), error_phys)
             # An instance already at or under its share stays as it is: only one too small for a stand-in is left out.
             if result is not None:
                 made[i] = (np.asarray(result[0], dtype=np.float32), np.asarray(result[1], dtype=np.int64))
@@ -389,15 +430,19 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
     if len(current[0]) <= STORED_AS_LEVEL * below_vertices:
         add(*current)
     while len(current[0]) > MERGED_COARSEST_VERTICES and len(out) < MAX_MERGED_LEVELS:
-        smaller_xyz, smaller_faces = decimated(*current, 1.0 - LEVEL_KEEP, agg=COARSE_AGGRESSION)
+        # The pieces too small to be seen at the next level are left out first (see CULL_EXTENT_FACTOR); the rest is held to the surface that is left.
+        culled = cull_pieces(*current, CULL_EXTENT_FACTOR * state["error"])
+        if culled is None:
+            break
+        smaller_xyz, smaller_faces = _simplified(*culled, int(LEVEL_KEEP * len(current[0])), COARSE_AGGRESSION)
         smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
         if len(smaller_faces) == 0 or not MIN_LEVEL_SIZE * len(current[0]) <= len(smaller_xyz) < MAX_LEVEL_SIZE * len(current[0]):
             break
-        if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(*current):
+        if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(*culled):
             break
         if len(smaller_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(smaller_xyz, smaller_faces) > COARSE_MAX_FOLDED:
             break
-        if pieces(smaller_xyz, smaller_faces) > MAX_PIECES_GROWTH * pieces(*current) + PIECES_SLACK:
+        if pieces(smaller_xyz, smaller_faces) > MAX_PIECES_GROWTH * pieces(*culled) + PIECES_SLACK:
             break
         current = (smaller_xyz, smaller_faces)
         add(*current)
