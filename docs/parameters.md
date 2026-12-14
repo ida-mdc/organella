@@ -123,6 +123,6 @@ Accepted by `organella cells` but not listed in its `--help`: the defaults are m
 | `organella dry-run DIR` | `-p`, `--object-mask` and `--voxel-size` as for `process`. |
 | `organella edit REPORT` | `--description` and `--colours` as for `process`; at least one. |
 | `organella merge REPORTS... -o FILE` | `-o` only. |
-| `organella pyramids FOLDER...` | `-j, --jobs N`: objects worked on at once. Default 1. |
+| `organella pyramids FOLDER...` | `-j, --jobs N`: objects worked on at once. Default 1. `--check`: list what is wrong with the levels (a level under a twentieth of the vertices of the one below, or with less error) and change nothing; exit 1 if anything is. |
 | `organella view REPORT` | `--port N`, default 8052; `--no-browser`. |
 | `organella -v` | Before any command: a traceback for every failed object. Also `ORGANELLA_VERBOSE=1`. |

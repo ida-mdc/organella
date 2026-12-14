@@ -244,7 +244,7 @@ report_meshes/<object>/settings.json           # fingerprint for --reuse-geometr
 | | |
 | --- | --- |
 | `organella merge REPORTS... -o OUT` | Join the reports of objects measured in separate runs, e.g. one Slurm job per cell. An object in two reports is refused. |
-| `organella pyramids FOLDER...` | Add coarser levels of detail to finished geometry, so a structure of thousands of small instances draws far away at a fraction of the cost. |
+| `organella pyramids FOLDER...` | Add coarser levels of detail to finished geometry, so a structure of thousands of small instances draws far away at a fraction of the cost, and make again any coarse level that is wrong. `--check` only says what is wrong. |
 | `organella edit REPORT` | Change the `--description` or the `--colours` of a finished report. |
 
 `organella --version` prints the version. Exit code 0 is success, 1 means an object failed or `dry-run` found a problem,

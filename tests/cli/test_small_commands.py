@@ -45,6 +45,16 @@ def test_pyramids_improves_finished_geometry_and_says_so_for_each_object(object_
     assert "cell_a: " in result.output and "tileset(s) got merged levels" in result.output
 
 
+def test_pyramids_check_lists_what_is_wrong_and_changes_nothing(object_folder, tmp_path):
+    report = tmp_path / "r.parquet"
+    CliRunner().invoke(main, ["process", str(object_folder.parent), "-o", str(report), "--object-mask", "cell", "--with-mesh",
+                              "--no-contacts", "--object-noun", "cell"])
+    before = sorted((p, p.read_bytes()) for p in (tmp_path / "r_meshes").rglob("*") if p.is_file())
+    result = CliRunner().invoke(main, ["pyramids", "--check", str(tmp_path / "r_meshes")])
+    assert result.exit_code == 0 and "0 problem(s)" in result.output
+    assert before == sorted((p, p.read_bytes()) for p in (tmp_path / "r_meshes").rglob("*") if p.is_file())
+
+
 def test_pyramids_names_the_problem_when_a_folder_holds_no_geometry(tmp_path):
     (tmp_path / "empty").mkdir()
     result = CliRunner().invoke(main, ["pyramids", str(tmp_path / "empty")])

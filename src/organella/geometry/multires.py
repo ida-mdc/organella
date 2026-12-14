@@ -18,8 +18,8 @@ import pyarrow.parquet as pq
 
 from organella.geometry import archive
 from organella.geometry import workers
-from organella.geometry.levels import (COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level, cut_levels,
-                                             level_meshes, merged_levels, simplified_levels)
+from organella.geometry.levels import (COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, ladder_problems, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level,
+                                             cut_levels, level_meshes, merged_levels, simplified_levels)
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import TILE_MARGIN, read_glb, tileset, write_tileset
 
@@ -146,12 +146,28 @@ def _old_levels(cells: dict, errors: dict, boxes: dict, top: int) -> tuple[list[
     return old, origin, side
 
 
+def ladder_of(files: dict[str, bytes], described: dict) -> tuple[list[int], list[float]]:
+    """The vertices and the error of each level of a tileset, finest first (see ``levels.ladder_problems``)."""
+    cells, errors, _ = _read_tree(files, described)
+    levels = sorted(cells)
+    return ([sum(len(read_glb(files[f"{level}_{'_'.join(map(str, cell))}.glb"])[0]) for cell in cells[level]) for level in levels],
+            [errors[level] for level in levels])
+
+
+def tileset_problems(path: Path) -> list[str]:
+    """What is wrong with the levels of the tileset at ``path``: an empty list when the ladder is as ``levels.ladder_problems`` wants it."""
+    files = archive.read_3tz(path)
+    return ladder_problems(*ladder_of(files, json.loads(files["tileset.json"])))
+
+
 def add_merged_levels(folder: Path) -> int:
-    """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many got them.
+    """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many were changed.
 
     Built from what the folder already holds: each instance's coarsest mesh, which is the ``surface`` its geometry file keeps, and the
     grid of the tileset's own tiles. The tiles that are there stay as they are; levels are added above them and the tileset is written
-    again. A tileset that has them already is left alone. A tileset of one mesh (a mask) gets levels made by simplifying its stored surface."""
+    again. A tileset whose merged levels are as they should be (see ``levels.ladder_problems``) is left alone; where they are not, they are
+    dropped and made again, and the levels below them, the meshes themselves and the geometry file are not touched.
+    A tileset of one mesh (a mask) gets levels made by simplifying its stored surface."""
     table = pq.read_table(folder / "geometry.parquet", columns=["multires", "surface"]).to_pylist()
     groups: dict[str, dict[int, bytes]] = {}
     for row in table:
@@ -166,8 +182,14 @@ def add_merged_levels(folder: Path) -> int:
         files = archive.read_3tz(path)
         described = json.loads(files["tileset.json"])
         extras = described["asset"].get("extras", {})
+        dropped = 0
         if extras.get("merged_levels") is not None:
-            continue
+            dropped = extras["merged_levels"]
+            if not dropped or not ladder_problems(*ladder_of(files, described)):
+                continue
+            level_of = {name: int(found[1]) for name in files if (found := _TILE.match(name))}
+            for name in [name for name, level in level_of.items() if level > max(level_of.values()) - dropped]:
+                del files[name]
         cells, errors, boxes = _read_tree(files, described)
         top = max(cells)
         old, origin, side = _old_levels(cells, errors, boxes, top)
@@ -178,7 +200,7 @@ def add_merged_levels(folder: Path) -> int:
             tiles = [read_glb(files[f"{top}_{'_'.join(map(str, cell))}.glb"])[0] for cell in cells[top]]
             below = np.concatenate(tiles)
             new = simplified_levels(*meshes[0], origin, side, top + 1, errors[top], below, len(below))
-        if not new:
+        if not new and not dropped:
             continue
         names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, level in enumerate(old + new) for f in level.fragments}
         for l, level in enumerate(new, start=len(old)):

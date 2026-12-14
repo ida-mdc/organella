@@ -503,3 +503,52 @@ def test_merged_levels_keep_the_biggest_instances(monkeypatch):
     assert seen
     for ids in seen:
         assert set(range(6)) <= ids
+
+
+def test_a_network_of_sheets_is_not_replaced_by_an_ellipsoid_but_a_blob_is(monkeypatch):
+    xyz, faces = sheet_mesh()
+    blob_xyz, blob_faces = blob_mesh()
+    assert not mesh_levels._stands_in(xyz, mesh_levels.proxy(xyz, 42))               # sheets that fill an ellipsoid are not a picture of it
+    assert mesh_levels._stands_in(blob_xyz, mesh_levels.proxy(blob_xyz, 42))
+    monkeypatch.setattr(mesh_levels, "decimated", lambda xyz, faces, reduction, **options: (xyz, faces))      # a simplifier that makes no progress
+    kept = mesh_levels._reduced(xyz, faces, 200)
+    assert kept is not None and len(kept[0]) == len(xyz)                              # the sheets stay as they are
+    stand_in = mesh_levels._reduced(blob_xyz, blob_faces, 100)
+    assert stand_in is not None and len(stand_in[0]) == 42                           # the blob gets its ellipsoid
+
+
+def test_a_level_that_keeps_a_sliver_of_the_one_below_ends_the_ladder(monkeypatch):
+    xyz, faces = blob_mesh(14)
+    meshes = [(xyz + np.array([4.0 * k, 0, 0], dtype=np.float32), faces) for k in range(10)]
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 10)
+    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices: mesh_levels.proxy(xyz, 12))
+    assert mesh_levels.merged_levels(meshes, np.zeros(3), 10.0, 0, 0.1) == []      # ten icosahedra are a hundredth of ten blobs
+
+
+def test_ladder_problems_name_each_way_a_ladder_goes_wrong():
+    assert mesh_levels.ladder_problems([1000, 250, 70], [0.1, 0.2, 0.5]) == []
+    assert mesh_levels.ladder_problems([1000, 1100, 700], [0.1, 0.1, 0.5]) == []                       # a level repeated, its seams counted twice
+    assert len(mesh_levels.ladder_problems([425000, 733], [0.16, 2.6])) == 1                           # 1/580 of the level below
+    assert len(mesh_levels.ladder_problems([1000, 2000], [0.1, 0.2])) == 1                             # a coarser level that is bigger
+    assert len(mesh_levels.ladder_problems([1000, 250], [0.2, 0.1])) == 1                              # a coarser level that is more exact
+
+
+def test_a_broken_coarse_level_is_made_again_and_nothing_else_changes(tmp_path, monkeypatch):
+    with monkeypatch.context() as broken:
+        broken.setattr(mesh_levels, "MIN_LEVEL_SIZE", 0.0)
+        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices: mesh_levels.proxy(xyz, 12))
+        rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
+    path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
+    pl.DataFrame(rows).write_parquet(tmp_path / "geometry.parquet")
+    assert multires.tileset_problems(path)
+    before = read_3tz(path)
+    geometry = (tmp_path / "geometry.parquet").read_bytes()
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 2000)
+    assert multires.add_merged_levels(tmp_path) == 1
+    assert multires.tileset_problems(path) == []
+    after = read_3tz(path)
+    top = json.loads(before["tileset.json"])["asset"]["extras"]["merged_levels"]
+    unmerged = {name for name in before if name.endswith(".glb") and int(name.split("_")[0]) <= max(int(n.split("_")[0]) for n in before if n.endswith(".glb")) - top}
+    assert unmerged and all(after[name] == before[name] for name in unmerged)                         # the levels below were not touched
+    assert (tmp_path / "geometry.parquet").read_bytes() == geometry
+    assert multires.add_merged_levels(tmp_path) == 0                                                   # and a good ladder is left alone
