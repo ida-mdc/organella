@@ -563,3 +563,13 @@ def test_a_broken_coarse_level_is_made_again_and_nothing_else_changes(tmp_path, 
     assert unmerged and all(after[name] == before[name] for name in unmerged)                         # the levels below were not touched
     assert (tmp_path / "geometry.parquet").read_bytes() == geometry
     assert multires.add_merged_levels(tmp_path) == 0                                                   # and a good ladder is left alone
+
+
+def test_remake_makes_the_merged_levels_again_where_they_were_right(tmp_path, monkeypatch):
+    pq_path = tmp_path / "geometry.parquet"
+    rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
+    pl.DataFrame(rows).write_parquet(pq_path)
+    monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 2000)
+    assert multires.add_merged_levels(tmp_path) == 0                                    # as they are made now, nothing to do
+    assert multires.add_merged_levels(tmp_path, remake=True) == 1                      # unless asked
+    assert multires.tileset_problems(tmp_path / json.loads(rows[0]["multires"])["tileset"]) == []

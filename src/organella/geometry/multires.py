@@ -160,14 +160,15 @@ def tileset_problems(path: Path) -> list[str]:
     return ladder_problems(*ladder_of(files, json.loads(files["tileset.json"])))
 
 
-def add_merged_levels(folder: Path) -> int:
+def add_merged_levels(folder: Path, remake: bool = False) -> int:
     """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many were changed.
 
     Built from what the folder already holds: each instance's coarsest mesh, which is the ``surface`` its geometry file keeps, and the
     grid of the tileset's own tiles. The tiles that are there stay as they are; levels are added above them and the tileset is written
     again. A tileset whose merged levels are as they should be (see ``levels.ladder_problems``) is left alone; where they are not, they are
     dropped and made again, and the levels below them, the meshes themselves and the geometry file are not touched.
-    A tileset of one mesh (a mask) gets levels made by simplifying its stored surface."""
+    A tileset of one mesh (a mask) gets levels made by simplifying its stored surface. With ``remake`` every tileset has its merged levels made
+    again, as they are now made, whether they were right or not."""
     table = pq.read_table(folder / "geometry.parquet", columns=["multires", "surface"]).to_pylist()
     groups: dict[str, dict[int, bytes]] = {}
     for row in table:
@@ -185,7 +186,7 @@ def add_merged_levels(folder: Path) -> int:
         dropped = 0
         if extras.get("merged_levels") is not None:
             dropped = extras["merged_levels"]
-            if not dropped or not ladder_problems(*ladder_of(files, described)):
+            if not remake and (not dropped or not ladder_problems(*ladder_of(files, described))):
                 continue
             level_of = {name: int(found[1]) for name in files if (found := _TILE.match(name))}
             for name in [name for name, level in level_of.items() if level > max(level_of.values()) - dropped]:
@@ -258,6 +259,6 @@ def remeasure_errors(folder: Path) -> int:
     return done
 
 
-def improve_pyramids(folder: Path) -> tuple[int, int]:
+def improve_pyramids(folder: Path, remake: bool = False) -> tuple[int, int]:
     """``add_merged_levels`` and then ``remeasure_errors`` on one object's folder: how many tilesets got each."""
-    return add_merged_levels(folder), remeasure_errors(folder)
+    return add_merged_levels(folder, remake), remeasure_errors(folder)
