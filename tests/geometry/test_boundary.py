@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import SimpleITK as sitk
 
-from organella.plugins.metrics.surface import lazy_boundary
+from organella.plugins.metrics.surface import chunk_boundaries
 
 
 def itk_whole(mask, spacing):
@@ -34,31 +34,30 @@ def shapes():
 
 
 @pytest.mark.parametrize("name", list(shapes()))
-@pytest.mark.parametrize("block_edge", [5, 16, 1000])
-def test_boundary_in_blocks_is_the_estimate_of_the_whole(name, block_edge):
+@pytest.mark.parametrize("chunks", [5, 16, 1000])
+def test_boundary_in_chunks_is_the_estimate_of_the_whole(name, chunks):
     mask, spacing = shapes()[name]
-    (found,) = dask.compute(lazy_boundary(da.from_array(mask, chunks=7), np.zeros(mask.ndim, int), np.array(mask.shape) - 1, None, spacing, block_edge))
+    (found,) = dask.compute(chunk_boundaries(da.from_array(mask, chunks=chunks), spacing, mask=True))
     area, roundness = itk_whole(mask, spacing)
     assert found["boundary"][0] == pytest.approx(area, rel=1e-9)
     assert found["roundness"][0] == pytest.approx(roundness, rel=1e-9)
 
 
-def test_boundary_of_a_label_in_a_box_and_of_nothing():
-    labels = np.zeros((20, 20, 20), np.uint16)
+def test_every_label_of_a_chunked_volume_has_the_estimate_of_its_own_box():
+    rng = np.random.default_rng(1)
+    labels = np.zeros((20, 24, 26), np.uint16)
     labels[4:10, 4:10, 4:10] = 3
     labels[12:18, 12:18, 12:18] = 5
-    low, high = np.array([2, 2, 2]), np.array([11, 11, 11])
-    (found,) = dask.compute(lazy_boundary(da.from_array(labels, chunks=6), low, high, 3, (1, 1, 1), 4))
-    assert found["boundary"][0] == pytest.approx(itk_whole(labels[2:12, 2:12, 2:12] == 3, (1, 1, 1))[0], rel=1e-9)
-    (nothing,) = dask.compute(lazy_boundary(da.from_array(labels, chunks=6), low, high, 5, (1, 1, 1), 4))
-    assert np.isnan(nothing["boundary"][0])
+    labels[0:20, 20:24, 0:5] = 9                      # reaches the volume's borders
+    labels *= rng.random(labels.shape) > 0.02
+    (found,) = dask.compute(chunk_boundaries(da.from_array(labels, chunks=(7, 9, 11)), (1, 2, 3)))
+    assert set(found["label"]) == set(np.unique(labels)) - {0}
+    for label, boundary, roundness in found.iter_rows():
+        area, expected_roundness = itk_whole(labels == label, (1, 2, 3))
+        assert boundary == pytest.approx(area, rel=1e-9) and roundness == pytest.approx(expected_roundness, rel=1e-9)
 
 
-def test_a_box_of_one_block_is_one_task_and_a_bigger_one_a_graph_of_blocks():
-    from organella.plugins.metrics.surface import lazy_boundary
+def test_a_volume_of_one_chunk_is_one_report_and_a_cut_one_a_graph_of_them():
     data = da.from_array(np.ones((40, 40, 40), np.uint8), chunks=40)
-    low, high = np.array([0, 0, 0]), np.array([39, 39, 39])
-    one = lazy_boundary(data, low, high, None, (1.0, 1.0, 1.0), 64)
-    many = lazy_boundary(data, low, high, None, (1.0, 1.0, 1.0), 16)
-    assert len(one.__dask_graph__()) <= 4 < len(many.__dask_graph__())
-    assert one.compute()["boundary"][0] == pytest.approx(many.compute()["boundary"][0], rel=1e-9)
+    cut = da.from_array(np.ones((40, 40, 40), np.uint8), chunks=16)
+    assert len(chunk_boundaries(data, (1.0,) * 3, mask=True).__dask_graph__()) < len(chunk_boundaries(cut, (1.0,) * 3, mask=True).__dask_graph__())

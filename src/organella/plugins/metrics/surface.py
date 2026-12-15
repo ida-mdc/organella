@@ -10,15 +10,17 @@ import functools
 import itertools
 from typing import Any, Mapping
 
+import dask
 import dask.array as da
 import numpy as np
 import polars as pl
 import SimpleITK as sitk
+from dask.array.overlap import overlap
 from dask.delayed import Delayed
+from scipy import ndimage
 
 import organella.core.columns as columns
-from organella.arrays.chunks import combined, over_chunks, tree_merged, windowed
-from organella.arrays.windows import box, over_instances
+from organella.arrays.chunks import combined, over_chunks, tree_merged
 from organella.core import Kind, RowType, Sample
 from organella.core.contracts import Result
 from organella.core.rows import instance_columns, stacked
@@ -40,26 +42,30 @@ class Surface:
             if not stats.height or (s.kind is Kind.LABEL and not settings.instances):
                 continue
             labelled = s.kind is Kind.LABEL
-            shape = pl.concat(over_instances(
-                s.data if labelled else s.foreground, stats,
-                lambda data, low, high, label: lazy_boundary(data, low, high, label if labelled else None, spacing, settings.chunk_edge),
-                settings.surface_batch))
+            found_shapes = dask.compute(chunk_boundaries(s.data if labelled else s.foreground, spacing, mask=not labelled))[0]
             if labelled:
+                shape = stats.select(pl.col("id").cast(pl.Int64)).join(found_shapes, left_on="id", right_on="label", how="left")
                 instances.append(instance_columns(s.name, stats["id"], **{f"instance_{boundary}": shape["boundary"],
                                                                           f"instance_{roundness}": shape["roundness"]}))
             else:
-                masks.append({"entity_name": s.name, boundary: shape["boundary"][0], roundness: shape["roundness"][0]})
+                one = found_shapes.filter(pl.col("label") == 1)
+                masks.append({"entity_name": s.name, boundary: one["boundary"][0] if one.height else np.nan,
+                              roundness: one["roundness"][0] if one.height else np.nan})
         return Result({RowType.ENTITY: pl.DataFrame(masks), RowType.INSTANCE: stacked(instances)})
 
 
-def _patterns(region: np.ndarray) -> np.ndarray:
-    """How many times each pattern of inside and outside voxels occurs in the 2x2(x2) windows of ``region``: entry k counts the
-    windows whose corner c is inside for every bit c of k."""
-    ndim, inner = region.ndim, tuple(n - 1 for n in region.shape)
+def _pattern_index(region: np.ndarray) -> np.ndarray:
+    """For every 2x2(x2) window of ``region``, the number whose bit c is set when the window's corner c is inside."""
+    inner = tuple(n - 1 for n in region.shape)
     index = np.zeros(inner, np.uint8)
-    for bit, corner in enumerate(itertools.product((0, 1), repeat=ndim)):
+    for bit, corner in enumerate(itertools.product((0, 1), repeat=region.ndim)):
         index |= region[tuple(slice(c, c + n) for c, n in zip(corner, inner, strict=True))].astype(np.uint8) << bit
-    return np.bincount(index.ravel(), minlength=2 ** (2 ** ndim))
+    return index
+
+
+def _patterns(region: np.ndarray) -> np.ndarray:
+    """How many times each pattern of inside and outside voxels occurs in the windows of ``region``."""
+    return np.bincount(_pattern_index(region).ravel(), minlength=2 ** (2 ** region.ndim))
 
 
 def _itk_estimate(region: np.ndarray, spacing_phys: tuple[float, ...]) -> float:
@@ -88,44 +94,56 @@ def _weights(spacing_phys: tuple[float, ...]) -> np.ndarray:
     return weights
 
 
-def _block_report(origin: np.ndarray, block: np.ndarray) -> np.ndarray:
-    """The pattern counts of one block, which reads the voxel layer after it too."""
-    return _patterns(block) if all(n > 1 for n in block.shape) else np.zeros(2 ** (2 ** block.ndim), np.int64)
+def _chunk_report(origin: np.ndarray, window: np.ndarray, spacing_phys: tuple[float, ...], last: tuple[bool, ...], mask: bool):
+    """For each label of a chunk read with one voxel of halo on every side: its boundary and its inside voxel count, over the 2x2(x2)
+    windows anchored in this chunk, the anchors running from one voxel before the chunk to its last voxel (the last chunk of an
+    axis also keeps the anchor on its last voxel, whose window reads the background past the volume). Every window of the volume is
+    anchored in exactly one chunk, so the reports add up to the whole volume's estimate."""
+    if mask:
+        window = (window > 0).astype(np.uint8)
+    weights = _weights(spacing_phys)
+    limit = tuple(n - 1 if end else n - 2 for n, end in zip(window.shape, last, strict=True))     # window anchors 0..limit-1 are ours
+    labels, dense = np.unique(window, return_inverse=True)
+    boxes = ndimage.find_objects(dense.reshape(window.shape).astype(np.intp) + 1)     # find_objects skips 0, the first of ``labels``
+    found, boundary, inside = [], [], []
+    for label, box_ in zip(labels, boxes, strict=True):
+        if box_ is None or label == 0:
+            continue
+        around = tuple(slice(max(sl.start - 1, 0), min(sl.stop + 1, n)) for sl, n in zip(box_, window.shape, strict=True))
+        reach = tuple(lim - a.start for lim, a in zip(limit, around, strict=True))     # how many anchors of the box are ours
+        if min(reach) <= 0:
+            continue
+        index = _pattern_index(window[around] == label)[tuple(slice(0, r) for r in reach)]
+        found.append(int(label))
+        boundary.append(float(weights[index].sum()))
+        inside.append(int((index & 1).sum()))
+    return np.array(found, np.int64), np.array(boundary), np.array(inside, np.int64)
 
 
-def _merge_reports(reports: list[np.ndarray]) -> np.ndarray:
-    return np.sum(reports, axis=0)
+def _merge_reports(reports: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    labels = np.concatenate([r[0] for r in reports])
+    unique, at = np.unique(labels, return_inverse=True)
+    return (unique, np.bincount(at, weights=np.concatenate([r[1] for r in reports]), minlength=len(unique)),
+            np.bincount(at, weights=np.concatenate([r[2] for r in reports]), minlength=len(unique)).astype(np.int64))
 
 
-def _frame(counts: np.ndarray, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
-    ndim = len(spacing_phys)
-    # Corner 0 of a window is the voxel it is anchored at, and every voxel anchors one window (the last layer is padding).
-    inside = int(counts[np.arange(len(counts)) & 1 == 1].sum())
-    if not inside:
-        return pl.DataFrame({"boundary": [np.nan], "roundness": [np.nan]})
-    boundary = float(counts @ _weights(spacing_phys))
+def _frame(report: tuple[np.ndarray, np.ndarray, np.ndarray], spacing_phys: tuple[float, ...]) -> pl.DataFrame:
+    labels, boundary, inside = report
     size = inside * float(np.prod(spacing_phys))
-    equal = np.pi ** (1 / 3) * (6 * size) ** (2 / 3) if ndim == 3 else 2 * np.sqrt(np.pi * size)  # of a ball or disc of this size
-    return pl.DataFrame({"boundary": [boundary], "roundness": [equal / boundary]})
+    ndim = len(spacing_phys)
+    equal = np.pi ** (1 / 3) * (6 * size) ** (2 / 3) if ndim == 3 else 2 * np.sqrt(np.pi * size)    # of a ball or disc of this size
+    with np.errstate(divide="ignore", invalid="ignore"):
+        roundness = np.where(inside > 0, equal / boundary, np.nan)
+    return pl.DataFrame({"label": labels, "boundary": np.where(inside > 0, boundary, np.nan), "roundness": roundness},
+                        schema={"label": pl.Int64, "boundary": pl.Float64, "roundness": pl.Float64})
 
 
-def _whole(window: np.ndarray, label: int | None, spacing_phys: tuple[float, ...]) -> pl.DataFrame:
-    """The estimate for a box that is read whole, as one task."""
-    return _frame(_patterns(np.pad(window == label if label is not None else window > 0, 1)), spacing_phys)
-
-
-def lazy_boundary(data: da.Array, low: np.ndarray, high: np.ndarray, label: int | None,
-                  spacing_phys: tuple[float, ...], block_edge: int) -> Delayed:
-    """The estimate for the box ``low``..``high`` (inclusive), as a one-row frame.
-
-    The box is padded with background and measured in blocks of ``block_edge`` voxels, each reading one voxel into the next block,
-    so no block holds more than its own voxels however big the box is, and the sum is the estimate of the whole box at full
-    resolution; a box of one block is measured in one task."""
-    whole = box(data, low, high)
-    if np.prod(high - low + 1) <= block_edge ** len(low):     # one block: a graph of blocks costs more than the box
-        return windowed(whole, _whole, label, tuple(spacing_phys))
-    inside = whole > 0 if label is None else whole == label
-    padded = da.pad(inside, 1, constant_values=False).rechunk(block_edge)
-    overlapped = da.overlap.overlap(padded, depth=dict.fromkeys(range(padded.ndim), (0, 1)), boundary="none")
-    reports = [report for _, report in over_chunks(_block_report, [overlapped])]
-    return combined(lambda report: _frame(report, tuple(spacing_phys)), tree_merged(reports, _merge_reports))
+def chunk_boundaries(data: da.Array, spacing_phys: tuple[float, ...], mask: bool = False) -> Delayed:
+    """The boundary and roundness of every label of ``data`` (of its foreground as the label 1 when ``mask``), as a frame of
+    ``label``, ``boundary`` and ``roundness``, from one read of each chunk with one voxel of halo. The estimate is a sum over
+    windows, so the chunks' sums add up to the estimate of the whole volume at full resolution."""
+    padded = overlap(data, depth=dict.fromkeys(range(data.ndim), 1), boundary=0)
+    ends = [np.cumsum((0, *(c + 2 for c in sizes)))[-2] for sizes in data.chunks]     # where the last chunk of each axis starts, padded
+    reports = over_chunks(lambda origin, window, *fixed: _chunk_report(origin, window, spacing_phys, tuple(bool(o == e) for o, e in zip(origin, ends, strict=True)), mask),
+                          [padded])
+    return combined(lambda report: _frame(report, tuple(spacing_phys)), tree_merged([r for _, r in reports], _merge_reports))
