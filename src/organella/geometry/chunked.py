@@ -153,3 +153,111 @@ def sphere_of(level: Level) -> dict:
     low = np.array(level.origin) + cells.min(axis=0) * np.array(level.cell_edge)
     high = np.array(level.origin) + (cells.max(axis=0) + 1) * np.array(level.cell_edge)
     return {"centre": ((low + high) / 2).tolist(), "radius": float(np.linalg.norm(high - low) / 2)}
+
+
+# ---- labelled instances ----
+
+def mesh_chunk_labels(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, float], halo: int, edge: int
+                      ) -> list[tuple[int, np.ndarray, np.ndarray]]:
+    """The surface of every label of ``sigmas`` that has voxels in the core of ``window`` (the core is ``edge`` voxels round which the read has
+    ``halo``): ``(label, vertices, faces)`` as in ``mesh_chunk``, the vertices in samples of the core's first voxel.
+
+    A label is meshed from its own field, in its own box: the voxels of the label in the core, widened by the halo. Another label is background."""
+    core = tuple(slice(halo, halo + edge) for _ in range(window.ndim))
+    inside = window[core]
+    wanted = np.array(sorted(sigmas))
+    present = np.unique(inside[np.isin(inside, wanted)])
+    out = []
+    for label in present:
+        where = np.argwhere(inside == label)
+        low = where.min(axis=0)       # the core starts at ``halo`` in the read, so this is the label's box widened by the halo
+        high = np.minimum(where.max(axis=0) + halo + halo + 1, window.shape)
+        box = tuple(slice(int(a), int(b)) for a, b in zip(low, high, strict=True))
+        binary = window[box] == label
+        if binary.all():
+            continue
+        values = _field(binary, spacing, sigmas[int(label)])
+        # The cells whose lower corner is in the core, and that the box holds: their samples are the core's plus one.
+        cells = tuple(slice(max(halo - int(a), 0), min(halo + edge + 1 - int(a), values.shape[axis])) for axis, a in enumerate(low))
+        try:
+            vertices, faces, _, _ = marching_cubes(values[cells], level=0.0)
+        except (ValueError, RuntimeError):
+            continue
+        # Back to samples of the core's first voxel.
+        out.append((int(label), vertices + np.array([c.start for c in cells]) + low - halo, faces))
+    return out
+
+
+def _label_fragment_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, ...], sigmas: dict[int, float], position: dict[int, int],
+                       halo: int, edge: int, stride: int, first: tuple[float, ...]) -> Fragment | None:
+    """The tile of one chunk of a level for every label in it: one glb, each vertex carrying its label's position in ``position``."""
+    made = mesh_chunk_labels(window, spacing, sigmas, halo, edge)
+    if not made:
+        return None
+    block = origin // (edge + 2 * halo)
+    xyz, faces, ids, offset = [], [], [], 0
+    for label, vertices, triangles in made:
+        samples = vertices[:, ::-1] + (block[::-1] * edge)
+        xyz.append((np.array(first) + samples * stride * np.array(spacing[::-1])).astype(np.float32))
+        faces.append(triangles + offset)
+        ids.append(np.full(len(vertices), position[label], dtype=np.uint32))
+        offset += len(vertices)
+    all_xyz = np.concatenate(xyz)
+    return Fragment(tuple(int(v) for v in block[::-1]), glb(all_xyz, np.concatenate(faces), np.concatenate(ids)), len(all_xyz), sum(len(f) for f in faces))
+
+
+def label_pyramid(data: da.Array, labels: Sequence[int], edge: int | None = None) -> list[da.Array]:
+    """The labels in ``labels`` of ``data`` (every other voxel background), padded like ``pyramid``, and each coarser level: a voxel takes the
+    largest label among its eight."""
+    edge = edge or FRAGMENT_EDGE
+    count = levels_needed(data.shape, edge)
+    whole = edge * 2 ** (count - 1)
+    wanted = np.asarray(sorted(labels))
+    kept = da.map_blocks(lambda block: np.where(np.isin(block, wanted), block, 0).astype(block.dtype), data, dtype=data.dtype)
+    padded = da.pad(kept, [(BORDER, -(data.shape[axis] + BORDER) % whole) for axis in range(data.ndim)], mode="constant", constant_values=0)
+    out = [padded.rechunk(edge)]
+    for _ in range(count - 1):
+        out.append(da.coarsen(np.max, out[-1], {axis: 2 for axis in range(data.ndim)}).rechunk(edge))
+    return out
+
+
+def lazy_label_levels(data: da.Array, labels: Sequence[int], sigmas: Sequence[float], origin_voxels: Sequence[int] | np.ndarray,
+                      spacing: Sequence[float], edge: int | None = None) -> list[tuple[Level, list[Delayed]]]:
+    """``lazy_levels`` for the labels ``labels`` of one volume: a lazy fragment per chunk of each level, holding every label in that chunk.
+    A vertex's id is its label's position in ``labels``. ``sigmas`` is the smoothing of each label, in voxels."""
+    edge = edge or FRAGMENT_EDGE
+    by_label = {int(label): float(sigma) for label, sigma in zip(labels, sigmas, strict=True)}
+    position = {int(label): i for i, label in enumerate(labels)}
+    halo = halo_for(max(by_label.values()))
+    out = []
+    for l, array in enumerate(label_pyramid(data, list(by_label), edge)):
+        stride = 2 ** l
+        shift = tuple(float(o) - BORDER for o in origin_voxels)
+        first = tuple((shift[axis] + (stride - 1) / 2) * spacing[axis] for axis in range(array.ndim))[::-1]
+        padded = overlap(array, depth=halo, boundary=0)
+        fragments = [piece for _, piece in over_chunks(_label_fragment_of, [padded], tuple(spacing), by_label, position, halo, edge, stride, first)]
+        side = edge * stride
+        out.append((Level(error_phys=float(max(spacing)) * stride, origin=first, cell_edge=tuple(side * s for s in spacing[::-1])), fragments))
+    return out
+
+
+def stored_surfaces(levels: list[Level], count: int) -> list[tuple[np.ndarray, np.ndarray]]:
+    """For each of ``count`` labels, the mesh the geometry file keeps: its surface at the coarsest level that has any of it."""
+    from organella.geometry.tileset import read_glb_with_ids
+    found: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for level in reversed(levels):
+        missing = [i for i in range(count) if i not in found]
+        if not missing:
+            break
+        pieces = [read_glb_with_ids(f.tile) for f in level.fragments]
+        for i in missing:
+            parts = []
+            for xyz, faces, ids in pieces:
+                if (ids == i).any():
+                    keep = ids[faces[:, 0]] == i
+                    used, local = np.unique(faces[keep], return_inverse=True)
+                    parts.append((xyz[used], local.reshape(-1, 3)))
+            if parts:
+                starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
+                found[i] = (np.concatenate([x for x, _ in parts]), np.concatenate([f + a for (_, f), a in zip(parts, starts, strict=True)]))
+    return [found.get(i, (np.zeros((0, 3), np.float32), np.zeros((0, 3), np.int64))) for i in range(count)]

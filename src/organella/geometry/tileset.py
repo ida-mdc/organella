@@ -83,6 +83,18 @@ def read_glb(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     return np.column_stack([points[:, 0], -points[:, 2], points[:, 1]]), np.asarray(mesh.faces, dtype=np.int64)
 
 
+def read_glb_with_ids(data: bytes) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``read_glb`` and the id of each vertex (zeros for a tile written without ids)."""
+    xyz, faces = read_glb(data)
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    start = 20 + json_length + 8
+    view = json.loads(data[20:20 + json_length])["bufferViews"][0]
+    mesh = DracoPy.decode(data[start + view["byteOffset"]:start + view["byteOffset"] + view["byteLength"]])
+    wanted = [a for a in mesh.attributes if a["unique_id"] == FEATURE_ID_ATTRIBUTE]
+    ids = np.asarray(mesh.get_attribute_by_unique_id(FEATURE_ID_ATTRIBUTE)["data"]).ravel().astype(np.int64) if wanted else np.zeros(len(xyz), np.int64)
+    return xyz, faces, ids
+
+
 def tileset(levels: list, names: dict[tuple[int, tuple[int, ...]], str], extras: dict | None = None) -> dict:
     """The tileset of a mesh's levels (finest first). ``names`` maps (level, cell) to a tile's file. ``extras`` go into the asset."""
     nodes: dict[tuple, dict] = {}

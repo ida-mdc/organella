@@ -49,6 +49,16 @@ class ChunkedJob:
     voxels: float
 
 
+@dataclass
+class ChunkedLabelsJob:
+    """The big instances of one structure drawn chunk by chunk together (see ``chunked.lazy_label_levels``): a lazy fragment per chunk and
+    level, each vertex carrying its instance's position in ``rows``."""
+
+    rows: list[dict]
+    levels: list[tuple[Level, list[Delayed]]]
+    voxels: float
+
+
 def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_edge: np.ndarray, voxels: int) -> bytes:
     """Ellipsoid payload: centre, diameters, axes (x, y, z; rows, ascending diameter).
 
@@ -112,7 +122,7 @@ def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.nd
 
 
 def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, report: pl.DataFrame, traced: list | None,
-                  settings: Settings) -> tuple[list[dict], list[SurfaceJob]]:
+                  settings: Settings) -> tuple[list[dict], list[SurfaceJob | ChunkedLabelsJob]]:
     """The rows of a labelled structure's instances, and the surfaces still to be computed for them."""
     voxel = np.array(sample.voxel_size.size)
     ndim, planar = len(voxel), len(voxel) == 2
@@ -123,7 +133,9 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     if traced is not None and len(traced) != stats.height:
         raise ValueError(f"{structure.name}: {len(traced)} traced skeletons for {stats.height} instances")
     measured = report.rename({c: c.removeprefix("instance_") for c in report.columns}).to_dicts()
-    rows, jobs = [], []
+    rows: list[dict] = []
+    jobs: list[SurfaceJob | ChunkedLabelsJob] = []
+    by_chunks: list[tuple[dict, int, float, np.ndarray, np.ndarray]] = []     # (row, label, sigma, low, high) of the instances drawn by chunks
     for r, found in enumerate(measured):
         label = int(stats["id"][r])
         low, high = _bounds(stats, r, ndim)
@@ -154,10 +166,19 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
             voxels = float(np.prod(high - low + 1))
             fill = float(stats["count"][r]) / voxels
             sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
+            if kind == "mesh" and ndim == 3 and voxels > settings.mesh_max_voxels and settings.multires_min_vertices > 0:
+                # Too big to hold as one array: drawn with the other big instances of the structure, every chunk where it is.
+                by_chunks.append((row, label, float(np.mean(sigma)), low, high))
+                continue
             step = _step_for(voxels, settings, ndim)
             drawing = windowed(box(structure.data, low, high, step=step), draw_surface, label, low, tuple(voxel),
                                settings, sigma, step, surface if to_verify else b"", centre_line, forced is None)
             jobs.append(SurfaceJob(row, drawing, voxels))
+    if by_chunks:
+        low = np.min([b[3] for b in by_chunks], axis=0)
+        high = np.max([b[4] for b in by_chunks], axis=0)
+        levels = chunked.lazy_label_levels(box(structure.data, low, high), [b[1] for b in by_chunks], [b[2] for b in by_chunks], low, tuple(voxel))
+        jobs.append(ChunkedLabelsJob([b[0] for b in by_chunks], levels, float(np.prod(high - low + 1))))
     return rows, jobs
 
 

@@ -59,15 +59,16 @@ def sphere(xyz: np.ndarray) -> dict:
     return {"centre": ((low + high) / 2).tolist(), "radius": float(np.linalg.norm(high - low) / 2)}
 
 
-def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: list[Level]) -> None:
+def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: list[Level], suffix: str = "", ids: list[int] | None = None,
+                count: int | None = None) -> None:
     """Write the tileset of ``rows`` under ``folder`` and set each row's ``multires``.
 
     ``rows`` are the instances of one structure, in the order the levels were cut. ``multires`` has the tileset path, the row's
     feature id, the id count, the row's sphere (``centre``, ``radius``) and the tileset's (``tileset_centre``, ``tileset_radius``)."""
-    name = f"{DIRNAME}/{_tile_name(rows[0])}{archive.EXTENSION}"
+    name = f"{DIRNAME}/{_tile_name(rows[0])}{suffix}{archive.EXTENSION}"
     whole = write_tileset(folder / name, levels)
-    for position, (row, sphere) in enumerate(zip(rows, spheres, strict=True)):
-        row["multires"] = json.dumps({"tileset": name, "id": position, "count": len(rows), **sphere,
+    for position, (row, sphere) in zip(ids if ids is not None else range(len(rows)), zip(rows, spheres, strict=True), strict=True):
+        row["multires"] = json.dumps({"tileset": name, "id": position, "count": count or len(rows), **sphere,
                                       "tileset_centre": whole["centre"], "tileset_radius": whole["radius"]}, separators=(",", ":")).encode()
 
 
