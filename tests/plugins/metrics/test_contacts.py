@@ -1,11 +1,10 @@
+import dask
 import dask.array as da
 import numpy as np
 from scipy import ndimage
 
-from organella.arrays.windows import compute_in_batches
 from organella.core import VoxelSize
-from organella.plugins.metrics import contacts
-from organella.plugins.metrics.contacts import _gaps_around, lazy_gaps, merged
+from organella.plugins.metrics.contacts import _gaps_to_larger, chunk_gaps, merged
 
 
 def brute_force(labels, spacing, max_gap):
@@ -30,15 +29,10 @@ def _instances():
     return labels
 
 
-def _checked_against_a_transform_per_instance():
+def _checked_against_a_transform_per_instance(chunks):
     labels = _instances()
     voxel_size, max_gap = VoxelSize((0.1, 0.05, 0.05)), 0.4
-    data = da.from_array(labels, chunks=9)
-    lazies = []
-    for label in np.unique(labels)[1:]:
-        where = np.argwhere(labels == label)
-        lazies.append(lazy_gaps(data, where.min(axis=0), where.max(axis=0), int(label), voxel_size, max_gap))
-    table = merged(compute_in_batches(lazies, batch=3), "m")
+    table = merged([dask.compute(chunk_gaps(da.from_array(labels, chunks=chunks), voxel_size, max_gap))[0]], "m")
     got = {(a, b): gap for a, b, gap in zip(table["contact_label_a"], table["contact_label_b"], table["contact_gap"])}
     expected = brute_force(labels, voxel_size.size, max_gap)
     assert got.keys() == expected.keys() and got
@@ -46,14 +40,9 @@ def _checked_against_a_transform_per_instance():
 
 
 def test_gaps_equal_transform_across_chunks():
-    _checked_against_a_transform_per_instance()
-
-
-def test_tiled_search_finds_same_gaps(monkeypatch):
-    """Tiles of 7 voxels, far smaller than the instances, so every pair is found across a tile border or two."""
-    monkeypatch.setattr(contacts, "WHOLE_WINDOW_VOXELS", 1)
-    monkeypatch.setattr(contacts, "TILE_EDGE", 7)
-    _checked_against_a_transform_per_instance()
+    """Chunks of 9 and of 7 voxels, far smaller than the instances, so every pair is found across a chunk border or two."""
+    for chunks in (9, 7, (30, 40, 40)):
+        _checked_against_a_transform_per_instance(chunks)
 
 
 def test_no_pairs_gives_empty_table():
@@ -64,6 +53,6 @@ def test_gap_at_the_limit_is_a_contact():
     for voxel, steps, limit in ((0.1, 3, 0.3), (0.04, 7, 0.28), (0.01, 3, 0.03)):
         window = np.zeros((3, 3, 20), np.uint8)
         window[:, :, 2], window[:, :, 2 + steps] = 1, 2
-        pairs = _gaps_around(window, 1, (voxel,) * 3, limit)
+        pairs = _gaps_to_larger(window, 1, (voxel,) * 3, limit)
         assert pairs.height == 1, (voxel, steps, limit)
-        assert _gaps_around(window, 1, (voxel,) * 3, limit * 0.98).height == 0     # a limit just under the gap is no contact
+        assert _gaps_to_larger(window, 1, (voxel,) * 3, limit * 0.98).height == 0     # a limit just under the gap is no contact
