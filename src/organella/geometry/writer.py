@@ -89,7 +89,7 @@ class GeometryWriter:
         levels = chunked.assemble(job.levels, dask.compute(*job.tiles))
         if not levels:
             return
-        meshes = chunked.stored_surfaces(levels, len(job.rows), job.stored_limit)
+        meshes = chunked.stored_surfaces(levels, len(job.rows), job.stored_limit, job.areas)
         # A row that has no surface at any level (too small to be drawn) is left as it is.
         drawn = [(i, row, mesh) for i, (row, mesh) in enumerate(zip(job.rows, meshes, strict=True)) if len(mesh[0])]
         if not drawn:

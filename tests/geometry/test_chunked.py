@@ -184,3 +184,6 @@ def test_coarse_levels_keep_the_area_of_a_thick_object_and_a_thin_one_is_never_i
     assert areas[0][2] > 0 and all(a[2] <= 1.1 * areas[0][2] for a in areas), areas
     from organella.geometry.writer import chunked as _c      # the stored surface of a label that has gone from the coarsest level is its finest
     assert all(len(xyz) for xyz, _ in _c.stored_surfaces(levels, 2))
+    # With the measured areas, the stored surface of each keeps a share of its area: the ball's coarsest level, the tube's finest.
+    kept = [area(xyz, faces) for xyz, faces in _c.stored_surfaces(levels, 2, areas=[areas[0][1], areas[0][2]])]
+    assert kept[0] >= 0.3 * areas[0][1] and kept[1] >= 0.3 * areas[0][2], kept

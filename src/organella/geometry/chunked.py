@@ -161,14 +161,21 @@ def assemble(levels: list[Level], tiles: Sequence) -> list[Level]:
     return [level for level in levels if level.fragments]
 
 
-def stored_surfaces(levels: list[Level], count: int, limit: int = 0) -> list[tuple[np.ndarray, np.ndarray]]:
-    """For each of ``count`` labels, the mesh the geometry file keeps: its part of the finest level with at most ``limit`` vertices, else of the
-    coarsest (0 asks for the coarsest). A label that has nothing there is taken from the next coarser level that has it, else the next finer."""
+def stored_surfaces(levels: list[Level], count: int, limit: int = 0, areas: Sequence[float | None] | None = None
+                    ) -> list[tuple[np.ndarray, np.ndarray]]:
+    """For each of ``count`` labels, the mesh the geometry file keeps, a part of one level's tiles.
+
+    With ``areas`` (what each label's surface measures, in the units of the mesh squared) it is the coarsest level where the label keeps at least
+    ``MIN_COARSE_AREA`` of that, else the finest it has. Without, it is the finest level with at most ``limit`` vertices, else the coarsest (0 asks
+    for the coarsest), and a label that has nothing there is taken from the next coarser level that has it, else the next finer."""
+    from organella.geometry.levels import MIN_COARSE_AREA, area
     from organella.geometry.tileset import read_glb_with_ids
     start = next((i for i, level in enumerate(levels) if limit and sum(f.vertices for f in level.fragments) <= limit), len(levels) - 1)
+    order = list(reversed(levels)) if areas is not None else [*levels[start:], *reversed(levels[:start])]
     found: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-    for level in [*levels[start:], *reversed(levels[:start])]:
-        missing = [i for i in range(count) if i not in found]
+    enough: set[int] = set()
+    for level in order:
+        missing = [i for i in range(count) if i not in enough]
         if not missing:
             break
         pieces = [read_glb_with_ids(f.tile) for f in level.fragments]
@@ -179,8 +186,12 @@ def stored_surfaces(levels: list[Level], count: int, limit: int = 0) -> list[tup
                 if keep.any():
                     used, local = np.unique(faces[keep], return_inverse=True)
                     parts.append((xyz[used], local.reshape(-1, 3)))
-            if parts:
-                starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
-                found[i] = (np.concatenate([x for x, _ in parts]), np.concatenate([f + a for (_, f), a in zip(parts, starts, strict=True)]))
+            if not parts:
+                continue
+            starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
+            mesh = (np.concatenate([x for x, _ in parts]), np.concatenate([f + a for (_, f), a in zip(parts, starts, strict=True)]))
+            found[i] = mesh
+            wanted = areas[i] if areas is not None else None
+            if wanted is None or not wanted > 0 or area(*mesh) >= MIN_COARSE_AREA * wanted:
+                enough.add(i)
     return [found.get(i, (np.zeros((0, 3), np.float32), np.zeros((0, 3), np.int64))) for i in range(count)]
-

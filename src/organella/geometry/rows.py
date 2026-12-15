@@ -52,6 +52,7 @@ class ChunkedJob:
     voxels: float
     suffix: str = ""
     stored_limit: int = 0
+    areas: list[float | None] | None = None      # what each row's surface measures: the coarse surface keeps a share of it
 
 
 def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_edge: np.ndarray, voxels: int) -> bytes:
@@ -173,7 +174,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         low = np.min([b[3] for b in by_chunks], axis=0)
         high = np.max([b[4] for b in by_chunks], axis=0)
         levels, tiles = chunked.lazy_levels(box(structure.data, low, high), [b[1] for b in by_chunks], [b[2] for b in by_chunks], low, tuple(voxel))
-        jobs.append(ChunkedJob([b[0] for b in by_chunks], levels, tiles, float(np.prod(high - low + 1)), suffix="_large"))
+        jobs.append(ChunkedJob([b[0] for b in by_chunks], levels, tiles, float(np.prod(high - low + 1)), suffix="_large", areas=[b[0].get("surface_area") for b in by_chunks]))
     return rows, jobs
 
 
