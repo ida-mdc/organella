@@ -34,6 +34,7 @@ dependencies = [
     "imagecodecs",
     "edt>=2.4.0",
     "kimimaro>=4.0.0",
+    "osteoid",           # the skeleton type kimimaro returns, built here to join the pieces of one
     "fast-simplification>=0.1.6",
     "DracoPy>=2.0",
     "scikit-image>=0.23.0",

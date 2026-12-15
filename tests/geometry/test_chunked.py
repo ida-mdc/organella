@@ -18,6 +18,13 @@ def _mask():
     return mask
 
 
+def _levels(labels, order, sigmas, spacing, edge):
+    """The levels of the labels ``order`` of ``labels``, finest first, with every fragment computed."""
+    import dask
+    levels, tiles = chunked.lazy_levels(da.from_array(labels, chunks=edge), order, sigmas, (0, 0, 0), spacing, edge)
+    return chunked.assemble(levels, dask.compute(*tiles))
+
+
 def _whole(mask, spacing, sigma):
     field = _SurfaceField(mask, np.zeros(3), spacing, sigma, 1, 0.0)
     xyz, faces = field.mesh(1)
@@ -30,7 +37,7 @@ def test_chunks_make_the_whole_boxs_surface():
     whole_xyz, whole_faces = _whole(mask, spacing, sigma)
     halo = chunked.halo_for(sigma)
     for edge in (16, 24):
-        levels = chunked.compute_levels(da.from_array(mask, chunks=edge), (0, 0, 0), spacing, sigma, edge)
+        levels = _levels(mask.astype(np.uint8), [1], [sigma], spacing, edge)
         finest = levels[0]
         parts = [read_glb(f.tile) for f in finest.fragments]
         xyz = np.concatenate([p[0] for p in parts])
@@ -44,7 +51,7 @@ def test_chunks_make_the_whole_boxs_surface():
 
 def test_levels_are_nested_and_get_smaller():
     mask, spacing = _mask(), (0.1, 0.05, 0.05)
-    levels = chunked.compute_levels(da.from_array(mask, chunks=16), (0, 0, 0), spacing, 0.7, 16)
+    levels = _levels(mask.astype(np.uint8), [1], [0.7], spacing, 16)
     assert len(levels) >= 3
     counts = [sum(f.vertices for f in level.fragments) for level in levels]
     assert counts == sorted(counts, reverse=True) and counts[0] > 3 * counts[-1]
@@ -102,10 +109,8 @@ def test_every_label_in_a_chunk_is_meshed_as_when_it_is_alone():
     sigmas = {1: 0.7, 2: 0.5, 3: 0.7, 4: 0.7, 5: 0.7}
     order = [1, 2, 3, 4, 5]
     for edge in (16, 24):
-        levels = chunked.lazy_label_levels(da.from_array(labels, chunks=edge), order, [sigmas[i] for i in order], (0, 0, 0), spacing, edge)
-        import dask
-        done = dask.compute(*[fragments for _, fragments in levels])
-        finest = [f for f in done[0] if f is not None]
+        levels = _levels(labels, order, [sigmas[i] for i in order], spacing, edge)
+        finest = levels[0].fragments
         from organella.geometry.tileset import read_glb_with_ids
         parts = [read_glb_with_ids(f.tile) for f in finest]
         xyz, faces, ids = np.concatenate([p[0] for p in parts]), None, np.concatenate([p[2] for p in parts])
@@ -153,3 +158,29 @@ def test_the_big_instances_of_a_structure_are_drawn_by_chunks_and_the_small_ones
             seen |= set(read_glb_with_ids(data)[2].tolist())
     assert where["id"] in seen and max(seen) < where["count"]
     assert rows[2]["surface_kind"] == "mesh" and len(rows[2]["surface"]) > 0
+
+
+def test_coarse_levels_keep_the_area_of_a_thick_object_and_a_thin_one_is_never_inflated():
+    """A ball keeps its area at every level. A tube a voxel and a half thick is in the finest levels and may be absent from a level whose samples
+    are further apart than it is thick; where it is there, it has no more area than at the finest. Its stored surface still exists."""
+    z, y, x = np.mgrid[:64, :64, :96]
+    labels = np.zeros(z.shape, np.uint16)
+    labels[(z - 32) ** 2 + (y - 32) ** 2 + (x - 24) ** 2 < 20 ** 2] = 1
+    labels[(abs(z - 32) ** 2 + abs(y - 32) ** 2 < 1.5 ** 2) & (x > 50)] = 2
+    levels = _levels(labels, [1, 2], [0.7, 0.7], (0.1, 0.1, 0.1), 16)
+    from organella.geometry.tileset import read_glb_with_ids
+    areas = []
+    for level in levels:
+        found = {1: 0.0, 2: 0.0}
+        for f in level.fragments:
+            xyz, faces, ids = read_glb_with_ids(f.tile)
+            for label in (1, 2):
+                keep = ids[faces[:, 0]] == label - 1
+                if keep.any():
+                    found[label] += area(xyz, faces[keep])
+        areas.append(found)
+    assert len(levels) >= 3
+    assert all(abs(a[1] / areas[0][1] - 1) < 0.1 for a in areas), areas
+    assert areas[0][2] > 0 and all(a[2] <= 1.1 * areas[0][2] for a in areas), areas
+    from organella.geometry.writer import chunked as _c      # the stored surface of a label that has gone from the coarsest level is its finest
+    assert all(len(xyz) for xyz, _ in _c.stored_surfaces(levels, 2))

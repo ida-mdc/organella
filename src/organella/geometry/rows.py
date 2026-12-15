@@ -13,7 +13,7 @@ from organella.core.settings import Settings
 from organella.plugins.sources.voxel_size import micrometres_per
 from organella.core import Sample, Structure
 from organella.geometry import chunked
-from organella.geometry.levels import Level
+from organella.geometry.levels import MASK_STORED_VERTICES, Level
 from organella.geometry.fit import ellipsoid_fits, tube_fits
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma
@@ -42,21 +42,16 @@ class SurfaceJob:
 
 @dataclass
 class ChunkedJob:
-    """A mask drawn chunk by chunk: per level, a lazy fragment for every chunk (see ``geometry.chunked``). It has levels of detail from the start."""
-
-    row: dict
-    levels: list[tuple[Level, list[Delayed]]]
-    voxels: float
-
-
-@dataclass
-class ChunkedLabelsJob:
-    """The big instances of one structure drawn chunk by chunk together (see ``chunked.lazy_label_levels``): a lazy fragment per chunk and
-    level, each vertex carrying its instance's position in ``rows``."""
+    """Surfaces drawn chunk by chunk (see ``geometry.chunked``): a lazy tile for every cell of every level, each vertex carrying its row's position
+    in ``rows``. They come with levels of detail from the start, in a tileset named ``suffix`` after the structure; the geometry file keeps the
+    finest level within ``stored_limit`` vertices (0: the coarsest)."""
 
     rows: list[dict]
-    levels: list[tuple[Level, list[Delayed]]]
+    levels: list[Level]
+    tiles: list[Delayed]
     voxels: float
+    suffix: str = ""
+    stored_limit: int = 0
 
 
 def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_edge: np.ndarray, voxels: int) -> bytes:
@@ -122,7 +117,7 @@ def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.nd
 
 
 def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, report: pl.DataFrame, traced: list | None,
-                  settings: Settings) -> tuple[list[dict], list[SurfaceJob | ChunkedLabelsJob]]:
+                  settings: Settings) -> tuple[list[dict], list[SurfaceJob | ChunkedJob]]:
     """The rows of a labelled structure's instances, and the surfaces still to be computed for them."""
     voxel = np.array(sample.voxel_size.size)
     ndim, planar = len(voxel), len(voxel) == 2
@@ -134,7 +129,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         raise ValueError(f"{structure.name}: {len(traced)} traced skeletons for {stats.height} instances")
     measured = report.rename({c: c.removeprefix("instance_") for c in report.columns}).to_dicts()
     rows: list[dict] = []
-    jobs: list[SurfaceJob | ChunkedLabelsJob] = []
+    jobs: list[SurfaceJob | ChunkedJob] = []
     by_chunks: list[tuple[dict, int, float, np.ndarray, np.ndarray]] = []     # (row, label, sigma, low, high) of the instances drawn by chunks
     for r, found in enumerate(measured):
         label = int(stats["id"][r])
@@ -177,8 +172,8 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     if by_chunks:
         low = np.min([b[3] for b in by_chunks], axis=0)
         high = np.max([b[4] for b in by_chunks], axis=0)
-        levels = chunked.lazy_label_levels(box(structure.data, low, high), [b[1] for b in by_chunks], [b[2] for b in by_chunks], low, tuple(voxel))
-        jobs.append(ChunkedLabelsJob([b[0] for b in by_chunks], levels, float(np.prod(high - low + 1))))
+        levels, tiles = chunked.lazy_levels(box(structure.data, low, high), [b[1] for b in by_chunks], [b[2] for b in by_chunks], low, tuple(voxel))
+        jobs.append(ChunkedJob([b[0] for b in by_chunks], levels, tiles, float(np.prod(high - low + 1)), suffix="_large"))
     return rows, jobs
 
 
@@ -196,8 +191,8 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
     sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
     if ndim == 3 and float(np.prod(high - low + 1)) > settings.mesh_max_voxels and settings.multires_min_vertices > 0:
         # Too big to hold as one array: every chunk is drawn where it is, at the finest grid, and the levels are a pyramid of the mask.
-        levels = chunked.lazy_levels(box(structure.foreground, low, high), low, tuple(sample.voxel_size.size), float(np.mean(sigma)))
-        return [row], [ChunkedJob(row, levels, float(np.prod(high - low + 1)))]
+        levels, tiles = chunked.lazy_levels(box(structure.foreground, low, high).astype(np.uint8), [1], [float(np.mean(sigma))], low, tuple(sample.voxel_size.size))
+        return [row], [ChunkedJob([row], levels, tiles, float(np.prod(high - low + 1)), stored_limit=MASK_STORED_VERTICES)]
     step = _step_for(float(np.prod(high - low + 1)), settings, ndim)
     drawing = windowed(box(structure.foreground, low, high, step=step), draw_surface, None, low, tuple(sample.voxel_size.size),
                        settings, sigma, step)

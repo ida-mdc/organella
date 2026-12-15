@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from itertools import product
-from typing import Callable, Sequence
+from typing import Callable, Hashable, Sequence
 from uuid import uuid4
 
 import dask.array as da
@@ -70,6 +70,17 @@ def tree_merged(reports: list[Delayed], merge: Callable[[list], object]) -> Dela
     # The reports mostly share one graph; each distinct graph is a dependency once.
     distinct = list({id(r.dask): r for r in reports}.values())
     return Delayed(level[0], HighLevelGraph.from_collections(name, layer, dependencies=distinct), layer=name)  # type: ignore[arg-type]
+
+
+def grouped(reports: list[Delayed], groups: dict[Hashable, list[int]], function: Callable) -> dict[Hashable, Delayed]:
+    """One lazy ``function(reports of the group, key)`` per group, ``groups`` naming by position in ``reports`` the chunk reports each takes."""
+    name = f"grouped-{uuid4().hex}"
+    layer: dict = {}
+    for key, members in groups.items():
+        layer[(name, len(layer))] = (_Call(function, (key,)), [reports[i].key for i in members])
+    distinct = list({id(r.dask): r for r in reports}.values())
+    graph = HighLevelGraph.from_collections(name, layer, dependencies=distinct)  # type: ignore[arg-type]
+    return {key: Delayed((name, i), graph, layer=name) for i, key in enumerate(groups)}
 
 
 def combined(function: Callable, part: Delayed) -> Delayed:

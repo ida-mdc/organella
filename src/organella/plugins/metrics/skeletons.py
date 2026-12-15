@@ -16,6 +16,7 @@ import dask.array as da
 import kimimaro
 import dask
 import numpy as np
+from osteoid import Skeleton
 from dask.array.overlap import overlap
 from dask.delayed import Delayed
 from skimage.morphology import skeletonize
@@ -365,31 +366,14 @@ def _fragments_of_chunk(origin: np.ndarray, window: np.ndarray, wanted: np.ndarr
     return out
 
 
-def _joined(parts: list[tuple[np.ndarray, np.ndarray, np.ndarray, int]], voxel_edge: tuple[float, ...]):
-    """One skeleton from the fragments of a label (vertices, edges, radii, chunk number): the ends that lie close to each other in chunks
-    that are not the same are joined, nearest pair first, each end to one other."""
-    starts = np.cumsum([0] + [len(p[0]) for p in parts])
-    vertices = np.concatenate([p[0] for p in parts])
-    edges = np.concatenate([p[1] + start for p, start in zip(parts, starts[:-1], strict=True)]) if any(len(p[1]) for p in parts) else np.zeros((0, 2), int)
-    radii = np.concatenate([p[2] for p in parts])
-    chunk = np.concatenate([np.full(len(p[0]), p[3]) for p in parts])
-    degree = np.bincount(edges.reshape(-1), minlength=len(vertices))
-    ends = np.flatnonzero(degree <= 1)
-    if len(ends) > 1:
-        from scipy.spatial import cKDTree
-        scaled = vertices * np.asarray(voxel_edge)
-        pairs = cKDTree(scaled[ends]).query_pairs(JOIN_VOXELS * max(voxel_edge), output_type="ndarray")
-        pairs = pairs[chunk[ends[pairs[:, 0]]] != chunk[ends[pairs[:, 1]]]]
-        order = np.argsort(np.linalg.norm(scaled[ends[pairs[:, 0]]] - scaled[ends[pairs[:, 1]]], axis=1))
-        used, joined = set(), []
-        for a, b in ends[pairs[order]]:
-            if a in used or b in used:
-                continue
-            used |= {a, b}
-            joined.append((a, b))
-        if joined:
-            edges = np.concatenate([edges, np.array(joined)])
-    return vertices, edges, radii
+def _joined(parts: list[tuple[np.ndarray, np.ndarray, np.ndarray]], voxel_edge: tuple[float, ...]) -> Skeleton:
+    """One skeleton from the fragments of a label (vertices in voxels, edges, radii): the pieces that meet at a face of a chunk are joined
+    by kimimaro, at their nearest vertices when these are no farther apart than their radii and ``JOIN_VOXELS`` voxels allow."""
+    starts = np.cumsum([0] + [len(p[0]) for p in parts])[:-1]
+    edges = [p[1] + start for p, start in zip(parts, starts, strict=True) if len(p[1])]
+    whole = Skeleton(np.concatenate([p[0] for p in parts]) * np.asarray(voxel_edge), np.concatenate(edges) if edges else np.zeros((0, 2), int),
+                     np.concatenate([p[2] for p in parts]).astype(np.float32), space="physical")
+    return kimimaro.join_close_components([whole], radius=JOIN_VOXELS * max(voxel_edge), restrict_by_radius=True)
 
 
 def chunk_skeletons(data: da.Array, labels: np.ndarray, voxel_edge: tuple[float, ...], params: SkeletonParams, keep: bool = False,
@@ -410,19 +394,16 @@ def chunk_skeletons(data: da.Array, labels: np.ndarray, voxel_edge: tuple[float,
     wanted = np.asarray(labels)
     parts: dict[int, list] = {int(label): [] for label in wanted}
     results = dask.compute(*[piece for _, piece in over_chunks(_fragments_of_chunk, [padded], wanted, voxel_edge, params, halo, read_starts, starts)])
-    for number, found in enumerate(results):
+    for found in results:
         for label, (vertices, edges, radii) in found.items():
-            parts[label].append((vertices, edges, radii, number))
+            parts[label].append((vertices, edges, radii))
     out: dict[int, Traced] = {}
     ndim = len(voxel_edge)
     for label, fragments in parts.items():
         if not fragments:
             out[label] = Traced(0, 0.0, np.nan, np.zeros((0, ndim)))
             continue
-        vertices, edges, radii = _joined(fragments, voxel_edge)
-        skeleton = _Polyline(vertices * np.asarray(voxel_edge), edges)
-        skeleton.radii = radii
-        skeleton = prune_spurs(skeleton, params.prune)
+        skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
         branches, length, tortuosity = graph_metrics(skeleton)
         whole = (np.asarray(skeleton.vertices), np.asarray(skeleton.edges), skeleton.radii) if keep else (None,) * 3
         out[label] = Traced(branches, length, tortuosity, tips_phys(skeleton), *whole)
