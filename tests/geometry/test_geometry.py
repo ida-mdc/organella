@@ -7,7 +7,7 @@ import pytest
 import SimpleITK as sitk
 from test_payloads import decode
 
-from organella.arrays.per_label import counts_and_centroids
+from organella.plugins.metrics.sizes import counts_and_centroids
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.core.settings import Settings, parse_geometry_as
 from organella.core.source import SampleRef

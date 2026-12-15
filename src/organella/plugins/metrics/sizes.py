@@ -16,9 +16,10 @@ import dask
 import dask.array as da
 import numpy as np
 import polars as pl
+from dask.delayed import Delayed
 
 import organella.core.columns as columns
-from organella.arrays.per_label import counts_and_centroids
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.core import Kind, RowType, Sample, Structure
 from organella.core.contracts import Result
 from organella.core.rows import instance_columns, stacked
@@ -100,3 +101,62 @@ def _entity_rows(sample: Sample, stats: dict[str, pl.DataFrame]) -> pl.DataFrame
             row[columns.size(ndim)] = total
         rows.append(row)
     return pl.DataFrame(rows, schema_overrides={"instance_count": pl.Int64}, infer_schema_length=None)
+
+
+def _ids_as_int64(ids: np.ndarray) -> np.ndarray:
+    if ids.size and ids.max() > np.iinfo(np.int64).max:
+        raise ValueError(f"label id {ids.max()} does not fit int64, which the report stores")
+    return ids.astype(np.int64)
+
+
+def _pairs(ndim: int) -> list[tuple[int, int]]:
+    return [(i, j) for i in range(ndim) for j in range(i, ndim)]
+
+
+def _count_and_sums(read: Read, chunk: np.ndarray) -> pl.DataFrame:
+    """Per instance in this chunk: voxel count, sums of each coordinate, sums of each coordinate product."""
+    origin = read.origin
+    where = np.nonzero(chunk)
+    present, inverse = np.unique(chunk[where], return_inverse=True)
+    coords = [c.astype(np.float64) + o for c, o in zip(where, origin, strict=True)]
+    sums = {f"s{i}": np.bincount(inverse, weights=c, minlength=present.size).astype(np.float64)
+            for i, c in enumerate(coords)}
+    cross = {f"m{i}{j}": np.bincount(inverse, weights=coords[i] * coords[j], minlength=present.size).astype(np.float64)
+             for i, j in _pairs(chunk.ndim)}
+    corners = pl.DataFrame({"id": inverse, **{f"c{i}": c for i, c in enumerate(coords)}}).group_by("id").agg(
+        *(pl.col(f"c{i}").min().alias(f"lo{i}") for i in range(chunk.ndim)),
+        *(pl.col(f"c{i}").max().alias(f"hi{i}") for i in range(chunk.ndim)),
+    ).sort("id").drop("id")
+    return pl.DataFrame({"id": present, "count": np.bincount(inverse, minlength=present.size).astype(np.int64),
+                         **sums, **cross}).hstack(corners)
+
+
+def summed(reports: list[pl.DataFrame]) -> pl.DataFrame:
+    """Counts and moments add; a bounding box takes the smallest low corner and the largest high corner."""
+    columns = [c for c in reports[0].columns if c != "id"]
+    return pl.concat(reports).group_by("id").agg(
+        *(pl.col(c).min() if c.startswith("lo") else pl.col(c).max() if c.startswith("hi") else pl.col(c).sum()
+          for c in columns))
+
+
+def _counted(total: pl.DataFrame) -> pl.DataFrame:
+    total = total.sort("id")
+    n = np.maximum(total["count"].to_numpy(), 1)
+    ndim = sum(c.startswith("s") for c in total.columns)
+    centre = [total[f"s{i}"].to_numpy() / n for i in range(ndim)]
+    return pl.DataFrame({
+        "id": _ids_as_int64(total["id"].to_numpy()),
+        "count": total["count"],
+        **{f"c{i}": c for i, c in enumerate(centre)},
+        **{f"v{i}{j}": total[f"m{i}{j}"].to_numpy() / n - centre[i] * centre[j] for i, j in _pairs(ndim)},
+        **{f"{side}{i}": total[f"{side}{i}"].to_numpy().astype(np.int64) for side in ("lo", "hi") for i in range(ndim)},
+    })
+
+
+STATS = Aggregation(_count_and_sums, summed, _counted)       # per instance: counts and coordinate sums add; the centroid and moments are taken once
+
+
+def counts_and_centroids(labels: da.Array) -> Delayed:
+    """A frame of ``id``, ``count``, the centroid ``c0``, ``c1``..., the covariance ``v00``, ``v01``... of each
+    instance's voxel coordinates, and its bounding box ``lo0``..``hi0``.. (inclusive), ids ascending."""
+    return aggregate(STATS, labels)

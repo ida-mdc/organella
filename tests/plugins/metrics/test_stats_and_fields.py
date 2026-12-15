@@ -4,7 +4,8 @@ import pytest
 from scipy import ndimage
 
 from organella.arrays.chunks import combined, over_chunks, tree_merged
-from organella.arrays.per_label import counts_and_centroids, minimised, minimum_in_chunk, smallest
+from organella.plugins.metrics.distances import minimised, minimum_in_chunk, smallest
+from organella.plugins.metrics.sizes import counts_and_centroids
 import time
 from organella.arrays.chunks import merged_chunk_reports
 from dask.delayed import Delayed

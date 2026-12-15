@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402
 
 from organella.arrays.aggregation import computed_partials, whole  # noqa: E402
-from organella.arrays.per_label import COUNTS_AND_SUMS  # noqa: E402
+from organella.plugins.metrics.sizes import STATS  # noqa: E402
 from organella.plugins.metrics import contacts, polarity, surface  # noqa: E402
 
 CHUNK = (20, 20)
@@ -116,7 +116,7 @@ def text_table(ax, rows: list[tuple[str, str]], title: str, colours: list[str | 
 # ---- one function per metric ---------------------------------------------------------------------------------------------------------
 
 def stats(labels: np.ndarray, out: Path) -> None:
-    parts = computed_partials(COUNTS_AND_SUMS, da.from_array(labels, chunks=CHUNK))
+    parts = computed_partials(STATS, da.from_array(labels, chunks=CHUNK))
     fig, (a, b, c) = figure("Size and centroid: counts and coordinate sums add up; the centroid is taken once, from the sums")
     draw_volume(a, labels, "labels and chunks")
     counts: dict[int, dict[int, float]] = {}
@@ -128,7 +128,7 @@ def stats(labels: np.ndarray, out: Path) -> None:
     for read, frame in parts:
         for row in frame.iter_rows(named=True):
             c.plot(row["s1"] / row["count"], row["s0"] / row["count"], "o", mfc="none", mec=COLOURS[chunk_number(read)], ms=9, mew=2)
-    for row in COUNTS_AND_SUMS.finish(COUNTS_AND_SUMS.merge([f for _, f in parts])).iter_rows(named=True):
+    for row in STATS.finish(STATS.merge([f for _, f in parts])).iter_rows(named=True):
         c.plot(row["c1"], row["c0"], "x", color="k", ms=12, mew=3)
     save(fig, out, "stats")
 

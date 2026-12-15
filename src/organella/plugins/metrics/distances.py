@@ -18,8 +18,7 @@ import polars as pl
 
 from organella.arrays.chunks import over_chunks
 from organella.arrays.distance_field import distance_to, longest_distance, reach_cap
-from organella.arrays.per_label import (ends_in_chunk, extremes, histogram_in_chunk, histograms_of,
-                                         minimised, minimum_in_chunk, smallest, summed)
+from organella.plugins.metrics.sizes import _ids_as_int64, summed
 from organella.core import RowType, Sample, Structure, normalised
 from organella.core.contracts import Result
 from organella.core.settings import Settings
@@ -287,3 +286,54 @@ def _baseline_frame(target: Structure, fine: np.ndarray, excluded: tuple[str, ..
         "baseline_hist_max": upper,
         "baseline_hist_counts": json.dumps(stored.astype(int).tolist()),
     }, schema_overrides={"baseline_excluded": pl.String})
+
+
+def minimum_in_chunk(chunk: np.ndarray, field: np.ndarray) -> pl.DataFrame:
+    """Per instance in this chunk: the smallest value of ``field`` over its voxels.
+
+    Only instance voxels are sorted; ``scipy.ndimage.minimum`` sorts the background too, at 25 to 100 times the cost.
+    """
+    foreground = chunk > 0
+    ids, values = chunk[foreground], field[foreground]
+    if not ids.size:
+        return pl.DataFrame({"id": np.empty(0, chunk.dtype), "min": np.empty(0, field.dtype)})
+    order = np.argsort(ids, kind="stable")
+    ids, values = ids[order], values[order]
+    first = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
+    return pl.DataFrame({"id": ids[first], "min": np.minimum.reduceat(values, first)})
+
+
+def smallest(reports: list[pl.DataFrame]) -> pl.DataFrame:
+    return pl.concat(reports).group_by("id").min()
+
+
+def minimised(total: pl.DataFrame) -> pl.DataFrame:
+    total = total.sort("id")
+    return pl.DataFrame({"id": _ids_as_int64(total["id"].to_numpy()), "min": total["min"].to_numpy()})
+
+
+def ends_in_chunk(field: np.ndarray, origin: np.ndarray, points: np.ndarray, owners: np.ndarray) -> pl.DataFrame:
+    inside = np.all((points >= origin) & (points < origin + field.shape), axis=1)
+    local = (points[inside] - origin).T
+    return pl.DataFrame({"id": owners[inside], "end_min": field[tuple(local)].astype(np.float64)}).with_columns(
+        end_max=pl.col("end_min"))
+
+
+def extremes(reports: list[pl.DataFrame]) -> pl.DataFrame:
+    return pl.concat(reports).group_by("id").agg(pl.col("end_min").min(), pl.col("end_max").max())
+
+
+def histogram_in_chunk(chunk: np.ndarray, field: np.ndarray, bins: int, upper: float) -> pl.DataFrame:
+    foreground = chunk > 0
+    present, inverse = np.unique(chunk[foreground], return_inverse=True)
+    values = field[foreground].astype(np.float64)
+    which = np.minimum((values / upper * bins).astype(np.int64), bins - 1)   # past the range reads as the last bin
+    counts = np.bincount(inverse * bins + which, minlength=present.size * bins).reshape(-1, bins)
+    return pl.DataFrame({"id": present, "total": np.bincount(inverse, weights=values, minlength=present.size).astype(np.float64),
+                         **{f"h{b}": counts[:, b].astype(np.int64) for b in range(bins)}})
+
+
+def histograms_of(total: pl.DataFrame) -> pl.DataFrame:
+    total = total.sort("id")
+    return pl.DataFrame({"id": _ids_as_int64(total["id"].to_numpy()), "total": total["total"],
+                         "counts": total.select(pl.col(c) for c in total.columns if c.startswith("h")).to_numpy().tolist()})

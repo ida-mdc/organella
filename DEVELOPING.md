@@ -43,8 +43,8 @@ src/organella/
                   contracts                   the protocols: SampleSource, SourceKind, Metric (and the Result a metric returns)
   progress.py   the lines in the log that say where a long run is
   arrays/       operations on lazy arrays that know nothing of the report
+                  aggregation                 the one shape of a metric over chunks (chunk, merge, finish) and the runner that reads each chunk with its halo
                   chunks, windows             walking the chunks of an array and merging what each reports; the box around one instance
-                  per_label                   per-instance counts, centroids, moments, boxes, minima and histograms of a field
                   distance_field              the distance to a target, exact or up to a reach
   plugins/      what a run is made of that can be added to
     registry.py                              lists the built-in metrics and sources, and finds those other packages register
@@ -82,7 +82,7 @@ An installed package registers either with an entry point (`organella.sources`, 
 
 | Columns | Metric (`plugins/metrics/`) | On top of |
 | --- | --- | --- |
-| volume, total volume, instance count, object centre | `sizes.py` | `arrays/per_label.py` (counts, centroids, moments, boxes per chunk, merged) |
+| volume, total volume, instance count, object centre | `sizes.py` | `sizes.py` (counts, centroids, moments, boxes per chunk, merged) |
 | surface area, sphericity (perimeter, circularity) | `surface.py` | ITK's Crofton estimate on the box of each instance |
 | aspect ratio | `elongation.py` | the moments from `sizes` |
 | centroid, distance to the closest same-type instance | `position.py` | the centroids from `sizes` |
@@ -90,7 +90,7 @@ An installed package registers either with an entry point (`organella.sources`, 
 | `polar_*`, polar spread, `polar_shape_*` | `polarity.py` | the object centre from `sizes` |
 | `contact_*` | `contacts.py` | `arrays/distance_field.py` on the box of each instance |
 | `polar_depth` | `depth.py` | the object mask's boundary |
-| `distance_*`, `baseline_*` | `distances.py` | `arrays/distance_field.py`, `arrays/per_label.py` |
+| `distance_*`, `baseline_*` | `distances.py` | `arrays/distance_field.py` |
 
 What each column means for a reader is in `report/column_descriptions.py`; `docs/metrics.md` is generated from it
 (`python -m organella.report.column_descriptions docs/metrics.md`).
