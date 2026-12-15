@@ -14,7 +14,6 @@
     "--geometry-only",
     "--label-map",
     "--label-map-entity",
-    "--max-skeleton-voxels",
     "--mesh-dir",
     "--mesh-level",
     "--mesh-max-vertices",

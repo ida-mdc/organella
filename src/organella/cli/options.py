@@ -119,7 +119,6 @@ measure_options = _group(
                  help="Required unless --no-contacts. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. "
                       "Gaps up to it are recorded, and the report page groups instances by any gap below it."),
     click.option("--skeletons", callback=_names, help="Structures whose instances are reduced to a centre line, e.g. mito,er. Gives branch count, cable length and tortuosity, and the line drawn in 3D. Slow, so off unless asked for."),
-    click.option("--max-skeleton-voxels", hidden=True, default=Settings.max_skeleton_voxels, show_default=True, help="Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time."),
     click.option("--skeleton-scale", hidden=True, default=SkeletonParams.scale, show_default=True, help="Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches."),
     click.option("--skeleton-const-voxels", hidden=True, default=SkeletonParams.const_voxels, show_default=True, help="Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches."),
     click.option("--skeleton-prune", hidden=True, default=SkeletonParams.prune, show_default=True, help="Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all."),
@@ -197,7 +196,6 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
         baseline_exclude=o.get("baseline_exclude", defaults.baseline_exclude),
         contact_max=contact_max_given(o),
         skeletons=o["skeletons"],
-        max_skeleton_voxels=o["max_skeleton_voxels"],
         skeleton_scale=o["skeleton_scale"],
         skeleton_const_voxels=o["skeleton_const_voxels"],
         skeleton_prune=o["skeleton_prune"],

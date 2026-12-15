@@ -74,7 +74,6 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 | `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. |
 | `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
 | `--no-contacts` | Skip finding instances of one structure that touch each other. |
-| `--max-skeleton-voxels N` | Instances with more voxels than this are not skeletonised, which keeps one huge instance from dominating the run time. Default 500000 |
 | `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
 | `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
 | `--skeleton-prune R` | Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all. Default 2 |

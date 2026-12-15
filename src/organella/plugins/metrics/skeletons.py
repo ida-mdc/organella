@@ -1,8 +1,9 @@
 """``skeletons``: the curve skeleton of each instance of the structures named by --skeletons: how many branches, how long, how straight,
 and where it ends.
 
-Traced one instance at a time in its own box: kimimaro's TEASAR in a volume, a thinning in a plane.
-Reach is relative to each instance's own width.
+Traced chunk by chunk, every label of a chunk at once: kimimaro's TEASAR in a volume (each chunk read with a halo, the traces cut to
+the chunk's own voxels and joined where they meet at a face), a thinning in a plane (read as one chunk). The result is not the trace of
+the whole instance: where a path crosses a face it can differ by a voxel or two. Reach is relative to each instance's own width.
 
     instance rows  instance_branches, instance_length, instance_tortuosity: for every labelled structure once any is traced,
                    NaN where it is not
@@ -17,12 +18,9 @@ import kimimaro
 import dask
 import numpy as np
 from osteoid import Skeleton
-from dask.array.overlap import overlap
-from dask.delayed import Delayed
 from skimage.morphology import skeletonize
 
-from organella.arrays.chunks import over_chunks, windowed
-from organella.arrays.windows import box, over_instances
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.core import RowType, Sample
 from organella.core.contracts import Result
 from organella.core.rows import instance_columns, stacked
@@ -40,14 +38,7 @@ class Skeletons:
     def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
         stats, edge = found["stats"], tuple(sample.voxel_size.size)
         measured = [s for s in sample.labelled() if settings.instances and stats[s.name].height]
-        traced = {s.name: over_instances(s.data, stats[s.name],
-                                         lambda data, low, high, label: lazy_skeleton(data, low, high, label, edge, settings.skeleton_params,
-                                                                                      settings.max_skeleton_voxels, settings.keep_skeletons),
-                                         settings.surface_batch)
-                  for s in measured if settings.wants_skeleton(s.name)}
-        if settings.max_skeleton_voxels is not None and len(edge) == 3:
-            for name, each in traced.items():
-                _trace_the_big_by_chunks(next(s for s in measured if s.name == name).data, stats[name], each, edge, settings)
+        traced = {s.name: _traced_instances(s.data, stats[s.name]["id"].to_numpy(), edge, settings) for s in measured if settings.wants_skeleton(s.name)}
         tips = {name: {int(label): t.tips for label, t in zip(stats[name]["id"], each, strict=True)} for name, each in traced.items()}
         # Once any structure is traced, every one has the columns, NaN where it was not.
         instances = [instance_columns(s.name, stats[s.name]["id"], **_columns(traced.get(s.name), stats[s.name].height))
@@ -55,15 +46,15 @@ class Skeletons:
         return Result({RowType.INSTANCE: stacked(instances)}, {"skeletons": traced, "tips": tips})
 
 
-def _trace_the_big_by_chunks(data: da.Array, stats, each: list, edge: tuple[float, ...], settings: Settings) -> None:
-    """Replace, in ``each`` (a Traced per row of ``stats``), the instances over ``max_skeleton_voxels``, which the windowed tracing leaves
-    unmeasured, by their skeletons traced chunk by chunk (see ``chunk_skeletons``)."""
-    big = np.flatnonzero(stats["count"].to_numpy() > settings.max_skeleton_voxels)
-    if not len(big):
-        return
-    done = chunk_skeletons(data, stats["id"].to_numpy()[big], edge, settings.skeleton_params, settings.keep_skeletons)
-    for row in big:
-        each[row] = done[int(stats["id"][int(row)])]
+def _traced_instances(data: da.Array, labels: np.ndarray, edge: tuple[float, ...], settings: Settings) -> list[Traced]:
+    """A Traced for each of ``labels``, in that order."""
+    if data.ndim == 3:
+        data = data.rechunk([_chunk_sizes(n, SKELETON_CHUNK, SKELETON_HALO) for n in data.shape])
+    else:
+        data = data.rechunk(data.shape)         # a plane is thinned whole: a thinning cut at a face would not join
+    halo = min(SKELETON_HALO, *data.shape) if data.ndim == 3 else 0
+    done = dask.compute(aggregate(SKELETONS, data, edge, settings.skeleton_params, settings.keep_skeletons, halo=halo))[0]
+    return [done.get(int(label), Traced(*graph_metrics(None), np.zeros((0, len(edge))))) for label in labels]
 
 
 def _columns(traced: list[Traced] | None, n: int) -> dict[str, np.ndarray]:
@@ -90,10 +81,6 @@ class Traced:
     vertices: np.ndarray | None = None
     edges: np.ndarray | None = None
     radii: np.ndarray | None = None
-
-
-def _unmeasured(ndim: int) -> Traced:
-    return Traced(np.nan, np.nan, np.nan, np.zeros((0, ndim)))
 
 
 class _Polyline:
@@ -259,71 +246,14 @@ def _teasar(params: SkeletonParams, voxel_edge: tuple[float, ...]) -> dict:
             "pdrf_exponent": 4, "soma_detection_threshold": 1e9, "soma_acceptance_threshold": 1e9}
 
 
-def _trace_volume(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...],
-                  params: SkeletonParams):
-    """One instance's centre line, in the volume's frame. The window is grown by a voxel wherever the volume has one
-    to spare, so only an instance that really reaches the volume's face is anchored there."""
-    # A fresh mask of this one label: the box holds whatever else passes through it, kimimaro traces every id, and the
-    # window may be a view of a chunk shared with other instances, which must not be written to.
-    crop = np.asfortranarray(window == label, dtype=np.uint8)
-    skeleton = kimimaro.skeletonize(
-        crop, teasar_params=_teasar(params, voxel_edge), anisotropy=voxel_edge, dust_threshold=DUST_VOXELS,
-        fix_branching=True, fix_borders=True, progress=False, parallel=1, in_place=True,
-    ).get(1)
-    if skeleton is None:
-        return None
-    # Into the volume's frame in voxels first: a vertex is a voxel centre, so the micrometres that come back are the
-    # ones a trace of the whole volume would have given.
-    anisotropy = np.asarray(voxel_edge, dtype=np.float32)
-    voxels = np.rint(np.asarray(skeleton.vertices, dtype=np.float64) / anisotropy) + origin
-    skeleton.vertices = voxels.astype(np.float32) * anisotropy
-    return prune_spurs(skeleton, params.prune)
-
-
-def _trace_plane(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...]):
-    """One instance's medial axis in a plane: TEASAR is 3D only, so a plane gets a thinning.
-    It has an edge between every 4-connected pair and between a diagonal pair with no skeleton pixel next to both, so a junction is
-    one node and a diagonal step is the square root of two pixels long."""
-    region = window == label
-    if int(region.sum()) < DUST_VOXELS:
-        return None
-    coords = np.argwhere(skeletonize(region))
-    if not len(coords):
-        return _Polyline(np.zeros((0, 2)), np.zeros((0, 2), dtype=int))
-    index = {(int(y), int(x)): i for i, (y, x) in enumerate(coords)}
-    edges = [(i, index[(int(y) + dy, int(x) + dx)]) for i, (y, x) in enumerate(coords)
-             for dy, dx in _PLANAR_NEIGHBOURS if (int(y) + dy, int(x) + dx) in index
-             and not (dy and dx and ((int(y) + dy, int(x)) in index or (int(y), int(x) + dx) in index))]
-    vertices = (coords + origin).astype(np.float64) * np.asarray(voxel_edge, dtype=float)
-    return _Polyline(vertices, np.asarray(edges, dtype=int).reshape(-1, 2))
-
-
-def _summarise(window: np.ndarray, label: int, origin: np.ndarray, voxel_edge: tuple[float, ...],
-               params: SkeletonParams, max_voxels: int | None, keep: bool) -> Traced:
-    ndim = len(voxel_edge)
-    if max_voxels is not None and np.count_nonzero(window == label) > max_voxels:
-        return _unmeasured(ndim)   # over the size cap: not measured, which is not the same as no branches
-    traced = _trace_volume(window, label, origin, voxel_edge, params) if ndim == 3 else _trace_plane(window, label, origin, voxel_edge)
-    branches, length, tortuosity = graph_metrics(traced)
-    if traced is None:
-        return Traced(branches, length, tortuosity, np.zeros((0, ndim)))
-    whole = (np.asarray(traced.vertices), np.asarray(traced.edges), traced.radii) if keep else (None,) * 3
-    return Traced(branches, length, tortuosity, tips_phys(traced), *whole)
-
-
-def lazy_skeleton(data: da.Array, low: np.ndarray, high: np.ndarray, label: int, voxel_edge: tuple[float, ...],
-                  params: SkeletonParams, max_voxels: int | None, keep: bool = False) -> Delayed:
-    pad = 1 if len(low) == 3 else 0
-    origin = np.maximum(low - pad, 0)
-    return windowed(box(data, low, high, pad=pad), _summarise, label, origin, voxel_edge, params, max_voxels, keep)
-
-
-# Chunks of this many voxels along an axis are traced at a time (at least: a last chunk shorter than the halo joins the one before it).
+# Chunks of this many voxels along an axis are traced at a time (a last chunk shorter than the halo joins the one before it).
 SKELETON_CHUNK = 256
 # Voxels read round a chunk: a radius, and so the reach of TEASAR round a path, is only right where the instance is whole in the read.
 SKELETON_HALO = 24
 # A fragment's end this close to a face of its chunk (in voxels) is joined to the end of the same label on the other side.
 JOIN_VOXELS = 4.0
+
+Fragment = tuple[np.ndarray, np.ndarray, np.ndarray | None]      # vertices (voxels of the volume), edges, radii (µm; None in a plane)
 
 
 def _chunk_sizes(length: int, edge: int, least: int) -> tuple[int, ...]:
@@ -334,77 +264,75 @@ def _chunk_sizes(length: int, edge: int, least: int) -> tuple[int, ...]:
     return tuple(sizes)
 
 
-def _fragments_of_chunk(origin: np.ndarray, window: np.ndarray, wanted: np.ndarray, voxel_edge: tuple[float, ...], params: SkeletonParams, halo: int,
-                        read_starts: list[np.ndarray], core_starts: list[np.ndarray]) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """The skeletons of the ``wanted`` labels in one chunk read with ``halo``: for each label with a piece in the chunk's core, the vertices
-    (voxels of the volume, z, y, x), edges and radii (µm) of the part of its trace that lies in the core. Every label is traced in one call.
-    ``origin`` is where the read starts in the padded array; ``read_starts`` and ``core_starts`` are where each chunk starts there and in the volume."""
-    core_origin = np.array([core_starts[axis][int(np.searchsorted(read_starts[axis], o))] for axis, o in enumerate(origin)])
-    here = np.isin(window, wanted)
-    if not here.any():
-        return {}
-    labels = np.where(here, window, 0)
-    core = tuple(slice(halo, n - halo) for n in window.shape)
-    present = np.unique(labels[core])
+def _fragments(read: Read, window: np.ndarray, voxel_edge: tuple[float, ...], params: SkeletonParams, keep: bool) -> dict[int, list[Fragment]]:
+    """For each label with voxels in the chunk's core, the part of its trace that lies in the core. Every label is traced in one call.
+    (``keep`` is for ``_traced``: a chunk and the finish take the same fixed arguments.)"""
+    present = np.unique(window[read.core])
     if not (present > 0).any():
         return {}
+    if window.ndim == 2:
+        return {int(label): [_thinned(window == label, read.origin)] for label in present[present > 0]
+                if np.count_nonzero(window == label) >= DUST_VOXELS}
+    labels = window if np.issubdtype(window.dtype, np.unsignedinteger) else window.astype(np.uint64)      # kimimaro takes unsigned ids
     traced = kimimaro.skeletonize(np.asfortranarray(labels), teasar_params=_teasar(params, voxel_edge), anisotropy=voxel_edge,
-                                  dust_threshold=DUST_VOXELS, fix_branching=True, fix_borders=True, progress=False, parallel=1, in_place=True)
-    inside = np.array([n - 2 * halo for n in window.shape])
-    out = {}
+                                  dust_threshold=DUST_VOXELS, fix_branching=True, fix_borders=True, progress=False, parallel=1)
+    inside = np.array([n - 2 * h for n, h in zip(window.shape, read.halo, strict=True)])
+    out: dict[int, list[Fragment]] = {}
     for label, skeleton in traced.items():
         if int(label) not in present or len(skeleton.vertices) == 0:
             continue
-        voxels = np.rint(np.asarray(skeleton.vertices, dtype=np.float64) / np.asarray(voxel_edge)) - halo      # in the core's frame
-        keep = np.all((voxels >= 0) & (voxels < inside), axis=1)
-        if not keep.any():
+        voxels = np.rint(np.asarray(skeleton.vertices, dtype=np.float64) / np.asarray(voxel_edge)) - np.array(read.halo)      # in the core's frame
+        within = np.all((voxels >= 0) & (voxels < inside), axis=1)
+        if not within.any():
             continue
-        remap = np.cumsum(keep) - 1
+        remap = np.cumsum(within) - 1
         edges = np.asarray(skeleton.edges)
-        edges = edges[keep[edges[:, 0]] & keep[edges[:, 1]]]
-        out[int(label)] = (voxels[keep] + core_origin, remap[edges], np.asarray(skeleton.radii, dtype=np.float64)[keep])
+        edges = edges[within[edges[:, 0]] & within[edges[:, 1]]]
+        out[int(label)] = [(voxels[within] + read.origin, remap[edges], np.asarray(skeleton.radii, dtype=np.float64)[within])]
     return out
 
 
-def _joined(parts: list[tuple[np.ndarray, np.ndarray, np.ndarray]], voxel_edge: tuple[float, ...]) -> Skeleton:
-    """One skeleton from the fragments of a label (vertices in voxels, edges, radii): the pieces that meet at a face of a chunk are joined
-    by kimimaro, at their nearest vertices when these are no farther apart than their radii and ``JOIN_VOXELS`` voxels allow."""
+def _thinned(region: np.ndarray, origin: np.ndarray) -> Fragment:
+    """One label's medial axis in a plane (TEASAR is 3D only), as vertices, and an edge between every 4-connected pair and between a
+    diagonal pair with no skeleton pixel next to both, so a junction is one node and a diagonal step is the square root of two long."""
+    coords = np.argwhere(skeletonize(region))
+    index = {(int(y), int(x)): i for i, (y, x) in enumerate(coords)}
+    edges = [(i, index[(int(y) + dy, int(x) + dx)]) for i, (y, x) in enumerate(coords)
+             for dy, dx in _PLANAR_NEIGHBOURS if (int(y) + dy, int(x) + dx) in index
+             and not (dy and dx and ((int(y) + dy, int(x)) in index or (int(y), int(x) + dx) in index))]
+    return coords + origin, np.asarray(edges, dtype=int).reshape(-1, 2), None
+
+
+def _gathered(reports: list[dict[int, list[Fragment]]]) -> dict[int, list[Fragment]]:
+    out: dict[int, list[Fragment]] = {}
+    for report in reports:
+        for label, fragments in report.items():
+            out.setdefault(label, []).extend(fragments)
+    return out
+
+
+def _joined(parts: list[Fragment], voxel_edge: tuple[float, ...]) -> Skeleton:
+    """One skeleton from the fragments of a label: the pieces that meet at a face of a chunk are joined by kimimaro, at their nearest
+    vertices when these are no farther apart than their radii and ``JOIN_VOXELS`` voxels allow."""
     starts = np.cumsum([0] + [len(p[0]) for p in parts])[:-1]
     edges = [p[1] + start for p, start in zip(parts, starts, strict=True) if len(p[1])]
     whole = Skeleton(np.concatenate([p[0] for p in parts]) * np.asarray(voxel_edge), np.concatenate(edges) if edges else np.zeros((0, 2), int),
-                     np.concatenate([p[2] for p in parts]).astype(np.float32), space="physical")
+                     np.concatenate([p[2] for p in parts]).astype(np.float32), space="physical")     # type: ignore[arg-type]
     return kimimaro.join_close_components([whole], radius=JOIN_VOXELS * max(voxel_edge), restrict_by_radius=True)
 
 
-def chunk_skeletons(data: da.Array, labels: np.ndarray, voxel_edge: tuple[float, ...], params: SkeletonParams, keep: bool = False,
-                    edge: int | None = None, halo: int | None = None) -> dict[int, Traced]:
-    """The skeletons of the instances ``labels`` of a volume without reading any of them whole.
-
-    Every chunk is read with a halo and traced once for all the labels in it; each trace is cut to the chunk's own voxels, the pieces of a
-    label are joined where their ends meet at a face of a chunk, and the spurs are pruned and the metrics taken on that graph, which is small.
-    It is not the trace of the whole instance: where a path crosses a face it can differ by a voxel or two, and a radius near a face is
-    read from the halo only.
-    """
-    edge, halo = edge or SKELETON_CHUNK, halo or SKELETON_HALO
-    halo = min(halo, *data.shape)       # a volume smaller than the halo is one chunk
-    array = data.rechunk([_chunk_sizes(n, edge, halo) for n in data.shape])
-    starts = [np.cumsum((0, *sizes[:-1])) for sizes in array.chunks]
-    padded = overlap(array, depth=halo, boundary=0)
-    read_starts = [np.cumsum((0, *sizes[:-1])) for sizes in padded.chunks]
-    wanted = np.asarray(labels)
-    parts: dict[int, list] = {int(label): [] for label in wanted}
-    results = dask.compute(*[piece for _, piece in over_chunks(_fragments_of_chunk, [padded], wanted, voxel_edge, params, halo, read_starts, starts)])
-    for found in results:
-        for label, (vertices, edges, radii) in found.items():
-            parts[label].append((vertices, edges, radii))
+def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], params: SkeletonParams, keep: bool) -> dict[int, Traced]:
+    """The metrics of each label's joined skeleton, spurs pruned; the skeleton itself where it is drawn."""
     out: dict[int, Traced] = {}
-    ndim = len(voxel_edge)
-    for label, fragments in parts.items():
-        if not fragments:
-            out[label] = Traced(0, 0.0, np.nan, np.zeros((0, ndim)))
-            continue
-        skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
+    for label, fragments in gathered.items():
+        if fragments[0][2] is None:
+            skeleton = _Polyline(fragments[0][0] * np.asarray(voxel_edge, dtype=float), fragments[0][1])
+        else:
+            skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
         branches, length, tortuosity = graph_metrics(skeleton)
         whole = (np.asarray(skeleton.vertices), np.asarray(skeleton.edges), skeleton.radii) if keep else (None,) * 3
         out[label] = Traced(branches, length, tortuosity, tips_phys(skeleton), *whole)
     return out
+
+
+SKELETONS = Aggregation(_fragments, _gathered, _traced)

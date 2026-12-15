@@ -3,7 +3,9 @@ import dask.array as da
 import numpy as np
 import pytest
 
-from organella.plugins.metrics.skeletons import SkeletonParams, lazy_skeleton, prune_spurs
+from organella.arrays.aggregation import aggregate
+from organella.core.settings import Settings
+from organella.plugins.metrics.skeletons import SKELETONS, SkeletonParams, _traced_instances, prune_spurs
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -19,11 +21,15 @@ def tube(shape, points, radius):
     return mask
 
 
-def traced(mask, params=SkeletonParams(), voxel=VOXEL, max_voxels=None, dtype=np.uint16):
-    labels = mask.astype(dtype)
-    where = np.argwhere(labels == 1)
-    return dask.compute(lazy_skeleton(da.from_array(labels, chunks=16), where.min(axis=0), where.max(axis=0), 1,
-                                      voxel, params, max_voxels))[0]
+def traced(mask, params=SkeletonParams(), voxel=VOXEL, dtype=np.uint16, label=1):
+    """What a run gives for ``label`` of a volume: read in chunks of the run's size (one chunk, for these volumes)."""
+    data = da.from_array(mask.astype(dtype), chunks=16)
+    return _traced_instances(data, np.array([label]), voxel, Settings(skeleton_scale=params.scale, skeleton_const_voxels=params.const_voxels, skeleton_prune=params.prune))[0]
+
+
+def traced_by_chunks(mask, edge, halo, params=SkeletonParams()):
+    """The same, read in chunks of ``edge`` voxels with a halo of ``halo``."""
+    return dask.compute(aggregate(SKELETONS, da.from_array(mask.astype(np.uint16), chunks=edge), VOXEL, params, False, halo=halo))[0][1]
 
 
 def test_straight_tube_is_one_branch():
@@ -66,9 +72,7 @@ def test_short_stub_is_pruned():
     assert len(prune_spurs(Hand(0.5), 0.0).vertices) == 6      # 0 keeps everything
 
 
-def test_size_cap_and_speck():
-    big = traced(tube((16, 16, 60), [(8, 8, 6), (8, 8, 53)], 3.5), max_voxels=100)
-    assert np.isnan(big.branches) and np.isnan(big.length_phys)
+def test_a_speck_has_no_branches():
     speck = np.zeros((16, 16, 16), bool)
     speck[8, 8, 8] = True
     result = traced(speck)
@@ -78,15 +82,12 @@ def test_size_cap_and_speck():
 def test_plane_instance_has_one_branch():
     labels = np.zeros((30, 60), np.uint16)
     labels[12:17, 5:55] = 1
-    where = np.argwhere(labels == 1)
-    result = dask.compute(lazy_skeleton(da.from_array(labels, chunks=16), where.min(axis=0), where.max(axis=0), 1,
-                                        (0.1, 0.1), SkeletonParams(), None))[0]
+    result = _plane_trace(labels)
     assert result.branches == 1 and result.length_phys == pytest.approx(4.9, rel=0.1)
 
 
 def _plane_trace(labels, spacing=(0.1, 0.1)):
-    where = np.argwhere(labels == 1)
-    return dask.compute(lazy_skeleton(da.from_array(labels, chunks=32), where.min(axis=0), where.max(axis=0), 1, spacing, SkeletonParams(), None))[0]
+    return traced(labels, voxel=spacing)
 
 
 def test_a_junction_in_a_plane_is_one_node_not_a_triangle_of_them():
@@ -114,21 +115,13 @@ def test_a_ring_next_to_a_cross_in_one_label_keeps_its_own_branch():
     assert len(segments) == 4 + 1
 
 
-def test_tracing_one_instance_leaves_the_instances_beside_it_alone():
-    from organella.plugins.metrics.skeletons import _trace_volume
-    window = np.zeros((16, 16, 60), np.uint16)
-    window[tube(window.shape, [(4, 4, 6), (4, 4, 53)], 3.5)] = 1
-    window[tube(window.shape, [(12, 12, 6), (12, 12, 53)], 3.5)] = 2
-    window = np.asfortranarray(window)           # a chunk in this order is traced as it is, not copied
-    before = window.copy()
-    skeleton = _trace_volume(window, 1, np.zeros(3), VOXEL, SkeletonParams())
-    assert skeleton is not None and len(skeleton.vertices) > 2
-    assert np.array_equal(window, before)         # label 2 is still there for its own trace
-
-
-def _by_chunks(mask, edge, halo, params=SkeletonParams()):
-    from organella.plugins.metrics.skeletons import chunk_skeletons
-    return chunk_skeletons(da.from_array(mask.astype(np.uint16), chunks=edge), np.array([1]), VOXEL, params, edge=edge, halo=halo)[1]
+def test_every_label_of_a_chunk_is_traced_on_its_own():
+    labels = np.zeros((16, 16, 60), np.uint16)
+    labels[tube(labels.shape, [(4, 4, 6), (4, 4, 53)], 3.5)] = 1
+    labels[tube(labels.shape, [(12, 12, 6), (12, 12, 53)], 3.5)] = 2
+    one, two = traced(labels, label=1), traced(labels, label=2)
+    assert one.branches == two.branches == 1 and len(one.tips) == len(two.tips) == 2
+    assert one.length_phys == pytest.approx(two.length_phys, rel=0.02)
 
 
 @pytest.mark.parametrize("name, mask", [
@@ -139,25 +132,20 @@ def _by_chunks(mask, edge, halo, params=SkeletonParams()):
 def test_a_skeleton_traced_by_chunks_is_the_whole_instances_within_a_tolerance(name, mask):
     """Chunks of 32 voxels, a tube crossing four of them: the same branches, and a length and tortuosity within a few per cent.
     The halo is a little under TEASAR's reach round a path (three radii and six voxels); a smaller one can leave a spur at a face."""
-    whole, chunks = traced(mask), _by_chunks(mask, 32, 16)
+    whole, chunks = traced(mask), traced_by_chunks(mask, 32, 16)
     assert chunks.branches == whole.branches, name
     assert chunks.length_phys == pytest.approx(whole.length_phys, rel=0.05), name
     assert chunks.tortuosity == pytest.approx(whole.tortuosity, rel=0.05), name
     assert len(chunks.tips) == len(whole.tips)
 
 
-def test_the_instances_over_the_size_cap_are_traced_by_chunks_in_a_run():
-    from organella.core.settings import Settings
-    from organella.plugins.metrics.skeletons import Skeletons
+def test_a_run_traces_every_instance_by_chunks():
+    from organella.core import Kind, RowType, Sample, Structure, VoxelSize
     import polars as pl
-    from organella.core import Kind, Sample, Structure, VoxelSize
+    from organella.plugins.metrics.skeletons import Skeletons
 
     mask = tube((24, 24, 120), [(12, 12, 6), (12, 12, 113)], 4.0)
-    labels = mask.astype(np.uint16)
-    where = np.argwhere(mask)
-    stats = pl.DataFrame({"id": [1], "count": [int(mask.sum())], **{f"lo{i}": [int(where.min(axis=0)[i])] for i in range(3)}, **{f"hi{i}": [int(where.max(axis=0)[i])] for i in range(3)}})
-    sample = Sample("s", None, VoxelSize(VOXEL), {"m": Structure("m", Kind.LABEL, da.from_array(labels, chunks=40))}, None)
-    result = Skeletons().measure(sample, Settings(skeletons=frozenset({"m"}), max_skeleton_voxels=1000), {"stats": {"m": stats}})
-    from organella.core import RowType
-    row = result.rows[RowType.INSTANCE]
+    stats = pl.DataFrame({"id": [1]})
+    sample = Sample("s", None, VoxelSize(VOXEL), {"m": Structure("m", Kind.LABEL, da.from_array(mask.astype(np.uint16), chunks=40))}, None)
+    row = Skeletons().measure(sample, Settings(skeletons=frozenset({"m"})), {"stats": {"m": stats}}).rows[RowType.INSTANCE]
     assert row["instance_branches"][0] == 1 and row["instance_length"][0] > 8.0

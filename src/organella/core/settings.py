@@ -66,7 +66,6 @@ class Settings:
 
     # Skeletons.
     skeletons: frozenset[str] = frozenset()  # normalised names of the structures to trace a skeleton of
-    max_skeleton_voxels: int | None = 500_000  # instances larger than this are not traced
     skeleton_scale: float = SkeletonParams.scale  # reach around a traced path, in local radii
     skeleton_const_voxels: float = SkeletonParams.const_voxels  # reach added to it, in voxels of the coarsest axis
     skeleton_prune: float = SkeletonParams.prune  # terminal branches shorter than this many radii are cut
