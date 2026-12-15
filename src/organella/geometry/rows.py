@@ -12,6 +12,8 @@ from dask.delayed import Delayed
 from organella.core.settings import Settings
 from organella.plugins.sources.voxel_size import micrometres_per
 from organella.core import Sample, Structure
+from organella.geometry import chunked
+from organella.geometry.levels import Level
 from organella.geometry.fit import ellipsoid_fits, tube_fits
 from organella.geometry.payloads import ellipsoid_payload, skeleton_payload, tube_payload
 from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma
@@ -36,6 +38,15 @@ class SurfaceJob:
     row: dict
     surface: Delayed
     voxels: float      # voxels in the box that is read for it: what it will cost
+
+
+@dataclass
+class ChunkedJob:
+    """A mask drawn chunk by chunk: per level, a lazy fragment for every chunk (see ``geometry.chunked``). It has levels of detail from the start."""
+
+    row: dict
+    levels: list[tuple[Level, list[Delayed]]]
+    voxels: float
 
 
 def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_edge: np.ndarray, voxels: int) -> bytes:
@@ -150,7 +161,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     return rows, jobs
 
 
-def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity: dict, settings: Settings) -> tuple[list[dict], list[SurfaceJob]]:
+def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity: dict, settings: Settings) -> tuple[list[dict], list[SurfaceJob | ChunkedJob]]:
     """The row of a whole-structure mask: its measurements and its surface, or nothing if it is empty."""
     if stats.height == 0:
         return [], []
@@ -161,9 +172,14 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
     row = {**{k: v for k, v in entity.items() if k in SHAPE[ndim] or k == "aspect_ratio_major_minor"},
            "entity_name": structure.name, "entity_kind": "mask", "row_type": "file", "label_id": None,
            "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"", "skeleton": b""}
+    sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
+    if ndim == 3 and float(np.prod(high - low + 1)) > settings.mesh_max_voxels and settings.multires_min_vertices > 0:
+        # Too big to hold as one array: every chunk is drawn where it is, at the finest grid, and the levels are a pyramid of the mask.
+        levels = chunked.lazy_levels(box(structure.foreground, low, high), low, tuple(sample.voxel_size.size), float(np.mean(sigma)))
+        return [row], [ChunkedJob(row, levels, float(np.prod(high - low + 1)))]
     step = _step_for(float(np.prod(high - low + 1)), settings, ndim)
     drawing = windowed(box(structure.foreground, low, high, step=step), draw_surface, None, low, tuple(sample.voxel_size.size),
-                       settings, instance_sigma(settings.mesh_smooth_sigma, roundness, fill), step)
+                       settings, sigma, step)
     return [row], [SurfaceJob(row, drawing, float(np.prod(high - low + 1)))]
 
 

@@ -85,14 +85,16 @@ def _fragment_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, .
     return Fragment(tuple(int(v) for v in block[::-1]), glb(xyz, faces, np.zeros(len(xyz), dtype=np.uint32)), len(xyz), len(faces))
 
 
-def levels_needed(shape: Sequence[int], edge: int = FRAGMENT_EDGE) -> int:
+def levels_needed(shape: Sequence[int], edge: int | None = None) -> int:
     """How many levels a mask of ``shape`` voxels has: until one fits in a chunk."""
+    edge = edge or FRAGMENT_EDGE
     return min(MAX_LEVELS, 1 + max(0, math.ceil(math.log2(max(max(shape) + 2 * BORDER, 1) / edge))))
 
 
-def pyramid(mask: da.Array, edge: int = FRAGMENT_EDGE) -> list[da.Array]:
+def pyramid(mask: da.Array, edge: int | None = None) -> list[da.Array]:
     """The mask padded with ``BORDER`` voxels of background and up to a whole number of chunks of the coarsest level, and each coarser level of
     it, as boolean arrays in chunks of ``edge``. The first is level 0."""
+    edge = edge or FRAGMENT_EDGE
     count = levels_needed(mask.shape, edge)
     whole = edge * 2 ** (count - 1)
     padded = da.pad(mask > 0, [(BORDER, -(mask.shape[axis] + BORDER) % whole) for axis in range(mask.ndim)], mode="constant", constant_values=False)
@@ -102,11 +104,12 @@ def pyramid(mask: da.Array, edge: int = FRAGMENT_EDGE) -> list[da.Array]:
     return out
 
 
-def lazy_levels(mask: da.Array, origin_voxels: Sequence[int], spacing: Sequence[float], sigma_voxels: float,
-                edge: int = FRAGMENT_EDGE) -> list[tuple[Level, list[Delayed]]]:
+def lazy_levels(mask: da.Array, origin_voxels: Sequence[int] | np.ndarray, spacing: Sequence[float], sigma_voxels: float,
+                edge: int | None = None) -> list[tuple[Level, list[Delayed]]]:
     """For each level of the mask, finest first: the level without its fragments, and a lazy fragment (or ``None``) for every chunk of it.
 
     ``origin_voxels`` is where the mask's first voxel is in its volume (z, y, x), ``spacing`` the voxel's edge in µm (z, y, x)."""
+    edge = edge or FRAGMENT_EDGE
     halo = halo_for(sigma_voxels)
     out = []
     for l, array in enumerate(pyramid(mask, edge)):
@@ -122,8 +125,8 @@ def lazy_levels(mask: da.Array, origin_voxels: Sequence[int], spacing: Sequence[
     return out
 
 
-def compute_levels(mask: da.Array, origin_voxels: Sequence[int], spacing: Sequence[float], sigma_voxels: float,
-                   edge: int = FRAGMENT_EDGE) -> list[Level]:
+def compute_levels(mask: da.Array, origin_voxels: Sequence[int] | np.ndarray, spacing: Sequence[float], sigma_voxels: float,
+                   edge: int | None = None) -> list[Level]:
     """The levels of ``mask`` as tilesets take them, finest first, with every fragment computed."""
     pending = lazy_levels(mask, origin_voxels, spacing, sigma_voxels, edge)
     done = dask.compute(*[fragments for _, fragments in pending])
@@ -133,3 +136,20 @@ def compute_levels(mask: da.Array, origin_voxels: Sequence[int], spacing: Sequen
         if level.fragments:
             levels.append(level)
     return levels
+
+
+def stored_surface(levels: list[Level], limit: int) -> tuple[np.ndarray, np.ndarray]:
+    """The surface the geometry file keeps for the mask: the finest level with at most ``limit`` vertices, else the coarsest, as vertices and faces."""
+    from organella.geometry.tileset import read_glb      # tile reading is only needed here
+    chosen = next((level for level in levels if sum(f.vertices for f in level.fragments) <= limit), levels[-1])
+    parts = [read_glb(f.tile) for f in chosen.fragments]
+    starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
+    return np.concatenate([x for x, _ in parts]), np.concatenate([f + start for (_, f), start in zip(parts, starts, strict=True)])
+
+
+def sphere_of(level: Level) -> dict:
+    """Centre and radius (µm) of the sphere round the cells of ``level``'s fragments."""
+    cells = np.array([f.cell for f in level.fragments])
+    low = np.array(level.origin) + cells.min(axis=0) * np.array(level.cell_edge)
+    high = np.array(level.origin) + (cells.max(axis=0) + 1) * np.array(level.cell_edge)
+    return {"centre": ((low + high) / 2).tolist(), "radius": float(np.linalg.norm(high - low) / 2)}

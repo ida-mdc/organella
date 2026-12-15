@@ -19,7 +19,8 @@ from organella.core import Kind, RowType, Sample
 from organella.core.settings import Settings
 from organella.geometry import multires
 from organella.geometry.file import write_parquet
-from organella.geometry.rows import contact_rows, instance_rows, mask_rows
+from organella.geometry import chunked
+from organella.geometry.rows import ChunkedJob, contact_rows, instance_rows, mask_rows
 from organella.geometry import fit
 from organella.progress import phase
 
@@ -54,6 +55,10 @@ class GeometryWriter:
         with phase(log, "geometry: rows and whole-structure surfaces"):
             rows, jobs = self._rows(sample, tables, found, settings)
         # Biggest boxes first.
+        for job in (j for j in jobs if isinstance(j, ChunkedJob)):
+            with phase(log, f"geometry: {job.row['entity_name']} by chunks"):
+                self._chunked(job, destination.parent)
+        jobs = [j for j in jobs if not isinstance(j, ChunkedJob)]
         order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
         done: list[Any] = [None] * len(jobs)
         with phase(log, "geometry: instance surfaces"):
@@ -78,13 +83,32 @@ class GeometryWriter:
         return path.resolve()
 
     @staticmethod
+    def _chunked(job: ChunkedJob, folder: Path) -> None:
+        """Draw a mask chunk by chunk, write its tileset, and give its row the coarse surface and the tileset."""
+        import dask
+        pending = job.levels
+        done = dask.compute(*[fragments for _, fragments in pending])
+        levels = []
+        for (level, _), fragments in zip(pending, done, strict=True):
+            level.fragments = [f for f in fragments if f is not None]
+            if level.fragments:
+                levels.append(level)
+        if not levels:
+            return
+        multires.store_levels([job.row], [chunked.sphere_of(levels[0])], folder, levels)
+        job.row[multires.CHUNKED] = True
+        job.row["surface"], job.row["surface_kind"] = multires.coarsest_payload(*chunked.stored_surface(levels, multires.MASK_STORED_VERTICES)), "mesh"
+
+    @staticmethod
     def _rows(sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings):
-        rows, jobs = [], []
+        rows: list[dict] = []
+        jobs: list[Any] = []
         entities = {e["entity_name"]: e for e in tables[RowType.ENTITY].to_dicts()}
         instances = tables.get(RowType.INSTANCE)
         skeletons = found.get("skeletons", {})
         for structure in sample.structures.values():
             stats = found["stats"][structure.name]
+            made: tuple[list[dict], list[Any]]
             if structure.kind is Kind.LABEL and instances is not None and stats.height and settings.instances:
                 own = instances.filter(pl.col("instance_entity") == structure.name)
                 made = instance_rows(structure, sample, stats, own, skeletons.get(structure.name), settings)

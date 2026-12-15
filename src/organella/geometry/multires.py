@@ -28,6 +28,8 @@ from organella.geometry.tileset import TILE_MARGIN, level_vertices, read_glb, ti
 DIRNAME = "tiles"
 # Row key for the coarser meshes made from the distance field, until the levels are built.
 COARSER = "_coarser"
+# Row key set on a mask that was drawn by chunks: its tileset is written, so it is not given levels from its surface.
+CHUNKED = "_chunked"
 
 def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
     """The surface the geometry file keeps for a multires instance: the coarsest level, whole and not deflated."""
@@ -36,7 +38,7 @@ def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
 
 def _is_big(row: dict, min_vertices: int) -> bool:
     payload = row.get("surface")
-    if row.get("surface_kind") != "mesh" or not payload:
+    if row.get("surface_kind") != "mesh" or not payload or row.get(CHUNKED):
         return False
     vertices, _ = payload_counts(payload)
     return vertices is not None and vertices >= min_vertices
@@ -108,6 +110,7 @@ def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES
                     done += 1
     for row in rows:
         row.pop(COARSER, None)     # dropped for rows that are not big, or when levels are off
+        row.pop(CHUNKED, None)
     return done
 
 

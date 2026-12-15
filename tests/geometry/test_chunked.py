@@ -52,3 +52,33 @@ def test_levels_are_nested_and_get_smaller():
         assert np.allclose(np.array(coarse.cell_edge), 2 * np.array(fine.cell_edge))
         parents = {f.cell for f in coarse.fragments}
         assert {tuple(v >> 1 for v in f.cell) for f in fine.fragments} <= parents     # a fragment's parent is a tile of the next level
+
+
+def test_a_mask_past_the_box_limit_is_written_as_a_tileset_drawn_by_chunks(tmp_path, monkeypatch):
+    """The whole run: a mask over ``mesh_max_voxels`` is drawn chunk by chunk (here of 16 voxels), keeps a coarse surface in the geometry file
+    and has a tileset of several levels, and the strided drawing is not used."""
+    import json
+
+    import polars as pl
+    from test_geometry import OneSample
+
+    from organella.core import Kind, Sample, Structure, VoxelSize
+    from organella.core.settings import Settings
+    from organella.geometry import multires, rows
+    from organella.geometry.archive import read_3tz
+    from organella.geometry.payloads import payload_counts
+    from organella.geometry.writer import FILENAME, GeometryWriter
+    from organella.plugins.registry import metrics
+    from organella.report.sink import ParquetSink
+    from organella.run.process import process
+
+    monkeypatch.setattr(chunked, "FRAGMENT_EDGE", 16)
+    monkeypatch.setattr(rows, "windowed", lambda *a, **k: (_ for _ in ()).throw(AssertionError("drawn from one window")))
+    sample = Sample("blob", None, VoxelSize((0.1, 0.05, 0.05)), {"m": Structure("m", Kind.MASK, da.from_array(_mask().astype(np.uint8), chunks=25))}, None)
+    settings = Settings(reach=0.5, chunk_edge=25, contacts=False, mesh_max_voxels=1000, multires_min_vertices=500)
+    assert process(OneSample(sample), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "g")) == {}
+    row = pl.read_parquet(tmp_path / "g" / "blob" / FILENAME).filter(pl.col("entity_name") == "m").to_dicts()[0]
+    assert row["surface_kind"] == "mesh" and payload_counts(row["surface"])[0] > 0
+    where = json.loads(row["multires"])
+    files = read_3tz(tmp_path / "g" / "blob" / where["tileset"])
+    assert len({name.split("_")[0] for name in files if name.endswith(".glb")}) >= 3
