@@ -15,11 +15,13 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from organella.geometry import archive
 from organella.geometry import workers
 from organella.geometry.levels import (area, COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, ladder_problems, MASK_STORED_VERTICES, MASK_THINNED_VERTICES,
-                                             MIN_COARSE_AREA, MIN_VERTICES, Fragment, Level, cut_levels, level_meshes, merged_levels, simplified_levels)
+                                             MIN_COARSE_AREA, MIN_VERTICES, STAND_IN_MAX_EXTENT, Fragment, Level, cut_levels, level_meshes, merged_levels, simplified_levels)
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.tileset import TILE_MARGIN, level_vertices, read_glb, tileset, write_tileset
 
@@ -154,10 +156,44 @@ def ladder_of(files: dict[str, bytes], described: dict) -> tuple[list[int], list
             [errors[level] for level in levels])
 
 
+def stand_in_problems(files: dict[str, bytes], described: dict) -> list[str]:
+    """The merged levels of a tileset that draw an instance as an ellipsoid (an icosphere or icosahedron: a piece of 42 or 12 vertices) longer than
+    ``STAND_IN_MAX_EXTENT`` times the level's error: a long piece drawn as an egg."""
+    cells, errors, _ = _read_tree(files, described)
+    merged = described["asset"].get("extras", {}).get("merged_levels") or 0
+    found = []
+    for level in sorted(cells)[len(cells) - merged:]:
+        read = [read_glb(files[f"{level}_{'_'.join(map(str, cell))}.glb"]) for cell in cells[level]]
+        xyz = np.concatenate([x for x, _ in read])
+        key: dict[tuple, int] = {}
+        into = np.array([key.setdefault(tuple(v), len(key)) for v in np.round(xyz * 2000).astype(np.int64)])
+        position = np.zeros((len(key), 3))
+        position[into] = xyz
+        starts = np.cumsum([0] + [len(x) for x, _ in read])[:-1]
+        faces = np.concatenate([f + start for (_, f), start in zip(read, starts, strict=True)])
+        welded = into[faces]
+        welded = welded[(welded[:, 0] != welded[:, 1]) & (welded[:, 1] != welded[:, 2]) & (welded[:, 0] != welded[:, 2])]
+        graph = coo_matrix((np.ones(len(welded) * 3), (np.r_[welded[:, 0], welded[:, 1], welded[:, 2]], np.r_[welded[:, 1], welded[:, 2], welded[:, 0]])),
+                           shape=(len(key), len(key)))
+        count, label = connected_components(graph, directed=False)
+        size = np.bincount(label, minlength=count)
+        low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
+        np.minimum.at(low, label, position)
+        np.maximum.at(high, label, position)
+        extent = np.linalg.norm(high - low, axis=1)
+        long = (np.isin(size, (12, 42))) & (extent > STAND_IN_MAX_EXTENT * errors[level])
+        if long.any():
+            found.append(f"level {level} draws {int(long.sum())} instance(s) as ellipsoids longer than {STAND_IN_MAX_EXTENT:g} times its error "
+                         f"of {errors[level]:.3g} (the longest {extent[long].max():.3g})")
+    return found
+
+
 def tileset_problems(path: Path) -> list[str]:
-    """What is wrong with the levels of the tileset at ``path``: an empty list when the ladder is as ``levels.ladder_problems`` wants it."""
+    """What is wrong with the levels of the tileset at ``path``: an empty list when the ladder is as ``levels.ladder_problems`` wants it and no
+    merged level draws a long piece as an ellipsoid (see ``stand_in_problems``)."""
     files = archive.read_3tz(path)
-    return ladder_problems(*ladder_of(files, json.loads(files["tileset.json"])))
+    described = json.loads(files["tileset.json"])
+    return ladder_problems(*ladder_of(files, described)) + stand_in_problems(files, described)
 
 
 def thin_level(files: dict[str, bytes]) -> int | None:
