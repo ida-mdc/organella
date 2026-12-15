@@ -1,10 +1,12 @@
 import dask.array as da
 import numpy as np
+import polars as pl
 from scipy import ndimage
 
 from organella.plugins.metrics.depth import boundary_voxels, depth_phys
 from organella.plugins.metrics.elongation import aspect_ratio
-from organella.plugins.metrics.polarity import polarity
+from organella.core.settings import Settings
+from organella.plugins.metrics.polarity import _spreads, polarity
 
 
 def test_elevation_and_centre_direction():
@@ -75,3 +77,35 @@ def test_nearest_other_instance_stops_at_the_reach():
     points = np.array([[0.0, 0, 0], [1.0, 0, 0], [10.0, 0, 0]])
     assert nearest_other(points, None).tolist() == [1.0, 1.0, 9.0]
     assert nearest_other(points, 3.0).tolist() == [1.0, 1.0, 3.0]
+
+
+def _spread_of_each(labels, edge, centre):
+    """The standard deviation of the angle to the mean direction, label by label, from all of an instance's voxels at once."""
+    found = {}
+    for label in np.unique(labels)[1:]:
+        offsets = np.argwhere(labels == label) * edge - centre
+        radius = np.linalg.norm(offsets, axis=1)
+        unit = offsets[radius > 0] / radius[radius > 0, None]
+        if len(unit) < 3:
+            found[int(label)] = np.nan
+            continue
+        mean = unit.mean(axis=0)
+        mean = mean / np.linalg.norm(mean)
+        found[int(label)] = np.degrees(np.arccos(np.clip(unit @ mean, -1, 1))).std()
+    return found
+
+
+def test_spread_summed_over_chunks_equals_whole_instance():
+    """Instances that run across several chunks, one with two voxels and one on the centre, in chunks of 5 and in one."""
+    rng = np.random.default_rng(1)
+    labels = np.zeros((20, 24, 24), np.uint16)
+    labels[2:18, 3:6, 3:20] = 1
+    labels[10:14, 8:22, 5:9] = 2
+    labels[0, 0, :2] = 3
+    labels[rng.random(labels.shape) < 0.002] = 4
+    edge, centre = np.array([0.1, 0.05, 0.05]), np.array([1.0, 0.6, 0.6])
+    stats = pl.DataFrame({"id": [int(i) for i in np.unique(labels)[1:]]})
+    expected = _spread_of_each(labels, edge, centre)
+    for chunks in (5, (20, 24, 24)):
+        got = _spreads(da.from_array(labels, chunks=chunks), stats, edge, centre, Settings())
+        np.testing.assert_allclose(got, [expected[i] for i in stats["id"]], atol=1e-6, equal_nan=True)
