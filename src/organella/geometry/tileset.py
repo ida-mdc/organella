@@ -9,6 +9,7 @@ Coordinates are µm in the volume's x, y, z. glTF is Y-up and a 3D Tiles reader 
 from __future__ import annotations
 
 import json
+import re
 import struct
 from pathlib import Path
 
@@ -114,6 +115,21 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, ...]], str], extras:
                      "boundingVolume": {"box": [*mid, half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]]}}}
 
 
+_TILE_NAME = re.compile(r"^(\d+)_-?\d+_-?\d+_-?\d+\.glb$")
+
+
+def level_vertices(files: dict[str, bytes]) -> list[int]:
+    """The vertices of each level of a tileset's tiles (finest first), as the position accessor in each tile's glTF JSON chunk counts them.
+
+    Only the start of a tile is read: the chunk is the first thing after the 12-byte header and the 8 of the chunk's own."""
+    counts: dict[int, int] = {}
+    for name, data in files.items():
+        if found := _TILE_NAME.match(name):
+            length = struct.unpack_from("<I", data, 12)[0]
+            counts[int(found[1])] = counts.get(int(found[1]), 0) + json.loads(data[20:20 + length])["accessors"][0]["count"]
+    return [counts[level] for level in sorted(counts)]
+
+
 def write_tileset(destination: Path, levels: list, extras: dict | None = None) -> dict:
     """Write the tileset of ``levels`` at ``destination``: a ``.3tz`` archive, or else a folder of ``tileset.json`` and glbs.
 
@@ -124,7 +140,8 @@ def write_tileset(destination: Path, levels: list, extras: dict | None = None) -
         for fragment in level.fragments:
             names[(l, fragment.cell)] = f"{l}_{'_'.join(map(str, fragment.cell))}.glb"
             files[names[(l, fragment.cell)]] = fragment.tile
-    described = tileset(levels, names, {"errors": "deviation", "merged_levels": sum(level.merged for level in levels)} if extras is None else extras)
+    extras = {"errors": "deviation", "merged_levels": sum(level.merged for level in levels)} if extras is None else extras
+    described = tileset(levels, names, {**extras, "level_vertices": level_vertices(files)})
     files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
     if destination.suffix == archive.EXTENSION:
         archive.write_3tz(destination, files)

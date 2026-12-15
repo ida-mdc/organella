@@ -29,6 +29,9 @@ COARSEST_VERTICES = 2_000
 # Stored surface of a whole-structure mask: the finest level with at most this many vertices. Drawn until the fragments load.
 # An instance keeps its coarsest level.
 MASK_STORED_VERTICES = 200_000
+# A mask of more vertices than this may have a first coarse level that keeps under ``MIN_COARSE_AREA`` of its area, because it is too big to start from.
+# A smaller one may not: a Golgi mask of 244,000 vertices had a level of a quarter of its area, and is drawn in full.
+MASK_THINNED_VERTICES = 1_000_000
 # A level is cut only if its error is at most this share of the structure's extent.
 # Coarser levels would show below about 150 px, which the stored surface covers. The two finest levels are always cut.
 LEVEL_ERROR_SHARE = 0.01
@@ -220,7 +223,7 @@ def level_meshes(xyz: np.ndarray, faces: np.ndarray, coarsest_vertices: int = CO
             continue
         # A field sampled too coarsely (ER at a step wider than its sheets) gives a blob; it and every wider grid are dropped.
         # Exception: while the last level is still too big to start from.
-        if area(next_xyz, np.asarray(next_faces, dtype=np.int64)) < MIN_COARSE_AREA * finest_area and len(xyz) <= MASK_STORED_VERTICES:
+        if area(next_xyz, np.asarray(next_faces, dtype=np.int64)) < MIN_COARSE_AREA * finest_area and len(xyz) <= MASK_THINNED_VERTICES:
             break
         if len(next_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(np.asarray(next_xyz, dtype=np.float32), next_faces) > MAX_FOLDED:
             continue

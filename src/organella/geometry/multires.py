@@ -18,10 +18,10 @@ import pyarrow.parquet as pq
 
 from organella.geometry import archive
 from organella.geometry import workers
-from organella.geometry.levels import (COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, ladder_problems, MASK_STORED_VERTICES, MIN_VERTICES, Fragment, Level,
-                                             cut_levels, level_meshes, merged_levels, simplified_levels)
+from organella.geometry.levels import (area, COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, ladder_problems, MASK_STORED_VERTICES, MASK_THINNED_VERTICES,
+                                             MIN_COARSE_AREA, MIN_VERTICES, Fragment, Level, cut_levels, level_meshes, merged_levels, simplified_levels)
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
-from organella.geometry.tileset import TILE_MARGIN, read_glb, tileset, write_tileset
+from organella.geometry.tileset import TILE_MARGIN, level_vertices, read_glb, tileset, write_tileset
 
 DIRNAME = "tiles"
 # Row key for the coarser meshes made from the distance field, until the levels are built.
@@ -160,6 +160,26 @@ def tileset_problems(path: Path) -> list[str]:
     return ladder_problems(*ladder_of(files, json.loads(files["tileset.json"])))
 
 
+def thin_level(files: dict[str, bytes]) -> int | None:
+    """The first level of a mask's tileset that keeps under ``MIN_COARSE_AREA`` of the finest level's surface, which the writer no longer stores
+    for a mask of up to ``MASK_THINNED_VERTICES`` vertices (a field sampled too coarsely); None if there is none."""
+    by_level: dict[int, list[bytes]] = {}
+    for name, data in files.items():
+        found = _TILE.match(name)
+        if found:
+            by_level.setdefault(int(found[1]), []).append(data)
+    if len(by_level) < 2:
+        return None
+    surface = {}
+    for level in sorted(by_level):
+        meshes = [read_glb(data) for data in by_level[level]]
+        surface[level] = (sum(len(x) for x, _ in meshes), sum(area(x, f) for x, f in meshes))
+    finest = min(surface)
+    if surface[finest][0] > MASK_THINNED_VERTICES:
+        return None
+    return next((level for level in sorted(surface) if level > finest and surface[level][1] < MIN_COARSE_AREA * surface[finest][1]), None)
+
+
 def add_merged_levels(folder: Path, remake: bool = False) -> int:
     """Give the tilesets of one object's folder the merged levels above their last (see ``levels.merged_levels``); return how many were changed.
 
@@ -167,7 +187,8 @@ def add_merged_levels(folder: Path, remake: bool = False) -> int:
     grid of the tileset's own tiles. The tiles that are there stay as they are; levels are added above them and the tileset is written
     again. A tileset whose merged levels are as they should be (see ``levels.ladder_problems``) is left alone; where they are not, they are
     dropped and made again, and the levels below them, the meshes themselves and the geometry file are not touched.
-    A tileset of one mesh (a mask) gets levels made by simplifying its stored surface. With ``remake`` every tileset has its merged levels made
+    A tileset of one mesh (a mask) gets levels made by simplifying its stored surface; a level of it that keeps too little of the surface (see
+    ``thin_level``) is dropped with every level above it, and the mask ends at the levels below it. With ``remake`` every tileset has its merged levels made
     again, as they are now made, whether they were right or not."""
     table = pq.read_table(folder / "geometry.parquet", columns=["multires", "surface"]).to_pylist()
     groups: dict[str, dict[int, bytes]] = {}
@@ -184,19 +205,24 @@ def add_merged_levels(folder: Path, remake: bool = False) -> int:
         described = json.loads(files["tileset.json"])
         extras = described["asset"].get("extras", {})
         dropped = 0
-        if extras.get("merged_levels") is not None:
-            dropped = extras["merged_levels"]
-            if not remake and (not dropped or not ladder_problems(*ladder_of(files, described))):
+        thin = thin_level(files) if len(surfaces) == 1 else None
+        if extras.get("merged_levels") is not None or thin is not None:
+            dropped = extras.get("merged_levels") or 0
+            if thin is None and not remake and (not dropped or not ladder_problems(*ladder_of(files, described))):
                 continue
             level_of = {name: int(found[1]) for name in files if (found := _TILE.match(name))}
-            for name in [name for name, level in level_of.items() if level > max(level_of.values()) - dropped]:
+            first_dropped = thin if thin is not None else max(level_of.values()) - dropped + 1
+            for name in [name for name, level in level_of.items() if level >= first_dropped]:
                 del files[name]
+            dropped = max(level_of.values()) - first_dropped + 1
         cells, errors, boxes = _read_tree(files, described)
         top = max(cells)
         old, origin, side = _old_levels(cells, errors, boxes, top)
         meshes = [decode_quantised(surfaces[i]) for i in sorted(surfaces)]
         if len(meshes) > 1:
             new = merged_levels(meshes, origin, side, top + 1, errors[top])
+        elif thin is not None:
+            new = []       # the surface the file keeps is the thin level itself: the mask ends at the finest level it has, drawn in full
         else:
             tiles = [read_glb(files[f"{top}_{'_'.join(map(str, cell))}.glb"])[0] for cell in cells[top]]
             below = np.concatenate(tiles)
@@ -207,7 +233,7 @@ def add_merged_levels(folder: Path, remake: bool = False) -> int:
         for l, level in enumerate(new, start=len(old)):
             for fragment in level.fragments:
                 files[names[(l, fragment.cell)]] = fragment.tile
-        described = tileset(old + new, names, {**extras, "merged_levels": len(new)})
+        described = tileset(old + new, names, {**extras, "merged_levels": len(new), "level_vertices": level_vertices(files)})
         files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
         archive.write_3tz(path, files)
         done += 1
@@ -252,13 +278,35 @@ def remeasure_errors(folder: Path) -> int:
         for level, error in measured.items():
             old[level].error_phys = error
         names = {(l, f.cell): f"{l}_{'_'.join(map(str, f.cell))}.glb" for l, lv in enumerate(old) for f in lv.fragments}
-        extras = {**described["asset"].get("extras", {}), "errors": "deviation"}
+        extras = {**described["asset"].get("extras", {}), "errors": "deviation", "level_vertices": level_vertices(files)}
         files["tileset.json"] = json.dumps(tileset(old, names, extras), separators=(",", ":")).encode()
         archive.write_3tz(path, files)
         done += 1
     return done
 
 
+def add_level_counts(folder: Path) -> int:
+    """Give every tileset of one object's folder that does not say how many vertices each of its levels has (``level_vertices`` in the asset's
+    extras, which a page reads to choose a level without reading the tiles) those counts; return how many were changed. Only tileset.json
+    is written again, and the tiles stay as they are."""
+    done = 0
+    for path in sorted((folder / DIRNAME).glob(f"*{archive.EXTENSION}")):
+        files = archive.read_3tz(path)
+        described = json.loads(files["tileset.json"])
+        extras = described["asset"].setdefault("extras", {})
+        counts = level_vertices(files)
+        if extras.get("level_vertices") == counts:
+            continue
+        extras["level_vertices"] = counts
+        files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
+        archive.write_3tz(path, files)
+        done += 1
+    return done
+
+
 def improve_pyramids(folder: Path, remake: bool = False) -> tuple[int, int]:
-    """``add_merged_levels`` and then ``remeasure_errors`` on one object's folder: how many tilesets got each."""
-    return add_merged_levels(folder, remake), remeasure_errors(folder)
+    """``add_merged_levels`` and then ``remeasure_errors`` on one object's folder: how many tilesets got each. A tileset left without the
+    vertex count of each level (see ``add_level_counts``) gets those too."""
+    changed = add_merged_levels(folder, remake), remeasure_errors(folder)
+    add_level_counts(folder)
+    return changed

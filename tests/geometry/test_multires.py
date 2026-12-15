@@ -22,10 +22,12 @@ from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.core.settings import Settings, parse_geometry_as
 from organella.geometry import levels as mesh_levels
 from organella.geometry import multires
+from organella.geometry.archive import EXTENSION as ARCHIVE_EXTENSION
 from organella.geometry.archive import INDEX_NAME, read_3tz, write_3tz
 from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
 from organella.geometry.surfaces import generate_mesh_levels
 from organella.geometry.tileset import FEATURE_ID_ATTRIBUTE, write_tileset
+from organella.geometry.tileset import glb as tileset_glb
 from organella.geometry.writer import FILENAME, GeometryWriter
 from organella.plugins.registry import metrics
 from organella.report.sink import ParquetSink
@@ -143,6 +145,25 @@ def test_tileset_holds_each_fragment_once(mesh, tmp_path):
     centroids = vertices[tri].mean(axis=1)
     cell = np.array(first.cell)
     assert np.all(centroids >= origin + cell * side - 2e-3) and np.all(centroids <= origin + (cell + 1) * side + 2e-3)
+
+
+def test_a_tileset_says_how_many_vertices_each_level_has_and_an_old_one_is_given_them(mesh, tmp_path):
+    xyz, faces = mesh
+    levels, _ = build_levels(xyz, faces, fragment_vertices=400, coarsest_vertices=300)
+    folder = tmp_path / multires.DIRNAME
+    write_tileset(folder / f"a{ARCHIVE_EXTENSION}", levels)
+    files = read_3tz(folder / f"a{ARCHIVE_EXTENSION}")
+    said = json.loads(files["tileset.json"])["asset"]["extras"]["level_vertices"]
+    read = [sum(len(read_glb(files[f"{l}_{'_'.join(map(str, f.cell))}.glb"])[0]) for f in level.fragments) for l, level in enumerate(levels)]
+    assert said == read and len(said) == len(levels)
+    # A tileset written before the counts were kept has none until they are added, which changes nothing else and only once.
+    described = json.loads(files["tileset.json"])
+    del described["asset"]["extras"]["level_vertices"]
+    write_3tz(folder / f"a{ARCHIVE_EXTENSION}", {**files, "tileset.json": json.dumps(described).encode()})
+    assert multires.add_level_counts(tmp_path) == 1 and multires.add_level_counts(tmp_path) == 0
+    after = read_3tz(folder / f"a{ARCHIVE_EXTENSION}")
+    assert json.loads(after["tileset.json"])["asset"]["extras"]["level_vertices"] == said
+    assert {k: v for k, v in after.items() if k != "tileset.json"} == {k: v for k, v in files.items() if k != "tileset.json"}
 
 
 VALIDATOR = Path(__file__).resolve().parents[2] / "viewer" / "checks" / "node_modules" / ".bin" / "3d-tiles-validator"
@@ -422,7 +443,7 @@ def test_errors_of_written_tilesets_are_measured(tmp_path, monkeypatch):
     path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
     files = read_3tz(path)
     described = json.loads(files["tileset.json"])
-    assert described["asset"]["extras"] == {"errors": "deviation", "merged_levels": 0}      # a new run measures them as it cuts
+    assert {k: v for k, v in described["asset"]["extras"].items() if k != "level_vertices"} == {"errors": "deviation", "merged_levels": 0}      # a new run measures them as it cuts
     # An older tileset has the lengths of the edges: put those back, and measure them.
     def uris(node):
         yield from ([node["content"]["uri"]] if "content" in node else [])
@@ -591,3 +612,15 @@ def test_remake_makes_the_merged_levels_again_where_they_were_right(tmp_path, mo
     assert multires.add_merged_levels(tmp_path) == 0                                    # as they are made now, nothing to do
     assert multires.add_merged_levels(tmp_path, remake=True) == 1                      # unless asked
     assert multires.tileset_problems(tmp_path / json.loads(rows[0]["multires"])["tileset"]) == []
+
+
+def test_a_masks_level_that_keeps_a_fraction_of_its_surface_is_found_and_dropped(tmp_path, monkeypatch):
+    xyz, faces = blob_mesh(14)
+    thin = (xyz * 0.3, faces)                                                      # a level with a tenth of the surface
+    full = (xyz * 0.9, faces)
+    glbs = lambda *levels: {f"{k}_0_0_0.glb": tileset_glb(*m) for k, m in enumerate(levels)}  # noqa: E731
+    assert multires.thin_level(glbs((xyz, faces), thin)) == 1
+    assert multires.thin_level(glbs((xyz, faces), full)) is None                   # most of the surface is kept
+    assert multires.thin_level(glbs((xyz, faces), full, thin)) == 2                # the first that is thin, not the last
+    monkeypatch.setattr(multires, "MASK_THINNED_VERTICES", 10)                     # a mask too big to start from may keep a thin level
+    assert multires.thin_level(glbs((xyz, faces), thin)) is None
