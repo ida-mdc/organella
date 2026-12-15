@@ -1,10 +1,10 @@
-"""Plots of how each metric is aggregated from chunks, on a small 2D volume cut into 2 x 3 chunks.
+"""Plots of how each metric is aggregated from chunks, on the synthetic 2D cell of ``tests/synthetic.py`` cut into 3 x 3 chunks.
 
     uv run --with matplotlib python tools/aggregation_plots.py [output folder]
 
-Each figure has three panels: the labels with the chunk grid; what every chunk reports (the metric's own ``Aggregation``, run on one
-chunk); and what the reports add up to, next to the metric measured with the whole volume as one chunk. The chunks are tiny on
-purpose: the labels cross borders and a corner, which in a real volume happens at every chunk.
+Each figure has three panels: the structure with the chunk grid; what the chunks report (the metric's own ``Aggregation``, run on one
+chunk at a time), shown for the instances that cross a chunk border; and every instance's value from the chunks added up against the
+same metric measured with the whole volume as one chunk. The chunks are small on purpose, so that most of the mitochondria cross a border.
 """
 from __future__ import annotations
 
@@ -17,83 +17,45 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-import polars as pl  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+import synthetic  # noqa: E402
 
 from organella.arrays.aggregation import computed_partials, whole  # noqa: E402
-from organella.plugins.metrics.sizes import STATS  # noqa: E402
-from organella.plugins.metrics import contacts, polarity, surface  # noqa: E402
+from organella.plugins.metrics import contacts, depth, polarity, sizes, surface  # noqa: E402
 
-CHUNK = (20, 20)
-SPACING = (1.0, 1.0)
-REACH = 6.0
-COLOURS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2"]      # one per chunk
-NAMES = {1: "inside one chunk", 2: "across one border", 3: "a strand across three chunks", 4: "on a corner of four", 5: "near the corner one"}
-
-
-def scenario() -> np.ndarray:
-    """40 x 60 voxels: five labels, each a different way of meeting the chunk borders."""
-    y, x = np.indices((40, 60))
-    labels = np.zeros((40, 60), np.uint16)
-    labels[(y - 8) ** 2 + (x - 8) ** 2 <= 16] = 1
-    labels[(y - 10) ** 2 + (x - 20) ** 2 <= 36] = 2
-    labels[28:31, 4:57] = 3
-    labels[(y - 20) ** 2 + (x - 40) ** 2 <= 25] = 4
-    labels[(y - 12) ** 2 + (x - 50) ** 2 <= 16] = 5
-    return labels
+CHUNK = (64, 64)
+SPACING = tuple(synthetic.SPEC[2]["voxel"])
+REACH_UM = 0.25
+COLOURS = list(plt.get_cmap("tab10").colors[:9])      # one per chunk
+SHOWN = 8                                                # instances drawn in the middle panel: those in the most chunks
 
 
 def chunk_number(read) -> int:
     return read.index[0] * 3 + read.index[1]
 
 
-def draw_volume(ax, labels: np.ndarray, title: str, read=None) -> None:
-    ax.imshow(np.where(labels > 0, 0.3 + 0.1 * labels, 0.0), cmap="gray_r", vmin=0, vmax=1.0, interpolation="nearest")
-    for k in range(1, 2):
-        ax.axhline(k * CHUNK[0] - 0.5, color="k", lw=1)
+def draw_structure(ax, arrays: dict[str, np.ndarray], title: str) -> None:
+    """The cell, its nucleus, and the mitochondria in a colour each, with the chunk grid and its numbers."""
+    ax.imshow(np.where(arrays["pm"] > 0, 0.92, 1.0) - 0.12 * (arrays["nucleus"] > 0), cmap="gray", vmin=0, vmax=1, interpolation="nearest")
+    mito = arrays["mito"]
+    colour = np.random.default_rng(3).random((mito.max() + 1, 3)) * 0.8
+    rgba = np.zeros(mito.shape + (4,))
+    rgba[mito > 0, :3] = colour[mito[mito > 0]]
+    rgba[mito > 0, 3] = 1
+    ax.imshow(rgba, interpolation="nearest")
     for k in range(1, 3):
-        ax.axvline(k * CHUNK[1] - 0.5, color="k", lw=1)
-    for label in np.unique(labels)[1:]:
-        y, x = np.argwhere(labels == label).mean(axis=0)
-        ax.text(x, y, str(label), ha="center", va="center", color="w", fontsize=10, fontweight="bold")
-    for c in range(6):
-        ax.text((c % 3) * CHUNK[1] + 0.5, (c // 3) * CHUNK[0] + 1.5, f"chunk {c}", color=COLOURS[c], fontsize=8, va="top", fontweight="bold")
-    if read is not None:
-        ax.add_patch(plt.Rectangle((read.origin[1] - read.halo[1] - 0.5, read.origin[0] - read.halo[0] - 0.5), CHUNK[1] + 2 * read.halo[1],
-                                   CHUNK[0] + 2 * read.halo[0], fill=False, ls="--", ec=COLOURS[chunk_number(read)], lw=2))
+        ax.axhline(k * CHUNK[0] - 0.5, color="k", lw=1.5)
+        ax.axvline(k * CHUNK[1] - 0.5, color="k", lw=1.5)
+    for c in range(9):
+        ax.text((c % 3) * CHUNK[1] + 2, (c // 3) * CHUNK[0] + 3, str(c), color=COLOURS[c], fontsize=11, fontweight="bold", va="top")
     ax.set_title(title, fontsize=10)
     ax.set_xticks([])
     ax.set_yticks([])
 
 
-def by_chunk(ax, table: dict[int, dict[int, float]], title: str, unit: str) -> None:
-    """One bar per label, split by the chunk that reported each part."""
-    for i, label in enumerate(sorted(table)):
-        left = 0.0
-        for chunk, value in sorted(table[label].items()):
-            ax.barh(i, value, left=left, color=COLOURS[chunk], edgecolor="w")
-            left += value
-        ax.text(left, i, f" {left:g}", va="center", fontsize=8)
-    ax.set_yticks(range(len(table)), [f"{label}: {NAMES[label]}" for label in sorted(table)], fontsize=8)
-    ax.invert_yaxis()
-    ax.set_xlabel(unit)
-    ax.set_title(title, fontsize=10)
-    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=COLOURS[c]) for c in range(6)], labels=[f"chunk {c}" for c in range(6)],
-              fontsize=6, ncol=3, loc="lower right")
-
-
-def compared(ax, labels, merged, reference, title: str, unit: str) -> None:
-    index = np.arange(len(labels))
-    ax.bar(index - 0.2, merged, 0.4, color="#4e79a7", label="chunks added up")
-    ax.bar(index + 0.2, reference, 0.4, color="#bab0ac", label="whole volume as one chunk")
-    ax.set_xticks(index, [str(label) for label in labels])
-    ax.set_xlabel("label")
-    ax.set_ylabel(unit)
-    ax.set_title(title, fontsize=10)
-    ax.legend(fontsize=7)
-
-
 def figure(name: str):
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), gridspec_kw={"width_ratios": [1.2, 1.3, 1]})
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5), gridspec_kw={"width_ratios": [1, 1.2, 1]})
     fig.suptitle(name, fontsize=12, fontweight="bold")
     return fig, axes
 
@@ -104,97 +66,152 @@ def save(fig, out: Path, name: str) -> None:
     plt.close(fig)
 
 
-def text_table(ax, rows: list[tuple[str, str]], title: str, colours: list[str | None] | None = None) -> None:
-    ax.axis("off")
+def by_chunk(ax, table: dict[int, dict[int, float]], title: str, unit: str) -> None:
+    """One bar per instance, split by the chunk that reported each part; the ``SHOWN`` instances that are in the most chunks."""
+    shown = sorted(table, key=lambda label: (-len(table[label]), label))[:SHOWN]
+    for i, label in enumerate(shown):
+        left = 0.0
+        for chunk, value in sorted(table[label].items()):
+            ax.barh(i, value, left=left, color=COLOURS[chunk], edgecolor="w")
+            left += value
+        ax.text(left, i, f" {left:.3g}", va="center", fontsize=8)
+    ax.set_yticks(range(len(shown)), [f"label {label} ({len(table[label])} chunks)" for label in shown], fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlabel(unit)
     ax.set_title(title, fontsize=10)
-    for i, (left, right) in enumerate(rows):
-        colour = (colours or [None] * len(rows))[i] or "k"
-        ax.text(0.0, 0.95 - i * 0.11, left, color=colour, fontweight="bold", fontsize=10, transform=ax.transAxes)
-        ax.text(0.22, 0.95 - i * 0.11, right, fontsize=9, transform=ax.transAxes)
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=COLOURS[c]) for c in range(9)], labels=[f"chunk {c}" for c in range(9)],
+              fontsize=6, ncol=3, loc="lower right")
+
+
+def against_whole(ax, merged: np.ndarray, reference: np.ndarray, title: str, unit: str) -> None:
+    ax.plot(reference, merged, "o", color="#4e79a7", ms=5)
+    top = float(np.nanmax(np.r_[reference, merged]))
+    ax.plot([0, top], [0, top], "k--", lw=1)
+    ax.set_xlabel(f"whole volume as one chunk ({unit})")
+    ax.set_ylabel(f"chunks added up ({unit})")
+    ax.set_title(f"{title}\nlargest difference {np.nanmax(np.abs(merged - reference)):.2g}", fontsize=10)
+    ax.set_aspect("equal")
 
 
 # ---- one function per metric ---------------------------------------------------------------------------------------------------------
 
-def stats(labels: np.ndarray, out: Path) -> None:
-    parts = computed_partials(STATS, da.from_array(labels, chunks=CHUNK))
-    fig, (a, b, c) = figure("Size and centroid: counts and coordinate sums add up; the centroid is taken once, from the sums")
-    draw_volume(a, labels, "labels and chunks")
-    counts: dict[int, dict[int, float]] = {}
+def size_and_centroid(arrays: dict[str, np.ndarray], out: Path) -> None:
+    labels = arrays["mito"]
+    parts = computed_partials(sizes.STATS, da.from_array(labels, chunks=CHUNK))
+    fig, (a, b, c) = figure("Size and centroid: counts and coordinate sums are added; the centroid is taken once, from the sums")
+    draw_structure(a, arrays, "mitochondria (a colour each) and the chunks")
+    table: dict[int, dict[int, float]] = {}
     for read, frame in parts:
         for row in frame.iter_rows(named=True):
-            counts.setdefault(row["id"], {})[chunk_number(read)] = row["count"]
-    by_chunk(b, counts, "voxels reported by each chunk", "voxels")
-    draw_volume(c, labels, "centroid of each chunk's part (rings), of the sum (cross)")
-    for read, frame in parts:
-        for row in frame.iter_rows(named=True):
-            c.plot(row["s1"] / row["count"], row["s0"] / row["count"], "o", mfc="none", mec=COLOURS[chunk_number(read)], ms=9, mew=2)
-    for row in STATS.finish(STATS.merge([f for _, f in parts])).iter_rows(named=True):
-        c.plot(row["c1"], row["c0"], "x", color="k", ms=12, mew=3)
-    save(fig, out, "stats")
+            table.setdefault(row["id"], {})[chunk_number(read)] = row["count"]
+    by_chunk(b, table, "voxels reported by each chunk", "voxels")
+    merged = sizes.STATS.finish(sizes.STATS.merge([f for _, f in parts])).sort("id")
+    reference = whole(sizes.STATS, labels).sort("id")
+    against_whole(c, merged["count"].to_numpy().astype(float), reference["count"].to_numpy().astype(float), "voxel count", "voxels")
+    save(fig, out, "size")
 
 
-def perimeter(labels: np.ndarray, out: Path) -> None:
-    array = da.from_array(labels, chunks=CHUNK)
-    parts = computed_partials(surface.BOUNDARY, array, SPACING, False, halo=1)
-    fig, (a, b, c) = figure("Perimeter: a sum over 2 x 2 windows, each anchored in one chunk, so the chunk sums add up exactly")
-    draw_volume(a, labels, "labels, chunks, and chunk 1 with its halo of one voxel", read=parts[1][0])
+def perimeter(arrays: dict[str, np.ndarray], out: Path) -> None:
+    labels = arrays["mito"]
+    parts = computed_partials(surface.BOUNDARY, da.from_array(labels, chunks=CHUNK), SPACING, False, halo=1)
+    fig, (a, b, c) = figure("Perimeter: a sum over 2 x 2 windows, each anchored in one chunk, so the sums of the chunks add up exactly")
+    draw_structure(a, arrays, "mitochondria and the chunks")
     table: dict[int, dict[int, float]] = {}
     for read, (found, boundary, _) in parts:
         for label, value in zip(found, boundary, strict=True):
-            table.setdefault(int(label), {})[chunk_number(read)] = round(float(value), 2)
-    by_chunk(b, table, "perimeter reported by each chunk", "length")
-    merged = surface.BOUNDARY.finish(surface.BOUNDARY.merge([p for _, p in parts]), SPACING, False)
-    reference = whole(surface.BOUNDARY, labels, SPACING, False, halo=1)
-    compared(c, merged["label"].to_list(), merged["boundary"].to_list(), reference["boundary"].to_list(), "added up vs the whole volume", "length")
-    save(fig, out, "surface")
+            table.setdefault(int(label), {})[chunk_number(read)] = float(value)
+    by_chunk(b, table, "perimeter reported by each chunk", "µm")
+    merged = surface.BOUNDARY.finish(surface.BOUNDARY.merge([p for _, p in parts]), SPACING, False).sort("label")
+    reference = whole(surface.BOUNDARY, labels, SPACING, False, halo=1).sort("label")
+    against_whole(c, merged["boundary"].to_numpy(), reference["boundary"].to_numpy(), "perimeter", "µm")
+    save(fig, out, "perimeter")
 
 
-def touching(labels: np.ndarray, out: Path) -> None:
-    halo = int(np.ceil(REACH))
-    parts = computed_partials(contacts.PAIRS, da.from_array(labels, chunks=CHUNK), SPACING, REACH, halo=halo)
-    fig, (a, b, c) = figure(f"Contacts: each chunk is read with a halo of the reach ({REACH:g}); a pair is kept at its closest gap")
-    draw_volume(a, labels, "labels, chunks, and chunk 1 with its halo", read=parts[1][0])
-    rows = [(f"chunk {chunk_number(read)}", ", ".join(f"{r['a']}-{r['b']}: {r['gap']:.2f}" for r in frame.sort("a", "b").iter_rows(named=True)) or "none")
-            for read, frame in parts]
-    text_table(b, rows, "pairs found by each chunk (label-label: gap)", [COLOURS[i] for i in range(6)])
+def touching(arrays: dict[str, np.ndarray], out: Path) -> None:
+    labels = arrays["mito"]
+    halo = int(np.ceil(REACH_UM / min(SPACING)))
+    parts = computed_partials(contacts.PAIRS, da.from_array(labels, chunks=CHUNK), SPACING, REACH_UM, halo=halo)
+    fig, (a, b, c) = figure(f"Contacts: each chunk is read with a halo of the reach ({halo} voxels); a pair is kept at its closest gap")
+    draw_structure(a, arrays, "dashed: the read of chunk 4")
+    read = parts[4][0]
+    a.add_patch(plt.Rectangle((read.origin[1] - halo - 0.5, read.origin[0] - halo - 0.5), CHUNK[1] + 2 * halo, CHUNK[0] + 2 * halo,
+                              fill=False, ls="--", ec=COLOURS[4], lw=2))
+    gaps: dict[tuple[int, int], dict[int, float]] = {}
+    for read, frame in parts:
+        for row in frame.iter_rows(named=True):
+            gaps.setdefault((row["a"], row["b"]), {})[chunk_number(read)] = row["gap"]
+    shown = sorted(gaps, key=lambda pair: (-len(gaps[pair]), pair))[:SHOWN]
+    b.axis("off")
+    b.set_title("pairs found by the most chunks: the gap each found, and the closest", fontsize=10)
+    for i, pair in enumerate(shown):
+        b.text(0.0, 0.93 - i * 0.11, f"{pair[0]}-{pair[1]}", fontweight="bold", fontsize=10, transform=b.transAxes)
+        b.text(0.12, 0.93 - i * 0.11, "   ".join(f"chunk {k}: {g:.3f}" for k, g in sorted(gaps[pair].items())) + f"   ->  {min(gaps[pair].values()):.3f}",
+               fontsize=9, transform=b.transAxes)
     merged = contacts.PAIRS.merge([f for _, f in parts]).sort("a", "b")
-    reference = whole(contacts.PAIRS, labels, SPACING, REACH, halo=halo).sort("a", "b")
-    rows = [("pair", "chunks added up  |  whole volume")] + [
-        (f"{m['a']}-{m['b']}", f"{m['gap']:.3f}  |  {w['gap']:.3f}") for m, w in zip(merged.iter_rows(named=True), reference.iter_rows(named=True), strict=True)]
-    text_table(c, rows, "merged at the closest gap")
+    reference = whole(contacts.PAIRS, labels, SPACING, REACH_UM, halo=halo).sort("a", "b")
+    assert merged["a"].to_list() == reference["a"].to_list() and merged["b"].to_list() == reference["b"].to_list()
+    against_whole(c, merged["gap"].to_numpy(), reference["gap"].to_numpy(), f"gap of each of {merged.height} pairs", "µm")
     save(fig, out, "contacts")
 
 
-def spread(labels: np.ndarray, out: Path) -> None:
-    edge, centre = np.array(SPACING), np.array([np.argwhere(labels > 0)[:, i].mean() for i in range(2)])
-    array = da.from_array(labels, chunks=CHUNK)
+def spread(arrays: dict[str, np.ndarray], out: Path) -> None:
+    labels, edge = arrays["mito"], np.array(SPACING)
+    centre = np.argwhere(arrays["pm"] > 0).mean(axis=0)
 
     def two_passes(chunks):
         data = da.from_array(labels, chunks=chunks)
         first = polarity.directions(data, edge, centre)
-        return first, polarity.angles(data, edge, centre, polarity.mean_directions(first))
+        return data, first, polarity.angles(data, edge, centre, polarity.mean_directions(first))
 
-    first, second = two_passes(CHUNK)
-    first_whole, second_whole = two_passes(labels.shape)
-    fig, (a, b, c) = figure("Polarity spread: two passes of sums per label (directions, then angles round their mean); no instance is read whole")
-    draw_volume(a, labels, "labels and chunks; + is the object centre")
+    data, first, second = two_passes(CHUNK)
+    _, first_whole, second_whole = two_passes(labels.shape)
+    fig, (a, b, c) = figure("Polarity spread: two passes of sums per label (the directions, then the angles round their mean)")
+    draw_structure(a, arrays, "mitochondria and the chunks; + is the object centre")
     a.plot(centre[1], centre[0], "k+", ms=14, mew=3)
     table: dict[int, dict[int, float]] = {}
-    for read, frame in computed_partials(polarity.ANGLES, array, edge, centre, polarity.mean_directions(first)):
+    for read, frame in computed_partials(polarity.ANGLES, data, edge, centre, polarity.mean_directions(first)):
         for row in frame.iter_rows(named=True):
-            table.setdefault(row["label"], {})[chunk_number(read)] = round(row["s0"], 2)
+            table.setdefault(row["label"], {})[chunk_number(read)] = row["s0"]
     by_chunk(b, table, "pass 2: sum of the angles to the mean direction, by chunk", "radians, summed over voxels")
     merged, reference = polarity.spread_of(first, second), polarity.spread_of(first_whole, second_whole)
-    compared(c, merged["label"].to_list(), merged["spread"].to_list(), reference["spread"].to_list(), "added up vs the whole volume", "degrees")
+    against_whole(c, merged["spread"].to_numpy(), reference["spread"].to_numpy(), "spread of each instance", "degrees")
     save(fig, out, "polarity")
+
+
+def depth_of_the_object(arrays: dict[str, np.ndarray], out: Path) -> None:
+    mask = arrays["pm"].astype(bool)
+    fig, (a, b, c) = figure("Depth: the voxels at the surface of the object mask, found by each chunk with a halo of one voxel")
+    draw_structure(a, arrays, "the object mask and the chunks")
+    counts = {}
+    for inside in (False, True):
+        parts = computed_partials(depth.SURFACE_VOXELS, da.from_array(mask, chunks=CHUNK), inside, halo=1)
+        for read, points in parts:
+            b.scatter(points[:, 1], points[:, 0], s=3, color=COLOURS[chunk_number(read)])
+        counts["inside" if inside else "outside"] = (sum(len(p) for _, p in parts), len(whole(depth.SURFACE_VOXELS, mask, inside, halo=1)),
+                                                      [len(p) for _, p in parts])
+    b.set_xlim(0, mask.shape[1])
+    b.set_ylim(mask.shape[0], 0)
+    b.set_aspect("equal")
+    b.set_title("surface voxels (both sides), coloured by the chunk that found them", fontsize=10)
+    width = 0.4
+    for k, (name, (found, reference, per_chunk)) in enumerate(counts.items()):
+        c.bar(np.arange(9) + (k - 0.5) * width, per_chunk, width, color=COLOURS, alpha=1 - 0.45 * k, edgecolor="k")
+        c.text(0.02, 0.95 - 0.07 * k, f"{name}: {found} found by the chunks, {reference} by the whole volume", transform=c.transAxes, fontsize=9)
+    c.set_xticks(range(9), [str(i) for i in range(9)])
+    c.set_xlabel("chunk")
+    c.set_ylabel("surface voxels found (left bar: outside, right bar: inside)")
+    c.set_title("voxels found by each chunk", fontsize=10)
+    save(fig, out, "depth")
 
 
 def main() -> None:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/aggregation")
     out.mkdir(parents=True, exist_ok=True)
-    labels = scenario()
-    for metric in (stats, perimeter, touching, spread):
-        metric(labels, out)
+    for old in out.glob("*.png"):
+        old.unlink()
+    arrays = synthetic.arrays_of(2, "control", "object_a")
+    for metric in (size_and_centroid, perimeter, touching, spread, depth_of_the_object):
+        metric(arrays, out)
         print("wrote", metric.__name__)
 
 
