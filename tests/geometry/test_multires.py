@@ -525,14 +525,32 @@ def test_pieces_too_small_to_be_seen_are_left_out_and_an_instance_of_nothing_els
     assert mesh_levels.pieces(kept_xyz, kept_faces) == 1 and len(kept_faces) == len(faces) and kept_faces.max() < len(kept_xyz)
     assert mesh_levels.cull_pieces(both_xyz, both_faces, 0.0)[1] is both_faces                # an error of nothing leaves everything
     assert mesh_levels.cull_pieces(xyz, faces, 1e6) is None                                    # nothing big enough is left
-    assert mesh_levels._reduced(xyz, faces, 100, error=1e6) is None
+    assert mesh_levels._reduced(xyz, faces, 100, cull=1e6) is None
+
+
+def test_a_level_leaves_out_small_pieces_smallest_first_but_never_most_of_the_surface():
+    xyz, faces = blob_mesh(14)
+    small = [(xyz * 0.1 + np.array([3.0 * k, 0, 0], dtype=np.float32), faces) for k in range(1, 40)]   # 39 small blobs
+    big = (xyz, faces)
+    meshes = [big, *small]
+    area_big, area_small = mesh_levels.area(*big), mesh_levels.area(*small[0])
+    assert 39 * area_small > 0.1 * (area_big + 39 * area_small)                                       # together they are over a tenth
+    limit = mesh_levels.cull_extent(meshes, 1e6)
+    assert 0 < limit < 1e6                                                                             # not all of them go
+    gone = sum(1 for x, f in small if mesh_levels.cull_pieces(x, f, limit) is None)
+    assert 0 < gone < 39
+    assert gone * area_small <= 0.1 * (area_big + 39 * area_small)                                    # and the surface that goes is a tenth at most
+    assert mesh_levels.cull_pieces(*big, limit)[1] is big[1]                                           # the big one stays whole
+    assert mesh_levels.cull_extent(meshes, 0.0) == 0.0                                                # an error of nothing leaves everything
+    one = mesh_levels.cull_extent([big, small[0]], 1e6)
+    assert one > 0 and mesh_levels.cull_pieces(*small[0], one) is None                                # one small piece under a tenth does go
 
 
 def test_a_level_that_keeps_a_sliver_of_the_one_below_ends_the_ladder(monkeypatch):
     xyz, faces = blob_mesh(14)
     meshes = [(xyz + np.array([4.0 * k, 0, 0], dtype=np.float32), faces) for k in range(10)]
     monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 10)
-    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, error=0.0: mesh_levels.proxy(xyz, 12))
+    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0: mesh_levels.proxy(xyz, 12))
     assert mesh_levels.merged_levels(meshes, np.zeros(3), 10.0, 0, 0.1) == []      # ten icosahedra are a hundredth of ten blobs
 
 
@@ -547,7 +565,7 @@ def test_ladder_problems_name_each_way_a_ladder_goes_wrong():
 def test_a_broken_coarse_level_is_made_again_and_nothing_else_changes(tmp_path, monkeypatch):
     with monkeypatch.context() as broken:
         broken.setattr(mesh_levels, "MIN_LEVEL_SIZE", 0.0)
-        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, error=0.0: mesh_levels.proxy(xyz, 12))
+        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0: mesh_levels.proxy(xyz, 12))
         rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
     path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
     pl.DataFrame(rows).write_parquet(tmp_path / "geometry.parquet")

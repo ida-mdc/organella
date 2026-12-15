@@ -75,6 +75,10 @@ SEAM_SLACK = 1.25
 # under 0.5 um 30 %. On HeLa-3 cell 1, 8 leaves the ER and golgi ladders where they were and gives the mitochondrial membrane two levels of
 # errors 1.7 and 17.8 um; 2 changes no ladder there.
 CULL_EXTENT_FACTOR = 2.0
+# But a level never leaves out more than this share of the surface of its structure: the smallest pieces go first, all of a size together, so the
+# threshold is one size for the whole structure. A Golgi mask of 9,212 pieces (HeLa-like beta cell) has 93 % of them under 0.5 um holding 46 % of its
+# area, and a cull by size alone left 4 % of the area at its coarsest level.
+CULL_AREA_SHARE = 0.1
 # A mesh of more faces than this is simplified by fast_simplification, the quadric simplifier being written in Python.
 QUADRIC_MAX_FACES = 1_000_000
 # Decimation in two threads at once returned wrong surfaces for some meshes.
@@ -284,10 +288,8 @@ def _stands_in(xyz: np.ndarray, stand_in: tuple[np.ndarray, np.ndarray]) -> bool
     return deviation(xyz, *stand_in) <= PROXY_MAX_DEVIATION * smallest_diameter
 
 
-def cull_pieces(xyz: np.ndarray, faces: np.ndarray, extent: float) -> tuple[np.ndarray, np.ndarray] | None:
-    """The mesh without the connected pieces whose bounding box is no longer than ``extent`` along its diagonal; None if nothing is left."""
-    if extent <= 0 or len(faces) == 0:
-        return xyz, faces
+def _pieces_of(xyz: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The label of each vertex's connected piece, and the length of each piece's bounding-box diagonal and its surface area."""
     n = len(xyz)
     graph = coo_matrix((np.ones(len(faces) * 3), (np.r_[faces[:, 0], faces[:, 1], faces[:, 2]], np.r_[faces[:, 1], faces[:, 2], faces[:, 0]])),
                        shape=(n, n))
@@ -295,7 +297,33 @@ def cull_pieces(xyz: np.ndarray, faces: np.ndarray, extent: float) -> tuple[np.n
     low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
     np.minimum.at(low, label, xyz)
     np.maximum.at(high, label, xyz)
-    big = np.linalg.norm(high - low, axis=1) > extent
+    corners = xyz[faces].astype(np.float64)
+    triangle = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    return label, np.linalg.norm(high - low, axis=1), np.bincount(label[faces[:, 0]], weights=triangle, minlength=count)
+
+
+def cull_extent(meshes: list[tuple[np.ndarray, np.ndarray]], limit: float) -> float:
+    """The size under which the pieces of ``meshes`` (the instances of one structure, or its one mask) are left out of a level: the pieces that
+    are not seen from that far (``limit`` long or less), the smallest first and every piece of a size together, but not more than
+    ``CULL_AREA_SHARE`` of their surface. 0 where nothing is left out."""
+    if limit <= 0:
+        return 0.0
+    found = [_pieces_of(x, f)[1:] for x, f in meshes if len(f)]
+    if not found:
+        return 0.0
+    size, surface = np.concatenate([e for e, _ in found]), np.concatenate([a for _, a in found])
+    order = np.argsort(size)
+    size, running = size[order], np.cumsum(surface[order])
+    fits = (running <= CULL_AREA_SHARE * surface.sum())[np.searchsorted(size, size, side="right") - 1] & (size <= limit)
+    return float(size[fits].max()) if fits.any() else 0.0
+
+
+def cull_pieces(xyz: np.ndarray, faces: np.ndarray, extent: float) -> tuple[np.ndarray, np.ndarray] | None:
+    """The mesh without the connected pieces whose bounding box is no longer than ``extent`` along its diagonal; None if nothing is left."""
+    if extent <= 0 or len(faces) == 0:
+        return xyz, faces
+    label, size, _ = _pieces_of(xyz, faces)
+    big = size > extent
     if big.all():
         return xyz, faces
     kept = faces[big[label[faces[:, 0]]]]
@@ -314,14 +342,14 @@ def _simplified(xyz: np.ndarray, faces: np.ndarray, vertices: int, aggression: i
     return decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=aggression)
 
 
-def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int, error: float = 0.0) -> tuple[np.ndarray, np.ndarray] | None:
-    """The mesh at about ``vertices`` vertices, for a level whose level below has ``error``.
+def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int, cull: float = 0.0) -> tuple[np.ndarray, np.ndarray] | None:
+    """The mesh at about ``vertices`` vertices, for a level that leaves out the pieces of ``cull`` long or less (see ``cull_extent``).
 
-    The pieces too small to be seen from that far (see ``CULL_EXTENT_FACTOR``) are left out first. The rest is simplified where that keeps the
+    Those pieces are left out first. The rest is simplified where that keeps the
     surface (its area, its pieces, no fold). Where the simplifier stops short, as it does at a couple of hundred vertices for a closed blob, an
     ellipsoid takes its place if the mesh is compact enough for one (see ``_stands_in``). A mesh that is neither, such as an ER network, stays
     as it is. None where nothing is left, or there is not room for even an ellipsoid."""
-    culled = cull_pieces(xyz, faces, CULL_EXTENT_FACTOR * error)
+    culled = cull_pieces(xyz, faces, cull)
     if culled is None:
         return None
     xyz, faces = culled
@@ -378,9 +406,10 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         affordable = int(budget // MIN_PROXY_VERTICES)
         order = sorted(current, key=lambda i: -areas[i])[:max(affordable, 1)]
         made = {}
+        cull = cull_extent(list(current.values()), CULL_EXTENT_FACTOR * error_phys)
         for i in order:
             share = max(budget * areas[i] / whole, MIN_PROXY_VERTICES if affordable >= len(current) else 0)
-            result = _reduced(*current[i], int(share), error_phys)
+            result = _reduced(*current[i], int(share), cull)
             # An instance already at or under its share stays as it is: only one too small for a stand-in is left out.
             if result is not None:
                 made[i] = (np.asarray(result[0], dtype=np.float32), np.asarray(result[1], dtype=np.int64))
@@ -430,8 +459,9 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
     if len(current[0]) <= STORED_AS_LEVEL * below_vertices:
         add(*current)
     while len(current[0]) > MERGED_COARSEST_VERTICES and len(out) < MAX_MERGED_LEVELS:
-        # The pieces too small to be seen at the next level are left out first (see CULL_EXTENT_FACTOR); the rest is held to the surface that is left.
-        culled = cull_pieces(*current, CULL_EXTENT_FACTOR * state["error"])
+        # The pieces too small to be seen at the next level are left out first (see CULL_EXTENT_FACTOR and CULL_AREA_SHARE); the rest is held to
+        # the surface that is left.
+        culled = cull_pieces(*current, cull_extent([current], CULL_EXTENT_FACTOR * state["error"]))
         if culled is None:
             break
         smaller_xyz, smaller_faces = _simplified(*culled, int(LEVEL_KEEP * len(current[0])), COARSE_AGGRESSION)
