@@ -69,11 +69,9 @@ MIN_PROXY_VERTICES = 12
 # Measured on the HeLa-3 cells: mitochondria, lysosomes, lipid droplets and endosomes have a median of 0.3 and 90 % under 0.6; an ER
 # network, whose sheets spread through the volume the ellipsoid encloses, has a median of 0.8. A network that fails this is simplified or kept.
 PROXY_MAX_DEVIATION = 0.6
-# An instance is drawn as an ellipsoid only if it is no longer than this many times the error of the level below: a piece longer than that is
-# off the ellipsoid by more than the level is allowed to be off (an ER tube several micrometres long drawn as an egg), and keeps its surface.
+# An instance may become an ellipsoid only if it is no longer than this many times the error its levels start at (decided once, see merged_levels):
+# a longer piece is off the ellipsoid by more than the level is allowed to be off (an ER tube several micrometres long drawn as an egg).
 STAND_IN_MAX_EXTENT = 4.0
-# An instance that is simplified may lie no farther from its simplified surface, nor that from it, than this many times the error of the level below.
-SHAPE_SLACK = 2.0
 # A level has at least this share of the vertices of the one before. Each is asked to keep a quarter, so one that keeps a twentieth has lost
 # surface: the ladder ends before it.
 MIN_LEVEL_SIZE = 0.05
@@ -350,12 +348,12 @@ def _simplified(xyz: np.ndarray, faces: np.ndarray, vertices: int, aggression: i
     return decimated(xyz, faces, 1.0 - vertices / len(xyz), agg=aggression)
 
 
-def _within(xyz: np.ndarray, faces: np.ndarray, other_xyz: np.ndarray, other_faces: np.ndarray, limit: float) -> bool:
-    """Whether two surfaces are within ``limit`` of each other in both directions (see ``deviation``): neither has a part far from the other."""
-    return deviation(xyz, other_xyz, other_faces) <= limit and deviation(other_xyz, xyz, faces) <= limit
+def _extent(xyz: np.ndarray) -> float:
+    """The length of the diagonal of a mesh's bounding box."""
+    return float(np.linalg.norm(xyz.max(axis=0) - xyz.min(axis=0)))
 
 
-def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int, cull: float = 0.0, error: float = 0.0) -> tuple[np.ndarray, np.ndarray] | None:
+def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int, cull: float = 0.0, may_be_ellipsoid: bool = True) -> tuple[np.ndarray, np.ndarray] | None:
     """The mesh at about ``vertices`` vertices, for a level that leaves out the pieces of ``cull`` long or less (see ``cull_extent``).
 
     Those pieces are left out first. The rest is simplified where that keeps the
@@ -371,12 +369,11 @@ def _reduced(xyz: np.ndarray, faces: np.ndarray, vertices: int, cull: float = 0.
     if vertices >= 60:
         smaller_xyz, smaller_faces = _simplified(xyz, faces, vertices)
         smaller_faces = np.asarray(smaller_faces, dtype=np.int64)
-        if (len(smaller_xyz) <= 1.5 * vertices and _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces)
-                and (error <= 0 or _within(xyz, faces, smaller_xyz, smaller_faces, SHAPE_SLACK * error))):
+        if len(smaller_xyz) <= 1.5 * vertices and _still_the_same_surface(xyz, faces, smaller_xyz, smaller_faces):
             return smaller_xyz, smaller_faces
     if vertices < MIN_PROXY_VERTICES:
         return None
-    if error > 0 and np.linalg.norm(xyz.max(axis=0) - xyz.min(axis=0)) > STAND_IN_MAX_EXTENT * error:
+    if not may_be_ellipsoid:
         return xyz, faces
     stand_in = proxy(xyz, 42 if vertices >= 24 else 12)
     return stand_in if _stands_in(xyz, stand_in) else (xyz, faces)
@@ -414,6 +411,9 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
     out: list[Level] = []
     current = {i: (np.asarray(x, dtype=np.float32), np.asarray(f, dtype=np.int64)) for i, (x, f) in enumerate(meshes)}
     total = sum(len(x) for x, _ in current.values())
+    # Which instances may become an ellipsoid is decided once, here: only one no longer than ``STAND_IN_MAX_EXTENT`` times the error it starts at.
+    # One that is longer keeps a surface in every level, however large the error gets, so a long piece is never drawn as an egg from far away.
+    solid = {i for i, (x, _) in current.items() if error_phys > 0 and _extent(x) > STAND_IN_MAX_EXTENT * error_phys}
     while total > MERGED_COARSEST_VERTICES and len(out) < MAX_MERGED_LEVELS and current:
         budget = total * LEVEL_KEEP
         areas = {i: area(x, f) for i, (x, f) in current.items()}
@@ -425,7 +425,7 @@ def merged_levels(meshes: list[tuple[np.ndarray, np.ndarray]], origin: np.ndarra
         cull = cull_extent(list(current.values()), CULL_EXTENT_FACTOR * error_phys)
         for i in order:
             share = max(budget * areas[i] / whole, MIN_PROXY_VERTICES if affordable >= len(current) else 0)
-            result = _reduced(*current[i], int(share), cull, error_phys)
+            result = _reduced(*current[i], int(share), cull, i not in solid)
             # An instance already at or under its share stays as it is: only one too small for a stand-in is left out.
             if result is not None:
                 made[i] = (np.asarray(result[0], dtype=np.float32), np.asarray(result[1], dtype=np.int64))
@@ -485,8 +485,6 @@ def simplified_levels(xyz: np.ndarray, faces: np.ndarray, origin: np.ndarray, si
         if len(smaller_faces) == 0 or not MIN_LEVEL_SIZE * len(current[0]) <= len(smaller_xyz) < MAX_LEVEL_SIZE * len(current[0]):
             break
         if area(smaller_xyz, smaller_faces) < MIN_AREA_KEPT * area(*culled):
-            break
-        if not _within(*culled, smaller_xyz, smaller_faces, SHAPE_SLACK * state["error"]):
             break
         if len(smaller_faces) >= MIN_FACES_FOR_FOLD_GATE and _folded(smaller_xyz, smaller_faces) > COARSE_MAX_FOLDED:
             break

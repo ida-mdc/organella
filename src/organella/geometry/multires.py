@@ -157,7 +157,7 @@ def ladder_of(files: dict[str, bytes], described: dict) -> tuple[list[int], list
 
 
 def stand_in_problems(files: dict[str, bytes], described: dict) -> list[str]:
-    """The merged levels of a tileset that draw an instance as an ellipsoid (an icosphere or icosahedron: a piece of 42 or 12 vertices) longer than
+    """The merged levels of a tileset that draw an instance as an ellipsoid (an icosphere or icosahedron, see below) longer than
     ``STAND_IN_MAX_EXTENT`` times the level's error: a long piece drawn as an egg."""
     cells, errors, _ = _read_tree(files, described)
     merged = described["asset"].get("extras", {}).get("merged_levels") or 0
@@ -181,7 +181,13 @@ def stand_in_problems(files: dict[str, bytes], described: dict) -> list[str]:
         np.minimum.at(low, label, position)
         np.maximum.at(high, label, position)
         extent = np.linalg.norm(high - low, axis=1)
-        long = (np.isin(size, (12, 42))) & (extent > STAND_IN_MAX_EXTENT * errors[level])
+        # An icosahedron has every vertex on five triangles; an icosphere twelve on five and thirty on six: what ``proxy`` makes, and a real piece
+        # of the same size does not have.
+        incident = np.bincount(welded.ravel(), minlength=len(key))
+        long = np.zeros(count, dtype=bool)
+        for piece in np.flatnonzero(np.isin(size, (12, 42)) & (extent > STAND_IN_MAX_EXTENT * errors[level])):
+            around = incident[label == piece]
+            long[piece] = bool(np.all(around == 5) if size[piece] == 12 else (np.sum(around == 5) == 12 and np.sum(around == 6) == 30))
         if long.any():
             found.append(f"level {level} draws {int(long.sum())} instance(s) as ellipsoids longer than {STAND_IN_MAX_EXTENT:g} times its error "
                          f"of {errors[level]:.3g} (the longest {extent[long].max():.3g})")

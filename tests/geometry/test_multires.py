@@ -571,30 +571,14 @@ def test_a_level_that_keeps_a_sliver_of_the_one_below_ends_the_ladder(monkeypatc
     xyz, faces = blob_mesh(14)
     meshes = [(xyz + np.array([4.0 * k, 0, 0], dtype=np.float32), faces) for k in range(10)]
     monkeypatch.setattr(mesh_levels, "MERGED_COARSEST_VERTICES", 10)
-    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0, error=0.0: mesh_levels.proxy(xyz, 12))
+    monkeypatch.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0, may_be_ellipsoid=True: mesh_levels.proxy(xyz, 12))
     assert mesh_levels.merged_levels(meshes, np.zeros(3), 10.0, 0, 0.1) == []      # ten icosahedra are a hundredth of ten blobs
 
 
-def test_a_long_piece_is_not_drawn_as_an_ellipsoid_but_a_short_one_may_be():
+def test_a_piece_that_may_not_be_an_ellipsoid_keeps_its_surface():
     xyz, faces = blob_mesh(14)
-    extent = float(np.linalg.norm(xyz.max(axis=0) - xyz.min(axis=0)))
-    short = mesh_levels._reduced(xyz, faces, 42, error=extent)            # no longer than the level's error: an egg will do
-    long = mesh_levels._reduced(xyz, faces, 42, error=extent / 8)         # many times longer than that: it keeps its surface
-    assert short is not None and len(short[0]) == 42
-    assert long is not None and len(long[0]) == len(xyz)
-
-
-def test_a_merged_level_that_draws_long_instances_as_ellipsoids_is_flagged(tmp_path, monkeypatch):
-    with monkeypatch.context() as broken:
-        broken.setattr(mesh_levels, "MIN_LEVEL_SIZE", 0.0)
-        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0, error=0.0: mesh_levels.proxy(xyz, 12))
-        rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
-    files = read_3tz(tmp_path / json.loads(rows[0]["multires"])["tileset"])
-    described = json.loads(files["tileset.json"])
-    monkeypatch.setattr(multires, "STAND_IN_MAX_EXTENT", 1e6)
-    assert multires.stand_in_problems(files, described) == []
-    monkeypatch.setattr(multires, "STAND_IN_MAX_EXTENT", 0.01)
-    assert "ellipsoids longer than" in multires.stand_in_problems(files, described)[0]
+    assert len(mesh_levels._reduced(xyz, faces, 42)[0]) == 42                           # a blob of 42 vertices' share is an ellipsoid
+    assert len(mesh_levels._reduced(xyz, faces, 42, may_be_ellipsoid=False)[0]) == len(xyz)     # unless it may not be one: then it stays as it is
 
 
 def test_ladder_problems_name_each_way_a_ladder_goes_wrong():
@@ -608,7 +592,7 @@ def test_ladder_problems_name_each_way_a_ladder_goes_wrong():
 def test_a_broken_coarse_level_is_made_again_and_nothing_else_changes(tmp_path, monkeypatch):
     with monkeypatch.context() as broken:
         broken.setattr(mesh_levels, "MIN_LEVEL_SIZE", 0.0)
-        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0, error=0.0: mesh_levels.proxy(xyz, 12))
+        broken.setattr(mesh_levels, "_reduced", lambda xyz, faces, vertices, cull=0.0, may_be_ellipsoid=True: mesh_levels.proxy(xyz, 12))
         rows = _small_instances(48, tmp_path, monkeypatch, merged_up_to=2000)
     path = tmp_path / json.loads(rows[0]["multires"])["tileset"]
     pl.DataFrame(rows).write_parquet(tmp_path / "geometry.parquet")
