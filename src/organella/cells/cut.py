@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
+import numpy as np
+
 from organella.cells.derive import Cell, cells_at_scale, derive_cell_labels
 from organella.cells.folders import box_string, write_cell_folder
 from organella.plugins.sources.readers import open_store_array
@@ -34,9 +36,9 @@ class CutSpec:
     """Which arrays of a store the cells are cut from, at which scales, and how they are told apart."""
 
     entities: Mapping[str, str]            # structure name -> array, measured in every cell
-    membrane: str
-    seed: str
-    scale: str                             # the cells are measured at this level
+    membrane: str = ""                    # not read when ``whole_volume``
+    seed: str = ""                        # not read when ``whole_volume``
+    scale: str = ""                            # the cells are measured at this level
     instances: str | None = None           # NAME,NAME of the entities that are label images
     mask_names: str | None = None          # NAME,NAME of the entities that are one region each
     outside: str | None = None
@@ -48,6 +50,7 @@ class CutSpec:
     wall_voxels: int = 3
     max_membrane_um: float | None = None   # None for no limit
     drop_edge: bool = False
+    whole_volume: bool = False             # one object, the whole volume: no membrane or seed, so the cells are not cut apart
 
 
 def cut_cells(store: str, out_dir: Path, spec: CutSpec, say: Callable[[str], None] = lambda _: None) -> list[Cell]:
@@ -62,20 +65,32 @@ def cut_cells(store: str, out_dir: Path, spec: CutSpec, say: Callable[[str], Non
     outside = _array_path(spec.outside) if spec.outside else None
     declared = declared_entities({name: _array_path(array) for name, array in spec.entities.items()}, spec.instances, spec.mask_names)
     coarse = spec.mask_scale or spec.scale
-    coarse_voxel = voxel_size_from_store(store, f"{seed}/{coarse}")
+    if not spec.whole_volume and not (membrane and seed):
+        raise ValueError("Cutting cells apart needs a membrane array and a seed array (or ask for the whole volume as one object).")
+    first = next(iter(declared.values()))
+    reference = _array_path(first["array"] if isinstance(first, dict) else first)
+    coarse_voxel = voxel_size_from_store(store, f"{reference if spec.whole_volume else seed}/{coarse}")
     work_voxel, work_shape = _working_grid(store, declared, spec.scale)
     if coarse_voxel is None or work_voxel is None:
         raise ValueError("the arrays carry no voxel size (a 'transform' attribute) to cut cells at")
-    say(f"reading {membrane}, {seed}" + (f", {outside}" if outside else "") + f" at {coarse} ({coarse_voxel.size[1] * 1000:.0f} nm)")
-    read = lambda array: open_store_array(store, f"{array}/{coarse}").compute()
-    labels = derive_cell_labels(read(membrane), read(outside) if outside else None, read(seed), coarse_voxel.size,
-                                min_seed_um3=spec.min_seed_um3, wall_voxels=spec.wall_voxels, max_membrane_um=spec.max_membrane_um)
+    if spec.whole_volume:
+        say(f"the whole volume as one object, at {coarse} ({coarse_voxel.size[1] * 1000:.0f} nm)")
+        labels = np.ones(open_store_array(store, f"{reference}/{coarse}").shape, np.uint16)
+    else:
+        say(f"reading {membrane}, {seed}" + (f", {outside}" if outside else "") + f" at {coarse} ({coarse_voxel.size[1] * 1000:.0f} nm)")
+        read = lambda array: open_store_array(store, f"{array}/{coarse}").compute()
+        labels = derive_cell_labels(read(membrane), read(outside) if outside else None, read(seed), coarse_voxel.size,
+                                    min_seed_um3=spec.min_seed_um3, wall_voxels=spec.wall_voxels, max_membrane_um=spec.max_membrane_um)
     found = cells_at_scale(labels, coarse_voxel.size, work_voxel.size, work_shape, drop_edge=spec.drop_edge)
+    if spec.whole_volume:
+        for cell in found:
+            cell.touches_edge = ""        # it is the volume, not a cell the volume cut off
     if not found:
         raise ValueError(f"No cell found: no {seed} blob of at least {spec.min_seed_um3:g} µm³. "
                          "Lower --min-seed-um3 or check the three arrays have the same crop.")
     derived = {"membrane": membrane, "outside": outside, "seed": seed, "mask_scale": coarse, "min_seed_um3": spec.min_seed_um3,
-               "wall_voxels": spec.wall_voxels, "max_membrane_um": spec.max_membrane_um, "method": "organella.cells.derive_cell_labels"}
+               "wall_voxels": spec.wall_voxels, "max_membrane_um": spec.max_membrane_um,
+               "method": "whole volume" if spec.whole_volume else "organella.cells.derive_cell_labels"}
     source = _array_path(spec.source) if spec.source else None
     for cell in found:
         folder = write_cell_folder(out_dir / f"{spec.prefix}_{cell.number:02d}", cell, store=store, scale=spec.scale, source=source,

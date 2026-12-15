@@ -87,13 +87,14 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 
 # Parameters of `organella cells`
 
-`organella cells --help` lists the same options. The ones every run needs are `--entity`, `--membrane`, `--seed` and `--scale`.
+`organella cells --help` lists the same options. The ones every run needs are `--entity`, `--membrane`, `--seed` and `--scale` (`--whole-volume` takes the place of the membrane and the seed).
 
 |  |  |
 | --- | --- |
 | `--source ARRAY` | The raw image array, e.g. `em/fibsem-uint16`. Optional and never read: it is only written into each cell's manifest. Voxel size and shape come from the `--entity` arrays. |
 | `--membrane ARRAY` | The plasma membrane array, e.g. labels/pm_seg. Marks where one cell ends and the next begins; a thin surface is enough. |
 | `--seed ARRAY` | An array with one blob inside each cell, e.g. labels/nucleus_seg. Every cell grows from one of them. |
+| `--whole-volume` | Do not cut cells apart: the whole volume is one object. For a volume whose membrane does not close round its cells, so that any cut would be made up. `--membrane` and `--seed` are not needed. |
 | `--outside ARRAY` | The space between and around the cells, e.g. labels/ecs_seg. Optional; it stops cells from growing into it. |
 | `--entity NAME=ARRAY` | A structure to measure in every cell, as NAME=ARRAY, e.g. mito=labels/mito_seg. Repeat it for each structure; give the array without the scale level. |
 | `--instances NAMES` | Which of the --entity names are label images, with one value per instance, e.g. mito,er. |

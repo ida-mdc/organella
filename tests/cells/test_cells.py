@@ -111,3 +111,27 @@ def test_no_wall_thickening_still_finds_the_cells():
 def test_negative_wall_voxels_are_refused(tmp_path):
     result = CliRunner().invoke(main, ["cells", "s.n5", str(tmp_path), "--entity", "a=b", "--membrane", "m", "--seed", "n", "--scale", "s0", "--wall-voxels", "-1"])
     assert result.exit_code == 2 and "wall-voxels" in result.output
+
+
+def test_the_whole_volume_can_be_one_object(tmp_path):
+    membrane, nuclei = two_touching_cells()
+    root = zarr.open_group(tmp_path / "volume.zarr", mode="w")
+    for path, data in (("labels/mito", nuclei.astype(np.uint16)),):
+        array = root.create_array(f"{path}/s0", data=data, chunks=(12, 20, 40))
+        array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [100.0] * 3, "units": ["nm"] * 3}
+    spec = CutSpec(entities={"mito": "labels/mito"}, scale="s0", prefix="vol", whole_volume=True)      # no membrane, no seed
+    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec)
+    assert [c.number for c in cells] == [1] and (tmp_path / "cells" / "vol_01").is_dir()
+    manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
+    assert manifest["derived"]["method"] == "whole volume" and manifest["derived"]["touches_volume_edge"] is None
+    assert cells[0].coarse.all() and cells[0].coarse.shape == membrane.shape
+    with pytest.raises(ValueError, match="membrane array and a seed array"):
+        cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "again", CutSpec(entities={"mito": "labels/mito"}, scale="s0"))
+
+
+def test_the_command_takes_the_whole_volume_without_membrane_or_seed(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(command, "cut_cells", lambda store, out_dir, spec, say=None: seen.update(vars(spec)) or [])
+    result = CliRunner().invoke(main, ["cells", "s.n5", str(tmp_path), "--entity", "mito=labels/mito", "--scale", "s3", "--whole-volume"])
+    assert result.exit_code == 0, result.output
+    assert seen["whole_volume"] is True and seen["membrane"] == ""
