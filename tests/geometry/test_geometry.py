@@ -12,7 +12,7 @@ from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.core.settings import Settings, parse_geometry_as
 from organella.core.source import SampleRef
 from organella.geometry import writer
-from organella.geometry.rows import ellipsoid_of
+from organella.geometry.shapes import ellipsoid_of
 from organella.geometry.writer import FILENAME, GeometryWriter
 from organella.plugins.registry import metrics
 from organella.report.sink import ParquetSink
@@ -182,24 +182,6 @@ def test_row_holds_its_own_surface(tmp_path):
     assert checked >= 30
 
 
-def test_instance_over_cap_is_meshed_coarser(tmp_path):
-
-    def kinked_extent(mesh_max_voxels):
-        settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, mesh_target_reduction=0.0, mesh_max_voxels=mesh_max_voxels)
-        process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / f"r{mesh_max_voxels}.parquet"), settings,
-                GeometryWriter(tmp_path / f"m{mesh_max_voxels}"))
-        geometry = pl.read_parquet(tmp_path / f"m{mesh_max_voxels}" / "cell_a" / FILENAME)
-        row = geometry.filter((pl.col("entity_name") == "mito") & (pl.col("label_id") == 2)).row(0, named=True)
-        vertices, _, _ = decode(row["surface"])
-        return vertices.min(axis=0), vertices.max(axis=0), len(vertices)
-
-    whole_low, whole_high, whole_n = kinked_extent(200_000_000)
-    coarse_low, coarse_high, coarse_n = kinked_extent(2_000)      # the L is about 13,000 voxels: read every 2nd voxel
-    assert coarse_n < whole_n
-    np.testing.assert_allclose(coarse_low, whole_low, atol=0.25)
-    np.testing.assert_allclose(coarse_high, whole_high, atol=0.25)
-
-
 def test_geometry_made_by_other_code_is_rewritten(tmp_path, monkeypatch):
     settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
     destination = tmp_path / "m" / "cell_a" / FILENAME
@@ -218,7 +200,7 @@ def test_every_setting_is_in_the_geometry_fingerprint_unless_listed_as_not_geome
     sample = build_sample()
     base = writer._fingerprint(sample, Settings())
     changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "min_volume": 2.0, "instances": False, "multires_min_vertices": 1, "keep_skeletons": True,
-               "contact_max": 0.9, "mesh_max_voxels": 5, "geometry_as": {"*": "mesh"}}
+               "contact_max": 0.9, "geometry_as": {"*": "mesh"}}
     for name in {f.name for f in dataclasses.fields(Settings)} - writer.NOT_GEOMETRY:
         value = changed.get(name)
         if value is None:

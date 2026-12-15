@@ -73,9 +73,24 @@ def _centres(shape: Floats, origin: np.ndarray, spacing: np.ndarray, low: np.nda
     return (np.indices(tuple(shape)).reshape(len(shape), -1).T + origin + low) * spacing
 
 
-def ellipsoid_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, payload: bytes) -> bool:
+def _clipped(drawn: np.ndarray, origin: np.ndarray, clip: tuple[np.ndarray, np.ndarray] | None) -> np.ndarray:
+    """``drawn`` (on a grid whose first voxel is ``origin``) without the voxels outside ``clip``, the voxels ``low`` .. ``high`` (exclusive)."""
+    if clip is None:
+        return drawn
+    inside = np.ones(drawn.shape, bool)
+    for axis, (low, high) in enumerate(zip(*clip, strict=True)):
+        at = np.arange(drawn.shape[axis]) + origin[axis]
+        shape = [1] * drawn.ndim
+        shape[axis] = -1
+        inside &= ((at >= low) & (at < high)).reshape(shape)
+    return drawn & inside
+
+
+def ellipsoid_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, payload: bytes,
+                   clip: tuple[np.ndarray, np.ndarray] | None = None) -> bool:
     """Whether an ellipsoid payload (centre x, y, z; three radii; axes as rows, all µm) fits the voxels of ``binary``.
-    ``origin_zyx`` is the box's first voxel, in voxels of ``voxel_edge``."""
+    ``origin_zyx`` is the box's first voxel, in voxels of ``voxel_edge``. With ``clip`` (voxels ``low`` .. ``high``, exclusive) only what lies
+    there is compared: ``binary`` is then a piece of the instance, and so is the ellipsoid."""
     if len(payload) != 60:
         return False
     centre = np.array(struct.unpack_from("<3f", payload, 0), float)[::-1]
@@ -86,7 +101,7 @@ def ellipsoid_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, p
     spacing = np.asarray(voxel_edge, float)
     offset = _centres(grid.shape, origin, spacing, np.zeros(3)) - centre
     drawn = ((((offset @ axes.T) / radii) ** 2).sum(axis=1) <= 1.0).reshape(grid.shape)
-    return filled_fits(drawn, grid)
+    return filled_fits(_clipped(drawn, origin, clip), grid)
 
 
 def tube_voxels(shape: Floats, origin_zyx: Floats, voxel_edge: Floats, vertices_zyx: np.ndarray,
@@ -120,11 +135,11 @@ def tube_voxels(shape: Floats, origin_zyx: Floats, voxel_edge: Floats, vertices_
 
 
 def tube_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices_zyx: np.ndarray,
-              edges: np.ndarray, radii: np.ndarray) -> bool:
-    """Whether a tube (centre line in µm, z, y, x, and a radius per node) fits the voxels of ``binary``."""
+              edges: np.ndarray, radii: np.ndarray, clip: tuple[np.ndarray, np.ndarray] | None = None) -> bool:
+    """Whether a tube (centre line in µm, z, y, x, and a radius per node) fits the voxels of ``binary``; with ``clip`` as ``ellipsoid_fits``."""
     reach = float(np.max(radii)) if len(radii) else 0.0
     grid, origin = _grown(binary, origin_zyx, voxel_edge, vertices_zyx.min(axis=0) - reach, vertices_zyx.max(axis=0) + reach)
-    return filled_fits(tube_voxels(grid.shape, origin, voxel_edge, vertices_zyx, edges, radii), grid)
+    return filled_fits(_clipped(tube_voxels(grid.shape, origin, voxel_edge, vertices_zyx, edges, radii), origin, clip), grid)
 
 
 def enclosed_volume(xyz: np.ndarray, faces: np.ndarray) -> float:

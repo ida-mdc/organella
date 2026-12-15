@@ -161,37 +161,62 @@ def assemble(levels: list[Level], tiles: Sequence) -> list[Level]:
     return [level for level in levels if level.fragments]
 
 
+# An instance whose finest surface has at most this many vertices is stored in its row whole; a bigger one keeps a coarser level.
+SMALL_STORED_VERTICES = 6_000
+
+
+def _meshes_of(pieces: list) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Every label's mesh (vertices, faces) in the tiles ``pieces`` (vertices, faces, ids), joined, in one pass over them."""
+    parts: dict[int, list] = {}
+    for xyz, faces, ids in pieces:
+        owner = ids[faces[:, 0]]
+        order = np.argsort(owner, kind="stable")
+        owner, faces = owner[order], faces[order]
+        starts = np.flatnonzero(np.r_[True, owner[1:] != owner[:-1]])
+        for begin, end, label in zip(starts, [*starts[1:], len(owner)], owner[starts], strict=True):
+            used, local = np.unique(faces[begin:end], return_inverse=True)
+            parts.setdefault(int(label), []).append((xyz[used], local.reshape(-1, 3)))
+    out = {}
+    for label, found in parts.items():
+        first = np.cumsum([0] + [len(x) for x, _ in found])[:-1]
+        out[label] = (np.concatenate([x for x, _ in found]), np.concatenate([f + a for (_, f), a in zip(found, first, strict=True)]))
+    return out
+
+
 def stored_surfaces(levels: list[Level], count: int, limit: int = 0, areas: Sequence[float | None] | None = None
                     ) -> list[tuple[np.ndarray, np.ndarray]]:
     """For each of ``count`` labels, the mesh the geometry file keeps, a part of one level's tiles.
 
-    With ``areas`` (what each label's surface measures, in the units of the mesh squared) it is the coarsest level where the label keeps at least
-    ``MIN_COARSE_AREA`` of that, else the finest it has. Without, it is the finest level with at most ``limit`` vertices, else the coarsest (0 asks
-    for the coarsest), and a label that has nothing there is taken from the next coarser level that has it, else the next finer."""
+    With ``areas`` (what each label's surface measures, in the units of the mesh squared) a label of at most ``SMALL_STORED_VERTICES`` keeps its
+    finest surface, a bigger one the coarsest level where it keeps at least ``MIN_COARSE_AREA`` of that, else its finest. Without, it is the
+    finest level with at most ``limit`` vertices, else the coarsest (0 asks for the coarsest), and a label that has nothing there is taken from
+    the next coarser level that has it, else the next finer."""
     from organella.geometry.levels import MIN_COARSE_AREA, area
     from organella.geometry.tileset import read_glb_with_ids
-    start = next((i for i, level in enumerate(levels) if limit and sum(f.vertices for f in level.fragments) <= limit), len(levels) - 1)
-    order = list(reversed(levels)) if areas is not None else [*levels[start:], *reversed(levels[:start])]
+    meshes = [None] * len(levels)
+
+    def at(level: int) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        if meshes[level] is None:
+            meshes[level] = _meshes_of([read_glb_with_ids(f.tile) for f in levels[level].fragments])     # type: ignore[call-overload]
+        return meshes[level]     # type: ignore[return-value]
+
     found: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-    enough: set[int] = set()
-    for level in order:
-        missing = [i for i in range(count) if i not in enough]
-        if not missing:
-            break
-        pieces = [read_glb_with_ids(f.tile) for f in level.fragments]
-        for i in missing:
-            parts = []
-            for xyz, faces, ids in pieces:
-                keep = ids[faces[:, 0]] == i
-                if keep.any():
-                    used, local = np.unique(faces[keep], return_inverse=True)
-                    parts.append((xyz[used], local.reshape(-1, 3)))
-            if not parts:
+    if areas is None:
+        start = next((i for i, level in enumerate(levels) if limit and sum(f.vertices for f in level.fragments) <= limit), len(levels) - 1)
+        for level in [*range(start, len(levels)), *reversed(range(start))]:
+            for i, mesh in at(level).items():
+                if i < count:
+                    found.setdefault(i, mesh)
+    else:
+        for i in range(count):
+            finest = at(0).get(i)
+            if finest is not None and len(finest[0]) <= SMALL_STORED_VERTICES:
+                found[i] = finest
                 continue
-            starts = np.cumsum([0] + [len(x) for x, _ in parts])[:-1]
-            mesh = (np.concatenate([x for x, _ in parts]), np.concatenate([f + a for (_, f), a in zip(parts, starts, strict=True)]))
-            found[i] = mesh
-            wanted = areas[i] if areas is not None else None
-            if wanted is None or not wanted > 0 or area(*mesh) >= MIN_COARSE_AREA * wanted:
-                enough.add(i)
+            wanted = areas[i]
+            for level in reversed(range(len(levels))):
+                piece = at(level).get(i)
+                if piece is not None and (finest is None or not wanted or not wanted > 0 or area(*piece) >= MIN_COARSE_AREA * wanted):
+                    found[i] = piece
+                    break
     return [found.get(i, (np.zeros((0, 3), np.float32), np.zeros((0, 3), np.int64))) for i in range(count)]

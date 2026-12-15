@@ -43,12 +43,14 @@ def _tangents(vertices: np.ndarray, around: list[list[int]]) -> np.ndarray:
 
 
 def section_radii(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices: np.ndarray,
-                  edges: np.ndarray, inscribed: np.ndarray) -> np.ndarray:
-    """Per node (µm, z, y, x), the radius of a disc of the area of the instance's cross-section across the centre line there.
+                  edges: np.ndarray, inscribed: np.ndarray, nodes: np.ndarray | None = None) -> np.ndarray:
+    """Per node (µm, z, y, x), the radius of a disc of the area of the instance's cross-section across the centre line there; of the
+    ``nodes`` given (indices, all by default) when the voxels are only those round them.
 
     Rays leave the node in SECTION_RAYS directions in that plane and stop at the first background voxel; the area is
     half the mean of their squared lengths times 2π, so the radius is the root mean square length."""
     spacing, origin = np.asarray(voxel_edge, float), np.asarray(origin_zyx, float)
+    nodes = np.arange(len(vertices)) if nodes is None else np.asarray(nodes, dtype=np.intp)
     tangents = _tangents(vertices, _neighbours(len(vertices), edges))
     # Two unit vectors across each tangent.
     helper = np.where(np.abs(tangents[:, [0]]) < 0.9, [[1.0, 0.0, 0.0]], [[0.0, 1.0, 0.0]])
@@ -57,11 +59,12 @@ def section_radii(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, ve
     other = np.cross(tangents, across)
     angles = np.linspace(0.0, 2.0 * np.pi, SECTION_RAYS, endpoint=False)
     step = spacing.min() / 2.0
-    reach = SECTION_REACH * np.asarray(inscribed, float) + spacing.max()
+    reach = SECTION_REACH * np.asarray(inscribed, float)[nodes] + spacing.max()
     steps = np.arange(1, int(np.ceil(reach.max() / step)) + 1) * step
     shape = np.array(binary.shape)
-    radii = np.empty(len(vertices))
-    for start in range(0, len(vertices), NODES_PER_BATCH):
+    across, other, vertices = across[nodes], other[nodes], vertices[nodes]
+    radii = np.empty(len(nodes))
+    for start in range(0, len(nodes), NODES_PER_BATCH):
         part = slice(start, start + NODES_PER_BATCH)
         directions = (np.cos(angles)[None, :, None] * across[part, None, :]
                       + np.sin(angles)[None, :, None] * other[part, None, :])                  # nodes, rays, 3
@@ -109,17 +112,13 @@ def round_ends(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tu
     return vertices[keep], kept, radii[keep]
 
 
-def fitted_tube(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices: np.ndarray,
-                edges: np.ndarray, inscribed: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The tube drawn for an instance: smoothed centre line (µm, z, y, x), its edges, a section radius per node."""
+def smoothed_line(vertices: np.ndarray, edges: np.ndarray, inscribed: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """An instance's centre line (µm, z, y, x) taken out of the voxel lattice: its nodes, edges and an inscribed width per node."""
     edges = np.asarray(edges, dtype=np.int64)
     points, widths = smooth_centre_line(np.asarray(vertices, float), edges, np.asarray(inscribed, float))
-    points = np.asarray(points, float)
-    radii = section_radii(binary, origin_zyx, voxel_edge, points, edges, np.asarray(widths, float))
+    return np.asarray(points, float), edges, np.asarray(widths, float)
+
+
+def finished_tube(points: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The tube drawn for an instance from its smoothed centre line and a section radius per node, its ends rounded."""
     return round_ends(points, edges, radii)
-
-
-def tube_of(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, vertices: np.ndarray,
-            edges: np.ndarray, inscribed: np.ndarray) -> bytes:
-    """``fitted_tube`` as a payload."""
-    return tube_payload(*fitted_tube(binary, origin_zyx, voxel_edge, vertices, edges, inscribed))

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from organella.geometry.rows import ellipsoid_of
+from organella.geometry.shapes import ellipsoid_of
 from organella.geometry import surfaces
 from organella.geometry.fit import ellipsoid_fits, topology_defects
 from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape

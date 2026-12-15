@@ -14,7 +14,6 @@ from typing import Any, Mapping
 import polars as pl
 
 from organella.code_version import code_digest
-from organella.arrays.windows import compute_in_batches
 from organella.core import Kind, RowType, Sample
 from organella.core.settings import Settings
 from organella.geometry import multires
@@ -31,7 +30,7 @@ SETTINGS_FILENAME = "settings.json"
 # What a run is configured with that does not change the geometry; every other setting is part of its fingerprint, so a setting
 # added later counts until it is listed here.
 NOT_GEOMETRY = frozenset({"unit", "reach", "polarity_spread", "distance_histograms", "baseline_exclude", "histogram_bins",
-                          "instance_histogram_bins", "chunk_edge", "surface_batch"})
+                          "instance_histogram_bins", "chunk_edge"})
 
 @dataclass(frozen=True)
 class GeometryWriter:
@@ -54,32 +53,16 @@ class GeometryWriter:
             return destination.resolve()
         with phase(log, "geometry: rows and whole-structure surfaces"):
             rows, jobs = self._rows(sample, tables, found, settings)
-        # Biggest boxes first.
-        for job in (j for j in jobs if isinstance(j, ChunkedJob)):
+        for job in jobs:
             with phase(log, f"geometry: {job.rows[0]['entity_name']}{job.suffix} by chunks"):
                 self._chunked(job, destination.parent)
-        jobs = [j for j in jobs if not isinstance(j, ChunkedJob)]
-        order = sorted(range(len(jobs)), key=lambda i: -jobs[i].voxels)
-        done: list[Any] = [None] * len(jobs)
-        with phase(log, "geometry: instance surfaces"):
-            for i, result in zip(order, compute_in_batches([jobs[i].surface for i in order], settings.surface_batch, "surfaces"), strict=True):
-                done[i] = result
         field = "outline" if len(sample.voxel_size.size) == 2 else "surface"
-        for job, (kind, payload, coarser) in zip(jobs, done, strict=True):
-            row = job.row
-            row[field], row["surface_kind"] = payload, kind
-            if coarser:
-                row[multires.COARSER] = coarser
         for row in rows:
             row["object_id"], row["group_id"] = sample.id, sample.group or ""
-        with phase(log, "geometry: levels of detail"):
-            leveled = multires.give_levels(rows, destination.parent, settings.multires_min_vertices, settings.multires_fragment_vertices) \
-                if field == "surface" else 0
         path = write_parquet(destination, rows)
         (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n", encoding="utf-8")
         drawn = sum(1 for r in rows if r.get(field))
-        log.info("%s: %d/%d rows drawable, %d with levels of detail -> %s (%.1f MB)", sample.id, drawn, len(rows), leveled, path,
-                 path.stat().st_size / 1024 ** 2)
+        log.info("%s: %d/%d rows drawable -> %s (%.1f MB)", sample.id, drawn, len(rows), path, path.stat().st_size / 1024 ** 2)
         return path.resolve()
 
     @staticmethod
