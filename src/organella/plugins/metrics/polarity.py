@@ -165,23 +165,40 @@ DIRECTIONS = Aggregation(_direction_sums, _summed)       # pass 1: per label, th
 ANGLES = Aggregation(_angle_sums, _summed)               # pass 2: per label, the sums of the angle to the mean direction and of its square
 
 
+def directions(data: da.Array, edge: np.ndarray, centre: np.ndarray) -> pl.DataFrame:
+    """Pass 1: per label, its voxel count ``n`` and the sum of the unit vectors from the centre to its voxels, ``s0``..."""
+    return dask.compute(aggregate(DIRECTIONS, data, edge, centre))[0]
+
+
+def mean_directions(first: pl.DataFrame) -> pl.DataFrame:
+    """The unit mean direction of each label of pass 1, ``s0``...; a zero sum stays zero."""
+    length = np.linalg.norm(first.select(pl.all().exclude("label", "n")).to_numpy(), axis=1)
+    return first.select("label", *(pl.col(c) / pl.Series(np.where(length > 0, length, 1.0)) for c in first.columns if c.startswith("s")))
+
+
+def angles(data: da.Array, edge: np.ndarray, centre: np.ndarray, means: pl.DataFrame) -> pl.DataFrame:
+    """Pass 2: per label, the sums ``s0`` of the angle between a voxel's direction and the mean direction, and ``s1`` of its square."""
+    return dask.compute(aggregate(ANGLES, data, edge, centre, means))[0]
+
+
+def spread_of(first: pl.DataFrame, second: pl.DataFrame) -> pl.DataFrame:
+    """Per label, ``spread``: the standard deviation of that angle, in degrees; NaN for fewer than three voxels."""
+    table = first.select("label", "n").join(second.select("label", pl.col("s0").alias("angle"), pl.col("s1").alias("angle2")), on="label", how="left").sort("label")
+    n = table["n"].fill_null(0).to_numpy().astype(np.float64)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean_angle = table["angle"].to_numpy() / n
+        variance = np.maximum(table["angle2"].to_numpy() / n - mean_angle ** 2, 0.0)
+    return table.select("label", "n").with_columns(spread=pl.Series(np.where(n >= 3, np.degrees(np.sqrt(variance)), np.nan)))
+
+
 def _spreads(data: da.Array, stats: pl.DataFrame, edge: np.ndarray, centre: np.ndarray, settings: Settings) -> np.ndarray:
     """How wide a range of directions each instance covers as seen from the object centre, in degrees: a compact granule
     reads near zero, a strand wrapping the object reads large. It is the standard deviation of the angle between a voxel's
     direction and the instance's mean direction. NaN for fewer than three voxels at distinct directions.
 
-    Two passes over the chunks, each adding up per label: the sum of the unit vectors gives the mean direction, then the sums of
-    the angle and of its square around it give the deviation. A label that spans chunks needs nothing more.
+    Two passes over the chunks, each adding up per label (``directions``, then ``angles`` round the mean it gives). A label that
+    spans chunks needs nothing more.
     """
-    first = dask.compute(aggregate(DIRECTIONS, data, edge, centre))[0]
-    length = np.linalg.norm(first.select(pl.all().exclude("label", "n")).to_numpy(), axis=1)
-    mean = first.select("label", *(pl.col(f"s{i}") / pl.Series(np.where(length > 0, length, 1.0)) for i in range(len(edge))))   # a zero sum stays zero
-    second = dask.compute(aggregate(ANGLES, data, edge, centre, mean))[0]
-    table = pl.DataFrame({"id": stats["id"].cast(pl.Int64)}).join(
-        first.select("label", "n").join(second.select("label", pl.col("s0").alias("angle"), pl.col("s1").alias("angle2")), on="label", how="left"),
-        left_on="id", right_on="label", how="left")
-    n = table["n"].fill_null(0).to_numpy().astype(np.float64)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        mean_angle = table["angle"].to_numpy() / n
-        variance = np.maximum(table["angle2"].to_numpy() / n - mean_angle ** 2, 0.0)
-    return np.where(n >= 3, np.degrees(np.sqrt(variance)), np.nan)
+    first = directions(data, edge, centre)
+    spread = spread_of(first, angles(data, edge, centre, mean_directions(first)))
+    return pl.DataFrame({"label": stats["id"].cast(pl.Int64)}).join(spread, on="label", how="left")["spread"].to_numpy()
