@@ -62,6 +62,7 @@
     "--scale",
     "--seed",
     "--source",
-    "--wall-voxels"
+    "--wall-voxels",
+    "--whole-volume"
   ]
 }
