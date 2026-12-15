@@ -39,8 +39,6 @@ All of it only with `--with-mesh`.
 | `--geometry-only` | Write only the geometry, for a report that exists: nothing else is measured and no report is written. `-o` names that report, so the geometry lands where `--with-mesh` put it. |
 | `--mesh-dir DIR` | Folder for the geometry. Default: the report name without .parquet, plus _meshes. |
 | `--mesh-smooth-sigma SIGMA` | Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none. Default 0.7. |
-| `--mesh-target-reduction F` | Share of triangles removed after extraction to keep files small, from 0 up to but not including 1: 0.8 removes four in five. Default 0.8. |
-| `--multires-min-vertices N` | Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none. Default 6000. |
 | `--mesh-workers N` | Processes that extract and simplify surfaces. Meshing cannot share threads, so it runs in separate processes. Default: one per thread; 0 meshes in the main process. |
 | `--reuse-geometry` | Skip rebuilding an object's geometry when an earlier run already made it with the same settings. |
 
@@ -78,10 +76,6 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 | `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
 | `--skeleton-prune R` | Remove side branches shorter than this many radii, which are usually bumps on the surface; 0 keeps all. Default 2 |
 | `--polarity-spread` | Also record how widely each instance's voxels spread in direction as seen from the object centre, not only the direction of its centre. |
-| `--mesh-max-vertices N` | Upper limit on the vertices of one surface; 0 is no limit. Default 0: no cap. |
-| `--mesh-step-size N` | Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser. Default 1. |
-| `--mesh-level L` | Where the surface sits relative to the edge of the segmentation, in the report's unit: 0 is on the edge, positive moves it inwards, negative outwards. Default: chosen for each instance so that the surface encloses about the instance's own voxels. |
-| `--multires-fragment-vertices N` | About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece. Default 12000. |
 
 
 # Parameters of `organella cells`

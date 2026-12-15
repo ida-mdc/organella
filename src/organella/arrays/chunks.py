@@ -48,14 +48,6 @@ def over_chunks(function: Callable, arrays: Sequence[da.Array], *fixed) -> list[
     return [(origin, Delayed(key, graph, layer=name)) for origin, key in made]
 
 
-def windowed(array: da.Array, function: Callable, *fixed) -> Delayed:
-    """``function(window, *fixed)`` as one lazy result, ``window`` being all of ``array`` as one numpy array."""
-    whole = array.rechunk(array.shape)
-    name = f"window-{uuid4().hex}"
-    graph = HighLevelGraph.from_collections(name, {name: (_Call(function, fixed), (whole.name, *(0,) * whole.ndim))}, dependencies=[whole])
-    return Delayed(name, graph, layer=name)
-
-
 def tree_merged(reports: list[Delayed], merge: Callable[[list], object]) -> Delayed:
     """One lazy result from many lazy chunk reports: ``merge`` takes a list of reports and returns one of the same kind,
     and is applied ``REPORTS_PER_MERGE`` at a time, level by level, until one is left."""

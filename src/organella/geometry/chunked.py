@@ -23,6 +23,7 @@ from dask.delayed import Delayed
 from scipy.ndimage import gaussian_filter
 from skimage.measure import marching_cubes
 
+from organella.arrays.aggregation import Aggregation, aggregate
 from organella.arrays.chunks import grouped, over_chunks
 from organella.geometry.levels import Fragment, Level
 from organella.geometry.tileset import glb
@@ -60,17 +61,13 @@ def _samples(low: int, size: int, edge: int, stride: int) -> slice | None:
     return slice(first * stride - low, last * stride - low + 1) if last > first else None
 
 
-def mesh_chunk(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, float], halo: int, edge: int, levels: int
-               ) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
-    """The surfaces of the labels of ``sigmas`` in the core of ``window`` (``edge`` voxels, with ``halo`` round them in the read), at each of
-    ``levels`` levels: ``(label, level, vertices, faces)``, the vertices in voxels from the core's first, array order (z, y, x).
-
-    A label is meshed from its own field, in its own box (its voxels in the core, widened by the halo); another label is background.
-    Level *l* takes every 2^l-th sample, and the cells whose lower corner is in the core."""
+def _label_fields(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, float], halo: int, edge: int):
+    """For each label of ``sigmas`` in the core of ``window`` (``edge`` voxels, with ``halo`` round them in the read): the first voxel of its box
+    (from the core's first, the core being widened by the halo), its voxels there, and its smoothed field. A label is meshed from its own field, in
+    its own box; another label is background. A label that fills its box has none."""
     core = tuple(slice(halo, halo + edge) for _ in range(window.ndim))
     inside = window[core]
     wanted = np.array(sorted(sigmas))
-    out = []
     for label in np.unique(inside[np.isin(inside, wanted)]):
         where = np.argwhere(inside == label)
         low = where.min(axis=0)         # the core starts at ``halo`` in the read, so this is the label's box widened by the halo
@@ -78,7 +75,87 @@ def mesh_chunk(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, f
         binary = window[tuple(slice(int(a), int(b)) for a, b in zip(low, high, strict=True))] == label
         if binary.all():
             continue
-        values = _field(binary, spacing, sigmas[int(label)])
+        yield int(label), low, binary, _field(binary, spacing, sigmas[int(label)])
+
+
+def _own_samples(low: np.ndarray, shape: tuple[int, ...], halo: int, edge: int) -> tuple[slice, ...]:
+    """The part of a label's box (starting ``low`` from the core's first voxel, widened by the halo) that is the chunk's own."""
+    return tuple(slice(max(halo - int(a), 0), min(halo - int(a) + edge, n)) for a, n in zip(low, shape, strict=True))
+
+
+# Field values are counted in bins this share of the finest voxel wide: the level that keeps a label's volume is found to that.
+LEVEL_BINS_PER_VOXEL = 64
+# The field is read at the samples and halfway between them, in this many planes at a time: each sample stands for an eighth of a voxel.
+SLAB_PLANES = 8
+
+
+def _halved(values: np.ndarray, axis: int) -> np.ndarray:
+    """``values`` with a sample halfway between each two along ``axis`` (the last of them repeated): twice as many, the field trilinear."""
+    after = np.concatenate([np.take(values, range(1, values.shape[axis]), axis=axis), np.take(values, [-1], axis=axis)], axis=axis)
+    out = np.empty(values.shape[:axis] + (2 * values.shape[axis],) + values.shape[axis + 1:], values.dtype)
+    out[(slice(None),) * axis + (slice(0, None, 2),)] = values
+    out[(slice(None),) * axis + (slice(1, None, 2),)] = (values + after) / 2
+    return out
+
+
+def _level_report(read, window: np.ndarray, spacing: tuple[float, ...], sigmas: dict[int, float], halo: int, edge: int) -> dict[int, tuple]:
+    """For each label in the chunk: how many samples of its field, read at twice the density, fall in each bin of values over the chunk's own
+    cells; and the label's voxels there. A cell is the samples from one to the next, so each chunk counts the cells that are its own."""
+    width = min(spacing) / LEVEL_BINS_PER_VOXEL
+    out = {}
+    for label, low, binary, values in _label_fields(window, spacing, sigmas, halo, edge):
+        own = _own_samples(low, binary.shape, halo, edge)
+        bins: list[np.ndarray] = []
+        counts: list[np.ndarray] = []
+        for start in range(own[0].start, own[0].stop, SLAB_PLANES):
+            part = (slice(start, min(start + SLAB_PLANES, own[0].stop)), *own[1:])
+            # The part and one sample more on each axis (the cells' far side), read halfway between samples, and the half-steps that are the part's.
+            up = values[tuple(slice(p.start, min(p.stop + 1, n)) for p, n in zip(part, values.shape, strict=True))]
+            for axis in range(values.ndim):
+                up = _halved(up, axis)
+            up = up[tuple(slice(0, 2 * (p.stop - p.start)) for p in part)]
+            found, number = np.unique(np.floor(up / width).astype(np.int64), return_counts=True)
+            bins.append(found)
+            counts.append(number)
+        merged = _levels_added([{label: (b, c, 0)} for b, c in zip(bins, counts, strict=True)])[label]
+        out[label] = (merged[0], merged[1], int(binary[own].sum()))
+    return out
+
+
+def _levels_added(reports: list[dict]) -> dict[int, tuple]:
+    out: dict[int, tuple] = {}
+    for report in reports:
+        for label, (bins, counts, voxels) in report.items():
+            if label in out:
+                bins = np.concatenate([out[label][0], bins])
+                counts = np.concatenate([out[label][1], counts])
+                voxels += out[label][2]
+            unique, at = np.unique(bins, return_inverse=True)
+            out[label] = (unique, np.bincount(at, weights=counts).astype(np.int64), voxels)
+    return out
+
+
+def _levels_found(report: dict[int, tuple], read_spacing: tuple[float, ...], *fixed) -> dict[int, float]:
+    """For each label the level above which the field's volume (each of its samples an eighth of a voxel) is the label's voxels: smoothing pulls a
+    surface inwards, a thin object loses most of its volume at level 0. The surface at this level encloses about the object's own volume."""
+    width = min(read_spacing) / LEVEL_BINS_PER_VOXEL
+    out = {}
+    for label, (bins, counts, voxels) in report.items():
+        reached = min(int(np.searchsorted(np.cumsum(counts[::-1]), voxels * 2 ** len(read_spacing))), len(bins) - 1)
+        out[label] = float(bins[::-1][reached]) * width if voxels else 0.0
+    return out
+
+
+LEVELS = Aggregation(_level_report, _levels_added, _levels_found)
+
+
+def mesh_chunk(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, float], halo: int, edge: int, levels: int,
+               isos: dict[int, float]) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
+    """The surfaces of the labels of ``sigmas`` in the core of ``window`` at each of ``levels`` levels: ``(label, level, vertices, faces)``, the
+    vertices in voxels from the core's first, array order (z, y, x). A label is meshed at its own level ``isos`` of its field, the same in
+    every chunk, so the pieces join. Level *l* takes every 2^l-th sample, and the cells whose lower corner is in the core."""
+    out = []
+    for label, low, binary, values in _label_fields(window, spacing, sigmas, halo, edge):
         for level in range(levels):
             stride = 2 ** level
             found = [_samples(int(a) - halo, n, edge, stride) for a, n in zip(low, values.shape, strict=True)]
@@ -86,20 +163,20 @@ def mesh_chunk(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, f
             if len(cut) < len(found):
                 continue
             try:
-                vertices, faces, _, _ = marching_cubes(values[tuple(cut)], level=0.0, step_size=stride)
+                vertices, faces, _, _ = marching_cubes(values[tuple(cut)], level=isos.get(label, 0.0), step_size=stride)
             except (ValueError, RuntimeError):      # no sample of the field is on either side of the level here
                 continue
-            out.append((int(label), level, vertices + np.array([c.start for c in cut]) + (low - halo), faces))
+            out.append((label, level, vertices + np.array([c.start for c in cut]) + (low - halo), faces))
     return out
 
 
-def _pieces_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, ...], sigmas: dict[int, float], position: dict[int, int],
-               halo: int, edge: int, levels: int, shift: tuple[float, ...]) -> dict[tuple, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+def _pieces_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, ...], sigmas: dict[int, float], isos: dict[int, float],
+               position: dict[int, int], halo: int, edge: int, levels: int, shift: tuple[float, ...]) -> dict[tuple, tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """What one chunk gives each tile: for each ``(level, cell)`` its vertices (µm, x, y, z), faces and vertex ids, all labels together.
     ``shift`` is the volume's voxel (z, y, x) that is the padded array's first."""
     block = origin // (edge + 2 * halo)
     parts: dict[tuple, list] = {}
-    for label, level, vertices, faces in mesh_chunk(window, spacing, sigmas, halo, edge, levels):
+    for label, level, vertices, faces in mesh_chunk(window, spacing, sigmas, halo, edge, levels, isos):
         xyz = ((vertices + block * edge + np.array(shift))[:, ::-1] * np.array(spacing[::-1])).astype(np.float32)
         cell = tuple(int(v) >> level for v in block[::-1])
         parts.setdefault((level, cell), []).append((xyz, faces, np.full(len(xyz), position[label], dtype=np.uint32)))
@@ -140,7 +217,8 @@ def lazy_levels(data: da.Array, labels: Sequence[int], sigmas: Sequence[float], 
     kept = da.map_blocks(lambda block: np.where(np.isin(block, wanted), block, 0).astype(block.dtype), data, dtype=data.dtype)
     padded = da.pad(kept, [(BORDER, -(data.shape[axis] + BORDER) % edge) for axis in range(data.ndim)], mode="constant", constant_values=0).rechunk(edge)
     shift = tuple(float(o) - BORDER for o in origin_voxels)
-    chunks = over_chunks(_pieces_of, [overlap(padded, depth=halo, boundary=0)], tuple(spacing), by_label, position, halo, edge, count, shift)
+    isos = dask.compute(aggregate(LEVELS, padded, tuple(spacing), by_label, halo, edge, halo=halo))[0]
+    chunks = over_chunks(_pieces_of, [overlap(padded, depth=halo, boundary=0)], tuple(spacing), by_label, isos, position, halo, edge, count, shift)
     # A tile of level l is made from the chunks whose block, shifted down l times, is its cell.
     groups: dict[Hashable, list[int]] = {}
     for i, (origin, _) in enumerate(chunks):

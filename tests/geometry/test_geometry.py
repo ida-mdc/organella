@@ -5,7 +5,6 @@ import numpy as np
 import polars as pl
 import pytest
 import SimpleITK as sitk
-from test_payloads import decode
 
 from organella.plugins.metrics.sizes import counts_and_centroids
 from organella.core import Kind, Sample, Structure, VoxelSize
@@ -71,7 +70,7 @@ def build_sample():
 def written(tmp_path_factory):
     folder = tmp_path_factory.mktemp("geometry")
     settings = Settings(reach=0.5, chunk_edge=32, contact_max=0.3, keep_skeletons=True,
-                        geometry_as=parse_geometry_as("mito=skeleton"), mesh_target_reduction=0.0)
+                        geometry_as=parse_geometry_as("mito=skeleton"))
     report = folder / "report.parquet"
     failures = process(OneSample(build_sample()), metrics(), ParquetSink(report), settings, GeometryWriter(folder / "meshes"))
     assert failures == {}
@@ -120,7 +119,7 @@ def test_contacts_are_geometry_rows(written):
 
 
 def test_geometry_reuse_needs_same_settings(tmp_path):
-    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True)
     for reuse, expect_new in ((False, True), (True, False), (False, True)):
         before = (tmp_path / "m" / "cell_a" / FILENAME).stat().st_mtime_ns if (tmp_path / "m" / "cell_a" / FILENAME).exists() else 0
         process(OneSample(build_sample()), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "m", reuse))
@@ -137,7 +136,7 @@ def test_geometry_is_not_reused_when_an_input_file_or_the_structures_changed(tmp
         def samples(self):
             yield SampleRef(self.sample.id, lambda: self.sample, self.signature)
 
-    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True)
     where = tmp_path / "m" / "cell_a" / FILENAME
 
     def remeshed(sample, signature):
@@ -165,7 +164,7 @@ def test_row_holds_its_own_surface(tmp_path):
         stretch = float(rng.choice([1.0, 1.0, 2.5]))
         labels[(((z - c[0]) / stretch) ** 2 + (y - c[1]) ** 2 + (x - c[2]) ** 2) <= r ** 2] = label
     sample = Sample("many", None, voxel, {"m": Structure("m", Kind.LABEL, da.from_array(labels, chunks=32))}, None)
-    settings = Settings(reach=0.5, chunk_edge=32, contacts=False, geometry_as=parse_geometry_as("m=mesh"), mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, contacts=False, geometry_as=parse_geometry_as("m=mesh"))
     process(OneSample(sample), metrics(), ParquetSink(tmp_path / "r.parquet"), settings, GeometryWriter(tmp_path / "g"))
     geometry = pl.read_parquet(tmp_path / "g" / "many" / FILENAME).filter(pl.col("row_type") == "instance")
     report = pl.read_parquet(tmp_path / "r.parquet").filter(pl.col("row_type") == "instance").sort("instance_label")
@@ -183,7 +182,7 @@ def test_row_holds_its_own_surface(tmp_path):
 
 
 def test_geometry_made_by_other_code_is_rewritten(tmp_path, monkeypatch):
-    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True, mesh_target_reduction=0.0)
+    settings = Settings(reach=0.5, chunk_edge=32, keep_skeletons=True)
     destination = tmp_path / "m" / "cell_a" / FILENAME
     stamps = []
     for digest in ("code-a", "code-a", "code-b"):
@@ -199,7 +198,7 @@ def test_every_setting_is_in_the_geometry_fingerprint_unless_listed_as_not_geome
     assert writer.NOT_GEOMETRY <= {f.name for f in dataclasses.fields(Settings)}
     sample = build_sample()
     base = writer._fingerprint(sample, Settings())
-    changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "min_volume": 2.0, "instances": False, "multires_min_vertices": 1, "keep_skeletons": True,
+    changed = {"mesh_smooth_sigma": 1.5, "min_voxels": 3, "min_volume": 2.0, "instances": False, "keep_skeletons": True,
                "contact_max": 0.9, "geometry_as": {"*": "mesh"}}
     for name in {f.name for f in dataclasses.fields(Settings)} - writer.NOT_GEOMETRY:
         value = changed.get(name)

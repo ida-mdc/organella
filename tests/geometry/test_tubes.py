@@ -3,11 +3,15 @@ import pytest
 from scipy import ndimage
 
 from organella.geometry.fit import filled_fits, mesh_fits, tube_fits, tube_voxels
-from organella.geometry.surfaces import generate_mesh_levels
-from organella.geometry.tubes import fitted_tube, round_ends, section_radii
-from test_payloads import decode
+from organella.geometry.tubes import finished_tube, round_ends, section_radii, smoothed_line
 
 VOXEL = (0.1, 0.08, 0.08)
+
+
+def fitted_tube(binary, origin, voxel, vertices, edges, inscribed):
+    """The tube drawn for a rod: its centre line smoothed, its radii the sections' areas, its ends rounded."""
+    points, edges, widths = smoothed_line(vertices, edges, inscribed)
+    return finished_tube(points, edges, section_radii(binary, origin, voxel, points, edges, widths))
 
 
 def flat_rod(shape=(30, 40, 90), centre=(15, 20), semi=(3.0, 8.0), x=(18, 72)):
@@ -75,8 +79,9 @@ def test_a_tube_too_thin_or_too_fat_does_not_fit():
 def test_mesh_fit_tells_a_good_mesh_from_a_shrunken_one():
     z, y, x = np.indices((30, 30, 30))
     ball = (z - 15) ** 2 + (y - 15) ** 2 + (x - 15) ** 2 <= 9 ** 2
-    vertices, indices, _ = decode(generate_mesh_levels(ball, (0, 0, 0), (0.1,) * 3, target_reduction=0)[0])
-    faces = indices.reshape(-1, 3)
+    from skimage.measure import marching_cubes
+    vertices, faces, _, _ = marching_cubes(ball.astype(float), level=0.5)
+    vertices = vertices[:, ::-1] * 0.1
     assert mesh_fits(ball, (0, 0, 0), (0.1,) * 3, vertices, faces)
     centre = vertices.mean(axis=0)
     assert not mesh_fits(ball, (0, 0, 0), (0.1,) * 3, centre + 0.7 * (vertices - centre), faces)

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from organella.geometry.payloads import smooth_centre_line, tube_payload, Floats
+from organella.geometry.payloads import smooth_centre_line, Floats
 
 # Directions sampled around a node, in the plane across the centre line.
 SECTION_RAYS = 16

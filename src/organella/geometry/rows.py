@@ -22,10 +22,6 @@ from organella.arrays.windows import box
 CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
            "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
            "polar_spread_deg"]
-# How many coarser meshes of a distance field a big mask or instance gets: grids of 2, 4 ... 64 times the first step.
-MAX_COARSER = 6
-# The ladder of a whole-structure mask stops at this many vertices. An instance's coarsest level is stored in every row, so its ladder stops sooner.
-MASK_COARSEST_VERTICES = 12_000
 SHAPE = {3: ["volume", "surface_area", "sphericity"], 2: ["area", "perimeter", "circularity"]}
 
 
@@ -51,6 +47,14 @@ def volume_in_um3(volume: float | None, unit: str) -> float | None:
 
 def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.ndarray]:
     return (np.array([stats[f"lo{i}"][row] for i in range(ndim)]), np.array([stats[f"hi{i}"][row] for i in range(ndim)]))
+
+
+def _kernel_limit(skeleton, count: float, voxel: np.ndarray) -> float:
+    """The most an instance is smoothed, in voxels of the finest axis: half its thickest radius, so that a thin object is not smoothed away. The
+    radius is its skeleton's largest, or that of the sphere of its volume when it has none."""
+    radii = skeleton.radii if skeleton is not None and skeleton.radii is not None and len(skeleton.radii) else None
+    radius = float(np.max(radii)) if radii is not None else (3.0 * count * float(np.prod(voxel)) / (4.0 * np.pi)) ** (1.0 / 3.0)
+    return radius / 2.0 / float(voxel.min())
 
 
 def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, report: pl.DataFrame, traced: list | None,
@@ -108,7 +112,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         low, high = _bounds(stats, r, ndim)
         found = measured[r]
         sigma = instance_sigma(settings.mesh_smooth_sigma, found.get("sphericity", float("nan")), float(stats["count"][r]) / float(np.prod(high - low + 1)))
-        sigmas.append(float(np.mean(sigma)))
+        sigmas.append(min(float(np.mean(sigma)), _kernel_limit(traced[r] if traced is not None else None, float(stats["count"][r]), voxel)))
     low = np.min([_bounds(stats, r, ndim)[0] for r in meshed], axis=0)
     high = np.max([_bounds(stats, r, ndim)[1] for r in meshed], axis=0)
     levels, tiles = chunked.lazy_levels(box(structure.data, low, high), [int(stats["id"][r]) for r in meshed], sigmas, low, tuple(voxel))

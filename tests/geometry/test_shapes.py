@@ -1,7 +1,6 @@
 import dask
 import dask.array as da
 import numpy as np
-import pytest
 
 from organella.arrays.aggregation import aggregate
 from organella.core.settings import SkeletonParams

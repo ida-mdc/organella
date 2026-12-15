@@ -10,7 +10,6 @@ from __future__ import annotations
 import itertools
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -19,29 +18,16 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from organella.geometry import archive
-from organella.geometry import workers
-from organella.geometry.levels import (area, COARSEST_VERTICES, deviation, FRAGMENT_VERTICES, ladder_problems, MASK_STORED_VERTICES, MASK_THINNED_VERTICES,
-                                             MIN_COARSE_AREA, MIN_VERTICES, STAND_IN_MAX_EXTENT, Fragment, Level, cut_levels, level_meshes, merged_levels, simplified_levels)
-from organella.geometry.payloads import decode_quantised, payload_counts, quantised_payload
+from organella.geometry.levels import (area, deviation, ladder_problems, MASK_THINNED_VERTICES,
+                                             MIN_COARSE_AREA, STAND_IN_MAX_EXTENT, Fragment, Level, merged_levels, simplified_levels)
+from organella.geometry.payloads import decode_quantised, quantised_payload
 from organella.geometry.tileset import TILE_MARGIN, level_vertices, read_glb, tileset, write_tileset
 
 DIRNAME = "tiles"
-# Row key for the coarser meshes made from the distance field, until the levels are built.
-COARSER = "_coarser"
-# Row key set on a mask that was drawn by chunks: its tileset is written, so it is not given levels from its surface.
-CHUNKED = "_chunked"
 
 def coarsest_payload(xyz: np.ndarray, faces: np.ndarray) -> bytes:
     """The surface the geometry file keeps for a multires instance: the coarsest level, whole and not deflated."""
     return quantised_payload(np.asarray(xyz, dtype=np.float32), np.asarray(faces, dtype=np.uint32))
-
-
-def _is_big(row: dict, min_vertices: int) -> bool:
-    payload = row.get("surface")
-    if row.get("surface_kind") != "mesh" or not payload or row.get(CHUNKED):
-        return False
-    vertices, _ = payload_counts(payload)
-    return vertices is not None and vertices >= min_vertices
 
 
 def is_mask(row: dict) -> bool:
@@ -70,49 +56,6 @@ def store_levels(rows: list[dict], spheres: list[dict], folder: Path, levels: li
     for position, (row, sphere) in zip(ids if ids is not None else range(len(rows)), zip(rows, spheres, strict=True), strict=True):
         row["multires"] = json.dumps({"tileset": name, "id": position, "count": count or len(rows), **sphere,
                                       "tileset_centre": whole["centre"], "tileset_radius": whole["radius"]}, separators=(",", ":")).encode()
-
-
-def give_levels(rows: list[dict], folder: Path, min_vertices: int = MIN_VERTICES, fragment_vertices: int = FRAGMENT_VERTICES,
-                coarsest_vertices: int = COARSEST_VERTICES) -> int:
-    """Give every big mesh row levels of detail; return how many rows got them.
-
-    The big instances of a structure share one tileset; its mask has its own. Rows are changed in place:
-    ``multires`` gets the tileset path and ``surface`` the coarsest level. ``min_vertices`` of 0 turns it off.
-    """
-    done = 0
-    if min_vertices > 0:
-        groups: dict[tuple[str, bool], list[dict]] = {}
-        for row in rows:
-            if _is_big(row, min_vertices):
-                groups.setdefault((row["entity_name"], is_mask(row)), []).append(row)
-        # Several meshes at a time; each decimation runs in a worker process.
-        # A window of meshes at a time, to bound memory.
-        width = max(1, workers.pool_size())
-        with ThreadPoolExecutor(width) as threads:
-            for members in groups.values():
-                made: list[tuple[dict, tuple]] = []
-                for start in range(0, len(members), 2 * width):
-                    window = members[start:start + 2 * width]
-                    stored_limit = MASK_STORED_VERTICES if is_mask(window[0]) else 0
-                    made += zip(window, threads.map(lambda row: level_meshes(*decode_quantised(row["surface"]), coarsest_vertices,
-                                                                             row.pop(COARSER, None), stored_limit), window), strict=True)
-                # A mesh with no coarser level stays one payload in the geometry file.
-                kept = [(row, ladder, stored) for row, (ladder, stored) in made if len(ladder) >= 2]
-                if not kept:
-                    continue
-                levels = cut_levels([ladder for _, ladder, _ in kept], fragment_vertices)
-                if len(kept) == 1:         # a mask, or one instance alone: its levels end where the volume's grids do, which can be big
-                    below = kept[0][1][min(len(levels), len(kept[0][1])) - 1][0]
-                    levels += simplified_levels(*kept[0][2], np.array(levels[0].origin), levels[0].cell_edge[0], len(levels), levels[-1].error_phys,
-                                                below, len(below))  # type: ignore[call-arg]
-                store_levels([row for row, _, _ in kept], [sphere(ladder[0][0]) for _, ladder, _ in kept], folder, levels)
-                for row, _, (coarse_xyz, coarse_faces) in kept:
-                    row["surface"] = coarsest_payload(coarse_xyz, coarse_faces)
-                    done += 1
-    for row in rows:
-        row.pop(COARSER, None)     # dropped for rows that are not big, or when levels are off
-        row.pop(CHUNKED, None)
-    return done
 
 
 _TILE = re.compile(r"^(\d+)_(-?\d+)_(-?\d+)_(-?\d+)\.glb$")

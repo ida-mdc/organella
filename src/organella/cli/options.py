@@ -137,15 +137,6 @@ geometry_options = _group(
                       "Add +skeleton to also trace one; * stands for every structure not named. Those not named get an ellipsoid or tube where it matches the voxels, else a mesh; a named kind is drawn as asked. Measurements are the same."),
     click.option("--mesh-smooth-sigma", default="0.7", show_default=True, callback=_sigma,
                  help="Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none."),
-    click.option("--mesh-step-size", hidden=True, default=Settings.mesh_step_size, show_default=True, help="Extract surfaces from every n-th voxel; 1 uses them all. Larger is faster and coarser."),
-    click.option("--mesh-target-reduction", default=Settings.mesh_target_reduction, show_default=True,
-                 type=click.FloatRange(0, 1, max_open=True), help="Share of triangles removed after extraction to keep files small, from 0 up to but not including 1: 0.8 removes four in five."),
-    click.option("--mesh-level", hidden=True, type=float, help="Where the surface sits relative to the edge of the segmentation, in µm: 0 is on the edge, positive moves it inwards, negative outwards. [default: 0]"),
-    click.option("--mesh-max-vertices", hidden=True, default=Settings.mesh_max_vertices, show_default=True, help="Upper limit on the vertices of one surface; 0 is no limit."),
-    click.option("--multires-min-vertices", default=Settings.multires_min_vertices, show_default=True,
-                 help="Surfaces with at least this many vertices also get coarser copies, so the viewer draws the coarse one from far away and loads detail as you zoom in; 0 writes none."),
-    click.option("--multires-fragment-vertices", hidden=True, default=Settings.multires_fragment_vertices, show_default=True,
-                 help="About how many vertices each piece of those coarser copies has; the viewer loads them piece by piece."),
     click.option("--reuse-geometry", is_flag=True, help="Skip rebuilding an object's geometry when an earlier run already made it with the same settings."),
 )
 
@@ -202,12 +193,6 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
         geometry_as=o["geometry_as"],
         keep_skeletons=geometry,
         mesh_smooth_sigma=o["mesh_smooth_sigma"],
-        mesh_step_size=o["mesh_step_size"],
-        mesh_target_reduction=o["mesh_target_reduction"],
-        mesh_level=o["mesh_level"],
-        mesh_max_vertices=o["mesh_max_vertices"],
-        multires_min_vertices=o["multires_min_vertices"],
-        multires_fragment_vertices=o["multires_fragment_vertices"],
         clip_to_object_mask=not o["no_clip"],
         chunk_edge=o["chunk_edge"],
     )

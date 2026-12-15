@@ -80,7 +80,6 @@ class GeometryWriter:
         multires.store_levels([row for _, row, _ in drawn], [multires.sphere(mesh[0]) for _, _, mesh in drawn], folder, levels, suffix=job.suffix,
                               ids=[i for i, _, _ in drawn], count=len(job.rows))
         for _, row, (xyz, faces) in drawn:
-            row[multires.CHUNKED] = True
             row["surface"], row["surface_kind"] = multires.coarsest_payload(xyz, faces), "mesh"
 
     @staticmethod

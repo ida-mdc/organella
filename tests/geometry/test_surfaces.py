@@ -2,16 +2,23 @@ import numpy as np
 import pytest
 
 from organella.geometry.shapes import ellipsoid_of
-from organella.geometry import surfaces
+import dask
+import dask.array as da
+from organella.geometry import chunked
+from organella.geometry.payloads import quantised_payload
+from organella.geometry.tileset import read_glb
 from organella.geometry.fit import ellipsoid_fits, topology_defects
-from organella.geometry.surfaces import choose_surface, generate_mesh_levels, generate_outline, instance_sigma, sigma_for_shape
+from organella.geometry.surfaces import choose_surface, generate_outline, instance_sigma, sigma_for_shape
 from test_payloads import decode
-from concurrent.futures import ThreadPoolExecutor
 
 
-def generate_mesh(binary, origin, voxel, **options):
-    """The finest mesh payload alone."""
-    return generate_mesh_levels(binary, origin, voxel, **options)[0]
+def generate_mesh(binary, origin, voxel, smooth_sigma=0.7):
+    """The finest surface of a mask drawn by chunks (one chunk here), as a payload: vertices in µm (x, y, z)."""
+    levels, tiles = chunked.lazy_levels(da.from_array(binary.astype(np.uint8), chunks=max(binary.shape)), [1], [smooth_sigma], origin, voxel)
+    parts = [read_glb(f.tile) for f in chunked.assemble(levels, dask.compute(*tiles))[0].fragments]
+    if not parts:
+        return b""
+    return quantised_payload(np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]).astype(np.uint32))
 
 
 def enclosed_volume(vertices, faces):
@@ -38,8 +45,7 @@ def test_mesh_sits_at_the_instance():
     assert low[0] == pytest.approx((300 + 5) * 0.3, abs=0.4) and high[2] == pytest.approx((100 + 15) * 0.1, abs=0.2)
 
 
-def test_speck_has_no_mesh_square_has_outline():
-    assert generate_mesh(np.ones((2, 2, 1), bool), (0, 0, 0), (0.1,) * 3) == b""
+def test_square_has_outline():
     square = np.zeros((20, 20), bool)
     square[5:15, 5:15] = True
     vertices, indices, _ = decode(generate_outline(square, (0, 0), (0.1, 0.1)), per_index=2)
@@ -63,23 +69,6 @@ def test_smoothing_scales_with_roundness():
     assert sigma_for_shape(1.0, 0.6) > sigma_for_shape(0.2, 0.1)
     assert sigma_for_shape(float("nan"), 0.5) == pytest.approx(0.9)
     assert instance_sigma(0, 1.0, 0.6) == 0.0 and instance_sigma((0.7, 0, 0.7), 1.0, 0.6)[1] == 0.0
-
-
-def test_threaded_meshes_equal_serial_meshes():
-    """Mesh decimation shares state between threads: without a lock around it some meshes came back wrong."""
-
-    rng = np.random.default_rng(11)
-    masks = []
-    for _ in range(64):
-        n = int(rng.choice([30, 44, 60]))
-        z, y, x = np.indices((n, n, n))
-        radius, stretch = float(rng.uniform(0.25, 0.42) * n), float(rng.choice([1.0, 1.6]))
-        masks.append((((z - n / 2) / stretch) ** 2 + (y - n / 2) ** 2 + (x - n / 2) ** 2 <= radius ** 2) | (rng.random((n, n, n)) > 0.999))
-    job = lambda mask: generate_mesh(mask, (0, 0, 0), (0.03, 0.032, 0.032))
-    alone = [job(m) for m in masks]
-    for _ in range(3):
-        with ThreadPoolExecutor(8) as pool:
-            assert list(pool.map(job, masks)) == alone
 
 
 def _own_ellipsoid(mask: np.ndarray, voxel=(0.1, 0.1, 0.1)) -> bytes:
@@ -111,7 +100,7 @@ def test_smoothed_small_mesh_keeps_its_volume():
     """Heavy smoothing pulls a small blob's level-0 surface far inwards; the surface is taken where the voxel count is kept."""
     z, y, x = np.indices((14, 14, 14))
     binary = (z - 7) ** 2 + (y - 7) ** 2 + (x - 7) ** 2 <= 2.6 ** 2
-    vertices, indices, _ = decode(generate_mesh(binary, (0, 0, 0), (0.1,) * 3, smooth_sigma=1.4, target_reduction=0))
+    vertices, indices, _ = decode(generate_mesh(binary, (0, 0, 0), (0.1,) * 3, smooth_sigma=1.4))
     assert enclosed_volume(vertices, indices.reshape(-1, 3).astype(np.int64)) == pytest.approx(binary.sum() * 0.1 ** 3, rel=0.2)
 
 
@@ -140,21 +129,3 @@ def test_topology_defects_count_an_edge_of_three_triangles_and_a_flipped_neighbo
     assert topology_defects(fin) >= 1                                                # a third triangle on the edge 0-1
 
 
-def test_the_finest_mesh_of_a_tangled_network_is_still_a_surface():
-    from scipy import ndimage
-    network = ndimage.gaussian_filter(np.random.default_rng(1).normal(size=(64, 64, 64)), 2) > 0.15
-    payload, _ = generate_mesh_levels(network, (0, 0, 0), (0.016,) * 3, min_vertices=10 ** 9)
-    vertices, indices, _ = decode(payload)
-    assert topology_defects(indices.reshape(-1, 3).astype(np.int64)) == 0            # simplified by 0.8 it had edges of three triangles
-
-
-def test_a_simplification_that_breaks_the_surface_is_halved_until_it_does_not(monkeypatch):
-    xyz = np.zeros((4, 3), dtype=np.float32)
-    faces = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]])
-    asked = []
-    def decimated(xyz, faces, reduction, **options):
-        asked.append(reduction)
-        return xyz, (np.array([[0, 1, 2], [0, 1, 3], [0, 1, 4]]) if reduction > 0.3 else faces)      # three triangles on one edge, until 0.3
-    monkeypatch.setattr(surfaces, "decimated", decimated)
-    surfaces._decimated_as_a_surface(xyz, faces, 0.8)
-    assert asked == [0.8, 0.4, 0.2]

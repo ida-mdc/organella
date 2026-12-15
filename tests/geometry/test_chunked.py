@@ -2,9 +2,9 @@ import dask.array as da
 import numpy as np
 from scipy.spatial import cKDTree
 
+from organella.arrays.aggregation import whole
 from organella.geometry import chunked
 from organella.geometry.levels import area
-from organella.geometry.surfaces import _SurfaceField
 from organella.geometry.tileset import read_glb
 
 
@@ -26,9 +26,17 @@ def _levels(labels, order, sigmas, spacing, edge):
 
 
 def _whole(mask, spacing, sigma):
-    field = _SurfaceField(mask, np.zeros(3), spacing, sigma, 1, 0.0)
-    xyz, faces = field.mesh(1)
-    return xyz, faces
+    """The surface of the whole box's smoothed field, as one chunk of a cube, at the level the chunks find for it."""
+    from skimage.measure import marching_cubes
+    side = max(mask.shape) + 2 * chunked.BORDER
+    cube = np.zeros((side,) * 3, np.uint8)
+    cube[chunked.BORDER:chunked.BORDER + mask.shape[0], chunked.BORDER:chunked.BORDER + mask.shape[1], chunked.BORDER:chunked.BORDER + mask.shape[2]] = mask
+    halo = chunked.halo_for(sigma)
+    level = whole(chunked.LEVELS, cube, tuple(spacing), {1: sigma}, halo, side, halo=halo)[1]
+    values = chunked._field(cube.astype(bool), spacing, sigma)
+    xyz, faces, _, _ = marching_cubes(values, level=level)
+    xyz = xyz - chunked.BORDER
+    return (xyz[:, ::-1] * np.array(spacing[::-1])).astype(np.float32), faces
 
 
 def test_chunks_make_the_whole_boxs_surface():
@@ -70,7 +78,6 @@ def test_a_mask_is_written_as_a_tileset_drawn_by_chunks(tmp_path, monkeypatch):
 
     from organella.core import Kind, Sample, Structure, VoxelSize
     from organella.core.settings import Settings
-    from organella.geometry import multires
     from organella.geometry.archive import read_3tz
     from organella.geometry.payloads import payload_counts
     from organella.geometry.writer import FILENAME, GeometryWriter

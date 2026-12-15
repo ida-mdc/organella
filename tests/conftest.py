@@ -8,7 +8,6 @@ from click.testing import CliRunner
 
 from organella.cli import main
 from organella.core.settings import Settings
-from organella.geometry import multires
 from organella.plugins.registry import metrics
 from organella.plugins.sources import FolderSource
 from organella.report.sink import ParquetSink
@@ -79,23 +78,13 @@ def synthetic_reports(tmp_path_factory) -> dict[str, Path]:
 
 @pytest.fixture(scope="session")
 def multires_report(synthetic_reports, tmp_path_factory) -> Path:
-    """The 3D synthetic batch measured again with the thresholds so low that its mid-sized meshes get levels of detail."""
-
-
+    """The 3D synthetic batch measured again with the mitochondria drawn as meshes, so that each is a vertex id in a tileset of levels."""
     source = synthetic_reports["3d"]
     folder = tmp_path_factory.mktemp("multires3d")
-    give_levels = multires.give_levels
-    with pytest.MonkeyPatch.context() as patch:
-        # The meshes are tiny, so the ladder is also made to stop at a dozen vertices, which no command line option sets.
-        patch.setattr(multires, "give_levels", lambda rows, folder, *args: give_levels(rows, folder, *args, coarsest_vertices=12))
-        result = CliRunner().invoke(main, [
-            "process", str(source.parent / "batch"), "-p", "control", "-p", "treated", "-o", str(folder / source.name),
-            "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1", "--contact-max", "0.5",
-            "--multires-min-vertices", "50", "--multires-fragment-vertices", "20",
-            # Mitochondria are drawn as tubes where a tube fits; asked for as meshes they are many instances of one structure, each with levels.
-            "--geometry-as", "mito=mesh",
-            # The patch above is in this process: cells measured in processes of their own would not have it.
-            "--cells", "1"])
+    result = CliRunner().invoke(main, [
+        "process", str(source.parent / "batch"), "-p", "control", "-p", "treated", "-o", str(folder / source.name),
+        "--object-mask", "pm", "--object-noun", "cell", "--skeletons", "mito", "--with-mesh", "--reach", "1", "--contact-max", "0.5",
+        "--geometry-as", "mito=mesh"])
     assert result.exit_code == 0, result.output
     assert list((folder / f"{source.stem}_meshes").glob("*/tiles/*.3tz"))
     return folder / source.name

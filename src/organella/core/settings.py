@@ -74,20 +74,12 @@ class Settings:
     geometry_as: Mapping[str, str] = field(default_factory=dict)  # per structure: mesh, ellipsoid or tube, plus skeleton
     keep_skeletons: bool = False  # keep each traced skeleton whole, for the geometry that draws it
     mesh_smooth_sigma: float | tuple[float, ...] = 0.7  # in voxels of the finest axis, or one per axis (z, y, x)
-    mesh_step_size: int = 1
-    mesh_target_reduction: float = 0.8
-    mesh_level: float | None = None
-    mesh_max_vertices: int = 0  # 0 is no cap
-    multires_min_vertices: int = 6_000  # meshes this big are also written as levels of detail; 0 writes none
-    multires_fragment_vertices: int = 12_000  # what a fragment of a level aims at
 
     # Clipping, binning, and how the data is read and held (the chunk edge and batch sizes change no measured value).
     clip_to_object_mask: bool = True
     histogram_bins: int = 128
     instance_histogram_bins: int = 20
     chunk_edge: int = DEFAULT_CHUNK_EDGE
-    mesh_max_voxels: int = 200_000_000  # a surface is drawn from every n-th voxel of a box bigger than this; measurements always use every voxel
-    surface_batch: int = 100_000  # instances whose windows are read together
 
     def fingerprint(self, *extra) -> str:
         """A short digest of what a result was produced under: anything not identical means measuring again."""

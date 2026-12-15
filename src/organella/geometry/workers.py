@@ -80,7 +80,3 @@ def run(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         pool.shutdown(wait=False, cancel_futures=True)
         raise WorkersFailed(f"the meshing worker processes stopped ({error}); rerun with --mesh-workers 0 to mesh in this process") from error
 
-
-def pool_size() -> int:
-    """How many worker processes there are (0: none)."""
-    return _size
