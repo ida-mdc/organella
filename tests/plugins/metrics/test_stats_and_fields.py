@@ -7,7 +7,7 @@ from organella.arrays.chunks import combined, over_chunks, tree_merged
 from organella.plugins.metrics.distances import minimised, minimum_in_chunk, smallest
 from organella.plugins.metrics.sizes import counts_and_centroids
 import time
-from organella.arrays.chunks import merged_chunk_reports
+from organella.arrays.aggregation import Aggregation, aggregate
 from dask.delayed import Delayed
 
 
@@ -78,7 +78,7 @@ def test_chunk_reports_merge_to_the_whole_and_build_fast():
     data = np.arange(14 ** 3).reshape(14, 14, 14)
     array = da.from_array(data, chunks=1)            # 2744 chunks, three levels of merging
     began = time.time()
-    lazy = merged_chunk_reports(array, lambda origin, chunk: (int(chunk.sum()), tuple(origin)), lambda reports: (sum(r[0] for r in reports), None))
+    lazy = aggregate(Aggregation(lambda read, chunk: (int(chunk.sum()), None), lambda reports: (sum(r[0] for r in reports), None)), array)
     assert time.time() - began < 5                    # a delayed call per chunk took 25 s here
     assert isinstance(lazy, Delayed)
     assert lazy.compute()[0] == data.sum()

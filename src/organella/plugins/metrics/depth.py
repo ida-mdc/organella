@@ -15,7 +15,7 @@ from dask.delayed import Delayed
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from organella.arrays.chunks import merged_chunk_reports
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.core import RowType, Sample
 from organella.core.contracts import Result
 from organella.core.settings import Settings
@@ -41,27 +41,30 @@ class Depth:
         return Result({RowType.ENTITY: pl.DataFrame({"entity_name": names, "polar_depth": list(depths.values())})})
 
 
-def _outside_and_touching(chunk: np.ndarray) -> np.ndarray:
-    return ndimage.binary_dilation(chunk, structure=np.ones((3,) * chunk.ndim, bool)) & ~chunk
+def _surface_voxels(read: Read, window: np.ndarray, inside: bool) -> np.ndarray:
+    """The coordinates, in the volume, of the chunk's voxels outside the mask that touch it, or with ``inside`` of its mask voxels that
+    touch the outside. Past the volume's edge is neither: the halo there is background for the first and mask for the second."""
+    mask = window.astype(bool)
+    near = np.ones((3,) * mask.ndim, bool)
+    if inside:
+        for axis in range(mask.ndim):
+            if read.origin[axis] == 0:
+                mask[(slice(None),) * axis + (slice(0, read.halo[axis]),)] = True
+            if read.last[axis]:
+                mask[(slice(None),) * axis + (slice(mask.shape[axis] - read.halo[axis], None),)] = True
+        touching = mask & ndimage.binary_dilation(~mask, structure=near)
+    else:
+        touching = ndimage.binary_dilation(mask, structure=near) & ~mask
+    return np.argwhere(touching[read.core]) + read.origin
 
 
-def _inside_and_touching(chunk: np.ndarray) -> np.ndarray:
-    return chunk & ndimage.binary_dilation(~chunk, structure=np.ones((3,) * chunk.ndim, bool))
-
-
-def _coordinates(origin: np.ndarray, chunk: np.ndarray) -> np.ndarray:
-    """A named function, so the task has a name in dask's graph."""
-    return np.argwhere(chunk) + origin
+SURFACE_VOXELS = Aggregation(_surface_voxels, np.concatenate)
 
 
 def boundary_voxels(mask: da.Array, inside: bool = False) -> Delayed:
     """Voxel coordinates ``(n, ndim)`` of every voxel outside the mask that touches it, or with ``inside`` of every voxel of the
-    mask that touches the outside. The edge of the volume is neither.
-
-    Read chunk by chunk; dask's argwhere builds an index array of the whole volume.
-    """
-    touching = mask.map_overlap(_inside_and_touching if inside else _outside_and_touching, depth=1, boundary=True if inside else False, dtype=bool)
-    return merged_chunk_reports(touching, _coordinates, np.concatenate)
+    mask that touches the outside. The edge of the volume is neither."""
+    return aggregate(SURFACE_VOXELS, mask, inside, halo=1)
 
 
 def depth_phys(outside: np.ndarray, within: np.ndarray, voxel_edge: np.ndarray, at_voxel: np.ndarray) -> np.ndarray:

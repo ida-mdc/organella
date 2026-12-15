@@ -6,7 +6,7 @@
 // the vertices of the one below it, so each doubling of this takes a big structure to a quarter of the triangles and of the tiles read. A level's
 // error is a distance (how far the finer surface lies from it), which says nothing of area: a coarse ER keeps a sixth of the finer's, so it has to
 // be held to a few pixels, where the 3D Tiles default is 16.
-var TILES_ERROR_PX = 8;
+var TILES_ERROR_PX = 16;
 // An instance smaller than this on screen (its bounding sphere, in CSS pixels across) stays as the coarse copy in the merged buffer.
 var TILES_MIN_PX = 24;
 // The tile cache is shared by every structure. A turn of a zoomed-in cell touches around a gigabyte of distinct tiles, and the cache trims to its

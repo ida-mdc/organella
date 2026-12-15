@@ -87,8 +87,3 @@ def combined(function: Callable, part: Delayed) -> Delayed:
     """``function(result of part)`` as one lazy result."""
     name = f"combined-{uuid4().hex}"
     return Delayed(name, HighLevelGraph.from_collections(name, {name: (function, part.key)}, dependencies=[part]), layer=name)  # type: ignore[list-item]
-
-
-def merged_chunk_reports(array: da.Array, per_chunk: Callable, merge: Callable[[list], object]) -> Delayed:
-    """``per_chunk(origin, chunk)`` for every chunk of ``array``, merged in a tree like ``tree_merged``, as one lazy result."""
-    return tree_merged([report for _, report in over_chunks(per_chunk, [array])], merge)
