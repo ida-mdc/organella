@@ -16,6 +16,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.arrays.chunks import over_chunks, tree_merged
 from organella.core import Kind, RowType, Sample
 from organella.core.contracts import Result
@@ -123,11 +124,11 @@ def polarity(offsets_phys: np.ndarray) -> dict[str, np.ndarray]:
             "polar_el_deg": np.degrees(np.arcsin(np.clip(nz, -1.0, 1.0)))}
 
 
-def _units(origin: np.ndarray, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _units(read: Read, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The label and the unit vector from the object centre of each voxel of ``block`` that is in an instance and not at the centre."""
     where = np.argwhere(block)
     labels = block[tuple(where.T)]
-    offsets = (where + origin) * voxel_edge - centre_phys
+    offsets = (where + read.origin) * voxel_edge - centre_phys
     radius = np.linalg.norm(offsets, axis=1)
     keep = radius > 0
     return labels[keep], offsets[keep] / radius[keep, None]
@@ -139,15 +140,15 @@ def _sums_per_label(labels: np.ndarray, columns: np.ndarray) -> pl.DataFrame:
         pl.len().alias("n"), pl.all().exclude("label").sum())
 
 
-def _direction_sums(origin: np.ndarray, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> pl.DataFrame:
-    labels, units = _units(origin, block, voxel_edge, centre_phys)
+def _direction_sums(read: Read, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> pl.DataFrame:
+    labels, units = _units(read, block, voxel_edge, centre_phys)
     return _sums_per_label(labels, units)
 
 
-def _angle_sums(origin: np.ndarray, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray,
+def _angle_sums(read: Read, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray,
                 means: pl.DataFrame) -> pl.DataFrame:
     """Per label, the sum of the angle between each voxel's direction and the instance's mean direction, and of its square."""
-    labels, units = _units(origin, block, voxel_edge, centre_phys)
+    labels, units = _units(read, block, voxel_edge, centre_phys)
     if not len(labels):
         return pl.DataFrame(schema={"label": pl.Int64, "n": pl.UInt32, "s0": pl.Float64, "s1": pl.Float64})
     table = means.sort("label")
@@ -160,6 +161,10 @@ def _summed(frames: list[pl.DataFrame]) -> pl.DataFrame:
     return pl.concat(frames).group_by("label").agg(pl.all().exclude("label").sum())
 
 
+DIRECTIONS = Aggregation(_direction_sums, _summed)       # pass 1: per label, the sum of its voxels' unit vectors
+ANGLES = Aggregation(_angle_sums, _summed)               # pass 2: per label, the sums of the angle to the mean direction and of its square
+
+
 def _spreads(data: da.Array, stats: pl.DataFrame, edge: np.ndarray, centre: np.ndarray, settings: Settings) -> np.ndarray:
     """How wide a range of directions each instance covers as seen from the object centre, in degrees: a compact granule
     reads near zero, a strand wrapping the object reads large. It is the standard deviation of the angle between a voxel's
@@ -168,10 +173,10 @@ def _spreads(data: da.Array, stats: pl.DataFrame, edge: np.ndarray, centre: np.n
     Two passes over the chunks, each adding up per label: the sum of the unit vectors gives the mean direction, then the sums of
     the angle and of its square around it give the deviation. A label that spans chunks needs nothing more.
     """
-    first = dask.compute(tree_merged([r for _, r in over_chunks(_direction_sums, [data], edge, centre)], _summed))[0]
+    first = dask.compute(aggregate(DIRECTIONS, data, edge, centre))[0]
     length = np.linalg.norm(first.select(pl.all().exclude("label", "n")).to_numpy(), axis=1)
     mean = first.select("label", *(pl.col(f"s{i}") / pl.Series(np.where(length > 0, length, 1.0)) for i in range(len(edge))))   # a zero sum stays zero
-    second = dask.compute(tree_merged([r for _, r in over_chunks(_angle_sums, [data], edge, centre, mean)], _summed))[0]
+    second = dask.compute(aggregate(ANGLES, data, edge, centre, mean))[0]
     table = pl.DataFrame({"id": stats["id"].cast(pl.Int64)}).join(
         first.select("label", "n").join(second.select("label", pl.col("s0").alias("angle"), pl.col("s1").alias("angle2")), on="label", how="left"),
         left_on="id", right_on="label", how="left")

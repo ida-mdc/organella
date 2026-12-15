@@ -14,12 +14,11 @@ import dask
 import dask.array as da
 import numpy as np
 import polars as pl
-from dask.array.overlap import overlap
 from dask.delayed import Delayed
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from organella.arrays.chunks import over_chunks, tree_merged
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.core import RowType, Sample, VoxelSize
 from organella.core.contracts import Result
 from organella.core.settings import Settings
@@ -93,17 +92,15 @@ def _gaps_to_larger(window: np.ndarray, edge: np.ndarray, own: np.ndarray, label
         pl.lit(label).cast(pl.Int64).alias("a"), pl.col("b").cast(pl.Int64), "gap")
 
 
-def _chunk_pairs(origin: np.ndarray, window: np.ndarray, spacing_phys: tuple[float, ...], max_gap: float, pad: tuple[int, ...],
-                 core: bool) -> pl.DataFrame:
-    """The pairs found in one chunk read with a halo of ``pad`` voxels.
+def _chunk_pairs(read: Read, window: np.ndarray, spacing_phys: tuple[float, ...], max_gap: float) -> pl.DataFrame:
+    """The pairs found in one chunk read with a halo of the contact distance.
 
-    Each label of the chunk's core is measured from its voxels there, in its own box widened by ``pad``, to the larger labels
-    anywhere in the read. Another chunk measures the voxels of the label that lie in it. Where the read is not the chunk with its
-    halo (``core`` is False), every voxel of it counts as the chunk's own.
+    Each label of the chunk's core is measured from its voxels there, in its own box widened by the halo, to the larger labels
+    anywhere in the read. Another chunk measures the voxels of the label that lie in it.
     """
-    inside = tuple(slice(p, n - p) for p, n in zip(pad, window.shape, strict=True)) if core else tuple(slice(None) for _ in pad)
+    pad = read.halo
     mine = np.zeros_like(window)
-    mine[inside] = window[inside]
+    mine[read.core] = window[read.core]
     labels, dense = np.unique(mine, return_inverse=True)
     if len(labels) < 2:
         return pl.DataFrame(schema=_PAIRS)
@@ -123,19 +120,13 @@ def _closest(frames: list[pl.DataFrame]) -> pl.DataFrame:
     return pl.concat(frames).group_by("a", "b").agg(pl.col("gap").min()) if frames else pl.DataFrame(schema=_PAIRS)
 
 
-def chunk_gaps(data: da.Array, voxel_size: VoxelSize, max_gap: float) -> Delayed:
-    """Every pair of instances within ``max_gap`` of each other, as a frame of ``a``, ``b`` and ``gap``, from one read of each chunk.
+PAIRS = Aggregation(_chunk_pairs, lambda frames: _closest(frames))
 
-    A chunk is read with a halo of the contact distance, so two voxels that close are in one chunk's read whatever the borders.
-    The reports of the chunks are merged at the closer gap of each pair.
-    """
-    pad = voxel_size.voxels_within(max_gap)
-    halo = tuple(min(p, n) for p, n in zip(pad, data.shape, strict=True))    # a halo longer than the volume holds nothing past its edge
-    padded = overlap(data, depth=halo, boundary=0)
-    # A halo longer than a chunk makes dask rechunk, and then a read is no longer a chunk with its halo.
-    core = all(min(sizes) >= h for sizes, h in zip(data.chunks, halo, strict=True))
-    spacing = tuple(voxel_size.size)
-    return tree_merged([report for _, report in over_chunks(_chunk_pairs, [padded], spacing, max_gap, halo, core)], lambda frames: _closest(frames))
+
+def chunk_gaps(data: da.Array, voxel_size: VoxelSize, max_gap: float) -> Delayed:
+    """Every pair of instances within ``max_gap`` of each other, as a frame of ``a``, ``b`` and ``gap``. A chunk is read with a halo of
+    the contact distance, so two voxels that close are in one chunk's read whatever the borders; the pairs are merged at the closer gap."""
+    return aggregate(PAIRS, data, tuple(voxel_size.size), max_gap, halo=voxel_size.voxels_within(max_gap))
 
 
 def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:

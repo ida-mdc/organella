@@ -15,12 +15,11 @@ import dask.array as da
 import numpy as np
 import polars as pl
 import SimpleITK as sitk
-from dask.array.overlap import overlap
 from dask.delayed import Delayed
 from scipy import ndimage
 
 import organella.core.columns as columns
-from organella.arrays.chunks import combined, over_chunks, tree_merged
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.core import Kind, RowType, Sample
 from organella.core.contracts import Result
 from organella.core.rows import instance_columns, stacked
@@ -94,7 +93,7 @@ def _weights(spacing_phys: tuple[float, ...]) -> np.ndarray:
     return weights
 
 
-def _chunk_report(origin: np.ndarray, window: np.ndarray, spacing_phys: tuple[float, ...], last: tuple[bool, ...], mask: bool):
+def _chunk_report(read: Read, window: np.ndarray, spacing_phys: tuple[float, ...], mask: bool):
     """For each label of a chunk read with one voxel of halo on every side: its boundary and its inside voxel count, over the 2x2(x2)
     windows anchored in this chunk, the anchors running from one voxel before the chunk to its last voxel (the last chunk of an
     axis also keeps the anchor on its last voxel, whose window reads the background past the volume). Every window of the volume is
@@ -102,7 +101,7 @@ def _chunk_report(origin: np.ndarray, window: np.ndarray, spacing_phys: tuple[fl
     if mask:
         window = (window > 0).astype(np.uint8)
     weights = _weights(spacing_phys)
-    limit = tuple(n - 1 if end else n - 2 for n, end in zip(window.shape, last, strict=True))     # window anchors 0..limit-1 are ours
+    limit = tuple(n - 1 if end else n - 2 for n, end in zip(window.shape, read.last, strict=True))     # window anchors 0..limit-1 are ours
     labels, dense = np.unique(window, return_inverse=True)
     boxes = ndimage.find_objects(dense.reshape(window.shape).astype(np.intp) + 1)     # find_objects skips 0, the first of ``labels``
     found, boundary, inside = [], [], []
@@ -127,7 +126,7 @@ def _merge_reports(reports: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
             np.bincount(at, weights=np.concatenate([r[2] for r in reports]), minlength=len(unique)).astype(np.int64))
 
 
-def _frame(report: tuple[np.ndarray, np.ndarray, np.ndarray], spacing_phys: tuple[float, ...]) -> pl.DataFrame:
+def _frame(report: tuple[np.ndarray, np.ndarray, np.ndarray], spacing_phys: tuple[float, ...], mask: bool = False) -> pl.DataFrame:
     labels, boundary, inside = report
     size = inside * float(np.prod(spacing_phys))
     ndim = len(spacing_phys)
@@ -138,12 +137,11 @@ def _frame(report: tuple[np.ndarray, np.ndarray, np.ndarray], spacing_phys: tupl
                         schema={"label": pl.Int64, "boundary": pl.Float64, "roundness": pl.Float64})
 
 
+# One voxel of halo: a window of 2 x 2 voxels is anchored in the chunk and reads the voxel before and after it.
+BOUNDARY = Aggregation(_chunk_report, _merge_reports, _frame)
+
+
 def chunk_boundaries(data: da.Array, spacing_phys: tuple[float, ...], mask: bool = False) -> Delayed:
     """The boundary and roundness of every label of ``data`` (of its foreground as the label 1 when ``mask``), as a frame of
-    ``label``, ``boundary`` and ``roundness``, from one read of each chunk with one voxel of halo. The estimate is a sum over
-    windows, so the chunks' sums add up to the estimate of the whole volume at full resolution."""
-    padded = overlap(data, depth=dict.fromkeys(range(data.ndim), 1), boundary=0)
-    ends = [np.cumsum((0, *(c + 2 for c in sizes)))[-2] for sizes in data.chunks]     # where the last chunk of each axis starts, padded
-    reports = over_chunks(lambda origin, window, *fixed: _chunk_report(origin, window, spacing_phys, tuple(bool(o == e) for o, e in zip(origin, ends, strict=True)), mask),
-                          [padded])
-    return combined(lambda report: _frame(report, tuple(spacing_phys)), tree_merged([r for _, r in reports], _merge_reports))
+    ``label``, ``boundary`` and ``roundness``."""
+    return aggregate(BOUNDARY, data, tuple(spacing_phys), mask, halo=1)

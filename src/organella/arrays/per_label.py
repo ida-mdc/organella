@@ -9,6 +9,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
+from organella.arrays.aggregation import Aggregation, Read, aggregate
 from organella.arrays.chunks import combined, merged_chunk_reports
 
 
@@ -22,8 +23,9 @@ def _pairs(ndim: int) -> list[tuple[int, int]]:
     return [(i, j) for i in range(ndim) for j in range(i, ndim)]
 
 
-def _count_and_sums(origin: np.ndarray, chunk: np.ndarray) -> pl.DataFrame:
+def _count_and_sums(read: Read, chunk: np.ndarray) -> pl.DataFrame:
     """Per instance in this chunk: voxel count, sums of each coordinate, sums of each coordinate product."""
+    origin = read.origin
     where = np.nonzero(chunk)
     present, inverse = np.unique(chunk[where], return_inverse=True)
     coords = [c.astype(np.float64) + o for c, o in zip(where, origin, strict=True)]
@@ -61,10 +63,13 @@ def _counted(total: pl.DataFrame) -> pl.DataFrame:
     })
 
 
+COUNTS_AND_SUMS = Aggregation(_count_and_sums, summed, lambda total: _counted(total))
+
+
 def counts_and_centroids(labels: da.Array) -> Delayed:
     """A frame of ``id``, ``count``, the centroid ``c0``, ``c1``..., the covariance ``v00``, ``v01``... of each
     instance's voxel coordinates, and its bounding box ``lo0``..``hi0``.. (inclusive), ids ascending."""
-    return combined(_counted, merged_chunk_reports(labels, _count_and_sums, summed))
+    return aggregate(COUNTS_AND_SUMS, labels)
 
 
 def minimum_in_chunk(chunk: np.ndarray, field: np.ndarray) -> pl.DataFrame:
