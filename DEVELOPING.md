@@ -98,8 +98,8 @@ What each column means for a reader is in `report/column_descriptions.py`; `docs
 ## Adding a metric
 
 1. Write `plugins/metrics/<name>.py`: a class with `NAME`, `NEEDS`, `PROVIDES`, `ROWS` and `measure`, at the top of the file, and how
-   it is computed below it. `elongation.py` is the smallest; `polarity.py` reads each instance's own box with `over_instances`
-   (`arrays/windows.py`), a `dask.delayed` function per instance.
+   it is computed below it. `elongation.py` is the smallest; `polarity.py` is a chunk report, a merge and a finish on
+   `arrays/aggregation.py`: each chunk is read once with its halo and gives small per-label results that are added.
    Instance columns are a frame from `instance_columns(structure, labels, ...)` (`core/rows.py`); entity columns carry `entity_name`.
 2. Add the class to `BUILT_IN` in `plugins/metrics/__init__.py`, after the metrics whose products it needs. The report's columns
    follow that order.
@@ -125,7 +125,7 @@ Then `organella process cells/ -o report.parquet --object-mask cell` and `organe
 
 | Folder, file | What it pins down |
 | --- | --- |
-| `arrays/` | The chunked primitives (`test_per_label.py`, `test_transform.py`) against the in-memory answer, across chunk borders |
+| `arrays/` | The chunked primitives (`test_aggregation.py`, `test_transform.py`) against the in-memory answer, across chunk borders |
 | `plugins/metrics/` | Every metric on small arrays with a known answer, against scipy where one exists (`test_metrics.py`), and the computations of some on their own (`test_contacts.py`, `test_surface.py`, `test_skeletons.py`, `test_polarity.py`) |
 | `plugins/sources/` | Reading input: TIFF, NIfTI, label maps, N5 and Zarr |
 | `plugins/test_registry.py` | The metrics and kinds of source a run knows, one a package registers, and a metric placed before what it needs |
