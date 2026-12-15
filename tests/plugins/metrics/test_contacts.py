@@ -4,7 +4,7 @@ import numpy as np
 from scipy import ndimage
 
 from organella.core import VoxelSize
-from organella.plugins.metrics.contacts import _gaps_to_larger, chunk_gaps, merged
+from organella.plugins.metrics.contacts import _boundaries, _gaps_to_larger, chunk_gaps, merged
 
 
 def brute_force(labels, spacing, max_gap):
@@ -41,7 +41,7 @@ def _checked_against_a_transform_per_instance(chunks):
 
 def test_gaps_equal_transform_across_chunks():
     """Chunks of 9 and of 7 voxels, far smaller than the instances, so every pair is found across a chunk border or two."""
-    for chunks in (9, 7, (30, 40, 40)):
+    for chunks in (9, 7, (30, 40, 40), (30, 13, 40), (4, 40, 40)):
         _checked_against_a_transform_per_instance(chunks)
 
 
@@ -53,6 +53,6 @@ def test_gap_at_the_limit_is_a_contact():
     for voxel, steps, limit in ((0.1, 3, 0.3), (0.04, 7, 0.28), (0.01, 3, 0.03)):
         window = np.zeros((3, 3, 20), np.uint8)
         window[:, :, 2], window[:, :, 2 + steps] = 1, 2
-        pairs = _gaps_to_larger(window, 1, (voxel,) * 3, limit)
+        pairs = _gaps_to_larger(window, _boundaries(window), window == 1, 1, (voxel,) * 3, limit)
         assert pairs.height == 1, (voxel, steps, limit)
-        assert _gaps_to_larger(window, 1, (voxel,) * 3, limit * 0.98).height == 0     # a limit just under the gap is no contact
+        assert _gaps_to_larger(window, _boundaries(window), window == 1, 1, (voxel,) * 3, limit * 0.98).height == 0     # a limit just under the gap is no contact

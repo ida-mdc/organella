@@ -17,9 +17,9 @@ import polars as pl
 from dask.array.overlap import overlap
 from dask.delayed import Delayed
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from organella.arrays.chunks import over_chunks, tree_merged
-from organella.arrays.distance_field import distance_to_voxels
 from organella.core import RowType, Sample, VoxelSize
 from organella.core.contracts import Result
 from organella.core.settings import Settings
@@ -53,33 +53,68 @@ class Contacts:
 _PAIRS = {"a": pl.Int64, "b": pl.Int64, "gap": pl.Float64}
 
 
-def _gaps_to_larger(window: np.ndarray, label: int, spacing_phys: tuple[float, ...], max_gap: float) -> pl.DataFrame:
-    """Gaps from instance ``label`` to every instance with a larger label in a window that reaches ``max_gap`` past it.
+def _boundaries(window: np.ndarray) -> np.ndarray:
+    """The voxels with a face neighbour of another label, and every voxel on a face of the window (what lies past it is not known).
+
+    The nearest voxels of two instances are always on these: from a voxel with all six neighbours in its instance, a step along the
+    axis where the other voxel is farthest off is a step closer.
+    """
+    edge = np.zeros(window.shape, dtype=bool)
+    for axis in range(window.ndim):
+        low = tuple(slice(None, -1) if i == axis else slice(None) for i in range(window.ndim))
+        high = tuple(slice(1, None) if i == axis else slice(None) for i in range(window.ndim))
+        differ = window[low] != window[high]
+        edge[low] |= differ
+        edge[high] |= differ
+        for face in (0, -1):
+            edge[tuple(face if i == axis else slice(None) for i in range(window.ndim))] = True
+    return edge
+
+
+def _gaps_to_larger(window: np.ndarray, edge: np.ndarray, own: np.ndarray, label: int, spacing_phys: tuple[float, ...],
+                    max_gap: float) -> pl.DataFrame:
+    """Gaps from the voxels ``own`` of instance ``label`` to every instance with a larger label in ``window``, whose ``edge`` is given.
 
     A pair is measured from its smaller label only: the gap is the same from either side.
     """
-    others = window > label
-    if not others.any():
+    nearby = edge & (window > label)
+    mine = np.argwhere(edge & own)
+    if not nearby.any() or not len(mine):
         return pl.DataFrame(schema=_PAIRS)
-    to_this_one = distance_to_voxels(window == label, spacing_phys)
-    nearest = pl.DataFrame({"b": window[others], "gap": to_this_one[others].astype(np.float64)}).group_by("b").min()
+    spacing = np.array(spacing_phys)
     # The limit is rounded to float32 like the distances (three 0.1 µm voxels give 0.30000001).
-    return nearest.filter(pl.col("gap") <= float(np.float32(max_gap)) * (1 + 1e-6)).select(
+    limit = float(np.float32(max_gap)) * (1 + 1e-6)
+    others = np.argwhere(nearby)
+    gap, _ = cKDTree(mine * spacing).query(others * spacing, distance_upper_bound=limit * (1 + 1e-9))
+    close = gap <= limit
+    if not close.any():
+        return pl.DataFrame(schema=_PAIRS)
+    return pl.DataFrame({"b": window[tuple(others[close].T)], "gap": gap[close]}).group_by("b").min().select(
         pl.lit(label).cast(pl.Int64).alias("a"), pl.col("b").cast(pl.Int64), "gap")
 
 
-def _chunk_pairs(origin: np.ndarray, window: np.ndarray, spacing_phys: tuple[float, ...], max_gap: float, pad: tuple[int, ...]) -> pl.DataFrame:
-    """The pairs found in one chunk read with a halo of ``pad`` voxels: each label's gaps are measured inside its own box widened by ``pad``."""
-    labels, dense = np.unique(window, return_inverse=True)
-    if len(labels) < 3:     # background and at most one instance
+def _chunk_pairs(origin: np.ndarray, window: np.ndarray, spacing_phys: tuple[float, ...], max_gap: float, pad: tuple[int, ...],
+                 core: bool) -> pl.DataFrame:
+    """The pairs found in one chunk read with a halo of ``pad`` voxels.
+
+    Each label of the chunk's core is measured from its voxels there, in its own box widened by ``pad``, to the larger labels
+    anywhere in the read. Another chunk measures the voxels of the label that lie in it. Where the read is not the chunk with its
+    halo (``core`` is False), every voxel of it counts as the chunk's own.
+    """
+    inside = tuple(slice(p, n - p) for p, n in zip(pad, window.shape, strict=True)) if core else tuple(slice(None) for _ in pad)
+    mine = np.zeros_like(window)
+    mine[inside] = window[inside]
+    labels, dense = np.unique(mine, return_inverse=True)
+    if len(labels) < 2:
         return pl.DataFrame(schema=_PAIRS)
     boxes = ndimage.find_objects(dense.reshape(window.shape).astype(np.intp) + 1)
+    edge = _boundaries(window)
     frames = []
     for label, found in zip(labels, boxes, strict=True):
         if label == 0 or found is None:
             continue
         around = tuple(slice(max(s.start - p, 0), min(s.stop + p, n)) for s, p, n in zip(found, pad, window.shape, strict=True))
-        frames.append(_gaps_to_larger(window[around], int(label), spacing_phys, max_gap))
+        frames.append(_gaps_to_larger(window[around], edge[around], mine[around] == label, int(label), spacing_phys, max_gap))
     return _closest(frames)
 
 
@@ -97,8 +132,10 @@ def chunk_gaps(data: da.Array, voxel_size: VoxelSize, max_gap: float) -> Delayed
     pad = voxel_size.voxels_within(max_gap)
     halo = tuple(min(p, n) for p, n in zip(pad, data.shape, strict=True))    # a halo longer than the volume holds nothing past its edge
     padded = overlap(data, depth=halo, boundary=0)
+    # A halo longer than a chunk makes dask rechunk, and then a read is no longer a chunk with its halo.
+    core = all(min(sizes) >= h for sizes, h in zip(data.chunks, halo, strict=True))
     spacing = tuple(voxel_size.size)
-    return tree_merged([report for _, report in over_chunks(_chunk_pairs, [padded], spacing, max_gap, halo)], lambda frames: _closest(frames))
+    return tree_merged([report for _, report in over_chunks(_chunk_pairs, [padded], spacing, max_gap, halo, core)], lambda frames: _closest(frames))
 
 
 def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:
