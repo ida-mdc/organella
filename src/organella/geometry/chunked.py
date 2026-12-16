@@ -20,7 +20,7 @@ import edt
 import numpy as np
 from dask.array.overlap import overlap
 from dask.delayed import Delayed
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, maximum_filter
 from skimage.measure import marching_cubes
 
 from organella.arrays.aggregation import Aggregation, aggregate
@@ -135,14 +135,15 @@ def _levels_added(reports: list[dict]) -> dict[int, tuple]:
     return out
 
 
-def _levels_found(report: dict[int, tuple], read_spacing: tuple[float, ...], *fixed) -> dict[int, float]:
+def _levels_found(report: dict[int, tuple], read_spacing: tuple[float, ...], *fixed) -> dict[int, tuple[float, float]]:
     """For each label the level above which the field's volume (each of its samples an eighth of a voxel) is the label's voxels: smoothing pulls a
-    surface inwards, a thin object loses most of its volume at level 0. The surface at this level encloses about the object's own volume."""
+    surface inwards, a thin object loses most of its volume at level 0. The surface at this level encloses about the object's own volume. With it,
+    the highest value of the field: how far the object's ridge stands above that level."""
     width = min(read_spacing) / LEVEL_BINS_PER_VOXEL
     out = {}
     for label, (bins, counts, voxels) in report.items():
         reached = min(int(np.searchsorted(np.cumsum(counts[::-1]), voxels * 2 ** len(read_spacing))), len(bins) - 1)
-        out[label] = float(bins[::-1][reached]) * width if voxels else 0.0
+        out[label] = (float(bins[::-1][reached]) * width if voxels else 0.0, float(bins[-1] + 1) * width)
     return out
 
 
@@ -150,27 +151,33 @@ LEVELS = Aggregation(_level_report, _levels_added, _levels_found)
 
 
 def mesh_chunk(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, float], halo: int, edge: int, levels: int,
-               isos: dict[int, float]) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
+               isos: dict[int, tuple[float, float]]) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
     """The surfaces of the labels of ``sigmas`` in the core of ``window`` at each of ``levels`` levels: ``(label, level, vertices, faces)``, the
-    vertices in voxels from the core's first, array order (z, y, x). A label is meshed at its own level ``isos`` of its field, the same in
-    every chunk, so the pieces join. Level *l* takes every 2^l-th sample, and the cells whose lower corner is in the core."""
+    vertices in voxels from the core's first, array order (z, y, x). A label is meshed at its own level ``isos`` of its field (and the height of its
+    ridge), the same in every chunk, so the pieces join. Level *l* takes every 2^l-th sample, and the cells whose lower corner is in the core. A sample is the largest
+    value within half a step of it (as far as the halo reaches, the same on both sides of a border), so a thin object stays one piece; that lifts
+    the surface out by the reach, which the level is raised by, but never above halfway up the label's ridge, or a thin object would be cut again."""
     out = []
     for label, low, binary, values in _label_fields(window, spacing, sigmas, halo, edge):
+        iso, peak = isos.get(label, (0.0, 0.0))
         for level in range(levels):
             stride = 2 ** level
             found = [_samples(int(a) - halo, n, edge, stride) for a, n in zip(low, values.shape, strict=True)]
             cut = [c for c in found if c is not None]
             if len(cut) < len(found):
                 continue
+            reach = min(stride // 2, halo)
+            sampled = maximum_filter(values, size=2 * reach + 1, mode="nearest") if reach else values
+            raised = iso + min(reach * min(spacing), max(peak - iso, 0.0) / 2)
             try:
-                vertices, faces, _, _ = marching_cubes(values[tuple(cut)], level=isos.get(label, 0.0), step_size=stride)
+                vertices, faces, _, _ = marching_cubes(sampled[tuple(cut)], level=raised, step_size=stride)
             except (ValueError, RuntimeError):      # no sample of the field is on either side of the level here
                 continue
             out.append((label, level, vertices + np.array([c.start for c in cut]) + (low - halo), faces))
     return out
 
 
-def _pieces_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, ...], sigmas: dict[int, float], isos: dict[int, float],
+def _pieces_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, ...], sigmas: dict[int, float], isos: dict[int, tuple[float, float]],
                position: dict[int, int], halo: int, edge: int, levels: int, shift: tuple[float, ...]) -> dict[tuple, tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """What one chunk gives each tile: for each ``(level, cell)`` its vertices (µm, x, y, z), faces and vertex ids, all labels together.
     ``shift`` is the volume's voxel (z, y, x) that is the padded array's first."""

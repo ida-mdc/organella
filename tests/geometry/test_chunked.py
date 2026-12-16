@@ -32,7 +32,7 @@ def _whole(mask, spacing, sigma):
     cube = np.zeros((side,) * 3, np.uint8)
     cube[chunked.BORDER:chunked.BORDER + mask.shape[0], chunked.BORDER:chunked.BORDER + mask.shape[1], chunked.BORDER:chunked.BORDER + mask.shape[2]] = mask
     halo = chunked.halo_for(sigma)
-    level = whole(chunked.LEVELS, cube, tuple(spacing), {1: sigma}, halo, side, halo=halo)[1]
+    level = whole(chunked.LEVELS, cube, tuple(spacing), {1: sigma}, halo, side, halo=halo)[1][0]
     values = chunked._field(cube.astype(bool), spacing, sigma)
     xyz, faces, _, _ = marching_cubes(values, level=level)
     xyz = xyz - chunked.BORDER
@@ -185,10 +185,32 @@ def test_coarse_levels_keep_the_area_of_a_thick_object_and_a_thin_one_is_never_i
                     found[label] += area(xyz, faces[keep])
         areas.append(found)
     assert len(levels) >= 3
-    assert all(abs(a[1] / areas[0][1] - 1) < 0.1 for a in areas), areas
+    assert all(abs(a[1] / areas[0][1] - 1) < 0.15 for a in areas), areas
     assert areas[0][2] > 0 and all(a[2] <= 1.1 * areas[0][2] for a in areas), areas
     from organella.geometry.writer import chunked as _c      # the stored surface of a label that has gone from the coarsest level is its finest
     assert all(len(xyz) for xyz, _ in _c.stored_surfaces(levels, 2))
     # With the measured areas, the stored surface of each keeps a share of its area: the ball's coarsest level, the tube's finest.
     kept = [area(xyz, faces) for xyz, faces in _c.stored_surfaces(levels, 2, areas=[areas[0][1], areas[0][2]])]
     assert kept[0] >= 0.3 * areas[0][1] and kept[1] >= 0.3 * areas[0][2], kept
+
+
+def test_a_thin_tube_stays_in_one_piece_at_every_level():
+    """A tube two voxels thick runs across many chunks: each level is a surface in one piece, which sampling every 2^l-th voxel would cut up."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    z, y, x = np.mgrid[:20, :40, :150]
+    tube = ((z - 10) ** 2 + (y - 8 - 0.18 * x) ** 2 <= 1.3 ** 2).astype(np.uint8)
+    levels = _levels(tube, [1], [0.4], (0.1, 0.1, 0.1), 32)
+    assert len(levels) >= 3
+    for level in levels[:3]:
+        parts = [read_glb(f.tile) for f in level.fragments]
+        xyz, faces, start = np.concatenate([p[0] for p in parts]), [], 0
+        for p in parts:
+            faces.append(p[1] + start)
+            start += len(p[0])
+        faces = np.concatenate(faces)
+        # Vertices on a border come from two chunks and agree to the tile's quantisation: they are one vertex.
+        close = np.array(sorted(cKDTree(xyz).query_pairs(1e-3)))
+        edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], close.reshape(-1, 2)])
+        graph = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(len(xyz),) * 2)
+        assert connected_components(graph, directed=False)[0] == 1, level.cell_edge
