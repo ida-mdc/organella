@@ -54,7 +54,7 @@ class Settings:
 
     # What is measured.
     unit: str = "um"  # what every length in the report is in; areas are its square, volumes its cube. Not converted: it names what the voxel size was given in
-    reach: float | None = None  # how far a distance to another structure is looked for; None looks everywhere, with the object as one block
+    reach: float | None = None  # how far a distance to another structure is looked for; None looks everywhere, so the volume is one chunk
     instances: bool = True  # a row per instance, their distances and baselines; off leaves the per-structure rows
     contacts: bool = True
     min_voxels: int = 0  # labels with fewer voxels than this are treated as background; 0 keeps every label

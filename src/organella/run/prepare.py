@@ -1,6 +1,7 @@
 """What every sample goes through before it is measured."""
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 
 import dask
@@ -12,16 +13,23 @@ from organella.core.settings import Settings
 from organella.core import Kind, Sample
 
 
+# What transforming one whole object costs per voxel: the target, the signed map, the float32 field and the copies made of it.
+WHOLE_OBJECT_BYTES_PER_VOXEL = 20
+
+
 def prepared(sample: Sample, settings: Settings) -> Sample:
-    sample = _on_one_chunk_grid(sample, settings.chunk_edge)
+    if settings.reach is None:
+        _require_whole_object_fits(sample)
+    # Without a reach a distance is looked for everywhere, so the volume is one chunk (``Distances`` says when that does not fit).
+    sample = _on_one_chunk_grid(sample, settings.chunk_edge if settings.reach is not None else None)
     sample = _clipped_to_region(sample) if settings.clip_to_object_mask else sample
     return _without_specks(sample, settings.min_voxels, settings.min_volume)
 
 
-def _on_one_chunk_grid(sample: Sample, edge: int) -> Sample:
-    """Lazy arrays only combine when their chunks line up."""
+def _on_one_chunk_grid(sample: Sample, edge: int | None) -> Sample:
+    """Lazy arrays only combine when their chunks line up. No edge is one chunk."""
     return replace(sample, structures={
-        name: replace(s, data=s.data.rechunk(edge)) for name, s in sample.structures.items()
+        name: replace(s, data=s.data.rechunk(edge if edge is not None else s.data.shape)) for name, s in sample.structures.items()
     })
 
 
@@ -55,3 +63,21 @@ def _without_specks(sample: Sample, minimum: int, minimum_volume: float = 0.0) -
 
 def _zeroed(chunk: np.ndarray, ids: np.ndarray) -> np.ndarray:
     return np.where(np.isin(chunk, ids), 0, chunk).astype(chunk.dtype)
+
+
+def _require_whole_object_fits(sample: Sample) -> None:
+    """Without a reach the object is one chunk, and a distance is transformed over all of it: a field, the target, and the transform's working copies."""
+    need = int(np.prod(sample.shape)) * WHOLE_OBJECT_BYTES_PER_VOXEL
+    have = _physical_memory()
+    if have and need > have * 0.6:
+        raise ValueError(
+            f"{sample.id}: the whole object ({need / 2**30:.0f} GB to transform at once) does not fit this machine's memory "
+            f"({have / 2**30:.0f} GB): give --reach, the farthest distance you need, to read it in blocks"
+        )
+
+
+def _physical_memory() -> int | None:
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        return None   # Windows has no sysconf: no check

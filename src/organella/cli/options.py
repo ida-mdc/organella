@@ -106,7 +106,7 @@ distance_options = _group(
 
 measure_options = _group(
     click.option("--chunk-edge", default=Settings.chunk_edge, show_default=True,
-                 help="Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread."),
+                 help="Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Without a reach the whole volume is one block and this is not used."),
     click.option("--min-voxels", type=click.IntRange(min=0), default=Settings.min_voxels, show_default=True,
                  help="Treat labels with fewer voxels than this as background: they get no row and count for nothing, not even as a "
                       "target of distances. Removes the specks a segmentation leaves, whose size and shape values mean little. 0 keeps every label."),

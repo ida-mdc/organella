@@ -1,11 +1,9 @@
-import dask
 import dask.array as da
 import numpy as np
 import pytest
 
-from organella.arrays.aggregation import aggregate
 from organella.core.settings import Settings
-from organella.plugins.metrics.skeletons import SKELETONS, SkeletonParams, _traced_instances, prune_spurs
+from organella.plugins.metrics.skeletons import SkeletonParams, _traced_instances, prune_spurs, traced_labels
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -29,7 +27,7 @@ def traced(mask, params=SkeletonParams(), voxel=VOXEL, dtype=np.uint16, label=1)
 
 def traced_by_chunks(mask, edge, halo, params=SkeletonParams()):
     """The same, read in chunks of ``edge`` voxels with a halo of ``halo``."""
-    return dask.compute(aggregate(SKELETONS, da.from_array(mask.astype(np.uint16), chunks=edge), VOXEL, params, False, halo=halo))[0][1]
+    return traced_labels(da.from_array(mask.astype(np.uint16), chunks=edge), VOXEL, params, False, halo)[1]
 
 
 def test_straight_tube_is_one_branch():

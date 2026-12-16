@@ -53,7 +53,7 @@ def _traced_instances(data: da.Array, labels: np.ndarray, edge: tuple[float, ...
     else:
         data = data.rechunk(data.shape)         # a plane is thinned whole: a thinning cut at a face would not join
     halo = min(SKELETON_HALO, *data.shape) if data.ndim == 3 else 0
-    done = dask.compute(aggregate(SKELETONS, data, edge, settings.skeleton_params, settings.keep_skeletons, halo=halo))[0]
+    done = traced_labels(data, edge, settings.skeleton_params, settings.keep_skeletons, halo)
     return [done.get(int(label), Traced(*graph_metrics(None), np.zeros((0, len(edge))))) for label in labels]
 
 
@@ -335,4 +335,16 @@ def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], 
     return out
 
 
-SKELETONS = Aggregation(_fragments, _gathered, _traced)
+GATHERED = Aggregation(_fragments, _gathered, lambda gathered, *fixed: gathered)
+# The labels are finished in this many tasks at most, so that no one process joins and prunes every instance's skeleton.
+FINISH_TASKS = 256
+
+
+def traced_labels(data: da.Array, edge: tuple[float, ...], params: SkeletonParams, keep: bool, halo: int) -> dict[int, Traced]:
+    """The skeleton of every label of ``data``: the chunks' fragments gathered by label, then the labels dealt out to tasks that join and
+    measure them."""
+    gathered = dask.compute(aggregate(GATHERED, data, edge, params, keep, halo=halo))[0]
+    labels = list(gathered)
+    parts = [dask.delayed(_traced)({label: gathered[label] for label in labels[task::FINISH_TASKS]}, edge, params, keep)
+             for task in range(min(FINISH_TASKS, len(labels)))]
+    return {label: found for part in dask.compute(*parts) for label, found in part.items()}

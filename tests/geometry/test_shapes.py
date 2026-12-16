@@ -1,11 +1,9 @@
-import dask
 import dask.array as da
 import numpy as np
 
-from organella.arrays.aggregation import aggregate
 from organella.core.settings import SkeletonParams
 from organella.geometry import shapes
-from organella.plugins.metrics.skeletons import SKELETONS
+from organella.plugins.metrics.skeletons import traced_labels
 
 SPACING = (0.1, 0.1, 0.1)
 
@@ -27,7 +25,7 @@ def ball(shape, centre, radius):
 
 def line_of(labels):
     """The smoothed centre line of label 1, from its skeleton."""
-    traced = dask.compute(aggregate(SKELETONS, da.from_array(labels, chunks=labels.shape), SPACING, SkeletonParams(), True, halo=0))[0][1]
+    traced = traced_labels(da.from_array(labels, chunks=labels.shape), SPACING, SkeletonParams(), True, 0)[1]
     return shapes.line_of(traced.vertices, traced.edges, traced.radii)
 
 

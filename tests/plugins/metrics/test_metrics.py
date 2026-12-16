@@ -345,7 +345,7 @@ def test_no_reach_measures_every_distance_exactly():
 
 
 def test_no_reach_is_refused_when_the_object_cannot_fit(monkeypatch):
-    from organella.plugins.metrics import distances as module
+    from organella.run import prepare as module
     monkeypatch.setattr(module, "_physical_memory", lambda: 1000)
     s = blobs_in_a_cell()
     with pytest.raises(ValueError, match="give --reach"):

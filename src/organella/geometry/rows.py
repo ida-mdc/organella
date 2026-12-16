@@ -17,7 +17,6 @@ from organella.geometry import chunked, outlines, shapes
 from organella.geometry.levels import MASK_STORED_VERTICES, Level
 from organella.geometry.payloads import skeleton_payload
 from organella.geometry.surfaces import choose_surface, instance_sigma
-from organella.arrays.windows import box
 
 CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
            "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
@@ -113,9 +112,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
         found = measured[r]
         sigma = instance_sigma(settings.mesh_smooth_sigma, found.get("sphericity", float("nan")), float(stats["count"][r]) / float(np.prod(high - low + 1)))
         sigmas.append(min(float(np.mean(sigma)), _kernel_limit(traced[r] if traced is not None else None, float(stats["count"][r]), voxel)))
-    low = np.min([_bounds(stats, r, ndim)[0] for r in meshed], axis=0)
-    high = np.max([_bounds(stats, r, ndim)[1] for r in meshed], axis=0)
-    levels, tiles = chunked.lazy_levels(box(structure.data, low, high), [int(stats["id"][r]) for r in meshed], sigmas, low, tuple(voxel))
+    levels, tiles = chunked.lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], sigmas, (0,) * ndim, tuple(voxel))
     return rows, [ChunkedJob([rows[r] for r in meshed], levels, tiles, areas=[rows[r].get("surface_area") for r in meshed])]
 
 
@@ -147,7 +144,7 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
         row["outline"] = outlines.outlines_of((structure.foreground > 0).astype(np.uint8), [1], voxel).get(1, b"")
         return [row], []
     sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
-    levels, tiles = chunked.lazy_levels(box(structure.foreground, low, high).astype(np.uint8), [1], [float(np.mean(sigma))], low, voxel)
+    levels, tiles = chunked.lazy_levels(structure.foreground.astype(np.uint8), [1], [float(np.mean(sigma))], (0,) * ndim, voxel)
     return [row], [ChunkedJob([row], levels, tiles, stored_limit=MASK_STORED_VERTICES)]
 
 

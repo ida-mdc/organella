@@ -48,7 +48,7 @@ Zarr and N5 stores are read a chunk at a time, so memory follows the chunk and n
 
 |  |  |
 | --- | --- |
-| `--chunk-edge N` | Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Default 128. |
+| `--chunk-edge N` | Edge length, in voxels, of the blocks a Zarr or N5 volume is processed in. Must exceed the reach in voxels; larger blocks use more memory per thread. Without a reach the whole volume is one block and this is not used. Default 128. |
 | `--reach D` | How far to look for the nearest instance of another structure, in the report's unit. An instance farther away is recorded as exactly this far, and a Zarr or N5 volume is read in blocks that overlap by this much. Without it distances are exact however far they are and the whole object is one block, which needs memory for the whole volume. |
 | `--contact-max T` | Required when an object has labelled structures, unless `--no-contacts`. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. Gaps up to it are recorded, and the report page groups instances by any gap below it. |
 | `--cache-gb G` | Memory kept for chunks of a Zarr or N5 store already read, in GB. More means fewer repeated reads. Default 2. |

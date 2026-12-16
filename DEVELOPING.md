@@ -44,7 +44,7 @@ src/organella/
   progress.py   the lines in the log that say where a long run is
   arrays/       operations on lazy arrays that know nothing of the report
                   aggregation                 the one shape of a metric over chunks (chunk, merge, finish) and the runner that reads each chunk with its halo
-                  chunks, windows             walking the chunks of an array and merging what each reports; the box around one instance
+                  chunks, aggregation        walking the chunks of an array and merging what each reports; the box around one instance
                   distance_field              the distance to a target, exact or up to a reach
   plugins/      what a run is made of that can be added to
     registry.py                              lists the built-in metrics and sources, and finds those other packages register

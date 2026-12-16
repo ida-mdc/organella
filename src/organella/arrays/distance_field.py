@@ -22,27 +22,24 @@ def longest_distance(shape: Sequence[int], voxel_size: VoxelSize) -> float:
 def distance_to(target: da.Array, voxel_size: VoxelSize, reach: float | None) -> da.Array:
     """µm from every voxel to the nearest ``target`` voxel, in float32.
 
-    With a reach, each chunk is read with a halo of the reach and anything farther reads as the cap. Without one the volume is
-    transformed as a single block and every distance is exact; where there is no target at all every voxel reads as the diagonal.
+    With a reach, each chunk is read with a halo of the reach and anything farther reads as the cap. Without one the volume must be a
+    single chunk, where every distance is exact, and a voxel with no target in the volume reads as its diagonal.
     """
     if reach is None:
-        diagonal = np.float32(longest_distance(target.shape, voxel_size))
-
-        def whole(volume: np.ndarray) -> np.ndarray:
-            if not volume.any():
-                return np.full(volume.shape, diagonal, dtype=np.float32)
-            return distance_to_voxels(volume, voxel_size.size)
-
-        return target.rechunk(-1).map_blocks(whole, dtype=np.float32).rechunk(target.chunks)
-    cap = reach_cap(reach)
+        if target.numblocks != (1,) * target.ndim:
+            raise ValueError("without a reach the volume is one chunk: every distance is looked for everywhere")
+        cap = np.float32(longest_distance(target.shape, voxel_size))
+        halo: tuple[int, ...] = (0,) * target.ndim
+    else:
+        cap = reach_cap(reach)
+        # A halo longer than the volume holds nothing past its edge, so it is cut to the volume.
+        halo = tuple(min(h, n) for h, n in zip(voxel_size.voxels_within(reach), target.shape, strict=True))
 
     def per_chunk(chunk: np.ndarray) -> np.ndarray:
         if not chunk.any():
             return np.full(chunk.shape, cap, dtype=np.float32)
         return np.minimum(distance_to_voxels(chunk, voxel_size.size), cap)
 
-    # A halo longer than the volume holds nothing past its edge, so it is cut to the volume.
-    halo = tuple(min(h, n) for h, n in zip(voxel_size.voxels_within(reach), target.shape, strict=True))
     field = target.map_overlap(per_chunk, depth=halo, boundary=0, dtype=np.float32)
     return field.rechunk(target.chunks)  # overlap rechunks a trailing chunk shorter than the halo
 

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
@@ -28,8 +27,6 @@ log = logging.getLogger(__name__)
 
 # The baseline is binned this much finer than it is stored, so its median is exact to a small fraction of the reach.
 FINE_PER_STORED_BIN = 32
-# What transforming one whole object costs per voxel: the target, the signed map, the float32 field and the copies made of it.
-WHOLE_OBJECT_BYTES_PER_VOXEL = 20
 
 
 class Distances:
@@ -44,9 +41,7 @@ class Distances:
     ROWS = (RowType.DISTANCE, RowType.BASELINE)
 
     def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
-        if settings.reach is None:
-            _require_whole_object_fits(sample)
-        else:
+        if settings.reach is not None:
             _require_halo_fits(sample, settings)
         tips = _tip_voxels(sample, found["tips"])
         targets = list(sample.structures.values())
@@ -201,24 +196,6 @@ def _require_halo_fits(sample: Sample, settings: Settings) -> None:
             f"reach {settings.reach} µm is {halo} voxels, which does not fit chunks of "
             f"{settings.chunk_edge}: lower --reach or raise --chunk-edge"
         )
-
-
-def _require_whole_object_fits(sample: Sample) -> None:
-    """Without a reach the object is transformed as one block: a field, the target, and the transform's working copies."""
-    need = int(np.prod(sample.shape)) * WHOLE_OBJECT_BYTES_PER_VOXEL
-    have = _physical_memory()
-    if have and need > have * 0.6:
-        raise ValueError(
-            f"{sample.id}: the whole object ({need / 2**30:.0f} GB to transform at once) does not fit this machine's memory "
-            f"({have / 2**30:.0f} GB): give --reach, the farthest distance you need, to read it in blocks"
-        )
-
-
-def _physical_memory() -> int | None:
-    try:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    except (ValueError, OSError, AttributeError):
-        return None   # Windows has no sysconf: no check
 
 
 def _capped(values: np.ndarray, settings: Settings) -> np.ndarray:
