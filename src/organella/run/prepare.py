@@ -33,14 +33,16 @@ def _with_cells(sample: Sample) -> Sample:
     if sample.object_mask is None:
         return replace(sample, cells=Cells(da.ones(like.shape, np.uint8, chunks=like.chunks), (1,), {1: ""}))
     data = sample.structures[sample.object_mask].data
-    found = dask.compute(counts_and_centroids(data if np.issubdtype(data.dtype, np.integer) else data.astype(np.uint32)))[0]
-    if not found.height:
-        raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
-    axes, last = sample.voxel_size.axes, np.array(sample.shape) - 1
-    at_edge = {int(row["id"]): "".join(a for i, a in enumerate(axes) if row[f"lo{i}"] == 0 or row[f"hi{i}"] == last[i])
-               for row in found.iter_rows(named=True)}
     cells = data if np.issubdtype(data.dtype, np.integer) and data.dtype != bool else data.astype(np.uint32)
-    return replace(sample, cells=Cells(cells, tuple(at_edge), at_edge))
+    # The objects are the mask's values; one reaches the volume's edge along an axis where it is on either face across that axis.
+    faces = [da.unique(cells[(slice(None),) * axis + (end,)]) for axis in range(cells.ndim) for end in (0, -1)]
+    ids, *on_faces = dask.compute(da.unique(cells), *faces)
+    ids = tuple(int(i) for i in ids if i)
+    if not ids:
+        raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
+    axes = sample.voxel_size.axes
+    at_edge = {cell: "".join(a for i, a in enumerate(axes) if cell in on_faces[2 * i] or cell in on_faces[2 * i + 1]) for cell in ids}
+    return replace(sample, cells=Cells(cells, ids, at_edge))
 
 
 def _on_one_chunk_grid(sample: Sample, edge: int | None) -> Sample:
