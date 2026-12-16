@@ -1,4 +1,4 @@
-"""Cutting the cells of a store into one object folder each: which arrays, which scales, and the manifest that says how they are told apart."""
+"""Finding the cells of a store and writing them as one object folder: which arrays, which scales, and a cell mask that labels each cell."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,7 +7,7 @@ from typing import Callable, Mapping
 
 import numpy as np
 
-from organella.cells.derive import Cell, cells_at_scale, derive_cell_labels
+from organella.cells.derive import Cell, cells_at_scale, derive_cell_labels, label_map_at_scale
 from organella.cells.folders import box_string, write_cell_folder
 from organella.plugins.sources.readers import open_store_array
 from organella.plugins.sources.store_metadata import voxel_size_from_store
@@ -54,7 +54,7 @@ class CutSpec:
 
 
 def cut_cells(store: str, out_dir: Path, spec: CutSpec, say: Callable[[str], None] = lambda _: None) -> list[Cell]:
-    """Cut the cells of a chunked volume apart, one object folder each (a manifest and a mask).
+    """Find the cells of a chunked volume and write one object folder: a manifest, and a mask with one label per cell.
 
     The three label arrays are downloaded at ``spec.mask_scale``, which has to fit in memory. ``say`` gets one progress line at a time.
     """
@@ -93,11 +93,12 @@ def cut_cells(store: str, out_dir: Path, spec: CutSpec, say: Callable[[str], Non
                "method": "whole volume" if spec.whole_volume else "organella.cells.derive_cell_labels"}
     source = _array_path(spec.source) if spec.source else None
     for cell in found:
-        folder = write_cell_folder(out_dir / f"{spec.prefix}_{cell.number:02d}", cell, store=store, scale=spec.scale, source=source,
-                                   entities=declared, object_name=spec.object_name, derived_from=derived)
-        say(f"{folder.name}: {cell.volume_um3:8.0f} µm³  window {box_string(cell.window)}"
+        say(f"cell {cell.number}: {cell.volume_um3:8.0f} µm³  window {box_string(cell.window)}"
             + (f"  cut off at {cell.touches_edge}" if cell.touches_edge else "  whole"))
-    say(f"{len(found)} cell(s) -> {out_dir}")
+    whole = label_map_at_scale(labels, found, coarse_voxel.size, work_voxel.size, work_shape)
+    folder = write_cell_folder(out_dir / spec.prefix, whole, store=store, scale=spec.scale, source=source, entities=declared,
+                               object_name=spec.object_name, derived_from={**derived, "cells": len(found)})
+    say(f"{len(found)} cell(s), one label each in {folder / spec.object_name}_mask.npz")
     return found
 
 

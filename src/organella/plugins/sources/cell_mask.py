@@ -1,4 +1,4 @@
-"""A cell's mask at the working scale, rebuilt a chunk at a time from the coarse block it was cut from."""
+"""A cell's mask (or a label map of several cells) at the working scale, rebuilt a chunk at a time from the coarse block it was cut from."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,10 +12,8 @@ from organella.core.settings import DEFAULT_CHUNK_EDGE
 class _Upsampled:
     """What dask needs of an array: a shape, a dtype and slicing that returns numpy."""
 
-    dtype = np.dtype(bool)
-
     def __init__(self, coarse: np.ndarray, picks: tuple[np.ndarray, ...]) -> None:
-        self._coarse, self._picks = coarse, picks
+        self._coarse, self._picks, self.dtype = coarse, picks, coarse.dtype
         self.shape, self.ndim = tuple(len(p) for p in picks), len(picks)
 
     def __getitem__(self, index):

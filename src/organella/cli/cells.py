@@ -1,4 +1,4 @@
-"""``organella cells``: cut a store into one object folder per cell."""
+"""``organella cells``: find the cells of a store and write one object folder whose cell mask labels each of them."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,13 +26,13 @@ from organella.cli.group import UserError, main
 @click.option("--min-seed-um3", hidden=True, type=float, default=40.0, show_default=True, help="Blobs smaller than this, in µm³, are not taken as a cell.")
 @click.option("--max-membrane-um", hidden=True, type=click.FloatRange(min=0), default=0.0, show_default=True,
               help="Voxels farther than this from any membrane, in µm, are left out of a cell. Off by default because it cuts into the middle of a cell the volume cuts off.")
-@click.option("--prefix", default="cell", show_default=True, help="The cell folders are named <prefix>_01, <prefix>_02, and so on.")
+@click.option("--prefix", default="cell", show_default=True, help="The name of the object folder written. Its cells are reported as <prefix>_1, <prefix>_2, and so on.")
 @click.option("--wall-voxels", hidden=True, type=click.IntRange(min=0), default=3, show_default=True, help="How much the membrane is thickened before cells are separated, in voxels at --mask-scale, so that gaps in it do not let cells run together.")
 @click.option("--whole-volume", is_flag=True, help="Do not cut cells apart: the whole volume is one object. For a volume whose membrane does not close round its cells, so that any cut would be made up. --membrane and --seed are not needed.")
 @click.option("--drop-edge", hidden=True, is_flag=True, help="Leave out cells that touch the edge of the volume. By default they are kept and marked in their manifest.")
 def cells_command(store, out_dir, source, entities, instances, mask_names, membrane, seed, outside, scale, mask_scale, object_name,
                   min_seed_um3, max_membrane_um, prefix, wall_voxels, whole_volume, drop_edge) -> None:
-    """Cut the cells of a chunked volume apart, one object folder each.
+    """Label every cell of a chunked volume, in one object folder.
 
     STORE is an N5 or Zarr store, local or on S3. The membrane and extracellular space bound each cell,
     a nucleus seeds it, and touching cells are cut by a watershed.

@@ -60,7 +60,7 @@ def test_entities_are_declared_once():
         declared_entities(named, "mito", "mito")
 
 
-def test_cut_cells_write_openable_folders(tmp_path):
+def test_cells_are_written_as_one_openable_folder(tmp_path):
     membrane, nuclei = two_touching_cells()
     root = zarr.open_group(tmp_path / "volume.zarr", mode="w")
     for path, data in (("labels/pm", membrane), ("labels/nuc", nuclei), ("labels/mito", nuclei.astype(np.uint16)), ("em", np.zeros_like(membrane))):
@@ -70,12 +70,14 @@ def test_cut_cells_write_openable_folders(tmp_path):
     spec = CutSpec(entities={"mito": "labels/mito"}, membrane="labels/pm", seed="labels/nuc", scale="s0", source="em",
                    min_seed_um3=0.1, wall_voxels=1, prefix="vol")
     cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec, say.append)
-    assert [c.number for c in cells] == [1, 2] and sorted(p.name for p in (tmp_path / "cells").iterdir()) == ["vol_01", "vol_02"]
-    manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
-    assert manifest["object_mask"] == "cell" and manifest["derived"]["touches_volume_edge"] == "z" and manifest["scale"] == "s0"
-    sample = [ref.open() for ref in open_source(tmp_path / "cells").samples()][0]
-    assert sorted(sample.structures) == ["cell", "mito"] and sample.object_mask == "cell"
-    assert sample.shape == tuple(s.stop - s.start for s in cells[0].window)
+    assert [c.number for c in cells] == [1, 2] and [p.name for p in (tmp_path / "cells").iterdir()] == ["vol"]
+    manifest = json.loads((tmp_path / "cells" / "vol" / "source.json").read_text())
+    assert manifest["object_mask"] == "cell" and manifest["derived"]["cells"] == 2 and manifest["scale"] == "s0"
+    (sample,) = [ref.open() for ref in open_source(tmp_path / "cells").samples()]
+    assert sorted(sample.structures) == ["cell", "mito"] and sample.object_mask == "cell" and sample.shape == membrane.shape
+    mask = sample.structures["cell"].data.compute()
+    for cell in cells:
+        assert np.array_equal(mask[cell.window] == cell.number, cell.coarse)
     assert any("2 cell(s)" in line for line in say)
 
 
@@ -98,7 +100,7 @@ def test_cut_cells_without_a_source_array(tmp_path):
     spec = CutSpec(entities={"mito": "labels/mito"}, membrane="labels/pm", seed="labels/nuc", scale="s0", min_seed_um3=0.1,
                    wall_voxels=1, prefix="vol")
     cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec)
-    manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
+    manifest = json.loads((tmp_path / "cells" / "vol" / "source.json").read_text())
     assert [c.number for c in cells] == [1, 2] and "source" not in manifest
 
 
@@ -121,9 +123,9 @@ def test_the_whole_volume_can_be_one_object(tmp_path):
         array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [100.0] * 3, "units": ["nm"] * 3}
     spec = CutSpec(entities={"mito": "labels/mito"}, scale="s0", prefix="vol", whole_volume=True)      # no membrane, no seed
     cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells", spec)
-    assert [c.number for c in cells] == [1] and (tmp_path / "cells" / "vol_01").is_dir()
-    manifest = json.loads((tmp_path / "cells" / "vol_01" / "source.json").read_text())
-    assert manifest["derived"]["method"] == "whole volume" and manifest["derived"]["touches_volume_edge"] is None
+    assert [c.number for c in cells] == [1] and (tmp_path / "cells" / "vol").is_dir()
+    manifest = json.loads((tmp_path / "cells" / "vol" / "source.json").read_text())
+    assert manifest["derived"]["method"] == "whole volume"
     assert cells[0].coarse.all() and cells[0].coarse.shape == membrane.shape
     with pytest.raises(ValueError, match="membrane array and a seed array"):
         cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "again", CutSpec(entities={"mito": "labels/mito"}, scale="s0"))
@@ -135,3 +137,30 @@ def test_the_command_takes_the_whole_volume_without_membrane_or_seed(monkeypatch
     result = CliRunner().invoke(main, ["cells", "s.n5", str(tmp_path), "--entity", "mito=labels/mito", "--scale", "s3", "--whole-volume"])
     assert result.exit_code == 0, result.output
     assert seen["whole_volume"] is True and seen["membrane"] == ""
+
+
+def test_each_cell_of_the_folder_is_measured_as_its_own_object(tmp_path):
+    import polars as pl
+    from organella.core.settings import Settings
+    from organella.plugins.registry import metrics
+    from organella.run.measure import measure
+    from organella.run.prepare import prepared
+    membrane, nuclei = two_touching_cells()
+    mito = np.zeros(membrane.shape, np.uint16)
+    mito[8:12, 8:12, 10:30], mito[8:12, 24:30, 50:70], mito[14:18, 10:14, 44:52] = 1, 2, 3
+    root = zarr.open_group(tmp_path / "volume.zarr", mode="w")
+    for path, data in (("labels/pm", membrane), ("labels/nuc", nuclei), ("labels/mito", mito)):
+        array = root.create_array(f"{path}/s0", data=data, chunks=(12, 20, 40))
+        array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [100.0] * 3, "units": ["nm"] * 3}
+    cells = cut_cells(str(tmp_path / "volume.zarr"), tmp_path / "cells",
+                      CutSpec(entities={"mito": "labels/mito"}, instances="mito", membrane="labels/pm", seed="labels/nuc", scale="s0",
+                              min_seed_um3=0.1, wall_voxels=1, prefix="vol"))
+    settings = Settings(reach=0.5, chunk_edge=16, contact_max=0.5)
+    (ref,) = open_source(tmp_path / "cells").samples()
+    rows = pl.concat(measure(prepared(ref.open(), settings), metrics(), settings), how="diagonal_relaxed")
+    objects = rows.filter(pl.col("row_type") == "object").sort("object_id")
+    assert objects["object_id"].to_list() == ["vol_1", "vol_2"] and objects["object_at_volume_edge"].to_list() == ["z", "z"]
+    assert objects["object_volume"].to_list() == pytest.approx([c.volume_um3 for c in cells])
+    instances = rows.filter(pl.col("row_type") == "instance")
+    together = {o: set(instances.filter(pl.col("object_id") == o)["instance_label"]) for o in ("vol_1", "vol_2")}
+    assert sorted(together.values(), key=len) == [{1}, {2, 3}]        # mitochondrion 1 in the left cell, 2 and 3 in the right

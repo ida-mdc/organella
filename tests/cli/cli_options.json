@@ -19,7 +19,6 @@
     "--mesh-workers",
     "--min-volume",
     "--min-voxels",
-    "--no-clip",
     "--no-contacts",
     "--no-instances",
     "--object-mask",

@@ -18,7 +18,7 @@ class UserError(click.ClickException):
 # Each command's module and one-line summary. A command's module is imported when the command is asked for, so `organella --help`,
 # `view` and `page` start without loading the measuring code.
 COMMANDS = {
-    "cells": ("organella.cli.cells", "Cut the cells of a chunked volume apart, one object folder each."),
+    "cells": ("organella.cli.cells", "Label every cell of a chunked volume, in one object folder."),
     "dry-run": ("organella.cli.dry_run", "Show what would be analysed (reads headers only)."),
     "edit": ("organella.cli.reports", "Change the description or the colours of a finished report."),
     "merge": ("organella.cli.reports", "Join reports of objects measured in separate runs."),

@@ -66,7 +66,7 @@ class Cell:
 
     number: int
     window: tuple[slice, ...]     # in working-scale voxels, array order
-    coarse: np.ndarray            # bool, the cell's box of the coarse labels
+    coarse: np.ndarray            # bool, the cell's box of the coarse labels; for every cell in one file, their labels
     picks: tuple[np.ndarray, ...]  # per axis, the coarse voxel each working voxel of the window takes
     touches_edge: str = ""        # axes (z, y, x) whose volume face it reaches
     volume_um3: float = 0.0
@@ -109,3 +109,12 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
             float(np.einsum("ij,i,j->", coarse.astype(np.float64), *weights))
         cells.append(Cell(number, tuple(window), coarse, tuple(picks), edge, voxels * float(np.prod(work_voxel))))
     return cells
+
+
+def label_map_at_scale(labels: np.ndarray, cells: Sequence[Cell], coarse_voxel: Sequence[float], work_voxel: Sequence[float],
+                       work_shape: Sequence[int]) -> Cell:
+    """Every cell of ``cells`` in one label map over the whole volume at the working scale, as one ``Cell`` numbered 0."""
+    ratio = np.array(work_voxel, float) / np.array(coarse_voxel, float)
+    kept = np.where(np.isin(labels, [c.number for c in cells]), labels, 0).astype(np.uint16)
+    picks = tuple(np.clip(np.floor((np.arange(n) + 0.5) * r).astype(int), 0, m - 1) for n, r, m in zip(work_shape, ratio, labels.shape, strict=True))
+    return Cell(0, tuple(slice(0, int(n)) for n in work_shape), kept, picks, "", sum(c.volume_um3 for c in cells))

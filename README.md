@@ -53,7 +53,7 @@ Most important processing arguments:
 
 |  |  |
 | --- | --- |
-| `--object-mask pm` | The mask that bounds each object. Other structures are clipped to it. It is the origin of every distance and of polarity. |
+| `--object-mask pm` | The mask that bounds each object. Other structures are clipped to it. It is the origin of every distance and of polarity. A label image gives one object per label. |
 | `-p control -p treated` | Subdirectories to import as groups. That grouping becomes the default comparison in every chart. |
 | `--voxel-size 0.1,0.02,0.02` | Voxel size, `z,y,x` for a volume, `y,x` for a 2D image, in µm unless `--unit` says otherwise (`--unit nm`). Read from the file when left out, and then converted to µm. |
 | `--skeletons mito,ER` | Trace and measure the skeletons of these structures. |
@@ -183,9 +183,9 @@ An optional `"group": "lean"` puts the object in that group, as `-p` does for im
 
 **Cells cut out of a published volume**
 
-Public segmentations rarely ship a filled cell. `organella cells` derives one mask per cell and writes one object folder
-each, so a volume with several cells becomes a group. Pixels stay in the store and are read by `process`. `organella cells --help`
-lists every option.
+Public segmentations rarely ship a filled cell. `organella cells` derives a cell mask with one label per cell and writes one
+object folder; `process` reports each cell as its own object. Pixels stay in the store and are read by `process`.
+`organella cells --help` lists every option.
 
 ```sh
 organella cells s3://janelia-cosem-datasets/jrc_jurkat-1/jrc_jurkat-1.n5 groups/jurkat \
@@ -233,7 +233,7 @@ report_meshes/<object>/settings.json           # fingerprint for --reuse-geometr
 
 | | |
 | --- | --- |
-| `organella cells STORE OUTDIR` | Cut the cells of a chunked volume apart, one object folder each. |
+| `organella cells STORE OUTDIR` | Label every cell of a chunked volume, in one object folder. |
 | `organella dry-run DIR` | What would be analysed, reading image headers only. |
 | `organella process DIR -o REPORT` | Analyse a batch, write the report. `--geometry-only` redoes just the 3D geometry of a report you already have. |
 | `organella view REPORT` | Serve the report, its geometry and the page, and open it. `--port N` (default 8052), `--no-browser`. |
