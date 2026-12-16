@@ -214,6 +214,7 @@ function readFooterFields(footer) {
   report.givenNoun = footer.organella_object_noun || null;
   setUnit(footer.organella_unit);
   report.reach = isFinite(parseFloat(footer.organella_reach)) ? parseFloat(footer.organella_reach) : null;
+  report.meshBlur = footer.organella_mesh_blur ? JSON.parse(footer.organella_mesh_blur) : null;
   report.description = footer.organella_description || '';
   try {
     var stats = JSON.parse(footer.organella_processing_stats || '{}') || {};

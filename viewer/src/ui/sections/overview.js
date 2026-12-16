@@ -309,6 +309,9 @@ function overviewFacts(summary, cols) {
   var resolution = resolutionText();
   document.getElementById('fact-resolution-row').style.display = resolution ? '' : 'none';
   setText('fact-resolution', resolution);
+  document.getElementById('fact-blur-row').style.display = report.meshBlur === null ? 'none' : '';
+  setText('fact-blur', report.meshBlur === null ? '' : 'Gaussian, σ ' + [].concat(report.meshBlur).map(fmtValue).join(' × ')
+    + ([].concat(report.meshBlur).length === 1 ? ' voxels of the finest axis' : ' voxels (z × y × x)') + ', before surfaces were drawn');
   document.getElementById('fact-reach-row').style.display = report.reach === null ? 'none' : '';
   setText('fact-reach', report.reach === null ? '' : fmtValue(report.reach) + ' ' + U.len + ': a distance further than this reads as the cap');
   setText('fact-structures-label', 'Structure' + (cols.length === 1 ? '' : 's'));

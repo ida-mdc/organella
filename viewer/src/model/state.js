@@ -15,6 +15,7 @@ var report = {
   givenNoun: null,   // what the run called an object, applied once the rows say whether a mask bounds it
   unit: 'um',        // what every length in the report is in, from the footer; areas are its square, volumes its cube
   whole: null,       // everything the report holds, before the smallest-instance filter (view.minSize) leaves out instances of `instances`, `ents` and `contacts`
+  meshBlur: null,  // the Gaussian blur, in voxels of the finest axis or one per axis, applied before surfaces were drawn; null if none were
   reach: null,     // how far a distance is exact, from the footer; null if the report does not say
   // Rows that name no structure. They are counted and shown.
   dropped: 0,
