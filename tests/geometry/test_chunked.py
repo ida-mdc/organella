@@ -214,3 +214,17 @@ def test_a_thin_tube_stays_in_one_piece_at_every_level():
         edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], close.reshape(-1, 2)])
         graph = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(len(xyz),) * 2)
         assert connected_components(graph, directed=False)[0] == 1, level.cell_edge
+
+
+def test_the_pieces_of_a_label_are_one_closed_mesh_once_joined():
+    grid = np.indices((40, 40, 40)).astype(float)
+    labels = (((grid - 19.5) ** 2).sum(axis=0) < 14 ** 2).astype(np.uint8)
+    spacing = (0.1, 0.05, 0.05)
+    levels = _levels(labels, [1], [0.0], spacing, 20)
+    assert len(levels[0].fragments) > 1
+    xyz, faces = chunked.stored_surfaces(levels, 1, limit=10**9)[0]
+    edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    assert (counts == 2).all(), np.bincount(counts)         # every edge has a face on either side: no border left where the chunks met
+    whole_xyz, whole_faces = _whole(labels == 1, spacing, 0.0)
+    assert abs(area(xyz, faces) / area(whole_xyz, whole_faces) - 1) < 5e-3

@@ -11,6 +11,7 @@ the edge of its sample: an object thinner than that may have no surface at the l
 """
 from __future__ import annotations
 
+import functools
 import math
 from typing import Hashable, Sequence
 
@@ -21,6 +22,9 @@ import numpy as np
 from dask.array.overlap import overlap
 from dask.delayed import Delayed
 from scipy.ndimage import gaussian_filter, maximum_filter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 
 from organella.arrays.aggregation import Aggregation, aggregate
@@ -34,6 +38,9 @@ FRAGMENT_EDGE = 128
 BORDER = 2
 # The mask is meshed at every level until a level has no more voxels than a chunk, or at most this many levels.
 MAX_LEVELS = 10
+# Two vertices of one label this close, in voxels, are one: the same point that two chunks each made on the border between them
+# (a tile's Draco positions are rounded to a few thousandths of a voxel).
+WELD_VOXELS = 0.008
 # A field smoothed with a kernel of this many sigmas on either side.
 KERNEL_SIGMAS = 3.0
 
@@ -173,7 +180,8 @@ def mesh_chunk(window: np.ndarray, spacing: Sequence[float], sigmas: dict[int, f
                 vertices, faces, _, _ = marching_cubes(sampled[tuple(cut)], level=raised, step_size=stride)
             except (ValueError, RuntimeError):      # no sample of the field is on either side of the level here
                 continue
-            out.append((label, level, vertices + np.array([c.start for c in cut]) + (low - halo), faces))
+            vertices = vertices + np.array([c.start for c in cut]) + (low - halo)
+            out.append((label, level, vertices, faces))
     return out
 
 
@@ -195,7 +203,21 @@ def _pieces_of(origin: np.ndarray, window: np.ndarray, spacing: tuple[float, ...
     return out
 
 
-def _tile(chunks: list[dict], key: tuple) -> tuple[int, Fragment] | None:
+def welded(xyz: np.ndarray, faces: np.ndarray, ids: np.ndarray, tolerance: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One mesh from the pieces that were made apart: vertices of the same id (the instance) within ``tolerance`` of each other (µm) become one, so
+    the pieces join along the borders of the chunks they came from. A face left with a vertex twice is dropped."""
+    count = len(xyz)
+    pairs = cKDTree(np.column_stack([xyz, ids.astype(np.float64) * 1e6])).query_pairs(tolerance, output_type="ndarray")
+    if not len(pairs):
+        return xyz, faces, ids
+    _, group = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(count, count)), directed=False)
+    first = np.unique(group, return_index=True)[1]          # each group is kept as its first vertex
+    faces = group[faces]                                    # the groups are numbered 0, 1, ... in the order of ``first``
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
+    return xyz[first], faces, ids[first]
+
+
+def _tile(chunks: list[dict], key: tuple, tolerance: float) -> tuple[int, Fragment] | None:
     """The tile ``key`` = ``(level, cell)`` from the chunks that have a piece of it: their pieces together, as one glb."""
     found = [c[key] for c in chunks if key in c]
     if not found:
@@ -203,6 +225,7 @@ def _tile(chunks: list[dict], key: tuple) -> tuple[int, Fragment] | None:
     starts = np.cumsum([0] + [len(x) for x, _, _ in found])[:-1]
     xyz, faces, ids = (np.concatenate([x for x, _, _ in found]), np.concatenate([f + a for (_, f, _), a in zip(found, starts, strict=True)]),
                        np.concatenate([i for _, _, i in found]))
+    xyz, faces, ids = welded(xyz, faces, ids, tolerance)
     return key[0], Fragment(key[1], glb(xyz, faces, ids), len(xyz), len(faces))
 
 
@@ -232,7 +255,7 @@ def lazy_levels(data: da.Array, labels: Sequence[int], sigmas: Sequence[float], 
         block = origin // (edge + 2 * halo)
         for level in range(count):
             groups.setdefault((level, tuple(int(v) >> level for v in block[::-1])), []).append(i)
-    tiles = grouped([piece for _, piece in chunks], groups, _tile)
+    tiles = grouped([piece for _, piece in chunks], groups, functools.partial(_tile, tolerance=WELD_VOXELS * float(min(spacing))))
     first = tuple(shift[axis] * spacing[axis] for axis in range(data.ndim))[::-1]
     levels = [Level(error_phys=float(max(spacing)) * 2 ** l, origin=first, cell_edge=tuple(edge * 2 ** l * s for s in spacing[::-1])) for l in range(count)]
     return levels, list(tiles.values())
@@ -250,8 +273,8 @@ def assemble(levels: list[Level], tiles: Sequence) -> list[Level]:
 SMALL_STORED_VERTICES = 6_000
 
 
-def _meshes_of(pieces: list) -> dict[int, tuple[np.ndarray, np.ndarray]]:
-    """Every label's mesh (vertices, faces) in the tiles ``pieces`` (vertices, faces, ids), joined, in one pass over them."""
+def _meshes_of(pieces: list, tolerance: float) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Every label's mesh (vertices, faces) in the tiles ``pieces`` (vertices, faces, ids), joined along the borders of the tiles."""
     parts: dict[int, list] = {}
     for xyz, faces, ids in pieces:
         owner = ids[faces[:, 0]]
@@ -264,7 +287,9 @@ def _meshes_of(pieces: list) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     out = {}
     for label, found in parts.items():
         first = np.cumsum([0] + [len(x) for x, _ in found])[:-1]
-        out[label] = (np.concatenate([x for x, _ in found]), np.concatenate([f + a for (_, f), a in zip(found, first, strict=True)]))
+        xyz, faces = np.concatenate([x for x, _ in found]), np.concatenate([f + a for (_, f), a in zip(found, first, strict=True)])
+        xyz, faces, _ = welded(xyz, faces, np.zeros(len(xyz), np.uint32), tolerance)
+        out[label] = (xyz, faces)
     return out
 
 
@@ -282,7 +307,7 @@ def stored_surfaces(levels: list[Level], count: int, limit: int = 0, areas: Sequ
 
     def at(level: int) -> dict[int, tuple[np.ndarray, np.ndarray]]:
         if meshes[level] is None:
-            meshes[level] = _meshes_of([read_glb_with_ids(f.tile) for f in levels[level].fragments])     # type: ignore[call-overload]
+            meshes[level] = _meshes_of([read_glb_with_ids(f.tile) for f in levels[level].fragments], WELD_VOXELS * levels[level].error_phys)     # type: ignore[call-overload]
         return meshes[level]     # type: ignore[return-value]
 
     found: dict[int, tuple[np.ndarray, np.ndarray]] = {}
