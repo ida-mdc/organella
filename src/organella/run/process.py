@@ -129,7 +129,8 @@ def process(
     rows_of_failures = [failed_row(sample_id, reason) for sample_id, reason in failures.items() if sample_id in fingerprints]
     if (frames or rows_of_failures) and sink is not None:
         sink.write(pl.concat([*frames, *rows_of_failures], how="diagonal_relaxed"), RunInfo(time.time() - started, seconds, failures, settings.reach, settings.unit,
-                                                    {c: d for m in metrics for c, d in getattr(m, "COLUMNS", {}).items()}, _resources(meter)))
+                                                    {c: d for m in metrics for c, d in getattr(m, "COLUMNS", {}).items()}, _resources(meter),
+                                                    settings.mesh_smooth_sigma if settings.keep_skeletons else None))
         if parts and not failures:
             parts.discard()   # kept after a failure, for the next attempt
     return failures

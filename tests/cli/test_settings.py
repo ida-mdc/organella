@@ -31,7 +31,7 @@ def test_settings_from_options():
     options = {
         "chunk_edge": 128, "no_clip": True, "no_contacts": False, "min_voxels": 0, "min_volume": 0.0, "contact_max": 0.5, "skeletons": frozenset({"er"}),
         "skeleton_scale": 3.0, "skeleton_const_voxels": 6.0, "skeleton_prune": 2.0,
-        "geometry_as": {}, "mesh_smooth_sigma": 0.7,
+        "geometry_as": {}, "mesh_smooth_sigma": 1.0,
         "unit": None, "reach": 2.5,
     }
     given = settings_from(options, geometry=True)

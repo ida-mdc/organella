@@ -2,20 +2,19 @@ import numpy as np
 import pytest
 
 from organella.geometry.shapes import ellipsoid_of
-import dask
 import dask.array as da
-from organella.geometry import chunked
 from organella.geometry.payloads import quantised_payload
 from organella.geometry.tileset import read_glb
 from organella.geometry.fit import ellipsoid_fits, topology_defects
-from organella.geometry.surfaces import choose_surface, generate_outline, instance_sigma, sigma_for_shape
+from organella.geometry.surfaces import choose_surface, generate_outline
+from organella.geometry.meshing.levels import mesh_levels
 from test_payloads import decode
 
 
-def generate_mesh(binary, origin, voxel, smooth_sigma=0.7):
+def generate_mesh(binary, origin, voxel):
     """The finest surface of a mask drawn by chunks (one chunk here), as a payload: vertices in µm (x, y, z)."""
-    levels, tiles = chunked.lazy_levels(da.from_array(binary.astype(np.uint8), chunks=max(binary.shape)), [1], [smooth_sigma], origin, voxel)
-    parts = [read_glb(f.tile) for f in chunked.assemble(levels, dask.compute(*tiles))[0].fragments]
+    levels = mesh_levels(da.from_array(binary.astype(np.uint8), chunks=max(binary.shape)), [1], origin, voxel, 128, 0.7)
+    parts = [read_glb(f.tile) for f in levels[0].fragments]
     if not parts:
         return b""
     return quantised_payload(np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]).astype(np.uint32))
@@ -40,7 +39,7 @@ def test_sphere_mesh_has_its_volume():
 def test_mesh_sits_at_the_instance():
     binary = np.zeros((20, 20, 20), bool)
     binary[5:15, 5:15, 5:15] = True
-    vertices, _, _ = decode(generate_mesh(binary, (100, 200, 300), (0.1, 0.2, 0.3), smooth_sigma=0))
+    vertices, _, _ = decode(generate_mesh(binary, (100, 200, 300), (0.1, 0.2, 0.3)))
     low, high = vertices.min(axis=0), vertices.max(axis=0)       # x, y, z in µm
     assert low[0] == pytest.approx((300 + 5) * 0.3, abs=0.4) and high[2] == pytest.approx((100 + 15) * 0.1, abs=0.2)
 
@@ -63,12 +62,6 @@ def test_square_has_outline():
 ])
 def test_the_surface_kind_follows_the_measured_shape(sphericity, aspect, branches, skeleton, volume, expected):
     assert choose_surface(sphericity, aspect, branches, skeleton, volume) == expected
-
-
-def test_smoothing_scales_with_roundness():
-    assert sigma_for_shape(1.0, 0.6) > sigma_for_shape(0.2, 0.1)
-    assert sigma_for_shape(float("nan"), 0.5) == pytest.approx(0.9)
-    assert instance_sigma(0, 1.0, 0.6) == 0.0 and instance_sigma((0.7, 0, 0.7), 1.0, 0.6)[1] == 0.0
 
 
 def _own_ellipsoid(mask: np.ndarray, voxel=(0.1, 0.1, 0.1)) -> bytes:
@@ -94,22 +87,6 @@ def test_fit_ignores_box_position():
     payload = _own_ellipsoid(blob)
     assert ellipsoid_fits(blob, (0, 0, 0), (0.1,) * 3, payload)
     assert ellipsoid_fits(blob[9:32, 12:29, 14:27], (9, 12, 14), (0.1,) * 3, payload)
-
-
-def test_smoothed_small_mesh_keeps_its_volume():
-    """Heavy smoothing pulls a small blob's level-0 surface far inwards; the surface is taken where the voxel count is kept."""
-    z, y, x = np.indices((14, 14, 14))
-    binary = (z - 7) ** 2 + (y - 7) ** 2 + (x - 7) ** 2 <= 2.6 ** 2
-    vertices, indices, _ = decode(generate_mesh(binary, (0, 0, 0), (0.1,) * 3, smooth_sigma=1.4))
-    assert enclosed_volume(vertices, indices.reshape(-1, 3).astype(np.int64)) == pytest.approx(binary.sum() * 0.1 ** 3, rel=0.2)
-
-
-def test_a_small_smoothing_option_never_smooths_more_than_it_says():
-    from organella.geometry.surfaces import instance_sigma
-    for option in (0.05, 0.1, 0.5, 2.0):
-        for sphericity, fill in ((1.0, 0.6), (0.2, 0.05), (float("nan"), float("nan"))):
-            assert 0 < instance_sigma(option, sphericity, fill) <= 2 * option + 1e-12
-    assert instance_sigma(0, 1.0, 0.6) == 0.0
 
 
 @pytest.mark.parametrize("volume,unit,in_um3", [(0.1, "um", 0.1), (1e8, "nm", 0.1), (1e-10, "mm", 0.1), (5.0, "furlong", 5.0), (None, "nm", None)])

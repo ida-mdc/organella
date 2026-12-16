@@ -73,7 +73,7 @@ class Settings:
     # Geometry, written with --with-mesh.
     geometry_as: Mapping[str, str] = field(default_factory=dict)  # per structure: mesh, ellipsoid or tube, plus skeleton
     keep_skeletons: bool = False  # keep each traced skeleton whole, for the geometry that draws it
-    mesh_smooth_sigma: float | tuple[float, ...] = 0.7  # in voxels of the finest axis, or one per axis (z, y, x)
+    mesh_smooth_sigma: float | tuple[float, ...] = 1.0  # in voxels of the finest axis, or one per axis (z, y, x)
 
     # Clipping, binning, and how the data is read and held (the chunk edge and batch sizes change no measured value).
     clip_to_object_mask: bool = True

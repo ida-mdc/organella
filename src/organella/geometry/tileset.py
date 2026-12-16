@@ -111,7 +111,10 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, ...]], str], extras:
                 "boundingVolume": {"box": [*mid, half[0], 0, 0, 0, half[1], 0, 0, 0, half[2]]},
                 "geometricError": float(errors[l]), "refine": "REPLACE", "content": {"uri": names[(l, fragment.cell)]}, "children": []}
     for (l, cell), node in nodes.items():
-        up = nodes.get((l + 1, tuple(v >> 1 for v in cell)))
+        # The tile of the next coarser level that holds this one's middle: a level halves some axes, or all.
+        above = levels[l + 1] if l + 1 < len(levels) else None
+        middle = np.array(levels[l].origin) + (np.array(cell) + 0.5) * np.array(levels[l].cell_edge)
+        up = nodes.get((l + 1, tuple(int(v) for v in np.floor((middle - np.array(above.origin)) / np.array(above.cell_edge))))) if above else None
         (up["children"] if up else roots).append(node)
     for node in nodes.values():
         if not node["children"]:

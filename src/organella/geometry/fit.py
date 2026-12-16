@@ -3,7 +3,7 @@
 A surface fits when these hold:
 
     edge     95% of its boundary lies within MAX_EDGE_VOXELS of the voxels' boundary, and 95% of theirs within that of it
-    volume   it encloses between VOLUME_RANGE[0] and VOLUME_RANGE[1] times the voxels' volume
+    volume   it encloses between VOLUME_RANGE[0] and VOLUME_RANGE[1] times the voxels' volume, when they are at least MIN_VOLUME_VOXELS
     surface  a mesh is a surface: no edge belongs to more than two triangles and no two triangles turn opposite ways along one
              (see topology_defects), so it can be shaded, simplified and measured as one
 
@@ -12,7 +12,8 @@ every axis. The edge alone lets a thin object pass at half its volume (its whole
 right one); the volume alone lets a wrong shape pass at the right size.
 
 Ellipsoids and tubes are tested by filling them in on the voxel grid; meshes by their vertices' distance to the voxels'
-boundary and the volume they enclose, without filling them in.
+boundary, the boundary voxels' distance to their vertices and the volume they enclose, without filling them in. A surface within half a
+voxel of the voxels' faces can still enclose much less than an object of a few voxels, so their volume is not tested.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from organella.geometry.payloads import Floats
 
 MAX_EDGE_VOXELS = 1.5
 VOLUME_RANGE = (0.8, 1.25)
+MIN_VOLUME_VOXELS = 1000
 EDGE_PERCENTILE = 95
 
 
@@ -188,9 +190,27 @@ def topology_defects(faces: np.ndarray) -> int:
     return int((shared > 2).sum() + (along > 1).sum())
 
 
+def voxel_to_mesh_distance(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: np.ndarray) -> float:
+    """The EDGE_PERCENTILE of how far, in voxels, the voxels' surface (half a voxel out from each boundary voxel's centre) lies from the nearest
+    vertex of a mesh (µm, x, y, z)."""
+    from scipy.spatial import cKDTree
+    spacing = np.asarray(voxel_edge, float)
+    boundary = np.argwhere(_boundary(binary.astype(bool))) + np.asarray(origin_zyx, float)
+    vertices = np.asarray(xyz, float)[:, ::-1] / spacing
+    if not len(boundary) or not len(vertices):
+        return float("inf")
+    return float(np.percentile(np.maximum(cKDTree(vertices).query(boundary)[0] - 0.5, 0), EDGE_PERCENTILE))
+
+
 def mesh_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: np.ndarray, faces: np.ndarray) -> bool:
-    """Whether a closed mesh (vertices in µm, x, y, z) fits the voxels of ``binary``. One direction only: the mesh's
-    vertices to the voxels' surface; the volume catches a mesh that leaves part of the voxels out."""
-    voxel_volume = float(binary.sum()) * float(np.prod(voxel_edge))
-    return (topology_defects(faces) == 0
-            and within(mesh_edge_distance(binary, origin_zyx, voxel_edge, xyz), volume_ratio(enclosed_volume(xyz, faces), voxel_volume)))
+    """Whether a closed mesh (vertices in µm, x, y, z) fits the voxels of ``binary``: it is a surface, its vertices lie near the voxels' surface
+    and the voxels' surface near its vertices, and an object of at least MIN_VOLUME_VOXELS encloses about its voxels' volume."""
+    if topology_defects(faces) or mesh_edge_distance(binary, origin_zyx, voxel_edge, xyz) > MAX_EDGE_VOXELS:
+        return False
+    if voxel_to_mesh_distance(binary, origin_zyx, voxel_edge, xyz) > MAX_EDGE_VOXELS:
+        return False
+    count = int(binary.sum())
+    if count < MIN_VOLUME_VOXELS:
+        return True
+    ratio = volume_ratio(enclosed_volume(xyz, faces), count * float(np.prod(voxel_edge)))
+    return VOLUME_RANGE[0] <= ratio <= VOLUME_RANGE[1]

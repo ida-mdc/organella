@@ -19,6 +19,7 @@ NOUN_KEY = FOOTER + "object_noun"
 STATS_KEY = FOOTER + "processing_stats"
 REACH_KEY = FOOTER + "reach"
 UNIT_KEY = FOOTER + "unit"
+MESH_BLUR_KEY = FOOTER + "mesh_blur"
 
 
 def read_report(path: Path) -> tuple[pl.DataFrame, dict[str, str]]:

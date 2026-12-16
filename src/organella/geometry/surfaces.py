@@ -49,22 +49,6 @@ def choose_surface(sphericity: float | None, aspect: float | None, branches: flo
     return "mesh"
 
 
-def sigma_for_shape(sphericity: float, fill_ratio: float, sigma_min: float = 0.3, sigma_max: float = 1.5) -> float:
-    """Gaussian sigma from roundness and fill ratio (voxels over box voxels): blobs get more smoothing, thin structures less."""
-    if math.isnan(sphericity) or math.isnan(fill_ratio):
-        return (sigma_min + sigma_max) / 2.0
-    blob = math.sqrt(sphericity * min(1.0, fill_ratio / (math.pi / 6.0)))
-    return sigma_min + (sigma_max - sigma_min) * blob
-
-
-def instance_sigma(option: float | Floats, sphericity: float, fill_ratio: float):
-    """The option's smoothing for one instance, shape-scaled: a number, or one per axis. 0 is no smoothing."""
-    def one(value: float) -> float:
-        return 0.0 if value <= 0 else sigma_for_shape(sphericity, fill_ratio, sigma_min=min(0.3, value * 2), sigma_max=value * 2)
-
-    return one(float(option)) if isinstance(option, (int, float)) else tuple(one(float(v)) for v in option)
-
-
 def generate_outline(binary: np.ndarray, origin_yx: Floats, voxel_edge: Floats) -> bytes:
     """Trace a (Y, X) mask's boundary as closed line loops, in the skeleton payload with z at 0. Holes are loops."""
     if binary.sum() < 1:

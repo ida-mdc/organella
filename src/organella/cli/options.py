@@ -135,7 +135,7 @@ geometry_options = _group(
     click.option("--geometry-as", default="", callback=_geometry_as,
                  help="How each structure is drawn in 3D: NAME=KIND with KIND mesh, ellipsoid or tube, e.g. vesicle=ellipsoid,mito=tube. "
                       "Add +skeleton to also trace one; * stands for every structure not named. Those not named get an ellipsoid or tube where it matches the voxels, else a mesh; a named kind is drawn as asked. Measurements are the same."),
-    click.option("--mesh-smooth-sigma", default="0.7", show_default=True, callback=_sigma,
+    click.option("--mesh-smooth-sigma", default="1", show_default=True, callback=_sigma,
                  help="Gaussian blur applied before a surface is extracted, as the standard deviation in voxels of the finest axis (or Z,Y,X). It rounds off voxel steps; too much erases thin structures. 0 is none."),
     click.option("--reuse-geometry", is_flag=True, help="Skip rebuilding an object's geometry when an earlier run already made it with the same settings."),
 )

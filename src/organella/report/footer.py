@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Mapping, Sequence
 
 import organella
-from organella.report.file import DESCRIPTION_KEY, FOOTER, NOUN_KEY, REACH_KEY, UNIT_KEY
+from organella.report.file import DESCRIPTION_KEY, FOOTER, MESH_BLUR_KEY, NOUN_KEY, REACH_KEY, UNIT_KEY
 
 PRIVACY_SUMMARY = [
     "- the names of the groups, objects and structures read (no folder paths)",
@@ -27,6 +27,7 @@ class RunInfo:
     unit: str = "um"                # what the report's lengths are in
     descriptions: Mapping[str, str] = field(default_factory=dict)   # what the columns of metrics from other packages mean
     resources: Mapping[str, object] = field(default_factory=dict)   # what the run cost: ``run.resources.Meter.snapshot``
+    mesh_blur: float | tuple[float, ...] | None = None   # the Gaussian blur of the voxels before surfaces were drawn; None when none were
 
     @property
     def n_objects(self) -> int:
@@ -49,6 +50,8 @@ def run_footer(run: RunInfo, project: str, description: str = "", paths: Sequenc
     footer[UNIT_KEY] = run.unit
     if run.reach is not None:
         footer[REACH_KEY] = repr(float(run.reach))
+    if run.mesh_blur is not None:
+        footer[MESH_BLUR_KEY] = json.dumps(run.mesh_blur)
     if noun:
         footer[NOUN_KEY] = noun
     return footer

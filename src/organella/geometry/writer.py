@@ -18,9 +18,10 @@ from organella.core import Kind, RowType, Sample
 from organella.core.settings import Settings
 from organella.geometry import multires
 from organella.geometry.file import write_parquet
-from organella.geometry import chunked
 from organella.geometry.rows import ChunkedJob, contact_rows, instance_rows, mask_rows
 from organella.geometry import fit
+from organella.geometry.meshing.levels import assemble
+from organella.geometry.meshing.stored import stored_surfaces
 from organella.progress import phase
 
 log = logging.getLogger(__name__)
@@ -69,10 +70,10 @@ class GeometryWriter:
     def _chunked(job: ChunkedJob, folder: Path) -> None:
         """Draw a mask, or the big instances of a structure, chunk by chunk, write the tileset, and give each row its coarse surface and the tileset."""
         import dask
-        levels = chunked.assemble(job.levels, dask.compute(*job.tiles))
+        levels = assemble(job.levels, dask.compute(job.tiles)[0])
         if not levels:
             return
-        meshes = chunked.stored_surfaces(levels, len(job.rows), job.stored_limit, job.areas)
+        meshes = stored_surfaces(levels, len(job.rows), job.stored_limit, job.areas)
         # A row that has no surface at any level (too small to be drawn) is left as it is.
         drawn = [(i, row, mesh) for i, (row, mesh) in enumerate(zip(job.rows, meshes, strict=True)) if len(mesh[0])]
         if not drawn:

@@ -13,10 +13,11 @@ from dask.delayed import Delayed
 from organella.core.settings import Settings
 from organella.plugins.sources.voxel_size import micrometres_per
 from organella.core import Sample, Structure
-from organella.geometry import chunked, outlines, shapes
+from organella.geometry import outlines, shapes
 from organella.geometry.levels import MASK_STORED_VERTICES, Level
 from organella.geometry.payloads import skeleton_payload
-from organella.geometry.surfaces import choose_surface, instance_sigma
+from organella.geometry.surfaces import choose_surface
+from organella.geometry.meshing.levels import lazy_levels, memory_edge_for
 
 CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
            "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
@@ -26,13 +27,13 @@ SHAPE = {3: ["volume", "surface_area", "sphericity"], 2: ["area", "perimeter", "
 
 @dataclass
 class ChunkedJob:
-    """Surfaces drawn chunk by chunk (see ``geometry.chunked``): a lazy tile for every cell of every level, each vertex carrying its row's position
+    """Surfaces drawn chunk by chunk (see ``meshing``): for every level, the lazy tiles of each memory chunk, each vertex carrying its row's position
     in ``rows``. They come with levels of detail from the start, in a tileset named ``suffix`` after the structure; the geometry file keeps the
     finest level within ``stored_limit`` vertices (0: the coarsest)."""
 
     rows: list[dict]
     levels: list[Level]
-    tiles: list[Delayed]
+    tiles: list[list[Delayed]]
     suffix: str = ""
     stored_limit: int = 0
     areas: list[float | None] | None = None      # what each row's surface measures: the coarse surface keeps a share of it
@@ -46,14 +47,6 @@ def volume_in_um3(volume: float | None, unit: str) -> float | None:
 
 def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.ndarray]:
     return (np.array([stats[f"lo{i}"][row] for i in range(ndim)]), np.array([stats[f"hi{i}"][row] for i in range(ndim)]))
-
-
-def _kernel_limit(skeleton, count: float, voxel: np.ndarray) -> float:
-    """The most an instance is smoothed, in voxels of the finest axis: half its thickest radius, so that a thin object is not smoothed away. The
-    radius is its skeleton's largest, or that of the sphere of its volume when it has none."""
-    radii = skeleton.radii if skeleton is not None and skeleton.radii is not None and len(skeleton.radii) else None
-    radius = float(np.max(radii)) if radii is not None else (3.0 * count * float(np.prod(voxel)) / (4.0 * np.pi)) ** (1.0 / 3.0)
-    return radius / 2.0 / float(voxel.min())
 
 
 def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, report: pl.DataFrame, traced: list | None,
@@ -106,13 +99,8 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     meshed = [r for r, row in enumerate(rows) if row["label_id"] not in kept]
     if not meshed:
         return rows, []
-    sigmas = []
-    for r in meshed:
-        low, high = _bounds(stats, r, ndim)
-        found = measured[r]
-        sigma = instance_sigma(settings.mesh_smooth_sigma, found.get("sphericity", float("nan")), float(stats["count"][r]) / float(np.prod(high - low + 1)))
-        sigmas.append(min(float(np.mean(sigma)), _kernel_limit(traced[r] if traced is not None else None, float(stats["count"][r]), voxel)))
-    levels, tiles = chunked.lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], sigmas, (0,) * ndim, tuple(voxel))
+    levels, tiles = lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], (0,) * ndim, tuple(voxel), memory_edge_for(settings.chunk_edge),
+                                settings.mesh_smooth_sigma)
     return rows, [ChunkedJob([rows[r] for r in meshed], levels, tiles, areas=[rows[r].get("surface_area") for r in meshed])]
 
 
@@ -135,16 +123,14 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
     voxel = tuple(sample.voxel_size.size)
     ndim = len(voxel)
     low, high = _bounds(stats, 0, ndim)
-    roundness = entity.get("sphericity", entity.get("circularity", float("nan")))
-    fill = float(stats["count"][0]) / float(np.prod(high - low + 1))
     row = {**{k: v for k, v in entity.items() if k in SHAPE[ndim] or k == "aspect_ratio_major_minor"},
            "entity_name": structure.name, "entity_kind": "mask", "row_type": "file", "label_id": None,
            "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"", "skeleton": b""}
     if ndim == 2:
         row["outline"] = outlines.outlines_of((structure.foreground > 0).astype(np.uint8), [1], voxel).get(1, b"")
         return [row], []
-    sigma = instance_sigma(settings.mesh_smooth_sigma, roundness, fill)
-    levels, tiles = chunked.lazy_levels(structure.foreground.astype(np.uint8), [1], [float(np.mean(sigma))], (0,) * ndim, voxel)
+    levels, tiles = lazy_levels(structure.foreground.astype(np.uint8), [1], (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge),
+                                settings.mesh_smooth_sigma)
     return [row], [ChunkedJob([row], levels, tiles, stored_limit=MASK_STORED_VERTICES)]
 
 
