@@ -27,18 +27,22 @@ class Depth:
     PROVIDES = ()
     ROWS = (RowType.ENTITY,)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
-        names = list(sample.structures)
-        depths = dict.fromkeys(names)
-        located = {name: c for name, c in found["centroids"].items() if c is not None}
-        if sample.object_mask is not None and located:
-            mask = sample.structures[sample.object_mask].foreground
-            outside, within = dask.compute(boundary_voxels(mask), boundary_voxels(mask, inside=True))
-            centres = np.array(list(located.values()), float)
-            at = np.clip(np.rint(centres).astype(np.int64), 0, np.array(sample.shape) - 1)
-            inside = mask.vindex[tuple(at.T)].compute()
-            depths.update(zip(located, np.where(inside, depth_phys(outside, within, np.array(sample.voxel_size.size), centres), 0.0).tolist(), strict=True))
-        return Result({RowType.ENTITY: pl.DataFrame({"entity_name": names, "polar_depth": list(depths.values())})})
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
+        names, cells = list(sample.structures), sample.objects.ids
+        depths = {cell: dict.fromkeys(names) for cell in cells}
+        located = {cell: {name: c for name, c in found[cell]["centroids"].items() if c is not None} for cell in cells}
+        if sample.object_mask is not None and any(located.values()):
+            mask, map_ = sample.structures[sample.object_mask].foreground, sample.objects.map
+            outside, within = dask.compute(boundary_voxels(mask, cells=map_), boundary_voxels(mask, inside=True, cells=map_))
+            for cell, here in located.items():
+                if not here or cell not in within:
+                    continue
+                centres = np.array(list(here.values()), float)
+                at = np.clip(np.rint(centres).astype(np.int64), 0, np.array(sample.shape) - 1)
+                inside = map_.vindex[tuple(at.T)].compute() == cell
+                found_depth = depth_phys(outside.get(cell, np.empty((0, len(sample.shape)))), within[cell], np.array(sample.voxel_size.size), centres)
+                depths[cell].update(zip(here, np.where(inside, found_depth, 0.0).tolist(), strict=True))
+        return {cell: Result({RowType.ENTITY: pl.DataFrame({"entity_name": names, "polar_depth": list(depths[cell].values())})}) for cell in cells}
 
 
 def _surface_voxels(read: Read, window: np.ndarray, inside: bool) -> np.ndarray:
@@ -61,10 +65,11 @@ def _surface_voxels(read: Read, window: np.ndarray, inside: bool) -> np.ndarray:
 SURFACE_VOXELS = Aggregation(_surface_voxels, np.concatenate)
 
 
-def boundary_voxels(mask: da.Array, inside: bool = False) -> Delayed:
+def boundary_voxels(mask: da.Array, inside: bool = False, cells: da.Array | None = None) -> Delayed:
     """Voxel coordinates ``(n, ndim)`` of every voxel outside the mask that touches it, or with ``inside`` of every voxel of the
-    mask that touches the outside. The edge of the volume is neither."""
-    return aggregate(SURFACE_VOXELS, mask, inside, halo=1)
+    mask that touches the outside. The edge of the volume is neither. With ``cells``, per object: the mask is the object's own voxels,
+    and every other voxel is outside it."""
+    return aggregate(SURFACE_VOXELS, mask, inside, halo=1, cells=cells)
 
 
 def depth_phys(outside: np.ndarray, within: np.ndarray, voxel_edge: np.ndarray, at_voxel: np.ndarray) -> np.ndarray:

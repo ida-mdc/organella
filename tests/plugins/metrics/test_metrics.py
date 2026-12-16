@@ -65,11 +65,10 @@ def test_id_over_int64_is_refused():
         measure_all(sample_of({"m": labels}, {"m": Kind.LABEL}, (0.1,) * 3), Settings(reach=0.3, chunk_edge=8))
 
 
-def test_an_empty_object_mask_has_no_centre():
+def test_an_empty_object_mask_is_refused():
     mask = np.zeros((8, 8, 8), np.uint8)
-    report = measure_all(sample_of({"c": mask}, {"c": Kind.MASK}, (0.1,) * 3, mask="c"), Settings(reach=0.3, chunk_edge=8))
-    row = report.filter(pl.col("row_type") == "object").row(0, named=True)
-    assert row["object_volume"] == 0 and row.get("object_center_z") is None
+    with pytest.raises(ValueError, match="empty"):
+        measure_all(sample_of({"c": mask}, {"c": Kind.MASK}, (0.1,) * 3, mask="c"), Settings(reach=0.3, chunk_edge=8))
 
 
 def test_voxel_size_wrong_rank_is_refused():
@@ -112,18 +111,6 @@ def test_empty_structure_beside_measured_one():
     assert report.filter(pl.col("row_type") == "instance")["instance_entity"].unique().to_list() == ["a"]
     assert distances(report, "b")["distance"].to_list() == [0.3]                       # nothing to be near: the reach
     assert report.filter(pl.col("row_type") == "baseline")["baseline_target"].to_list() == ["a"]   # and no baseline to it
-
-
-def test_clipping_can_be_turned_off():
-    cell = np.zeros((16, 16, 16), np.uint8)
-    cell[:, :, :8] = 1
-    labels = np.zeros_like(cell, dtype=np.uint16)
-    labels[4:8, 4:8, 4:12] = 1
-    s = sample_of({"cell": cell, "m": labels}, {"cell": Kind.MASK, "m": Kind.LABEL}, (0.1,) * 3, mask="cell")
-    vol = lambda r: r.filter(pl.col("row_type") == "instance")["instance_volume"][0]
-    clipped = vol(measure_all(s, Settings(reach=0.3, chunk_edge=8)))
-    whole = vol(measure_all(s, Settings(reach=0.3, chunk_edge=8, clip_to_object_mask=False)))
-    assert (clipped, whole) == pytest.approx((4 * 4 * 4 * 1e-3, 4 * 4 * 8 * 1e-3))
 
 
 def test_object_mask_distance_is_depth():

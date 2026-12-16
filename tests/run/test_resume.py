@@ -24,7 +24,7 @@ class Counting:
         if sample.id in self.fail_on:
             raise RuntimeError("broken on purpose")
         self.seen.append(sample.id)
-        return Result({RowType.OBJECT: pl.DataFrame({"size_x": [sample.shape[-1]]})})
+        return {cell: Result({RowType.OBJECT: pl.DataFrame({"size_x": [sample.shape[-1]]})}) for cell in sample.objects.ids}
 
 
 class Source:

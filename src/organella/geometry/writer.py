@@ -45,13 +45,16 @@ class GeometryWriter:
         """Where the geometry of ``sample_id`` is, as the report names it: from the folder that holds the geometry folder, so it moves with them."""
         return (Path(self.folder.name) / sample_id / FILENAME).as_posix()
 
-    def write(self, sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings) -> Path:
-        """The geometry of one sample from its rows so far (entities, instances, contacts) and the metrics' products (``stats``, ``skeletons``)."""
-        destination = self.folder / sample.id / FILENAME
-        fingerprint = _fingerprint(sample, settings, self.signature)
+    def write(self, sample: Sample, cell: int, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings) -> Path:
+        """The geometry of one object of a sample from its rows so far (entities, instances, contacts) and the metrics' products (``stats``,
+        ``skeletons``)."""
+        name = sample.object_id(cell)
+        destination = self.folder / name / FILENAME
+        fingerprint = _fingerprint(sample, settings, f"{self.signature}/{cell}")
         if self.reuse and _usable(destination, fingerprint):
-            log.info("%s: reusing the geometry already at %s", sample.id, destination)
+            log.info("%s: reusing the geometry already at %s", name, destination)
             return destination.resolve()
+        sample = sample.only(cell)
         with phase(log, "geometry: rows and whole-structure surfaces"):
             rows, jobs = self._rows(sample, tables, found, settings)
         for job in jobs:
@@ -59,11 +62,11 @@ class GeometryWriter:
                 self._chunked(job, destination.parent)
         field = "outline" if len(sample.voxel_size.size) == 2 else "surface"
         for row in rows:
-            row["object_id"], row["group_id"] = sample.id, sample.group or ""
+            row["object_id"], row["group_id"] = name, sample.group or ""
         path = write_parquet(destination, rows)
         (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n", encoding="utf-8")
         drawn = sum(1 for r in rows if r.get(field))
-        log.info("%s: %d/%d rows drawable -> %s (%.1f MB)", sample.id, drawn, len(rows), path, path.stat().st_size / 1024 ** 2)
+        log.info("%s: %d/%d rows drawable -> %s (%.1f MB)", name, drawn, len(rows), path, path.stat().st_size / 1024 ** 2)
         return path.resolve()
 
     @staticmethod

@@ -30,23 +30,27 @@ class Contacts:
     PROVIDES = ()
     ROWS = (RowType.OBJECT, RowType.CONTACT)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
         if not settings.contacts or not settings.instances:
-            return Result()
+            return {}
         if settings.contact_max is None and sample.labelled():
             raise ValueError(f"{sample.id}: has labelled structures ({', '.join(s.name for s in sample.labelled())}), so --contact-max is required: "
                              "the largest gap between two instances of one structure that still counts as touching, in the unit of the report. --no-contacts skips contacts.")
         contact_max = settings.contact_max
-        tables = []
+        cells = sample.objects.ids
+        tables: dict[int, list] = {cell: [] for cell in cells}
         for s in sample.labelled():
-            stats = found["stats"][s.name]
-            if stats.height < 2:
+            if all(found[cell]["stats"][s.name].height < 2 for cell in cells):
                 continue
             assert contact_max is not None      # refused above when there are labelled structures
-            frames = dask.compute(chunk_gaps(s.data, sample.voxel_size, contact_max))[0]
-            tables.append(merged([frames], s.name))
-        pairs = pl.concat(tables) if tables else merged([], "")
-        return Result({RowType.OBJECT: pl.DataFrame({"contact_count": [pairs.height]}), RowType.CONTACT: pairs})
+            frames = dask.compute(chunk_gaps(s.data, sample.voxel_size, contact_max, sample.objects.map))[0]
+            for cell, pairs in frames.items():
+                tables[cell].append(merged([pairs], s.name))
+        results = {}
+        for cell in cells:
+            pairs = pl.concat(tables[cell]) if tables[cell] else merged([], "")
+            results[cell] = Result({RowType.OBJECT: pl.DataFrame({"contact_count": [pairs.height]}), RowType.CONTACT: pairs})
+        return results
 
 
 _PAIRS = {"a": pl.Int64, "b": pl.Int64, "gap": pl.Float64}
@@ -134,10 +138,11 @@ def _closest(frames: list[pl.DataFrame]) -> pl.DataFrame:
 PAIRS = Aggregation(_chunk_pairs, lambda frames: _closest(frames))
 
 
-def chunk_gaps(data: da.Array, voxel_size: VoxelSize, max_gap: float) -> Delayed:
-    """Every pair of instances within ``max_gap`` of each other, as a frame of ``a``, ``b`` and ``gap``. A chunk is read with a halo of
-    the contact distance, so two voxels that close are in one chunk's read whatever the borders; the pairs are merged at the closer gap."""
-    return aggregate(PAIRS, data, tuple(voxel_size.size), max_gap, halo=voxel_size.voxels_within(max_gap))
+def chunk_gaps(data: da.Array, voxel_size: VoxelSize, max_gap: float, cells: da.Array | None = None) -> Delayed:
+    """Every pair of instances within ``max_gap`` of each other, as a frame of ``a``, ``b`` and ``gap``; with ``cells``, a frame per
+    object, so two instances of different objects are never a pair. A chunk is read with a halo of the contact distance, so two voxels
+    that close are in one chunk's read whatever the borders; the pairs are merged at the closer gap."""
+    return aggregate(PAIRS, data, tuple(voxel_size.size), max_gap, halo=voxel_size.voxels_within(max_gap), cells=cells)
 
 
 def merged(frames: list[pl.DataFrame], entity: str) -> pl.DataFrame:

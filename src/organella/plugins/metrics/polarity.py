@@ -16,8 +16,7 @@ import numpy as np
 import polars as pl
 from dask.delayed import Delayed
 
-from organella.arrays.aggregation import Aggregation, Read, aggregate
-from organella.arrays.chunks import over_chunks, tree_merged
+from organella.arrays.aggregation import Aggregation, PerCell, Read, aggregate
 from organella.core import Kind, RowType, Sample
 from organella.core.contracts import Result
 from organella.core.rows import instance_columns, stacked
@@ -30,24 +29,35 @@ class Polarity:
     PROVIDES = ()
     ROWS = (RowType.OBJECT, RowType.ENTITY, RowType.INSTANCE)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
-        centre, stats = found["centre"], found["stats"]
-        if centre is None:   # nothing was segmented
-            return Result()
-        edge = np.array(sample.voxel_size.size)
-        counts, reach = dask.compute(direction_profile(sample.centre_region, edge, centre))[0]
-        shape = {"polar_shape_counts": json.dumps(counts.astype(int).tolist()), "polar_shape_reach": json.dumps(np.round(reach, 3).tolist())}
-        masks = [{"entity_name": s.name, **{k: float(v[0]) for k, v in polarity((found["centroids"][s.name] * edge - centre)[None, :]).items()}}
-                 for s in sample.structures.values() if s.kind is Kind.MASK and stats[s.name].height]
-        instances = []
-        for s in sample.labelled():
-            if not (settings.instances and stats[s.name].height):
-                continue
-            offsets = stats[s.name].select(f"c{i}" for i in range(len(edge))).to_numpy() * edge - centre
-            spread = {"instance_polar_spread_deg": _spreads(s.data, stats[s.name], edge, centre, settings)} if settings.polarity_spread else {}
-            instances.append(instance_columns(s.name, stats[s.name]["id"], **spread,
-                                              **{f"instance_{k}": v for k, v in polarity(offsets).items()}))
-        return Result({RowType.OBJECT: pl.DataFrame([shape]), RowType.ENTITY: pl.DataFrame(masks), RowType.INSTANCE: stacked(instances)})
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
+        centres = {cell: found[cell]["centre"] for cell in sample.objects.ids if found[cell]["centre"] is not None}   # none: nothing was segmented
+        if not centres:
+            return {}
+        edge, centre = np.array(sample.voxel_size.size), PerCell(centres)
+        cells = _only(sample.objects.map, centres)
+        profiles = dask.compute(direction_profile(sample.centre_region, edge, centre, cells))[0]
+        spreads = {s.name: _spreads(s.data, edge, centre, cells) for s in sample.labelled()} if settings.polarity_spread and settings.instances else {}
+        results = {}
+        for cell, at in centres.items():
+            stats, (counts, reach) = found[cell]["stats"], profiles[cell]
+            shape = {"polar_shape_counts": json.dumps(counts.astype(int).tolist()), "polar_shape_reach": json.dumps(np.round(reach, 3).tolist())}
+            masks = [{"entity_name": s.name, **{k: float(v[0]) for k, v in polarity((found[cell]["centroids"][s.name] * edge - at)[None, :]).items()}}
+                     for s in sample.structures.values() if s.kind is Kind.MASK and stats[s.name].height]
+            instances = []
+            for s in sample.labelled():
+                if not (settings.instances and stats[s.name].height):
+                    continue
+                offsets = stats[s.name].select(f"c{i}" for i in range(len(edge))).to_numpy() * edge - at
+                spread = {"instance_polar_spread_deg": _spread_of_labels(spreads[s.name].get(cell), stats[s.name])} if s.name in spreads else {}
+                instances.append(instance_columns(s.name, stats[s.name]["id"], **spread,
+                                                  **{f"instance_{k}": v for k, v in polarity(offsets).items()}))
+            results[cell] = Result({RowType.OBJECT: pl.DataFrame([shape]), RowType.ENTITY: pl.DataFrame(masks), RowType.INSTANCE: stacked(instances)})
+        return results
+
+
+def _only(cells: da.Array, wanted: Mapping[int, Any]) -> da.Array:
+    """The map of objects with every object not in ``wanted`` set to 0."""
+    return da.where(da.isin(cells, np.array(sorted(wanted))), cells, 0).astype(cells.dtype)
 
 
 # The grid that directions are counted on. A plane has this many angles. A volume has this many bins in z by this many in azimuth.
@@ -89,8 +99,8 @@ def direction_reach(offsets_phys: np.ndarray) -> np.ndarray:
     return reach.reshape(shape)
 
 
-def _block_directions(origin: np.ndarray, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> np.ndarray:
-    offsets = (np.argwhere(block) + origin) * voxel_edge - centre_phys
+def _block_directions(read: Read, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> np.ndarray:
+    offsets = (np.argwhere(block) + read.origin) * voxel_edge - centre_phys
     return np.stack([direction_counts(offsets), direction_reach(offsets)])
 
 
@@ -98,12 +108,16 @@ def _merged_directions(parts: list[np.ndarray]) -> np.ndarray:
     return np.stack([sum(p[0] for p in parts), np.maximum.reduce([p[1] for p in parts])])
 
 
-def direction_profile(region: da.Array, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> Delayed:
-    """The directions the object's own voxels lie in as seen from its centre, and how far out they reach in each.
+PROFILE = Aggregation(_block_directions, _merged_directions)
+
+
+def direction_profile(region: da.Array, voxel_edge: np.ndarray, centre_phys: np.ndarray | PerCell, cells: da.Array | None = None) -> Delayed:
+    """The directions the object's own voxels lie in as seen from its centre, and how far out they reach in each; with ``cells``, per
+    object, each from its own centre (``PerCell``).
 
     This is what a structure scattered anywhere in the object would be spread over.
     The two grids are stacked: the counts, then the reach in µm."""
-    return tree_merged([part for _, part in over_chunks(_block_directions, [region], voxel_edge, centre_phys)], _merged_directions)
+    return aggregate(PROFILE, region, voxel_edge, centre_phys, cells=cells)
 
 
 def polarity(offsets_phys: np.ndarray) -> dict[str, np.ndarray]:
@@ -165,9 +179,9 @@ DIRECTIONS = Aggregation(_direction_sums, _summed)       # pass 1: per label, th
 ANGLES = Aggregation(_angle_sums, _summed)               # pass 2: per label, the sums of the angle to the mean direction and of its square
 
 
-def directions(data: da.Array, edge: np.ndarray, centre: np.ndarray) -> pl.DataFrame:
-    """Pass 1: per label, its voxel count ``n`` and the sum of the unit vectors from the centre to its voxels, ``s0``..."""
-    return dask.compute(aggregate(DIRECTIONS, data, edge, centre))[0]
+def directions(data: da.Array, edge: np.ndarray, centre: np.ndarray | PerCell, cells: da.Array | None = None):
+    """Pass 1: per label, its voxel count ``n`` and the sum of the unit vectors from the centre to its voxels, ``s0``...; per object with ``cells``."""
+    return dask.compute(aggregate(DIRECTIONS, data, edge, centre, cells=cells))[0]
 
 
 def mean_directions(first: pl.DataFrame) -> pl.DataFrame:
@@ -176,9 +190,10 @@ def mean_directions(first: pl.DataFrame) -> pl.DataFrame:
     return first.select("label", *(pl.col(c) / pl.Series(np.where(length > 0, length, 1.0)) for c in first.columns if c.startswith("s")))
 
 
-def angles(data: da.Array, edge: np.ndarray, centre: np.ndarray, means: pl.DataFrame) -> pl.DataFrame:
-    """Pass 2: per label, the sums ``s0`` of the angle between a voxel's direction and the mean direction, and ``s1`` of its square."""
-    return dask.compute(aggregate(ANGLES, data, edge, centre, means))[0]
+def angles(data: da.Array, edge: np.ndarray, centre: np.ndarray | PerCell, means: pl.DataFrame | PerCell, cells: da.Array | None = None):
+    """Pass 2: per label, the sums ``s0`` of the angle between a voxel's direction and the mean direction, and ``s1`` of its square;
+    per object with ``cells``."""
+    return dask.compute(aggregate(ANGLES, data, edge, centre, means, cells=cells))[0]
 
 
 def spread_of(first: pl.DataFrame, second: pl.DataFrame) -> pl.DataFrame:
@@ -191,14 +206,21 @@ def spread_of(first: pl.DataFrame, second: pl.DataFrame) -> pl.DataFrame:
     return table.select("label", "n").with_columns(spread=pl.Series(np.where(n >= 3, np.degrees(np.sqrt(variance)), np.nan)))
 
 
-def _spreads(data: da.Array, stats: pl.DataFrame, edge: np.ndarray, centre: np.ndarray, settings: Settings) -> np.ndarray:
-    """How wide a range of directions each instance covers as seen from the object centre, in degrees: a compact granule
+def _spreads(data: da.Array, edge: np.ndarray, centre: PerCell, cells: da.Array) -> dict[int, pl.DataFrame]:
+    """How wide a range of directions each instance covers as seen from its object's centre, in degrees, per object: a compact granule
     reads near zero, a strand wrapping the object reads large. It is the standard deviation of the angle between a voxel's
     direction and the instance's mean direction. NaN for fewer than three voxels at distinct directions.
 
     Two passes over the chunks, each adding up per label (``directions``, then ``angles`` round the mean it gives). A label that
     spans chunks needs nothing more.
     """
-    first = directions(data, edge, centre)
-    spread = spread_of(first, angles(data, edge, centre, mean_directions(first)))
+    first = directions(data, edge, centre, cells)
+    second = angles(data, edge, centre, PerCell({cell: mean_directions(f) for cell, f in first.items()}), cells)
+    return {cell: spread_of(f, second[cell]) for cell, f in first.items()}
+
+
+def _spread_of_labels(spread: pl.DataFrame | None, stats: pl.DataFrame) -> np.ndarray:
+    """The spread of each instance of ``stats``, in its order; NaN where none was found."""
+    if spread is None:
+        return np.full(stats.height, np.nan)
     return pl.DataFrame({"label": stats["id"].cast(pl.Int64)}).join(spread, on="label", how="left")["spread"].to_numpy()

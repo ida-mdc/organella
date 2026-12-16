@@ -3,6 +3,9 @@
 Each metric reads the products of the metrics before it (``NEEDS``) and leaves its own (``PROVIDES``). The rows of the object, its
 structures and their instances are made by the first metric that writes them; every later metric adds columns to those rows, by their keys
 (``RowType.keys``). Contact, distance and baseline rows are written whole, each by one metric.
+
+A sample may hold several objects (``Sample.cells``). A metric measures all of them at once and returns a ``Result`` per object; the
+products and rows are kept per object, and each object's rows are stamped with its own ``object_id``.
 """
 from __future__ import annotations
 
@@ -39,30 +42,44 @@ def check_order(metrics: Sequence[Metric]) -> None:
 
 
 def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geometry: GeometryWriter | None = None) -> list[pl.DataFrame]:
-    """The rows of one sample, a frame per row type, stamped with the sample's id; the object row names its geometry file if one is written."""
+    """The rows of one sample, a frame per object and row type, stamped with the object's id; each object row names its geometry file if
+    one is written."""
     check_order(metrics)
-    tables: dict[RowType, pl.DataFrame] = {}
-    found: dict[str, Any] = {}
+    cells = sample.objects.ids
+    tables: dict[int, dict[RowType, pl.DataFrame]] = {cell: {} for cell in cells}
+    found: dict[int, dict[str, Any]] = {cell: {} for cell in cells}
     written: Future | None = None
     geometry_after = max((i for i, m in enumerate(metrics) if GEOMETRY_READS & set(m.ROWS)), default=-1)
     with ThreadPoolExecutor(1) as writing:
         for i, metric in enumerate(metrics):
             with phase(log, metric.NAME):
-                result = metric.measure(sample, settings, found)
-            _check_result(metric, result)
-            found.update(result.products)
-            for row_type, frame in result.rows.items():
-                if (added := _added(tables.get(row_type), frame, row_type, metric)) is not None:
-                    tables[row_type] = added
+                results = metric.measure(sample, settings, found)
+            for cell in cells:
+                result = results.get(cell, Result())
+                _check_result(metric, result)
+                found[cell].update(result.products)
+                for row_type, frame in result.rows.items():
+                    if (added := _added(tables[cell].get(row_type), frame, row_type, metric)) is not None:
+                        tables[cell][row_type] = added
             if geometry is not None and i == geometry_after:
-                written = writing.submit(geometry.write, sample, dict(tables), dict(found), settings)
+                written = writing.submit(_geometry, geometry, sample, tables, found, settings)
         if geometry is not None and written is None:
-            written = writing.submit(geometry.write, sample, tables, found, settings)
+            written = writing.submit(_geometry, geometry, sample, tables, found, settings)
         where = written.result() if written is not None else None
-    frames = {row_type: _stamped(rows, row_type, sample) for row_type, rows in tables.items() if rows.width}
-    if geometry is not None and where is not None:
-        frames[RowType.OBJECT] = frames[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(geometry.reference(sample.id)))
-    return list(frames.values())
+    frames: list[pl.DataFrame] = []
+    for cell in cells:
+        stamped = {row_type: _stamped(rows, row_type, sample.object_id(cell)) for row_type, rows in tables[cell].items() if rows.width}
+        if RowType.OBJECT in stamped:
+            stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(object_at_volume_edge=pl.lit(sample.objects.at_edge[cell]))
+            if geometry is not None and where is not None:
+                stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(geometry.reference(sample.object_id(cell))))
+        frames += stamped.values()
+    return frames
+
+
+def _geometry(geometry: GeometryWriter, sample: Sample, tables: dict, found: dict, settings: Settings) -> list:
+    """Every object's geometry, one after the other, from its rows and products so far."""
+    return [geometry.write(sample, cell, dict(tables[cell]), dict(found[cell]), settings) for cell in sample.objects.ids]
 
 
 def _check_result(metric: Metric, result: Result) -> None:
@@ -101,9 +118,9 @@ def _added(table: pl.DataFrame | None, frame: pl.DataFrame, row_type: RowType, m
         raise ValueError(f"metric {metric.NAME} writes more than one {row_type.value} row for the same {', '.join(keys)}") from error
 
 
-def _stamped(rows: pl.DataFrame, row_type: RowType, sample: Sample) -> pl.DataFrame:
+def _stamped(rows: pl.DataFrame, row_type: RowType, object_id: str) -> pl.DataFrame:
     return rows.with_columns(
-        object_id=pl.lit(sample.id),
+        object_id=pl.lit(object_id),
         row_type=pl.lit(row_type.value),
         obs_level=pl.lit(row_type.level, dtype=pl.Int64),
     )

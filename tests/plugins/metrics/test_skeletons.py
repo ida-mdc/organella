@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from organella.core.settings import Settings
-from organella.plugins.metrics.skeletons import SkeletonParams, _traced_instances, prune_spurs, traced_labels
+from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, prune_spurs, traced_labels
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -21,8 +21,7 @@ def tube(shape, points, radius):
 
 def traced(mask, params=SkeletonParams(), voxel=VOXEL, dtype=np.uint16, label=1):
     """What a run gives for ``label`` of a volume: read in chunks of the run's size (one chunk, for these volumes)."""
-    data = da.from_array(mask.astype(dtype), chunks=16)
-    return _traced_instances(data, np.array([label]), voxel, Settings(skeleton_scale=params.scale, skeleton_const_voxels=params.const_voxels, skeleton_prune=params.prune))[0]
+    return traced_labels(da.from_array(mask.astype(dtype), chunks=mask.shape), voxel, params, False, 0).get(label, _untraced(mask.ndim))
 
 
 def traced_by_chunks(mask, edge, halo, params=SkeletonParams()):
@@ -139,11 +138,14 @@ def test_a_skeleton_traced_by_chunks_is_the_whole_instances_within_a_tolerance(n
 
 def test_a_run_traces_every_instance_by_chunks():
     from organella.core import Kind, RowType, Sample, Structure, VoxelSize
+    from organella.core.sample import Cells
     import polars as pl
     from organella.plugins.metrics.skeletons import Skeletons
 
     mask = tube((24, 24, 120), [(12, 12, 6), (12, 12, 113)], 4.0)
     stats = pl.DataFrame({"id": [1]})
-    sample = Sample("s", None, VoxelSize(VOXEL), {"m": Structure("m", Kind.LABEL, da.from_array(mask.astype(np.uint16), chunks=40))}, None)
-    row = Skeletons().measure(sample, Settings(skeletons=frozenset({"m"})), {"stats": {"m": stats}}).rows[RowType.INSTANCE]
+    data = da.from_array(mask.astype(np.uint16), chunks=40)
+    sample = Sample("s", None, VoxelSize(VOXEL), {"m": Structure("m", Kind.LABEL, data)}, None,
+                    Cells(da.ones_like(data, dtype=np.uint8), (1,), {1: ""}))
+    row = Skeletons().measure(sample, Settings(skeletons=frozenset({"m"})), {1: {"stats": {"m": stats}}})[1].rows[RowType.INSTANCE]
     assert row["instance_branches"][0] == 1 and row["instance_length"][0] > 8.0

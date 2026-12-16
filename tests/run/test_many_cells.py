@@ -1,0 +1,81 @@
+"""A file whose object mask is a label map: one object per label, each measured as if it had been cut out alone."""
+import dask.array as da
+import numpy as np
+import polars as pl
+from polars.testing import assert_frame_equal
+
+from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.core.settings import Settings
+from organella.plugins.registry import metrics
+from organella.run.measure import measure
+from organella.run.prepare import prepared
+
+SHAPE, VOXEL = (24, 40, 76), (0.1, 0.1, 0.1)
+SETTINGS = Settings(reach=0.6, chunk_edge=16, contact_max=0.5, skeletons=frozenset({"mito"}), distance_histograms=True)
+
+
+def _ball(centre, radius):
+    z, y, x = np.indices(SHAPE)
+    return (z - centre[0]) ** 2 + (y - centre[1]) ** 2 + (x - centre[2]) ** 2 <= radius ** 2
+
+
+def _three_cells() -> dict[str, np.ndarray]:
+    """Three cells side by side along x, the last one cut by the volume's edge. Mitochondria 3 and 4 are in different cells,
+    four voxels apart: close enough to count as a contact if the cells were not kept apart."""
+    cells = np.zeros(SHAPE, np.uint8)
+    cells[2:22, 3:37, 2:24] = 1
+    cells[2:22, 3:37, 28:50] = 2
+    cells[2:22, 3:37, 54:] = 3
+    nucleus = (_ball((12, 20, 12), 5) | _ball((12, 20, 39), 6) | _ball((12, 20, 66), 5)).astype(np.uint8)
+    mito = np.zeros(SHAPE, np.uint16)
+    mito[6:9, 6:9, 4:20] = 1          # a rod along x in cell 1
+    mito[14:17, 28:31, 5:10] = 2
+    mito[10:13, 10:13, 19:24] = 3     # ends at cell 1's border ...
+    mito[10:13, 10:13, 28:33] = 4     # ... and this starts at cell 2's, four voxels on
+    mito[6:9, 26:34, 30:48] = 5
+    mito[8:11, 6:30, 60:63] = 6       # a rod along y in cell 3
+    granule = (_ball((16, 8, 44), 2) * 1 + _ball((6, 30, 70), 2) * 2).astype(np.uint16)
+    return {"cells": cells, "nucleus": nucleus * (cells > 0), "mito": mito, "granule": granule}
+
+
+def _sample(arrays: dict[str, np.ndarray]) -> Sample:
+    kinds = {"cells": Kind.MASK, "nucleus": Kind.MASK, "mito": Kind.LABEL, "granule": Kind.LABEL}
+    return Sample("s", None, VoxelSize(VOXEL), {n: Structure(n, kinds[n], da.from_array(a, chunks=16)) for n, a in arrays.items()}, "cells")
+
+
+def _rows(sample: Sample) -> pl.DataFrame:
+    return pl.concat(measure(prepared(sample, SETTINGS), metrics(), SETTINGS), how="diagonal_relaxed")
+
+
+def _comparable(rows: pl.DataFrame) -> pl.DataFrame:
+    rows = rows.drop("object_id", "mesh_geometry_file", strict=False)
+    rows = rows.select(c for c in rows.columns if rows[c].null_count() < rows.height)
+    return rows.select(sorted(rows.columns)).sort(by=[c for c, t in rows.schema.items() if t in (pl.String, pl.Int64, pl.Int32, pl.UInt32)],
+                                                  nulls_last=True)
+
+
+def test_each_object_of_a_label_map_measures_as_if_cut_out_alone():
+    arrays = _three_cells()
+    together = _rows(_sample(arrays))
+    assert sorted(together["object_id"].unique()) == ["s_1", "s_2", "s_3"]
+    objects = together.filter(pl.col("row_type") == "object").sort("object_id")
+    assert objects["object_at_volume_edge"].to_list() == ["", "", "x"]
+    contacts = together.filter(pl.col("row_type") == "contact")
+    assert contacts.height and not contacts.filter(pl.col("contact_label_a").is_in([3, 4]) & pl.col("contact_label_b").is_in([3, 4])).height
+    for cell in (1, 2, 3):
+        inside = arrays["cells"] == cell
+        alone = _rows(_sample({n: np.where(inside, a, 0).astype(a.dtype) for n, a in arrays.items()}))
+        assert_frame_equal(_comparable(together.filter(pl.col("object_id") == f"s_{cell}")), _comparable(alone),
+                           check_exact=False, rtol=1e-6, atol=1e-9)
+
+
+def test_each_object_of_a_label_map_gets_its_own_geometry(tmp_path):
+    from organella.geometry.writer import GeometryWriter
+    settings = Settings(reach=0.6, chunk_edge=32, contact_max=0.5)
+    rows = pl.concat(measure(prepared(_sample(_three_cells()), settings), metrics(), settings, GeometryWriter(tmp_path / "meshes")),
+                     how="diagonal_relaxed")
+    objects = rows.filter(pl.col("row_type") == "object").sort("object_id")
+    assert objects["mesh_geometry_file"].to_list() == [f"meshes/s_{c}/geometry.parquet" for c in (1, 2, 3)]
+    for cell, mito in ((1, {1, 2, 3}), (2, {4, 5}), (3, {6})):
+        geometry = pl.read_parquet(tmp_path / "meshes" / f"s_{cell}" / "geometry.parquet")
+        assert set(geometry.filter(pl.col("entity_name") == "mito")["label_id"]) == mito

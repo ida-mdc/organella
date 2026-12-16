@@ -25,9 +25,12 @@ class Elongation:
     PROVIDES = ()
     ROWS = (RowType.ENTITY, RowType.INSTANCE)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
+        return {cell: self._of(sample, settings, found[cell]["stats"]) for cell in sample.objects.ids}
+
+    @staticmethod
+    def _of(sample: Sample, settings: Settings, stats: Mapping[str, pl.DataFrame]) -> Result:
         edge = np.array(sample.voxel_size.size)
-        stats = found["stats"]
         masks = [{"entity_name": s.name, "aspect_ratio_major_minor": float(aspect_ratio(covariance(stats[s.name], edge))[0])}
                  for s in sample.structures.values() if s.kind is Kind.MASK and stats[s.name].height]
         instances = [instance_columns(s.name, stats[s.name]["id"],

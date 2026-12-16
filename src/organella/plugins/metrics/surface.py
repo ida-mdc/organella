@@ -32,25 +32,29 @@ class Surface:
     PROVIDES = ()
     ROWS = (RowType.ENTITY, RowType.INSTANCE)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
         ndim, spacing = len(sample.voxel_size.size), tuple(sample.voxel_size.size)
         boundary, roundness = columns.boundary(ndim), columns.roundness(ndim)
-        masks, instances = [], []
+        cells = sample.objects.ids
+        masks: dict[int, list] = {cell: [] for cell in cells}
+        instances: dict[int, list] = {cell: [] for cell in cells}
         for s in sample.structures.values():
-            stats = found["stats"][s.name]
-            if not stats.height or (s.kind is Kind.LABEL and not settings.instances):
+            present = [cell for cell in cells if found[cell]["stats"][s.name].height]
+            if not present or (s.kind is Kind.LABEL and not settings.instances):
                 continue
             labelled = s.kind is Kind.LABEL
-            found_shapes = dask.compute(chunk_boundaries(s.data if labelled else s.foreground, spacing, mask=not labelled))[0]
-            if labelled:
-                shape = stats.select(pl.col("id").cast(pl.Int64)).join(found_shapes, left_on="id", right_on="label", how="left")
-                instances.append(instance_columns(s.name, stats["id"], **{f"instance_{boundary}": shape["boundary"],
-                                                                          f"instance_{roundness}": shape["roundness"]}))
-            else:
-                one = found_shapes.filter(pl.col("label") == 1)
-                masks.append({"entity_name": s.name, boundary: one["boundary"][0] if one.height else np.nan,
-                              roundness: one["roundness"][0] if one.height else np.nan})
-        return Result({RowType.ENTITY: pl.DataFrame(masks), RowType.INSTANCE: stacked(instances)})
+            shapes = dask.compute(chunk_boundaries(s.data if labelled else s.foreground, spacing, mask=not labelled, cells=sample.objects.map))[0]
+            for cell in present:
+                stats, found_shapes = found[cell]["stats"][s.name], shapes.get(cell, _frame(_NONE, spacing))
+                if labelled:
+                    shape = stats.select(pl.col("id").cast(pl.Int64)).join(found_shapes, left_on="id", right_on="label", how="left")
+                    instances[cell].append(instance_columns(s.name, stats["id"], **{f"instance_{boundary}": shape["boundary"],
+                                                                                    f"instance_{roundness}": shape["roundness"]}))
+                else:
+                    one = found_shapes.filter(pl.col("label") == 1)
+                    masks[cell].append({"entity_name": s.name, boundary: one["boundary"][0] if one.height else np.nan,
+                                        roundness: one["roundness"][0] if one.height else np.nan})
+        return {cell: Result({RowType.ENTITY: pl.DataFrame(masks[cell]), RowType.INSTANCE: stacked(instances[cell])}) for cell in cells}
 
 
 def _pattern_index(region: np.ndarray) -> np.ndarray:
@@ -137,11 +141,13 @@ def _frame(report: tuple[np.ndarray, np.ndarray, np.ndarray], spacing_phys: tupl
                         schema={"label": pl.Int64, "boundary": pl.Float64, "roundness": pl.Float64})
 
 
+_NONE = (np.empty(0, np.int64), np.empty(0), np.empty(0, np.int64))
+
 # One voxel of halo: a window of 2 x 2 voxels is anchored in the chunk and reads the voxel before and after it.
 BOUNDARY = Aggregation(_chunk_report, _merge_reports, _frame)
 
 
-def chunk_boundaries(data: da.Array, spacing_phys: tuple[float, ...], mask: bool = False) -> Delayed:
+def chunk_boundaries(data: da.Array, spacing_phys: tuple[float, ...], mask: bool = False, cells: da.Array | None = None) -> Delayed:
     """The boundary and roundness of every label of ``data`` (of its foreground as the label 1 when ``mask``), as a frame of
-    ``label``, ``boundary`` and ``roundness``."""
-    return aggregate(BOUNDARY, data, tuple(spacing_phys), mask, halo=1)
+    ``label``, ``boundary`` and ``roundness``; with ``cells``, a frame per object."""
+    return aggregate(BOUNDARY, data, tuple(spacing_phys), mask, halo=1, cells=cells)

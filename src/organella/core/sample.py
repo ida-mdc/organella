@@ -1,7 +1,7 @@
 """A sample: the structures of one measured object, on one voxel grid."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import reduce
 from typing import Mapping
 
@@ -9,6 +9,17 @@ import dask.array as da
 
 from organella.core.structure import Kind, Structure
 from organella.core.voxel import VoxelSize
+
+
+@dataclass(frozen=True)
+class Cells:
+    """The objects a sample holds: a map of them on its grid (0 where there is none), their ids, and the axes along which each reaches
+    the edge of the volume ('' for none). A sample without an object mask is one object, the whole volume; with a mask whose voxels
+    are all one value, one object; with a label map as its mask, one object per label."""
+
+    map: da.Array
+    ids: tuple[int, ...]
+    at_edge: Mapping[int, str]
 
 
 @dataclass(frozen=True)
@@ -20,6 +31,7 @@ class Sample:
     voxel_size: VoxelSize
     structures: Mapping[str, Structure]
     object_mask: str | None = None
+    cells: Cells | None = None     # set when the sample is prepared for measuring (``run.prepare``)
 
     def __post_init__(self) -> None:
         shapes = {s.data.shape for s in self.structures.values()}
@@ -39,6 +51,24 @@ class Sample:
     @property
     def shape(self) -> tuple[int, ...]:
         return self._any.data.shape
+
+    @property
+    def objects(self) -> Cells:
+        if self.cells is None:
+            raise ValueError(f"{self.id}: not prepared for measuring, so its objects are not known")
+        return self.cells
+
+    def object_id(self, cell: int) -> str:
+        """The report's name of one of the sample's objects: the sample's own name when it holds one."""
+        return self.id if len(self.objects.ids) == 1 else f"{self.id}_{cell}"
+
+    def only(self, cell: int) -> Sample:
+        """The sample with every voxel outside one of its objects set to 0, on the same grid."""
+        if len(self.objects.ids) == 1:
+            return self
+        inside = self.objects.map == cell
+        return replace(self, structures={name: replace(s, data=da.where(inside, s.data, 0).astype(s.data.dtype))
+                                         for name, s in self.structures.items()})
 
     @property
     def region(self) -> da.Array:

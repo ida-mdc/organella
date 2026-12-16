@@ -35,35 +35,48 @@ class Sizes:
     PROVIDES = ("stats", "centroids", "centre")
     ROWS = (RowType.OBJECT, RowType.ENTITY, RowType.INSTANCE)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
         structures = list(sample.structures.values())
+        cells = sample.objects.map
         # One compute for all, so every array is read once.
-        whole, *stats, segmented = dask.compute(
-            counts_and_centroids(sample.centre_region.astype(np.uint8)),
-            *(_counts(s) for s in structures),
-            _covered_voxels(sample))
-        stats = dict(zip((s.name for s in structures), stats, strict=True))
+        whole, *by_structure, segmented = dask.compute(
+            counts_and_centroids(sample.centre_region.astype(np.uint8), cells),
+            *(_counts(s, cells) for s in structures),
+            _covered_voxels(sample, cells))
         edge = np.array(sample.voxel_size.size)
-        centre = None if whole.height == 0 else np.array(whole.select(f"c{i}" for i in range(len(edge))).row(0)) * edge
-        instances = [instance_columns(s.name, stats[s.name]["id"], **{
-                         f"instance_{columns.size(len(edge))}": stats[s.name]["count"].to_numpy() * sample.voxel_size.volume})
-                     for s in sample.labelled() if settings.instances and stats[s.name].height]
-        return Result(
-            {RowType.OBJECT: _object_row(sample, whole, centre, segmented),
-             RowType.ENTITY: _entity_rows(sample, stats),
-             RowType.INSTANCE: stacked(instances)},
-            {"stats": stats, "centroids": {name: _centroid(s) for name, s in stats.items()}, "centre": centre})
+        nothing = empty_stats(len(edge))
+        results = {}
+        for cell in sample.objects.ids:
+            stats = {s.name: found_[cell] if cell in found_ else nothing for s, found_ in zip(structures, by_structure, strict=True)}
+            own = whole.get(cell, nothing)
+            centre = None if own.height == 0 else np.array(own.select(f"c{i}" for i in range(len(edge))).row(0)) * edge
+            instances = [instance_columns(s.name, stats[s.name]["id"], **{
+                             f"instance_{columns.size(len(edge))}": stats[s.name]["count"].to_numpy() * sample.voxel_size.volume})
+                         for s in sample.labelled() if settings.instances and stats[s.name].height]
+            results[cell] = Result(
+                {RowType.OBJECT: _object_row(sample, own, centre, segmented.get(cell, 0)),
+                 RowType.ENTITY: _entity_rows(sample, stats),
+                 RowType.INSTANCE: stacked(instances)},
+                {"stats": stats, "centroids": {name: _centroid(s) for name, s in stats.items()}, "centre": centre})
+        return results
 
 
-def _counts(structure: Structure):
-    """Count, centroid, moments and box of each instance; a mask is one instance."""
-    return counts_and_centroids(structure.data if structure.kind is Kind.LABEL else structure.foreground.astype(np.uint8))
+def _counts(structure: Structure, cells: da.Array) -> Delayed:
+    """Count, centroid, moments and box of each instance, per object; a mask is one instance."""
+    return counts_and_centroids(structure.data if structure.kind is Kind.LABEL else structure.foreground.astype(np.uint8), cells)
 
 
-def _covered_voxels(sample: Sample):
-    """How many voxels at least one structure other than the object mask covers. The structures' sizes add up to more where they overlap."""
+def _count(read: Read, window: np.ndarray) -> int:
+    return int(np.count_nonzero(window))
+
+
+COUNT = Aggregation(_count, sum)
+
+
+def _covered_voxels(sample: Sample, cells: da.Array) -> Delayed:
+    """How many voxels at least one structure other than the object mask covers, per object. The structures' sizes add up to more where they overlap."""
     covered = [s.foreground for s in sample.structures.values() if s.name != sample.object_mask]
-    return dask.delayed(int)(reduce(da.logical_or, covered).sum()) if covered else dask.delayed(0)
+    return aggregate(COUNT, reduce(da.logical_or, covered), cells=cells) if covered else dask.delayed({})
 
 
 def _centroid(stats: pl.DataFrame) -> np.ndarray | None:
@@ -156,7 +169,14 @@ def _counted(total: pl.DataFrame) -> pl.DataFrame:
 STATS = Aggregation(_count_and_sums, summed, _counted)       # per instance: counts and coordinate sums add; the centroid and moments are taken once
 
 
-def counts_and_centroids(labels: da.Array) -> Delayed:
+def counts_and_centroids(labels: da.Array, cells: da.Array | None = None) -> Delayed:
     """A frame of ``id``, ``count``, the centroid ``c0``, ``c1``..., the covariance ``v00``, ``v01``... of each
-    instance's voxel coordinates, and its bounding box ``lo0``..``hi0``.. (inclusive), ids ascending."""
-    return aggregate(STATS, labels)
+    instance's voxel coordinates, and its bounding box ``lo0``..``hi0``.. (inclusive), ids ascending. With ``cells``, a frame per object."""
+    return aggregate(STATS, labels, cells=cells)
+
+
+def empty_stats(ndim: int) -> pl.DataFrame:
+    """The statistics of a structure with no instance."""
+    return pl.DataFrame(schema={"id": pl.Int64, "count": pl.Int64, **{f"c{i}": pl.Float64 for i in range(ndim)},
+                                **{f"v{i}{j}": pl.Float64 for i, j in _pairs(ndim)},
+                                **{f"{side}{i}": pl.Int64 for side in ("lo", "hi") for i in range(ndim)}})

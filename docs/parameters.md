@@ -8,7 +8,7 @@
 | --- | --- |
 | `-o, --output FILE` | The report file to write. |
 | `-p, --paths TEXT` | A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups. |
-| `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. |
+| `--object-mask NAME` | The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. A label image holds one object per label. |
 | `--description TEXT` | Text shown at the top of the report: what the data is, who made it, how to cite it. |
 | `--object-noun WORD` | The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei. |
 | `--voxel-size Z,Y,X` | Voxel size (Z,Y,X, or Y,X for a plane), in `--unit`, for images that do not store it, or to replace what a Zarr or N5 manifest says. The files' own value is used when left out, and is converted to µm whatever unit the file names. |
@@ -70,7 +70,6 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 | | |
 | --- | --- |
 | `--label-map-entity NAME` | The structure --label-map splits, when the folder has more than one label image. |
-| `--no-clip` | Also measure what lies outside the object mask. By default everything is clipped to it. |
 | `--no-contacts` | Skip finding instances of one structure that touch each other. |
 | `--skeleton-scale R` | Width of the band around a traced path that counts as covered, in multiples of the instance's local radius: a thick part covers a wide band, a thin one a narrow band. Whatever is left uncovered starts the next side branch, so larger gives fewer side branches. Default 3. |
 | `--skeleton-const-voxels N` | Fixed distance, in voxels, added to that band. It matters for thin parts, where scale times radius is only a voxel or two. Larger gives fewer short side branches. Default 6. |
@@ -95,7 +94,7 @@ Accepted by `organella process` but not listed in its `--help`: the defaults are
 | `--scale LEVEL` | The resolution level every cell is measured at, e.g. s3. Higher levels are coarser and faster. |
 | `--mask-scale LEVEL` | The level the cells are found at, e.g. s4. It is read whole into memory, so choose one that fits; the cells are then measured at --scale. Default: --scale. |
 | `--name WORD` | The name of the cell mask that is written for each cell. Default `cell`. |
-| `--prefix WORD` | The cell folders are named <prefix>_01, <prefix>_02, and so on. Default `cell`. |
+| `--prefix WORD` | The name of the object folder written. Its cells are reported as <prefix>_1, <prefix>_2, and so on. Default `cell`. |
 
 
 ## Advanced

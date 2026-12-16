@@ -76,7 +76,6 @@ class Settings:
     mesh_smooth_sigma: float | tuple[float, ...] = 1.0  # in voxels of the finest axis, or one per axis (z, y, x)
 
     # Clipping, binning, and how the data is read and held (the chunk edge and batch sizes change no measured value).
-    clip_to_object_mask: bool = True
     histogram_bins: int = 128
     instance_histogram_bins: int = 20
     chunk_edge: int = DEFAULT_CHUNK_EDGE

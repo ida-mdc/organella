@@ -26,7 +26,7 @@ class Mine:
 
     def measure(self, sample, settings, found):
         import polars as pl
-        return Result({RowType.ENTITY: pl.DataFrame({"entity_name": list(found["stats"]), "mine": 1.0})})
+        return {cell: Result({RowType.ENTITY: pl.DataFrame({"entity_name": list(of["stats"]), "mine": 1.0})}) for cell, of in found.items()}
 
 
 def test_a_registered_metric_comes_after_the_built_in_ones_and_adds_its_columns(monkeypatch, object_folder):
@@ -34,11 +34,13 @@ def test_a_registered_metric_comes_after_the_built_in_ones_and_adds_its_columns(
     from organella.plugins import registry
     from organella.plugins.sources import FolderSource
     from organella.run.measure import measure
+    from organella.run.prepare import prepared
     monkeypatch.setattr(registry, "registered", lambda group: [Mine] if group == registry.METRICS_GROUP else [])
     chosen = registry.metrics(without=("distances",))
     assert [m.NAME for m in chosen] == [*BUILT_IN[:-1], "mine"]
     sample = next(iter(FolderSource(object_folder.parent, object_mask="cell").samples())).open()
-    entities = next(f for f in measure(sample, chosen, Settings(reach=0.4)) if f["row_type"][0] == "entity")
+    settings = Settings(reach=0.4)
+    entities = next(f for f in measure(prepared(sample, settings), chosen, settings) if f["row_type"][0] == "entity")
     assert entities["mine"].to_list() == [1.0] * entities.height and entities.columns.index("mine") > entities.columns.index("polar_depth")
 
 

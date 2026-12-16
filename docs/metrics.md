@@ -22,6 +22,7 @@ The report table has these columns on every row.
 | `imported_path_short` | The experimental group this object was imported as, from the -p path it was found under. |
 | `mesh_geometry_file` | Where this object's meshes and skeletons were written, relative to the folder the geometry folder is in. Null when the object produced no geometry. |
 | `object_area` | Area in unit² enclosed by the object mask. |
+| `object_at_volume_edge` | The axes along which the object reaches the edge of the volume it was measured in, as letters (e.g. "zx"); empty when it lies wholly inside. Of an object at the edge, only the part inside the volume is measured. |
 | `object_center_x` | X coordinate in unit of the object centre. |
 | `object_center_y` | Y coordinate in unit of the object centre. |
 | `object_center_z` | Z coordinate in unit of the object centre. Null for a 2D object. |

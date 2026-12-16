@@ -40,6 +40,10 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         'object_area': (
             'Area in µm² enclosed by the object mask.'
         ),
+        'object_at_volume_edge': (
+            'The axes along which the object reaches the edge of the volume it was measured in, as letters (e.g. "zx"); empty when it '
+            'lies wholly inside. Of an object at the edge, only the part inside the volume is measured.'
+        ),
         'object_center_x': (
             'X coordinate in µm of the object centre.'
         ),

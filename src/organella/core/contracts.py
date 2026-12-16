@@ -37,7 +37,7 @@ class SourceKind(Protocol):
 
 @dataclass(frozen=True)
 class Result:
-    """What a metric measured on one sample.
+    """What a metric measured on one object of a sample.
 
     ``rows``: columns it adds, by row type. A frame of the object, entity or instance rows carries their key columns (``RowType.keys``)
     and is joined onto the rows the first metric made; a frame of any other row type is rows of its own.
@@ -64,4 +64,6 @@ class Metric(Protocol):
     PROVIDES: ClassVar[tuple[str, ...]]
     ROWS: ClassVar[tuple[RowType, ...]]
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result: ...
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> Mapping[int, Result]:
+        """A ``Result`` per object of the sample (``Sample.objects``), all measured together; ``found`` holds the products so far per object."""
+        ...

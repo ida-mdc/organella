@@ -21,11 +21,15 @@ class Position:
     PROVIDES = ()
     ROWS = (RowType.INSTANCE,)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
+        return {cell: self._of(sample, settings, found[cell]["stats"]) for cell in sample.objects.ids}
+
+    @staticmethod
+    def _of(sample: Sample, settings: Settings, all_stats: Mapping[str, Any]) -> Result:
         edge = np.array(sample.voxel_size.size)
         instances = []
         for s in sample.labelled():
-            stats = found["stats"][s.name]
+            stats = all_stats[s.name]
             if not (settings.instances and stats.height):
                 continue
             centroids = stats.select(f"c{i}" for i in range(len(edge))).to_numpy() * edge

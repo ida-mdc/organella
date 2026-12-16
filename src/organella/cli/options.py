@@ -89,7 +89,7 @@ def _group(*options: Callable) -> Callable:
 
 source_options = _group(
     click.option("-p", "--paths", "groups", multiple=True, callback=_group_paths, help="A subfolder of INPUT that is one group of objects, e.g. control. Repeat it for each group; the report's charts compare the groups."),
-    click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre."),
+    click.option("--object-mask", help="The structure that outlines each object, e.g. pm for a cell. Everything else is clipped to it, distances to it read as depth, and polarity is measured from its centre. A label image holds one object per label."),
     click.option("--voxel-size", callback=parse_voxel_size, help="Voxel size (Z,Y,X, or Y,X for a plane), in --unit, for images that do not store it. The files' own value is used when left out."),
     click.option("--unit", help="What --voxel-size is measured in, as plain text: um (the default), nm, mm. The whole report is in it: lengths, areas as its square, volumes as its cube. A size read from image files is always um; a manifest or store may declare another."),
     click.option("--entities", callback=_names, help="Measure only these structures, e.g. mito,er. The object mask is always included."),
@@ -113,7 +113,6 @@ measure_options = _group(
     click.option("--min-volume", type=click.FloatRange(min=0), default=Settings.min_volume, show_default=True,
                  help="Like --min-voxels, but in the report's unit cubed (squared for 2D data), so one value means the same size at any voxel size. "
                       "With both, a label has to pass both."),
-    click.option("--no-clip", hidden=True, is_flag=True, help="Also measure what lies outside the object mask. By default everything is clipped to it."),
     click.option("--no-contacts", hidden=True, is_flag=True, help="Skip finding instances of one structure that touch each other."),
     click.option("--contact-max", type=float,
                  help="Required unless --no-contacts. Two instances of one structure count as touching when the gap between them is at most this, in the report's unit. "
@@ -193,6 +192,5 @@ def settings_from(o: dict, *, geometry: bool) -> Settings:
         geometry_as=o["geometry_as"],
         keep_skeletons=geometry,
         mesh_smooth_sigma=o["mesh_smooth_sigma"],
-        clip_to_object_mask=not o["no_clip"],
         chunk_edge=o["chunk_edge"],
     )

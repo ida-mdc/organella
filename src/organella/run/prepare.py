@@ -11,6 +11,7 @@ import numpy as np
 from organella.plugins.metrics.sizes import counts_and_centroids
 from organella.core.settings import Settings
 from organella.core import Kind, Sample
+from organella.core.sample import Cells
 
 
 # What transforming one whole object costs per voxel: the target, the signed map, the float32 field and the copies made of it.
@@ -22,8 +23,24 @@ def prepared(sample: Sample, settings: Settings) -> Sample:
         _require_whole_object_fits(sample)
     # Without a reach a distance is looked for everywhere, so the volume is one chunk (``Distances`` says when that does not fit).
     sample = _on_one_chunk_grid(sample, settings.chunk_edge if settings.reach is not None else None)
-    sample = _clipped_to_region(sample) if settings.clip_to_object_mask else sample
-    return _without_specks(sample, settings.min_voxels, settings.min_volume)
+    sample = _clipped_to_region(sample)
+    return _with_cells(_without_specks(sample, settings.min_voxels, settings.min_volume))
+
+
+def _with_cells(sample: Sample) -> Sample:
+    """The sample with its objects found: the values of its object mask, or the whole volume as one."""
+    like = sample._any.data
+    if sample.object_mask is None:
+        return replace(sample, cells=Cells(da.ones(like.shape, np.uint8, chunks=like.chunks), (1,), {1: ""}))
+    data = sample.structures[sample.object_mask].data
+    found = dask.compute(counts_and_centroids(data if np.issubdtype(data.dtype, np.integer) else data.astype(np.uint32)))[0]
+    if not found.height:
+        raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
+    axes, last = sample.voxel_size.axes, np.array(sample.shape) - 1
+    at_edge = {int(row["id"]): "".join(a for i, a in enumerate(axes) if row[f"lo{i}"] == 0 or row[f"hi{i}"] == last[i])
+               for row in found.iter_rows(named=True)}
+    cells = data if np.issubdtype(data.dtype, np.integer) and data.dtype != bool else data.astype(np.uint32)
+    return replace(sample, cells=Cells(cells, tuple(at_edge), at_edge))
 
 
 def _on_one_chunk_grid(sample: Sample, edge: int | None) -> Sample:

@@ -35,26 +35,35 @@ class Skeletons:
     PROVIDES = ("skeletons", "tips")
     ROWS = (RowType.INSTANCE,)
 
-    def measure(self, sample: Sample, settings: Settings, found: Mapping[str, Any]) -> Result:
-        stats, edge = found["stats"], tuple(sample.voxel_size.size)
-        measured = [s for s in sample.labelled() if settings.instances and stats[s.name].height]
-        traced = {s.name: _traced_instances(s.data, stats[s.name]["id"].to_numpy(), edge, settings) for s in measured if settings.wants_skeleton(s.name)}
-        tips = {name: {int(label): t.tips for label, t in zip(stats[name]["id"], each, strict=True)} for name, each in traced.items()}
-        # Once any structure is traced, every one has the columns, NaN where it was not.
-        instances = [instance_columns(s.name, stats[s.name]["id"], **_columns(traced.get(s.name), stats[s.name].height))
-                     for s in measured] if traced else []
-        return Result({RowType.INSTANCE: stacked(instances)}, {"skeletons": traced, "tips": tips})
+    def measure(self, sample: Sample, settings: Settings, found: Mapping[int, Mapping[str, Any]]) -> dict[int, Result]:
+        edge, cells = tuple(sample.voxel_size.size), sample.objects.ids
+        measured = [s for s in sample.labelled() if settings.instances and any(found[c]["stats"][s.name].height for c in cells)]
+        done = {s.name: _traced_by_cell(s.data, sample.objects.map, edge, settings) for s in measured if settings.wants_skeleton(s.name)}
+        results = {}
+        for cell in cells:
+            stats = found[cell]["stats"]
+            traced = {name: [by_cell.get(cell, {}).get(int(label), _untraced(len(edge))) for label in stats[name]["id"]]
+                      for name, by_cell in done.items()}
+            tips = {name: {int(label): t.tips for label, t in zip(stats[name]["id"], each, strict=True)} for name, each in traced.items()}
+            # Once any structure is traced, every one has the columns, NaN where it was not.
+            instances = [instance_columns(s.name, stats[s.name]["id"], **_columns(traced.get(s.name), stats[s.name].height))
+                         for s in measured if stats[s.name].height] if traced else []
+            results[cell] = Result({RowType.INSTANCE: stacked(instances)}, {"skeletons": traced, "tips": tips})
+        return results
 
 
-def _traced_instances(data: da.Array, labels: np.ndarray, edge: tuple[float, ...], settings: Settings) -> list[Traced]:
-    """A Traced for each of ``labels``, in that order."""
+def _untraced(ndim: int) -> Traced:
+    return Traced(*graph_metrics(None), np.zeros((0, ndim)))
+
+
+def _traced_by_cell(data: da.Array, cells: da.Array, edge: tuple[float, ...], settings: Settings) -> dict[int, dict[int, Traced]]:
+    """The skeleton of every label of ``data``, per object of ``cells``."""
     if data.ndim == 3:
         data = data.rechunk([_chunk_sizes(n, SKELETON_CHUNK, SKELETON_HALO) for n in data.shape])
     else:
         data = data.rechunk(data.shape)         # a plane is thinned whole: a thinning cut at a face would not join
     halo = min(SKELETON_HALO, *data.shape) if data.ndim == 3 else 0
-    done = traced_labels(data, edge, settings.skeleton_params, settings.keep_skeletons, halo)
-    return [done.get(int(label), Traced(*graph_metrics(None), np.zeros((0, len(edge))))) for label in labels]
+    return traced_labels(data, edge, settings.skeleton_params, settings.keep_skeletons, halo, cells)
 
 
 def _columns(traced: list[Traced] | None, n: int) -> dict[str, np.ndarray]:
@@ -340,11 +349,22 @@ GATHERED = Aggregation(_fragments, _gathered, lambda gathered, *fixed: gathered)
 FINISH_TASKS = 256
 
 
-def traced_labels(data: da.Array, edge: tuple[float, ...], params: SkeletonParams, keep: bool, halo: int) -> dict[int, Traced]:
+def traced_labels(data: da.Array, edge: tuple[float, ...], params: SkeletonParams, keep: bool, halo: int,
+                  cells: da.Array | None = None) -> dict:
     """The skeleton of every label of ``data``: the chunks' fragments gathered by label, then the labels dealt out to tasks that join and
-    measure them."""
-    gathered = dask.compute(aggregate(GATHERED, data, edge, params, keep, halo=halo))[0]
-    labels = list(gathered)
-    parts = [dask.delayed(_traced)({label: gathered[label] for label in labels[task::FINISH_TASKS]}, edge, params, keep)
-             for task in range(min(FINISH_TASKS, len(labels)))]
-    return {label: found for part in dask.compute(*parts) for label, found in part.items()}
+    measure them. With ``cells``, ``{object: {label: Traced}}``."""
+    if cells is None:
+        return traced_labels(data, edge, params, keep, halo, da.ones(data.shape, np.uint8, chunks=data.chunks)).get(1, {})
+    gathered = dask.compute(aggregate(GATHERED, data, edge, params, keep, halo=halo, cells=cells))[0]
+    pairs = [(cell, label) for cell, labels in gathered.items() for label in labels]
+    parts = [dask.delayed(_traced_pairs)([(cell, label, gathered[cell][label]) for cell, label in pairs[task::FINISH_TASKS]], edge, params, keep)
+             for task in range(min(FINISH_TASKS, len(pairs)))]
+    out: dict[int, dict[int, Traced]] = {cell: {} for cell in gathered}
+    for part in dask.compute(*parts):
+        for cell, label, found in part:
+            out[cell][label] = found
+    return out
+
+
+def _traced_pairs(pieces: list, edge: tuple[float, ...], params: SkeletonParams, keep: bool) -> list:
+    return [(cell, label, _traced({label: fragments}, edge, params, keep)[label]) for cell, label, fragments in pieces]

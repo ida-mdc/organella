@@ -5,8 +5,8 @@ from scipy import ndimage
 
 from organella.plugins.metrics.depth import boundary_voxels, depth_phys
 from organella.plugins.metrics.elongation import aspect_ratio
-from organella.core.settings import Settings
-from organella.plugins.metrics.polarity import _spreads, polarity
+from organella.arrays.aggregation import PerCell
+from organella.plugins.metrics.polarity import _spread_of_labels, _spreads, polarity
 
 
 def test_elevation_and_centre_direction():
@@ -107,5 +107,6 @@ def test_spread_summed_over_chunks_equals_whole_instance():
     stats = pl.DataFrame({"id": [int(i) for i in np.unique(labels)[1:]]})
     expected = _spread_of_each(labels, edge, centre)
     for chunks in (5, (20, 24, 24)):
-        got = _spreads(da.from_array(labels, chunks=chunks), stats, edge, centre, Settings())
+        data = da.from_array(labels, chunks=chunks)
+        got = _spread_of_labels(_spreads(data, edge, PerCell({1: centre}), da.ones_like(data, dtype=np.uint8))[1], stats)
         np.testing.assert_allclose(got, [expected[i] for i in stats["id"]], atol=1e-6, equal_nan=True)
