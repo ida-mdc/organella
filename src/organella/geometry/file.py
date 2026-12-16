@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 import polars as pl
+import pyarrow.parquet as pq
 
 from organella.geometry.payloads import payload_counts
 from organella.geometry.rows import CARRIED
@@ -43,9 +44,22 @@ def _column(rows: list[dict], name: str, dtype) -> list:
     return [r.get(name) for r in rows]
 
 
+# A parquet page holds at most 2 GiB, and a row group's blobs of one column go in one page: the rows are written in groups of at most this many bytes.
+ROW_GROUP_BYTES = 2**30
+
+
 def write_parquet(path: Path, rows: list[dict]) -> Path:
     """Write ``rows`` with an explicit schema, so every object has the same columns even when some are empty."""
     columns = {name: _column(rows, name, dtype) for name, dtype in GEOMETRY_SCHEMA.items()}
     path.parent.mkdir(parents=True, exist_ok=True)
-    pl.DataFrame(columns, schema=GEOMETRY_SCHEMA).write_parquet(path, compression="zstd")
+    table = pl.DataFrame(columns, schema=GEOMETRY_SCHEMA).to_arrow()
+    sizes = [sum(len(columns[name][i] or b"") for name, dtype in GEOMETRY_SCHEMA.items() if dtype == _BLOB) for i in range(len(rows))]
+    with pq.ParquetWriter(path, table.schema, compression="zstd") as writer:
+        start, held = 0, 0
+        for i, size in enumerate(sizes):
+            if held and held + size > ROW_GROUP_BYTES:
+                writer.write_table(table.slice(start, i - start))
+                start, held = i, 0
+            held += size
+        writer.write_table(table.slice(start, len(rows) - start))
     return path
