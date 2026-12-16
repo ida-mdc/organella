@@ -34,14 +34,17 @@ def halo_for(sigma: Sequence[float]) -> int:
     return int(np.ceil(TRUNCATE * max(sigma))) + 2
 
 
-def _blurred(window: np.ndarray, label: int, sigma: Sequence[float], halo: int) -> tuple[np.ndarray, np.ndarray] | None:
-    """The blur of ``label`` in a box of ``window`` round the label's samples, ``halo`` wider on every side, and where the box starts in the
-    window; None where the label is not in the window. A label whose voxels are all in the halo still blurs into the core."""
-    where = np.argwhere(window == label)
-    if not len(where):
-        return None
-    low = np.maximum(where.min(axis=0) - halo, 0)
-    high = np.minimum(where.max(axis=0) + 1 + halo, window.shape)
+def _found(window: np.ndarray, labels: Sequence[int]) -> dict[int, tuple[slice, ...]]:
+    """The labels of ``labels`` that are in ``window``, each with the smallest box that holds its samples."""
+    boxes = ndimage.find_objects(window, max_label=int(max(labels, default=0)))
+    return {label: boxes[label - 1] for label in labels if 0 < label <= len(boxes) and boxes[label - 1] is not None}
+
+
+def _blurred(window: np.ndarray, label: int, where: tuple[slice, ...], sigma: Sequence[float], halo: int) -> tuple[np.ndarray, np.ndarray]:
+    """The blur of ``label`` in the box ``where`` of ``window`` grown by ``halo`` on every side, and where that box starts in the window.
+    A label whose voxels are all in the halo still blurs into the core."""
+    low = np.array([max(w.start - halo, 0) for w in where])
+    high = np.array([min(w.stop + halo, n) for w, n in zip(where, window.shape, strict=True)])
     box = window[tuple(slice(int(a), int(b)) for a, b in zip(low, high, strict=True))] == label
     return ndimage.gaussian_filter(box.astype(np.float32), sigma, truncate=TRUNCATE, mode="constant"), low
 
@@ -51,11 +54,8 @@ def histograms(window: np.ndarray, labels: Sequence[int], sigma: Sequence[float]
     values there fall in each of ``BINS`` steps from 0 to 1, and the highest."""
     core = tuple(slice(halo, n - halo) for n in window.shape)
     found = {}
-    for label in labels:
-        made = _blurred(window, label, sigma, halo)
-        if made is None:
-            continue
-        field, low = made
+    for label, where in _found(window, labels).items():
+        field, low = _blurred(window, label, where, sigma, halo)
         inside = tuple(slice(max(halo - int(a), 0), max(n - halo - int(a), 0)) for a, n in zip(low, window.shape, strict=True))
         values = field[inside]
         count = int((window[core] == label).sum())
@@ -93,11 +93,9 @@ def surfaces(window: np.ndarray, cut: dict[int, float], sigma: Sequence[float], 
     core's first (z, y, x) and faces. Cells that straddle a border of the core belong to the chunk on their lower side alone, so the chunks'
     triangles meet along their borders without overlapping."""
     found = {}
-    for label, level in cut.items():
-        made = _blurred(window, label, sigma, halo)
-        if made is None:
-            continue
-        field, low = made
+    for label, where in _found(window, list(cut)).items():
+        level = cut[label]
+        field, low = _blurred(window, label, where, sigma, halo)
         # Samples from the core's first to one past its last: a cell has its lower corner in the core, and its upper one a sample on.
         first = np.maximum(halo - low, 0)
         last = np.minimum(np.array(window.shape) - halo - low + 1, field.shape)

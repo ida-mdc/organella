@@ -79,3 +79,15 @@ def test_each_object_of_a_label_map_gets_its_own_geometry(tmp_path):
     for cell, mito in ((1, {1, 2, 3}), (2, {4, 5}), (3, {6})):
         geometry = pl.read_parquet(tmp_path / "meshes" / f"s_{cell}" / "geometry.parquet")
         assert set(geometry.filter(pl.col("entity_name") == "mito")["label_id"]) == mito
+
+
+def test_one_object_of_a_label_map_is_every_structure_zeroed_outside_it_and_read_only_in_its_box():
+    arrays = _three_cells()
+    sample = prepared(_sample(arrays), SETTINGS)
+    assert sample.objects.boxes[1] == (slice(0, 24), slice(0, 40), slice(0, 32))
+    for cell in sample.objects.ids:
+        alone = sample.only(cell)
+        for name, structure in alone.structures.items():
+            assert structure.data.chunks == sample.structures[name].data.chunks
+            expected = np.where(arrays["cells"] == cell, np.asarray(sample.structures[name].data), 0)
+            np.testing.assert_array_equal(np.asarray(structure.data), expected)

@@ -146,6 +146,6 @@ def test_a_run_traces_every_instance_by_chunks():
     stats = pl.DataFrame({"id": [1]})
     data = da.from_array(mask.astype(np.uint16), chunks=40)
     sample = Sample("s", None, VoxelSize(VOXEL), {"m": Structure("m", Kind.LABEL, data)}, None,
-                    Cells(da.ones_like(data, dtype=np.uint8), (1,), {1: ""}))
+                    Cells(da.ones_like(data, dtype=np.uint8), (1,), {1: ""}, {1: tuple(slice(0, n) for n in data.shape)}))
     row = Skeletons().measure(sample, Settings(skeletons=frozenset({"m"})), {1: {"stats": {"m": stats}}})[1].rows[RowType.INSTANCE]
     assert row["instance_branches"][0] == 1 and row["instance_length"][0] > 8.0

@@ -14,12 +14,13 @@ from organella.core.voxel import VoxelSize
 @dataclass(frozen=True)
 class Cells:
     """The objects a sample holds: a map of them on its grid (0 where there is none), their ids, and the axes along which each reaches
-    the edge of the volume ('' for none). A sample without an object mask is one object, the whole volume; with a mask whose voxels
-    are all one value, one object; with a label map as its mask, one object per label."""
+    the edge of the volume ('' for none), and the box of each: the map's chunks that hold it. A sample without an object mask is one
+    object, the whole volume; with a mask whose voxels are all one value, one object; with a label map as its mask, one object per label."""
 
     map: da.Array
     ids: tuple[int, ...]
     at_edge: Mapping[int, str]
+    boxes: Mapping[int, tuple[slice, ...]]
 
 
 @dataclass(frozen=True)
@@ -63,12 +64,18 @@ class Sample:
         return self.id if len(self.objects.ids) == 1 else f"{self.id}_{cell}"
 
     def only(self, cell: int) -> Sample:
-        """The sample with every voxel outside one of its objects set to 0, on the same grid."""
+        """The sample with every voxel outside one of its objects set to 0, on the same grid and chunks. Only the chunks of the object's box
+        are read; the rest are zeros."""
         if len(self.objects.ids) == 1:
             return self
-        inside = self.objects.map == cell
-        return replace(self, structures={name: replace(s, data=da.where(inside, s.data, 0).astype(s.data.dtype))
-                                         for name, s in self.structures.items()})
+        box = self.objects.boxes[cell]
+        inside = self.objects.map[box] == cell
+        around = [(b.start, n - b.stop) for b, n in zip(box, self.shape, strict=True)]
+
+        def masked(data: da.Array) -> da.Array:
+            return da.pad(da.where(inside, data[box], 0).astype(data.dtype), around).rechunk(data.chunks)
+
+        return replace(self, structures={name: replace(s, data=masked(s.data)) for name, s in self.structures.items()})
 
     @property
     def region(self) -> da.Array:

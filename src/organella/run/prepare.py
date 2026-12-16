@@ -31,18 +31,30 @@ def _with_cells(sample: Sample) -> Sample:
     """The sample with its objects found: the values of its object mask, or the whole volume as one."""
     like = sample._any.data
     if sample.object_mask is None:
-        return replace(sample, cells=Cells(da.ones(like.shape, np.uint8, chunks=like.chunks), (1,), {1: ""}))
+        whole = tuple(slice(0, n) for n in like.shape)
+        return replace(sample, cells=Cells(da.ones(like.shape, np.uint8, chunks=like.chunks), (1,), {1: ""}, {1: whole}))
     data = sample.structures[sample.object_mask].data
     cells = data if np.issubdtype(data.dtype, np.integer) and data.dtype != bool else data.astype(np.uint32)
-    # The objects are the mask's values; one reaches the volume's edge along an axis where it is on either face across that axis.
+    # The objects are the mask's values, found chunk by chunk; one reaches the volume's edge along an axis where it is on either face
+    # across that axis.
     faces = [da.unique(cells[(slice(None),) * axis + (end,)]) for axis in range(cells.ndim) for end in (0, -1)]
-    ids, *on_faces = dask.compute(da.unique(cells), *faces)
-    ids = tuple(int(i) for i in ids if i)
+    blocks = cells.to_delayed()
+    per_block = [dask.delayed(np.unique)(blocks[index]) for index in np.ndindex(blocks.shape)]
+    found, *on_faces = dask.compute(per_block, *faces)
+    holding: dict[int, list[tuple[int, ...]]] = {}
+    for index, values in zip(np.ndindex(blocks.shape), found, strict=True):
+        for value in values:
+            if value:
+                holding.setdefault(int(value), []).append(index)
+    ids = tuple(sorted(holding))
     if not ids:
         raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
     axes = sample.voxel_size.axes
     at_edge = {cell: "".join(a for i, a in enumerate(axes) if cell in on_faces[2 * i] or cell in on_faces[2 * i + 1]) for cell in ids}
-    return replace(sample, cells=Cells(cells, ids, at_edge))
+    starts = [np.concatenate([[0], np.cumsum(c)]) for c in cells.chunks]
+    boxes = {cell: tuple(slice(int(s[min(i[a] for i in where)]), int(s[max(i[a] for i in where) + 1])) for a, s in enumerate(starts))
+             for cell, where in holding.items()}
+    return replace(sample, cells=Cells(cells, ids, at_edge, boxes))
 
 
 def _on_one_chunk_grid(sample: Sample, edge: int | None) -> Sample:
