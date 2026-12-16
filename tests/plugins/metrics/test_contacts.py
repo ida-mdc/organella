@@ -53,6 +53,6 @@ def test_gap_at_the_limit_is_a_contact():
     for voxel, steps, limit in ((0.1, 3, 0.3), (0.04, 7, 0.28), (0.01, 3, 0.03)):
         window = np.zeros((3, 3, 20), np.uint8)
         window[:, :, 2], window[:, :, 2 + steps] = 1, 2
-        pairs = _gaps_to_larger(window, _boundaries(window), window == 1, 1, (voxel,) * 3, limit)
-        assert pairs.height == 1, (voxel, steps, limit)
-        assert _gaps_to_larger(window, _boundaries(window), window == 1, 1, (voxel,) * 3, limit * 0.98).height == 0     # a limit just under the gap is no contact
+        found, _ = _gaps_to_larger(window, _boundaries(window), window == 1, 1, (voxel,) * 3, limit)
+        assert len(found) == 1, (voxel, steps, limit)
+        assert len(_gaps_to_larger(window, _boundaries(window), window == 1, 1, (voxel,) * 3, limit * 0.98)[0]) == 0     # a limit just under the gap is no contact

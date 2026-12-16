@@ -71,15 +71,17 @@ def _boundaries(window: np.ndarray) -> np.ndarray:
 
 
 def _gaps_to_larger(window: np.ndarray, edge: np.ndarray, own: np.ndarray, label: int, spacing_phys: tuple[float, ...],
-                    max_gap: float) -> pl.DataFrame:
-    """Gaps from the voxels ``own`` of instance ``label`` to every instance with a larger label in ``window``, whose ``edge`` is given.
+                    max_gap: float) -> tuple[np.ndarray, np.ndarray]:
+    """Gaps from the voxels ``own`` of instance ``label`` to every instance with a larger label in ``window``, whose ``edge`` is given:
+    those labels and the closest gap to each.
 
     A pair is measured from its smaller label only: the gap is the same from either side.
     """
     nearby = edge & (window > label)
     mine = np.argwhere(edge & own)
+    none = (np.empty(0, np.int64), np.empty(0, np.float64))
     if not nearby.any() or not len(mine):
-        return pl.DataFrame(schema=_PAIRS)
+        return none
     spacing = np.array(spacing_phys)
     # The limit is rounded to float32 like the distances (three 0.1 µm voxels give 0.30000001).
     limit = float(np.float32(max_gap)) * (1 + 1e-6)
@@ -87,9 +89,11 @@ def _gaps_to_larger(window: np.ndarray, edge: np.ndarray, own: np.ndarray, label
     gap, _ = cKDTree(mine * spacing).query(others * spacing, distance_upper_bound=limit * (1 + 1e-9))
     close = gap <= limit
     if not close.any():
-        return pl.DataFrame(schema=_PAIRS)
-    return pl.DataFrame({"b": window[tuple(others[close].T)], "gap": gap[close]}).group_by("b").min().select(
-        pl.lit(label).cast(pl.Int64).alias("a"), pl.col("b").cast(pl.Int64), "gap")
+        return none
+    found, at = np.unique(window[tuple(others[close].T)], return_inverse=True)
+    closest = np.full(len(found), np.inf)
+    np.minimum.at(closest, at.ravel(), gap[close])
+    return found.astype(np.int64), closest
 
 
 def _chunk_pairs(read: Read, window: np.ndarray, spacing_phys: tuple[float, ...], max_gap: float) -> pl.DataFrame:
@@ -106,13 +110,20 @@ def _chunk_pairs(read: Read, window: np.ndarray, spacing_phys: tuple[float, ...]
         return pl.DataFrame(schema=_PAIRS)
     boxes = ndimage.find_objects(dense.reshape(window.shape).astype(np.intp) + 1)
     edge = _boundaries(window)
-    frames = []
+    smaller: list[np.ndarray] = []
+    larger: list[np.ndarray] = []
+    gaps: list[np.ndarray] = []
     for label, found in zip(labels, boxes, strict=True):
         if label == 0 or found is None:
             continue
         around = tuple(slice(max(s.start - p, 0), min(s.stop + p, n)) for s, p, n in zip(found, pad, window.shape, strict=True))
-        frames.append(_gaps_to_larger(window[around], edge[around], mine[around] == label, int(label), spacing_phys, max_gap))
-    return _closest(frames)
+        b, gap = _gaps_to_larger(window[around], edge[around], mine[around] == label, int(label), spacing_phys, max_gap)
+        smaller.append(np.full(len(b), int(label), np.int64))
+        larger.append(b)
+        gaps.append(gap)
+    # One frame for the chunk, made from arrays: a frame per label made a chunk of a big cell millions of them.
+    return pl.DataFrame({"a": np.concatenate(smaller), "b": np.concatenate(larger), "gap": np.concatenate(gaps)}, schema=_PAIRS) if smaller \
+        else pl.DataFrame(schema=_PAIRS)
 
 
 def _closest(frames: list[pl.DataFrame]) -> pl.DataFrame:
