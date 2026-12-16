@@ -52,11 +52,12 @@ class Distances:
             whole = lambda a: a
         else:     # every distance is looked for everywhere: the volume is one chunk
             halo, whole = (0,) * len(sample.shape), lambda a: a.rechunk(a.shape)
-        lazies = [aggregate(FIELD, [whole(a) for a in t.arrays(sample)],
-                            _Ask(tuple(s.name for s in t.sources), t.outside, instance_bins, settings.reach is None,
-                                 FINE_PER_STORED_BIN * settings.histogram_bins, tuple(sample.voxel_size.size), np.float32(cap)), tips, halo=halo, cells=whole(sample.objects.map))
-                  for t in targets]
-        reports = dask.compute(*lazies)
+        # One target at a time: the windows of one target's chunks are all that is held at once.
+        reports = [dask.compute(aggregate(FIELD, [whole(a) for a in t.arrays(sample)],
+                                          _Ask(tuple(s.name for s in t.sources), t.outside, instance_bins, settings.reach is None,
+                                               FINE_PER_STORED_BIN * settings.histogram_bins, tuple(sample.voxel_size.size), np.float32(cap)),
+                                          tips, halo=halo, cells=whole(sample.objects.map)))[0]
+                   for t in targets]
         return {cell: Result({
             RowType.DISTANCE: _distance_rows(targets, [r.get(cell) for r in reports], settings),
             RowType.BASELINE: _baseline_rows(targets, [r.get(cell) for r in reports], settings),
