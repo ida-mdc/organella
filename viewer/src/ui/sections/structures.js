@@ -138,13 +138,27 @@ function labelBlockHtml(named, ent) {
       + '<div class="charts-row" data-slot="corr"></div>';
 }
 
+/** Where every chart of a subsection counts the same instances and objects: one line of those counts above the charts, and true, so the
+ *  charts leave theirs out. */
+function sharedSizeLine(chartsEl, seriesList, word) {
+  var sizes = function(series) {
+    return JSON.stringify(series.map(function(f){ return [f.label, f.values.length, f.units ? f.units.length : 0]; }));
+  };
+  if (seriesList.length < 2 || seriesList.some(function(series){ return sizes(series) !== sizes(seriesList[0]); })) return false;
+  chartsEl.parentNode.insertBefore(sizeLine(seriesList[0], word, false), chartsEl);
+  return true;
+}
+
 /** Size and shape: one panel per measurement of the structure's instances. */
 function drawSizeAndShape(part) {
   var ent = part.ent, rows = part.rows, facets = part.facets, fallback = part.fallback, slot = part.slot;
   var mcEl = slot('metrics');
-  nonDistMetricCols(rows).forEach(function(metric) {
+  var metrics = nonDistMetricCols(rows);
+  var seriesOf = metrics.map(function(metric){ return facets.valuesOf(rows, metric, fallback); });
+  var shared = sharedSizeLine(mcEl, seriesOf, ent);
+  metrics.forEach(function(metric, i) {
     distributionPanel(mcEl, {
-      series: facets.valuesOf(rows, metric, fallback),
+      series: seriesOf[i], noSizeLine: shared,
       title: panelTitle(ent, axisColLabel(metric)),
       unit: axisColUnit(metric) || null,
       help: metricHelp(metric, 'instance_'),
@@ -161,10 +175,13 @@ function drawDistances(part) {
   if (dCols.length) {
     reveal('dist-label'); reveal('dist-desc');
     var dcEl = slot('dist');
-    orderDistDims(dCols).forEach(function(col) {
+    var ordered = orderDistDims(dCols);
+    var seriesOf = ordered.map(function(col){ return facets.valuesOf(rows, col, fallback); });
+    var shared = sharedSizeLine(dcEl, seriesOf, ent);
+    ordered.forEach(function(col, i) {
       var title = distColLabel(col);
       distributionPanel(dcEl, {
-        series: facets.valuesOf(rows, col, fallback),
+        series: seriesOf[i], noSizeLine: shared,
         title: panelTitle(ent, 'to ' + title), unit: U.len,
         noun: ent, showFacetTicks: !facets.many,
         cap: report.reach,
