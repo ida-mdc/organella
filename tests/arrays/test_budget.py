@@ -1,0 +1,38 @@
+"""The memory budget lets chunk tasks run together only while their estimates fit, and a task bigger than it alone."""
+import threading
+import time
+
+from organella.arrays.budget import Budget
+
+
+def _most_at_once(budget: Budget, sizes: list[int]) -> int:
+    running, most, lock = [0], [0], threading.Lock()
+
+    def task(size: int) -> None:
+        with budget.holding(size):
+            with lock:
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+            time.sleep(0.05)
+            with lock:
+                running[0] -= 1
+
+    threads = [threading.Thread(target=task, args=(s,)) for s in sizes]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    assert not any(t.is_alive() for t in threads)
+    return most[0]
+
+
+def test_tasks_run_together_only_as_far_as_the_budget_allows() -> None:
+    assert _most_at_once(Budget(30), [10] * 8) == 3
+
+
+def test_a_task_bigger_than_the_budget_still_runs_alone() -> None:
+    assert _most_at_once(Budget(30), [100, 100, 100]) == 1
+
+
+def test_without_a_limit_every_task_runs_at_once() -> None:
+    assert _most_at_once(Budget(None), [10] * 8) == 8

@@ -17,6 +17,7 @@ import dask.array as da
 import numpy as np
 from dask.delayed import Delayed
 
+from organella.arrays.budget import holding_windows
 from organella.geometry.levels import Fragment, Level
 from organella.geometry.meshing.chunk import Grid, tiles_of
 from organella.geometry.meshing.pyramid import padded, pooled, strides
@@ -75,7 +76,8 @@ def _done(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], 
     so what is missing is background."""
     fitted = window[tuple(slice(max(c - grid.halo, 0), n - max(c - grid.halo, 0)) for c, n in zip(carried, window.shape, strict=True))]
     fitted = np.pad(fitted, [(max(grid.halo - c, 0),) * 2 for c in carried])
-    result = work(np.array(index) * grid.memory_edge, fitted, grid, extra)
+    with holding_windows(window):
+        result = work(np.array(index) * grid.memory_edge, fitted, grid, extra)
     if factors is None:
         return result, None
     spare = [c % f for c, f in zip(carried, factors, strict=True)]     # what does not pool into a whole sample above is left out
