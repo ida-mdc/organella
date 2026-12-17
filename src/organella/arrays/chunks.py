@@ -5,6 +5,7 @@ from itertools import product
 from typing import Callable, Hashable, Sequence
 from uuid import uuid4
 
+import dask
 import dask.array as da
 import numpy as np
 from dask._task_spec import DataNode
@@ -37,14 +38,21 @@ class Lazy:
         self.array = array
 
 
-def window_of(volume: Lazy, start: Sequence[int], stop: Sequence[int], halo: Sequence[int]) -> np.ndarray:
-    """The voxels ``start`` to ``stop`` of ``volume`` with ``halo`` voxels round them along each axis, 0 beyond the volume's edge."""
-    shape = volume.array.shape
+def windows_of(volumes: Sequence[Lazy], start: Sequence[int], stop: Sequence[int], halo: Sequence[int]) -> list[np.ndarray]:
+    """The voxels ``start`` to ``stop`` of each of ``volumes`` with ``halo`` voxels round them along each axis, 0 beyond the volume's edge.
+    They are computed together, so what the volumes are made of in common is computed once."""
+    shape = volumes[0].array.shape
     low = [s - h for s, h in zip(start, halo, strict=True)]
     high = [e + h for e, h in zip(stop, halo, strict=True)]
     inside = tuple(slice(max(a, 0), min(b, n)) for a, b, n in zip(low, high, shape, strict=True))
-    part = volume.array[inside].compute(scheduler="sync")
-    return np.pad(part, [(max(-a, 0), max(b - n, 0)) for a, b, n in zip(low, high, shape, strict=True)])
+    parts = dask.compute(*[v.array[inside] for v in volumes], scheduler="sync")
+    margin = [(max(-a, 0), max(b - n, 0)) for a, b, n in zip(low, high, shape, strict=True)]
+    return [np.pad(part, margin) for part in parts]
+
+
+def _read_held(function: Callable, start: np.ndarray, stop: np.ndarray, halo: tuple[int, ...], held: tuple):
+    volumes, fixed = held
+    return function(start, *windows_of(volumes, start.tolist(), stop.tolist(), halo), *fixed)
 
 
 def over_windows(function: Callable, arrays: Sequence[da.Array], halo: Sequence[int], *fixed) -> list[tuple[np.ndarray, Delayed]]:
@@ -62,11 +70,6 @@ def over_windows(function: Callable, arrays: Sequence[da.Array], halo: Sequence[
         made.append((origin, (name, *index)))
     graph = HighLevelGraph({name: layer}, {name: set()})  # type: ignore[arg-type]    # the arrays are read inside the tasks, not by the graph
     return [(origin, Delayed(key, graph, layer=name)) for origin, key in made]
-
-
-def _read_held(function: Callable, start: np.ndarray, stop: np.ndarray, halo: tuple[int, ...], held: tuple):
-    volumes, fixed = held
-    return function(start, *(window_of(v, start.tolist(), stop.tolist(), halo) for v in volumes), *fixed)
 
 
 def tree_merged(reports: list[Delayed], merge: Callable[[list], object]) -> Delayed:

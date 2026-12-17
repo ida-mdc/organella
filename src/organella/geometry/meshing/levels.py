@@ -18,7 +18,7 @@ import numpy as np
 from dask.delayed import Delayed
 
 from organella.arrays.budget import holding_windows
-from organella.arrays.chunks import Lazy, window_of
+from organella.arrays.chunks import Lazy, windows_of
 from organella.geometry.levels import Fragment, Level
 from organella.geometry.meshing.chunk import Grid, tiles_of
 from organella.geometry.meshing.pyramid import padded, pooled, strides
@@ -70,7 +70,7 @@ def _done(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], 
 def _leaf(volume: Lazy, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work, extra: Any):
     start = [i * grid.memory_edge for i in index]
     stop = [min(s + grid.memory_edge, n) for s, n in zip(start, volume.array.shape, strict=True)]
-    return _done(window_of(volume, start, stop, carried), index, carried, grid, factors, work, extra)
+    return _done(windows_of([volume], start, stop, carried)[0], index, carried, grid, factors, work, extra)
 
 
 def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tuple[int, ...], index: tuple[int, ...], shape: tuple[int, ...],
