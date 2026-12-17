@@ -109,14 +109,14 @@ def test_a_last_chunk_narrower_than_the_halo_leaves_every_tile_its_own_cell():
         assert len(cells) == len(set(cells)), (level.error_phys, cells)
 
 
-def test_two_labels_that_touch_reach_at_most_a_voxel_into_each_other(raw_tiles):
+def test_two_labels_that_touch_each_keep_to_their_own_side(raw_tiles):
     volume = np.zeros((24, 24, 24), np.uint16)
     volume[6:18, 6:18, 6:12] = 1
     volume[6:18, 6:18, 12:18] = 2
     levels = mesh_levels(da.from_array(volume, chunks=16), [1, 2], (0, 0, 0), (1, 1, 1), sigma=1.0, memory_edge=128, viewer_edge=16)
     xyz, _, ids = _mesh(levels[0])
-    # x is the last array axis: the voxels of label 1 end at 11.5 and label 2's start there; the cut moves each wall out by about half a voxel
-    assert 11.5 < xyz[ids == 0][:, 0].max() < 12.5 and 10.5 < xyz[ids == 1][:, 0].min() < 11.5
+    # x is the last array axis: the voxels of label 1 end at 11.5 and label 2's start there; each surface stays within half a voxel of that
+    assert xyz[ids == 0][:, 0].max() < 12 and xyz[ids == 1][:, 0].min() > 11
 
 
 def test_irregular_labels_give_one_tile_per_cell():

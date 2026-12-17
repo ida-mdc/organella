@@ -31,14 +31,15 @@ def physical(samples: np.ndarray, grid: Grid) -> np.ndarray:
     return (voxels * np.array(grid.spacing))[:, ::-1].astype(np.float32)
 
 
-def tiles_of(origin: np.ndarray, window: np.ndarray, grid: Grid) -> list[tuple[tuple[int, ...], Fragment]]:
+def tiles_of(origin: np.ndarray, window: np.ndarray, grid: Grid, cut: dict[int, float]) -> list[tuple[tuple[int, ...], Fragment]]:
     """The tiles ``(cell, fragment)`` of one memory chunk: ``window`` is it with ``grid.halo`` samples on every side, ``origin`` the sample its
-    core starts at. A tile is the cell of ``grid.viewer_edge`` samples a triangle lies in. A cell lies in one chunk,
+    core starts at, ``cut`` each label's level. A tile is the cell of ``grid.viewer_edge`` samples a triangle lies in. A cell lies in one chunk,
     as the chunk is a whole number of cells, and a triangle of the chunk's cells never leaves it, so a triangle on the plane that ends the
     chunk is put in the chunk's last cell."""
     cells_per_side = grid.memory_edge // grid.viewer_edge
+    present = {label: level for label, level in cut.items() if label in grid.position}
     cells: dict[tuple, list] = {}
-    for label, (samples, faces) in surfaces(window, list(grid.position), grid.sigma, grid.halo).items():
+    for label, (samples, faces) in surfaces(window, present, grid.sigma, grid.halo).items():
         samples = samples + origin
         inside = np.floor((samples[faces].mean(axis=1) - origin) / grid.viewer_edge).astype(np.int64).clip(0, cells_per_side - 1)
         at = inside + origin // grid.viewer_edge

@@ -1,13 +1,16 @@
-"""The levels of a labelled volume as tiles, drawn by a tree of memory chunks.
+"""The levels of a labelled volume as tiles, made by two passes over a tree of memory chunks.
 
-Each memory chunk of the finest level is read once, with a halo wide enough for every level above it. It draws its tiles and pools its window
-one level down. The pooled windows of the memory chunks under one memory chunk of the next level (2 x 2 x 2, or fewer along an axis that is
-not halved) make that chunk's window, which draws its tiles and is pooled in turn, up to the coarsest level. Every level's memory chunk has
-the same number of samples, and so has its viewer chunk; a window is held only until its parent is made.
+Each memory chunk of the finest level is read with a halo wide enough for every level above it. It does its work and pools its window one
+level down. The pooled windows of the memory chunks under one memory chunk of the next level (2 x 2 x 2, or fewer along an axis that is not
+halved) make that chunk's window, which does its work and is pooled in turn, up to the coarsest level. Every level's memory chunk has the
+same number of samples, and so has its viewer chunk; a window is held only until its parent is made.
+
+The first pass counts each label's blurred values at every level (``surface.histograms``), which give the label its level of cut there
+(``surface.levels``). The second pass draws each label's tiles at that level.
 """
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Callable, Sequence
 
 import dask
 import dask.array as da
@@ -17,7 +20,7 @@ from dask.delayed import Delayed
 from organella.geometry.levels import Fragment, Level
 from organella.geometry.meshing.chunk import Grid, tiles_of
 from organella.geometry.meshing.pyramid import padded, pooled, strides
-from organella.geometry.meshing.surface import halo_for, sigma_per_axis
+from organella.geometry.meshing.surface import halo_for, histograms, levels as cut_levels, merged_histograms, sigma_per_axis
 
 # Background voxels round the volume, so that a surface at its border is closed.
 BORDER = 2
@@ -48,26 +51,43 @@ def _window(volume: _Lazy, start: tuple[int, ...], edge: int, halo: tuple[int, .
     return np.pad(part, [(max(-a, 0), max(b - n, 0)) for a, b, n in zip(low, high, shape, strict=True)])
 
 
-def _drawn(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid,
-           factors: tuple[int, ...] | None) -> tuple[list[tuple[tuple[int, ...], Fragment]], np.ndarray | None]:
-    """The tiles of the memory chunk ``index``, from its ``window`` with ``carried`` samples round its core along each axis, and the window
-    pooled by ``factors`` for the level above (none at the coarsest). An axis with less round it than the grid's halo is one chunk long,
+# What a memory chunk does with its window: ``(origin, window, grid, extra)``, ``window`` with ``grid.halo`` samples round the core that starts at
+# sample ``origin``, ``extra`` what the pass hands each chunk of the level.
+Work = Callable[[np.ndarray, np.ndarray, Grid, Any], Any]
+
+
+def _counted(origin: np.ndarray, window: np.ndarray, grid: Grid, extra: None) -> dict:
+    return histograms(window, list(grid.position), grid.sigma, grid.halo)
+
+
+def _tiles(origin: np.ndarray, window: np.ndarray, grid: Grid, cut: dict[int, float]) -> list:
+    return tiles_of(origin, window, grid, cut)
+
+
+def _cuts(parts: list[dict]) -> dict[int, float]:
+    return cut_levels(merged_histograms(parts))
+
+
+def _done(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work,
+          extra: Any) -> tuple[Any, np.ndarray | None]:
+    """What ``work`` makes of the memory chunk ``index``, from its ``window`` with ``carried`` samples round its core along each axis, and the
+    window pooled by ``factors`` for the level above (none at the coarsest). An axis with less round it than the grid's halo is one chunk long,
     so what is missing is background."""
     fitted = window[tuple(slice(max(c - grid.halo, 0), n - max(c - grid.halo, 0)) for c, n in zip(carried, window.shape, strict=True))]
     fitted = np.pad(fitted, [(max(grid.halo - c, 0),) * 2 for c in carried])
-    tiles = tiles_of(np.array(index) * grid.memory_edge, fitted, grid)
+    result = work(np.array(index) * grid.memory_edge, fitted, grid, extra)
     if factors is None:
-        return tiles, None
+        return result, None
     spare = [c % f for c, f in zip(carried, factors, strict=True)]     # what does not pool into a whole sample above is left out
-    return tiles, pooled(window[tuple(slice(e, n - e) for e, n in zip(spare, window.shape, strict=True))], factors)
+    return result, pooled(window[tuple(slice(e, n - e) for e, n in zip(spare, window.shape, strict=True))], factors)
 
 
-def _leaf(volume: _Lazy, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None):
-    return _drawn(_window(volume, tuple(i * grid.memory_edge for i in index), grid.memory_edge, carried), index, carried, grid, factors)
+def _leaf(volume: _Lazy, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work, extra: Any):
+    return _done(_window(volume, tuple(i * grid.memory_edge for i in index), grid.memory_edge, carried), index, carried, grid, factors, work, extra)
 
 
 def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tuple[int, ...], index: tuple[int, ...], shape: tuple[int, ...],
-            carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None):
+            carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work, extra: Any):
     """A memory chunk made of the pooled windows of its ``children``, whose level halves each axis by ``below``."""
     start = np.array(index) * grid.memory_edge
     end = np.minimum(start + grid.memory_edge, shape)
@@ -75,7 +95,24 @@ def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tu
     for piece, child in zip(pieces, children, strict=True):
         at = np.array(child) * grid.memory_edge // np.array(below) - start      # where the child's pooled window starts in this one
         window[tuple(slice(a, a + n) for a, n in zip(at, piece.shape, strict=True))] = piece
-    return _drawn(window, index, carried, grid, factors)
+    return _done(window, index, carried, grid, factors, work, extra)
+
+
+def _tree(volume: _Lazy, counts: list, shapes: list, rises: list, factors: list, carried: list, grids: list[Grid], work: Work,
+          extras: Sequence[Any]) -> list[list[Delayed]]:
+    """One pass over the tree: for each level, what ``work`` makes of each of its memory chunks, lazily; ``extras`` is handed to the chunks
+    of each level."""
+    nodes = {index: dask.delayed(_leaf, nout=2)(volume, index, carried[0], grids[0], factors[0], work, extras[0]) for index in np.ndindex(counts[0])}
+    done = [[result for result, _ in nodes.values()]]
+    for k in range(1, len(grids)):
+        below, nodes = nodes, {}
+        for index in np.ndindex(counts[k]):
+            children = [child for child in (tuple(i * f + c for i, f, c in zip(index, rises[k - 1], offset, strict=True))
+                                            for offset in np.ndindex(rises[k - 1])) if child in below]
+            nodes[index] = dask.delayed(_parent, nout=2)([below[c][1] for c in children], children, rises[k - 1], index, shapes[k],
+                                                         carried[k], grids[k], factors[k], work, extras[k])
+        done.append([result for result, _ in nodes.values()])
+    return done
 
 
 def lazy_levels(data: da.Array, labels: Sequence[int], origin_voxels: Sequence[float], spacing: Sequence[float], memory_edge: int,
@@ -105,16 +142,9 @@ def lazy_levels(data: da.Array, labels: Sequence[int], origin_voxels: Sequence[f
     reach = tuple(max([grids[k].halo * steps[k][a] for k in range(len(steps)) if counts[k][a] > 1], default=0) for a in range(len(steps[0])))
     carried = [tuple(r // s for r, s in zip(reach, step, strict=True)) for step in steps]
     lazy = _Lazy(volume)
-    nodes = {index: dask.delayed(_leaf, nout=2)(lazy, index, carried[0], grids[0], factors[0]) for index in np.ndindex(counts[0])}
-    tiles = [[tile for tile, _ in nodes.values()]]
-    for k in range(1, len(steps)):
-        below, nodes = nodes, {}
-        for index in np.ndindex(counts[k]):
-            children = [child for child in (tuple(i * f + c for i, f, c in zip(index, rises[k - 1], offset, strict=True))
-                                            for offset in np.ndindex(rises[k - 1])) if child in below]
-            nodes[index] = dask.delayed(_parent, nout=2)([below[c][1] for c in children], children, rises[k - 1], index, shapes[k],
-                                                         carried[k], grids[k], factors[k])
-        tiles.append([tile for tile, _ in nodes.values()])
+    counted = _tree(lazy, counts, shapes, rises, factors, carried, grids, _counted, [None] * len(grids))
+    cuts = [dask.delayed(_cuts)(parts) for parts in counted]
+    tiles = _tree(lazy, counts, shapes, rises, factors, carried, grids, _tiles, cuts)
     levels = []
     for step in steps:
         first = (np.array(shift) + (np.array(step) - 1) / 2) * np.array(spacing)
