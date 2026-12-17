@@ -157,3 +157,13 @@ def test_every_tile_of_an_anisotropic_volume_hangs_under_one_of_the_next_level()
     levels = mesh_levels(da.from_array(volume, chunks=32), [1], (0, 0, 0), (0.1, 0.03, 0.03), sigma=1.0, memory_edge=128, viewer_edge=32)
     names = {(l, f.cell): f"{l}" for l, level in enumerate(levels) for f in level.fragments}
     assert len(tileset(levels, names)["root"]["children"]) == len(levels[-1].fragments)
+
+
+def test_a_mask_too_big_at_every_level_a_stored_mesh_may_come_from_keeps_a_coarser_one_within_the_limit():
+    from organella.geometry.meshing.stored import DEEPEST_STORED, stored_surfaces
+    levels = mesh_levels(da.from_array(_sphere(20, size=96), chunks=32), [1], (0, 0, 0), (1, 1, 1), sigma=1.0, memory_edge=128, viewer_edge=16)
+    counts = [sum(f.vertices for f in level.fragments) for level in levels]
+    limit = counts[DEEPEST_STORED + 1]
+    assert len(levels) > DEEPEST_STORED + 1 and counts[DEEPEST_STORED] > limit
+    (xyz, _), = stored_surfaces(levels, 1, limit)
+    assert 0 < len(xyz) <= limit

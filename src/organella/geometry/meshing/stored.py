@@ -58,10 +58,12 @@ def stored_surfaces(levels: list[Level], count: int, limit: int = 0, areas: Sequ
     """For each of ``count`` labels, the mesh the geometry file keeps, a part of one level's tiles.
 
     With ``areas`` (what each label's surface measures, in the units of the mesh squared) a label of at most ``SMALL_STORED_VERTICES`` keeps its
-    finest surface, a bigger one the coarsest stored level where it keeps at least ``MIN_COARSE_AREA`` of that, else its finest. Without, it is the
-    finest level with at most ``limit`` vertices, else the coarsest that is stored (0 asks for it), and a label that has nothing there is taken from
-    the next coarser level that has it, else the next finer."""
-    levels = levels[:DEEPEST_STORED + 1]
+    finest surface, a bigger one the coarsest stored level where it keeps at least ``MIN_COARSE_AREA`` of that, else its finest; no level past
+    ``DEEPEST_STORED`` is stored. Without, it is the finest level with at most ``limit`` vertices, past ``DEEPEST_STORED`` too if none before it
+    is, else the coarsest (0 asks for it), and a label that has nothing there is taken from the next coarser level that has it, else the next
+    finer."""
+    if areas is not None or not limit or any(sum(f.vertices for f in level.fragments) <= limit for level in levels[:DEEPEST_STORED + 1]):
+        levels = levels[:DEEPEST_STORED + 1]
     meshes: list[dict | None] = [None] * len(levels)
 
     def at(level: int) -> dict[int, tuple[np.ndarray, np.ndarray]]:
