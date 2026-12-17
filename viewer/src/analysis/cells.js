@@ -21,7 +21,7 @@ function cellTable() {
     var region = own && own.bounded ? own.value : null;
     if (region != null) { row.size = region; add('size', nounWord + ' ' + terms.word, terms.unit); }
     var covered = segmentedExtent(o);
-    if (region && covered != null) { row.coverage = 100 * covered / region; add('coverage', 'share of the ' + nounWord + ' segmented', '%'); }
+    if (region && covered != null) { row.coverage = 100 * covered / region; add('coverage', 'total structures ' + terms.word, '% of ' + nounWord); }
     if (o.contact_count != null && isFinite(o.contact_count)) { row.contacts = +o.contact_count; add('contacts', 'touching pairs', ''); }
     (byObject[o.object_id] || []).forEach(function(e) {
       var name = e.entity_name, total = totalExtent(e);
