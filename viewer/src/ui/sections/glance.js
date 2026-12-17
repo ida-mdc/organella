@@ -66,6 +66,9 @@ function renderDifferences() {
   if (!found.entityOrder.length) return;
   var N = noun(true);
   var notes = differenceNotes(sides, found, N);
+  // How far apart the sets are, before the bars; p values only where one could reach 0.05 after the adjustment.
+  var legend = '<p class="diff-note">Each bar is Cliff’s delta between the two sets, from −1 to +1'
+    + (found.testable ? '; each p is adjusted for all the measurements listed (Holm)' : '') + '.</p>';
   var controls = differencePickers(sides);
   // One key for every block: which colour is which side. Bars to the right are the first set's, to the left the second's.
   var A = sides.a, B = sides.b;
@@ -73,9 +76,8 @@ function renderDifferences() {
     + '<span><i style="background:' + A.colour + '"></i>' + escHtml(A.label) + ' higher →</span></div>';
   host.innerHTML = '<div class="diff-title">Where do ' + escHtml(A.label) + ' and ' + escHtml(B.label) + ' differ most?</div>'
     + (controls ? '<div class="diff-controls">' + controls + '</div>' : '')
-    + key + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
-    + '<div class="diff-blocks">' + found.entityOrder.map(function(ent) { return differenceBlock(sides, N, ent, found.forEntity[ent]); }).join('') + '</div>'
-    + '<p class="diff-note">Press a row to go to its chart. The bar is Cliff’s delta between the two sets, from −1 to +1. Each p is adjusted for all the measurements listed (Holm).</p>';
+    + key + legend + (notes.length ? '<div class="diff-notes">' + notes.map(function(n){ return '<p>' + n + '</p>'; }).join('') + '</div>' : '')
+    + '<div class="diff-blocks">' + found.entityOrder.map(function(ent) { return differenceBlock(sides, N, ent, found.forEntity[ent], found.testable); }).join('') + '</div>';
   host.onclick = host.onkeydown = function(event) {
     if (event.type === 'keydown' && event.key !== 'Enter') return;
     var row = event.target.closest && event.target.closest('.diff-row');
@@ -125,7 +127,10 @@ function collectDifferences(sides) {
   var every = [];
   entityOrder.forEach(function(ent){ forEntity[ent].forEach(function(i){ every.push(i.test); }); });
   holmAdjust(every);
-  return { forEntity: forEntity, entityOrder: entityOrder, family: every.filter(function(t){ return t; }).length };
+  var family = every.filter(function(t){ return t; }).length;
+  // Whether any difference could reach p < 0.05: the smallest p these numbers of objects allow, times the largest Holm factor.
+  var testable = Math.min(1, smallestPFor(sides.a.ids.length, sides.b.ids.length).p * family) <= 0.05;
+  return { forEntity: forEntity, entityOrder: entityOrder, family: family, testable: testable };
 }
 
 function differenceLabel(item) {
@@ -135,7 +140,7 @@ function differenceLabel(item) {
   return col.indexOf('distance_to_') === 0 ? 'distance to ' + distColLabel(col) : axisColLabel(col);
 }
 
-function differenceRowHtml(sides, N, item, ent) {
+function differenceRowHtml(sides, N, item, ent, testable) {
   var A = sides.a, B = sides.b, t = item.test;
   var unit = item.kind === 'cell' ? item.unit : axisColUnit(item.key);
   var width = Math.min(50, Math.abs(t.delta) * 50);
@@ -144,17 +149,17 @@ function differenceRowHtml(sides, N, item, ent) {
   var medians = item.medians.map(function(m){ return fmtValue(m); });
   return '<div class="diff-row" data-kind="' + item.kind + '" data-ent="' + escHtml(ent || item.ent || '') + '" data-col="' + escHtml(item.key)
     + '"' + (item.kind === 'cell' ? '' : ' role="button" tabindex="0"') + ' title="' + escHtml((item.kind === 'cell' ? '' : 'Go to the chart. ') + differenceLabel(item) + ': median ' + A.label + ' ' + medians[0] + ' vs ' + B.label + ' ' + medians[1]
-      + (t.floor ? '' : ', ' + formatP(t.p) + ', ' + t.n1 + ' vs ' + t.n2 + ' ' + N)) + '">'
+      + (t.floor || !testable ? '' : ', ' + formatP(t.p) + ', ' + t.n1 + ' vs ' + t.n2 + ' ' + N)) + '">'
     + '<span class="diff-label">' + escHtml(differenceLabel(item)) + (unit ? ' <span class="unit">(' + escHtml(unit) + ')</span>' : '') + '</span>'
     + '<span class="diff-bar"><span style="' + bar + ';background:' + side.colour + '"></span></span>'
     + '<span class="diff-num">' + (t.delta >= 0 ? '+' : '−') + Math.abs(t.delta).toFixed(2)
-    + (significanceLabel(t) ? ' · ' + escHtml(significanceLabel(t)) : '') + '</span></div>';
+    + (testable && significanceLabel(t) ? ' · ' + escHtml(significanceLabel(t)) : '') + '</span></div>';
 }
 
 /** One structure's block: the six largest differences, the rest folded away. */
-function differenceBlock(sides, N, ent, list) {
+function differenceBlock(sides, N, ent, list, testable) {
   var items = rankContrast(list);
-  var rowHtml = function(i) { return differenceRowHtml(sides, N, i, ent); };
+  var rowHtml = function(i) { return differenceRowHtml(sides, N, i, ent, testable); };
   var first = items.slice(0, 6).map(rowHtml).join('');
   var rest = items.slice(6).map(rowHtml).join('');
   return '<div class="diff-block"><h4>' + (ent === '' ? 'The whole ' + escHtml(noun()) : dataName(ent)) + '</h4>' + first
@@ -164,11 +169,7 @@ function differenceBlock(sides, N, ent, list) {
 /** What can be said about this many objects, and what the ordering means. */
 function differenceNotes(sides, found, N) {
   var A = sides.a, B = sides.b, notes = [];
-  var floor = smallestPFor(A.ids.length, B.ids.length);
-  // The family the p values were adjusted over; no larger factor than the one the smallest p got.
-  if (Math.min(1, floor.p * found.family) > 0.05) {
-    notes.push('With ' + A.ids.length + ' and ' + B.ids.length + ' ' + N + ' no difference can reach p &lt; 0.05, so the bars say how far apart they are, not whether it is real.');
-  }
+  if (!found.testable) notes.push('Not showing p values: too few ' + N + ' after multiple-testing correction.');
   var saturated = 0;
   found.entityOrder.forEach(function(ent){ found.forEntity[ent].forEach(function(i){ if (Math.abs(i.test.delta) > 0.999) saturated++; }); });
   if (saturated >= 4) {
