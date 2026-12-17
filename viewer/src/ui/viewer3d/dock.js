@@ -5,6 +5,7 @@
 /** Show a chart's subject in the viewer, or, given the spec already showing, let it go (see `pinSpec`). */
 function pinToViewer(spec, index) {
   if (!hasGeometry()) return;
+  setViewerHidden(false);
   var redraw = pinSpec(spec, index);
   markPinned();
   if (!redraw) return;
@@ -112,18 +113,40 @@ function sceneDockLayout() {
   var mainEl = document.getElementById('main-content');
   var wasDocked = mainEl.classList.contains('docked');
   mainEl.classList.toggle('docked', hasGeometry());
+  var toggle = document.getElementById('viewer-toggle');
+  if (toggle) {
+    toggle.classList.toggle('d-none', !hasGeometry());
+    toggle.onclick = function(){ setViewerHidden(!mainEl.classList.contains('viewer-hidden')); };
+  }
   if (wasDocked !== hasGeometry()) dockChangeListeners.forEach(function(listen) { listen(); });
   // Charts drawn before the viewer took width would run on under the card.
-  if (wasDocked !== hasGeometry() && window.Plotly) {
-    requestAnimationFrame(function() {
-      document.querySelectorAll('.js-plotly-plot').forEach(function(plot) {
-        try { Plotly.Plots.resize(plot); } catch (e) { /* not on screen */ }
-      });
-    });
-  }
+  if (wasDocked !== hasGeometry()) resizeCharts();
   // The header stays up, so what sticks under it needs its real height (also when its controls wrap).
   var topbarEl = document.getElementById('topbar');
   if (topbarEl) document.documentElement.style.setProperty('--topbar-h', topbarEl.offsetHeight + 'px');
+}
+
+/** Every chart takes the width it now has, after the viewer column came or went. */
+function resizeCharts() {
+  if (!window.Plotly) return;
+  requestAnimationFrame(function() {
+    document.querySelectorAll('.js-plotly-plot').forEach(function(plot) {
+      try { Plotly.Plots.resize(plot); } catch (e) { /* not on screen */ }
+    });
+  });
+}
+
+/** Hide the viewer column, so the charts take the page's width, or show it again. Pinning a chart or pressing a cell shows it. */
+function setViewerHidden(hidden) {
+  var mainEl = document.getElementById('main-content');
+  if (mainEl.classList.contains('viewer-hidden') === hidden) return;
+  mainEl.classList.toggle('viewer-hidden', hidden);
+  var toggle = document.getElementById('viewer-toggle');
+  if (toggle) {
+    toggle.classList.toggle('active', !hidden);
+    toggle.setAttribute('aria-pressed', String(!hidden));
+  }
+  resizeCharts();
 }
 
 /** Pick the object on show, and the metrics it can be coloured by. False when the filter leaves none. */

@@ -46,6 +46,7 @@ function watchForLettingGo() {
 function showCellInViewer(id, instance) {
   var object = hasGeometry() && report.geometry.find(function(o){ return String(o.id) === String(id); });
   if (!object) return;
+  setViewerHidden(false);
   var focus = instance ? { object: object.id, entity: instance.entity, label: String(instance.label) } : null;
   var same = focus && scene.state.focus && scene.state.focus.object === focus.object
     && scene.state.focus.entity === focus.entity && scene.state.focus.label === focus.label;

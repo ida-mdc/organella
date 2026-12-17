@@ -263,6 +263,9 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
   grid-template-columns: minmax(0, 1fr) clamp(420px, 42vw, 960px);
   column-gap: 2.2rem; align-items: start; }
 .main.docked > * { grid-column: 1; }
+/* The viewer hidden: the charts take the whole width. */
+.main.docked.viewer-hidden { display: block; }
+.main.docked.viewer-hidden > #s-3d { display: none; }
 /* A flat side panel, a shade off the page. */
 .main.docked > #s-3d { grid-column: 2; grid-row: 1 / span 60; position: sticky;
   top: calc(var(--topbar-h, 3.4rem) + .8rem); margin-top: .5rem;
