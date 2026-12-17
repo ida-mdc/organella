@@ -286,7 +286,8 @@ function cappedLine(opts, series) {
     + (bound.length ? ' For ' + bound.join(', ') + ' the median is therefore that far or further, not an exact distance.' : '');
 }
 
-/** "Where this comes from", folded under a chart: the rows and column it is made of, what a box and a diamond are, what was compared. */
+/** "Where this comes from", folded under a chart: the column it is made of and what was compared. What a box, a diamond and a p are is
+ *  said once, in the overview's guide. */
 function sourceFold(opts, series, comparisons) {
   var spec = opts.explain;
   var cols = spec ? (spec.metrics || (spec.metric ? [spec.metric] : [])) : [];
@@ -303,17 +304,12 @@ function sourceFold(opts, series, comparisons) {
     lines.push('<b>What:</b> one value per group of touching instances at the current gap, taken from the'
       + ' contact rows (' + fmtCount(total) + ' groups).');
   }
-  var withUnits = !isUngrouped(series) && series.some(function(f){ return f.units && f.units.length < f.values.length; });
-  lines.push('<b>Drawn:</b> ' + (withUnits
-    ? 'the box is every value of a group; each diamond is the median of one ' + escHtml(noun()) + '.'
-    : 'one box per ' + (isUngrouped(series) ? escHtml(noun()) : 'group') + ', over the values above.'));
   var capped = cappedLine(opts, series);
   if (capped) lines.push(capped);
   var tested = comparisons.filter(function(c){ return c.test; })[0];
   if (tested) {
     var t = tested.test;
-    lines.push('<b>Compared:</b> Mann–Whitney U, two-sided (' + t.method + '), on one median per '
-      + escHtml(noun()) + '.' + (t.adjustedOver ? ' Each p is adjusted for the ' + t.adjustedOver + ' pairs in this chart (Holm).' : ''));
+    lines.push('<b>Compared:</b> Mann–Whitney U (' + t.method + ')' + (t.adjustedOver ? ', adjusted for the ' + t.adjustedOver + ' pairs in this chart' : '') + '.');
     var hidden = comparisons.filter(function(c){ return c.test && !c.test.floor && c.test.p > 0.05; });
     var shownBrackets = comparisons.filter(function(c){ return c.test && c.test.p <= 0.05; });
     if (hidden.length && shownBrackets.length !== comparisons.length) {

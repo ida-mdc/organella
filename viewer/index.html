@@ -194,6 +194,18 @@ organella process experiment/ \
       <div class="fact" id="fact-reach-row"><dt>Distance cap</dt><dd id="fact-reach"></dd></div>
       <div class="fact" id="fact-blur-row"><dt>Surface blur</dt><dd id="fact-blur"></dd></div>
     </dl>
+    <!-- What the boxes, diamonds and p values of every chart are, said once for the whole report. -->
+    <details class="reading-guide">
+      <summary>How to read the charts</summary>
+      <ul>
+        <li><b>Box:</b> every value of one group. The line is the median, the box the middle half, dots are values outside the whiskers; press a dot to see its <span data-noun></span>.</li>
+        <li><b>◆ Diamond:</b> the median of one <span data-noun></span>. Press it to see that <span data-noun></span> in the viewer.</li>
+        <li><b>Histogram:</b> each group's values as a share of that group, on a grid the groups share.</li>
+        <li><b>Brackets and p:</b> two groups compared by a two-sided Mann–Whitney U test on one median per <span data-noun></span>. Only pairs with p ≤ 0.05 get a bracket; the others are listed under <i>Where this comes from</i>.</li>
+        <li><b>Correction:</b> the p values of a chart are adjusted for the pairs within that chart (Holm), not across charts or measurements. The table of differences adjusts across every measurement it lists.</li>
+        <li><b>Dashed line:</b> the distance cap of the run. A value on it is that far or further.</li>
+      </ul>
+    </details>
     <div id="overview-warnings"></div>
     <div id="overview-table-wrap" class="mb-4"></div>
     <div id="glance-diff"></div>

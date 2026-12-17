@@ -96,7 +96,6 @@ function labelBlockHtml(named, ent) {
       + '<div class="subsection-label">Inspecting individual ' + named + ' instances</div>'
       + '<div data-slot="gallery"></div>'
       + '<div class="subsection-label">How big and what shape is each ' + named + '?</div>'
-      + '<p class="subsection-desc">' + panelStyleSentence(ent) + '</p>'
       + '<div class="charts-row mb-3" data-slot="metrics"></div>'
       + '<div class="subsection-label" data-slot="dist-label" style="display:none">How far is'
         + ' each ' + named + ' from other structures?</div>'
@@ -392,24 +391,6 @@ function renderMaskStructure(container, ent, mRows, terms) {
       showFacetTicks: !maskFacets.many
     });
   });
-}
-
-
-/** What the panels in this block are showing, given the style and the faceting. */
-function panelStyleSentence(ent) {
-  var by = view.groupBy === 'group' ? 'group' : noun();
-  if (view.groupBy === 'all') {
-    return view.plotStyle === 'histogram'
-      ? 'One histogram of every ' + dataName(ent) + ' instance in all ' + noun(true) + ' together. Set <b>Group plots by</b> above to split it.'
-      : 'One box of every ' + dataName(ent) + ' instance in all ' + noun(true) + ' together: the line is the median, the box the middle half,'
-        + ' dots those outside the whiskers (press one to see its ' + noun() + '). Set <b>Group plots by</b> above to split it.';
-  }
-  if (view.plotStyle === 'histogram') {
-    return 'One histogram per ' + by + ' on a shared grid, as a share of that ' + by + '’s '
-      + dataName(ent) + ' instances. Switch <b>Charts</b> above back to <b>Distributions</b> for boxes.';
-  }
-  return 'One box per ' + by + '. The box spans the middle half of the instances, the line is the'
-    + ' median, dots are ' + dataName(ent) + ' instances outside the whiskers.';
 }
 
 /**

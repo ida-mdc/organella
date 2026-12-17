@@ -88,6 +88,10 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
   max-width: 82ch; margin: 0 0 .9rem; }
 
 /* What the report holds: one label and one list per row, set alike */
+.reading-guide { font-size: .82rem; color: var(--ink-2); margin: -.4rem 0 1.2rem; }
+.reading-guide summary { cursor: pointer; color: var(--ink-3); font-size: .78rem; }
+.reading-guide ul { margin: .5rem 0 0; padding-left: 1.1rem; max-width: 90ch; }
+.reading-guide li { margin-bottom: .25rem; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .6rem 1.6rem;
   align-items: baseline; margin: 0 0 1.6rem; }
 .fact { display: contents; }
