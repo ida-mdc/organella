@@ -17,7 +17,11 @@ class _Upsampled:
         self.shape, self.ndim = tuple(len(p) for p in picks), len(picks)
 
     def __getitem__(self, index):
-        return self._coarse[np.ix_(*(pick[where] for pick, where in zip(self._picks, index, strict=True)))]
+        index = index if isinstance(index, tuple) else (index,)
+        index = index + (slice(None),) * (self.ndim - len(index))
+        found = self._coarse[np.ix_(*(np.atleast_1d(pick[where]) for pick, where in zip(self._picks, index, strict=True)))]
+        # An axis given by a number is dropped, as numpy drops it.
+        return found.reshape([n for n, where in zip(found.shape, index, strict=True) if not isinstance(where, (int, np.integer))])
 
 
 def open_cell_mask(path: Path, chunks: int = DEFAULT_CHUNK_EDGE) -> da.Array:
