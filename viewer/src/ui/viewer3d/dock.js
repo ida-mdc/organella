@@ -341,6 +341,14 @@ function sceneMetricControls(ctx) {
   }, COLOURMAP_LABELS));
 }
 
+/** Whether a structure's instances are drawn in its own colour: not where a metric, contact groups or a polarity wedge colour them, which
+ *  with a chart pinned is only the chart's own structure. */
+function drawnInOwnColour(ctx, name) {
+  var subject = !ctx.explain || name === ctx.subject;
+  if (scene.state.colourBy === 'metric' || scene.state.colourBy === 'connected' || scene.state.colourBy === 'group') return !subject;
+  return !(ctx.explain && ctx.explain.kind === 'polarity' && ctx.explain.aspect === 'angle' && name === ctx.subject);
+}
+
 /** One chip per structure: whether it is drawn. */
 function sceneStructureChips(ctx, summary) {
   var chips = document.createElement('div');
@@ -361,11 +369,16 @@ function sceneStructureChips(ctx, summary) {
       else scene.state.entities.delete(entity.name);
       sceneDraw(ctx, false);
     });
-    var swatch = document.createElement('span');
-    swatch.className = 'dot';
-    swatch.style.background = litEntColour(entity.name);
     label.className = 'scene-chip';
-    label.append(box, swatch, entity.name);
+    label.append(box);
+    // The structure's own colour, only where it is drawn in it (see sceneColouring).
+    if (drawnInOwnColour(ctx, entity.name)) {
+      var swatch = document.createElement('span');
+      swatch.className = 'dot';
+      swatch.style.background = litEntColour(entity.name);
+      label.append(swatch);
+    }
+    label.append(entity.name);
     chips.appendChild(label);
   });
   return chips;
