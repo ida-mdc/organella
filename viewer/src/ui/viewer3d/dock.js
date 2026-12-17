@@ -55,7 +55,7 @@ function renderDockStatus() {
       var cell = document.querySelector('.chart-cell.pinned');
       if (cell) cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
-    button('Release', true, function(){ pinToViewer(spec); });
+    button('Unpin', true, function(){ pinToViewer(spec); });
   } else {
     add('span', 'hint', 'Press <b>' + dimsWord() + '</b> on any chart to see what it measures on a ' + escHtml(noun()) + '.');
   }
