@@ -49,13 +49,22 @@ def _cgroup_limit() -> int | None:
     return min(limits) if limits else None
 
 
+def _worker_limit() -> int | None:
+    """The memory limit of the dask worker this process is, None where it is none: several workers can share one node's memory."""
+    try:
+        from distributed import get_worker
+        return int(get_worker().memory_manager.memory_limit or 0) or None
+    except (ImportError, ValueError, AttributeError):
+        return None
+
+
 def usable_memory() -> int | None:
-    """The memory this process may use: its control group's limit, or the machine's memory, whichever is less."""
+    """The memory this process may use: the least of its dask worker's limit, its control group's limit and the machine's memory."""
     try:
         physical = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (ValueError, OSError, AttributeError):
         physical = None
-    known = [m for m in (_cgroup_limit(), physical) if m]
+    known = [m for m in (_worker_limit(), _cgroup_limit(), physical) if m]
     return min(known) if known else None
 
 
@@ -94,10 +103,20 @@ def resident_memory() -> int | None:
         return None
 
 
-_usable = usable_memory()
-BUDGET = Budget(int(_usable * SHARE) if _usable else None, int(_usable * RESIDENT_SHARE) if _usable else None)
+_budget: Budget | None = None
+_made = threading.Lock()
+
+
+def _the_budget() -> Budget:
+    """The process's budget, made by its first task: in a dask worker, only a task knows the worker it runs in."""
+    global _budget
+    with _made:
+        if _budget is None:
+            usable = usable_memory()
+            _budget = Budget(int(usable * SHARE) if usable else None, int(usable * RESIDENT_SHARE) if usable else None)
+        return _budget
 
 
 def holding(nbytes: int) -> ContextManager[None]:
     """Wait until the tasks running leave room for one that holds ``nbytes`` at most, and count it while it runs."""
-    return BUDGET.holding(nbytes)
+    return _the_budget().holding(nbytes)
