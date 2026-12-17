@@ -298,8 +298,7 @@ function sourceFold(opts, series, comparisons) {
   if (cols.length) {
     lines.push('<b>What:</b> the report’s <code>' + cols.map(escHtml).join('</code>, <code>')
       + '</code>' + (perCell ? ', one value per ' + escHtml(noun()) + '.'
-        : ' of every ' + escHtml(opts.noun ? singularOf(opts.noun) : 'instance') + ' - '
-          + fmtCount(total) + ' rows, one value each.'));
+        : ' of every ' + escHtml(opts.noun ? singularOf(opts.noun) : 'instance') + '.'));
   } else {
     lines.push('<b>What:</b> one value per group of touching instances at the current gap, taken from the'
       + ' contact rows (' + fmtCount(total) + ' groups).');
