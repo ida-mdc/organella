@@ -36,3 +36,9 @@ def test_a_task_bigger_than_the_budget_still_runs_alone() -> None:
 
 def test_without_a_limit_every_task_runs_at_once() -> None:
     assert _most_at_once(Budget(None), [10] * 8) == 8
+
+
+def test_a_task_waits_while_the_process_holds_too_much_outside_the_tasks(monkeypatch) -> None:
+    import organella.arrays.budget as budget
+    monkeypatch.setattr(budget, "resident_memory", lambda: 95)
+    assert _most_at_once(Budget(1000, resident_limit=100), [10] * 4) == 1

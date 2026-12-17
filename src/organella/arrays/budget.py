@@ -1,8 +1,9 @@
 """How much memory the chunk tasks of one process may hold at once.
 
 A chunk task holds its window and the arrays it makes from it, a few times the window's bytes. Each task waits until what the tasks
-running hold, plus its own estimate, fits within a share of the memory this process may use, so a machine with less memory runs fewer
-windows at once instead of running out. A task bigger than the whole budget runs alone.
+running hold, plus its own estimate, fits within a share of the memory this process may use, and until the process's resident memory
+leaves room for it too: what is held outside the tasks (results, other work of the run) counts. A machine with less memory runs fewer
+windows at once instead of running out. A task waits for nothing while no other runs.
 """
 from __future__ import annotations
 
@@ -16,6 +17,10 @@ from typing import ContextManager, Iterator
 WINDOW_FACTOR = 12
 # The share of the process's memory the chunk tasks may hold together; the rest is the scheduler, the results and the allocator's slack.
 SHARE = 0.6
+# The share of the process's memory its resident memory and a starting task's estimate may reach together.
+RESIDENT_SHARE = 0.75
+# How often a waiting task looks at the resident memory again, in seconds.
+RECHECK_S = 0.5
 
 
 def _cgroup_limit() -> int | None:
@@ -54,14 +59,21 @@ def usable_memory() -> int | None:
 class Budget:
     """Bytes the running chunk tasks hold, kept within ``limit``."""
 
-    def __init__(self, limit: int | None) -> None:
-        self.limit, self.held, self.running = limit, 0, 0
+    def __init__(self, limit: int | None, resident_limit: int | None = None) -> None:
+        self.limit, self.resident_limit, self.held, self.running = limit, resident_limit, 0, 0
         self._changed = threading.Condition()
+
+    def _fits(self, nbytes: int) -> bool:
+        if self.limit is None or self.running == 0:
+            return True
+        resident = resident_memory()
+        return self.held + nbytes <= self.limit and (self.resident_limit is None or resident is None or resident + nbytes <= self.resident_limit)
 
     @contextmanager
     def holding(self, nbytes: int) -> Iterator[None]:
         with self._changed:
-            self._changed.wait_for(lambda: self.limit is None or self.running == 0 or self.held + nbytes <= self.limit)
+            while not self._fits(nbytes):
+                self._changed.wait(RECHECK_S)
             self.held, self.running = self.held + nbytes, self.running + 1
         try:
             yield
@@ -71,8 +83,16 @@ class Budget:
                 self._changed.notify_all()
 
 
+def resident_memory() -> int | None:
+    """The memory this process holds now, None where that cannot be read."""
+    try:
+        return int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
 _usable = usable_memory()
-BUDGET = Budget(int(_usable * SHARE) if _usable else None)
+BUDGET = Budget(int(_usable * SHARE) if _usable else None, int(_usable * RESIDENT_SHARE) if _usable else None)
 
 
 def holding_windows(*windows) -> ContextManager[None]:
