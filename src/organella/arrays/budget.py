@@ -15,6 +15,9 @@ from typing import ContextManager, Iterator
 
 # What a chunk task holds at its peak, in multiples of its window's bytes: the window, copies of it and the fields made from it.
 WINDOW_FACTOR = 12
+# What reading a window holds, in multiples of the bytes of the lazy arrays' blocks it touches: each block is computed whole, with what it is
+# made from (the stored block, a clipped copy, the copy with specks removed).
+READ_FACTOR = 3
 # The share of the process's memory the chunk tasks may hold together; the rest is the scheduler, the results and the allocator's slack.
 SHARE = 0.6
 # The share of the process's memory its resident memory and a starting task's estimate may reach together.
@@ -95,6 +98,6 @@ _usable = usable_memory()
 BUDGET = Budget(int(_usable * SHARE) if _usable else None, int(_usable * RESIDENT_SHARE) if _usable else None)
 
 
-def holding_windows(*windows) -> ContextManager[None]:
-    """Wait until the tasks running leave room for one that works on ``windows``, and count it while it runs."""
-    return BUDGET.holding(WINDOW_FACTOR * sum(int(w.nbytes) for w in windows))
+def holding(nbytes: int) -> ContextManager[None]:
+    """Wait until the tasks running leave room for one that holds ``nbytes`` at most, and count it while it runs."""
+    return BUDGET.holding(nbytes)

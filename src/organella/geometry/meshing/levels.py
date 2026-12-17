@@ -18,8 +18,8 @@ import dask.array as da
 import numpy as np
 from dask.delayed import Delayed
 
-from organella.arrays.budget import holding_windows
-from organella.arrays.chunks import Lazy, windows_of
+from organella.arrays.budget import holding
+from organella.arrays.chunks import Lazy, read_cost, windows_of
 from organella.geometry.levels import Fragment, Level
 from organella.geometry.meshing.chunk import Grid, tiles_of
 from organella.geometry.meshing.pyramid import padded, pooled, strides
@@ -29,6 +29,8 @@ from organella.geometry.meshing.surface import halo_for, histograms, levels as c
 BORDER = 2
 # Samples along each side of a viewer chunk, at every level.
 VIEWER_EDGE = 128
+# Bytes the meshing of a memory chunk holds per voxel of its window, at most.
+MESH_BYTES = 40
 
 
 def memory_edge_for(chunk_edge: int) -> int:
@@ -60,8 +62,7 @@ def _done(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], 
     so what is missing is background."""
     fitted = window[tuple(slice(max(c - grid.halo, 0), n - max(c - grid.halo, 0)) for c, n in zip(carried, window.shape, strict=True))]
     fitted = np.pad(fitted, [(max(grid.halo - c, 0),) * 2 for c in carried])
-    with holding_windows(window):
-        result = work(np.array(index) * grid.memory_edge, fitted, grid, extra)
+    result = work(np.array(index) * grid.memory_edge, fitted, grid, extra)
     if factors is None:
         return result, None
     spare = [c % f for c, f in zip(carried, factors, strict=True)]     # what does not pool into a whole sample above is left out
@@ -71,7 +72,8 @@ def _done(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], 
 def _leaf(volume: Lazy, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work, extra: Any):
     start = [i * grid.memory_edge for i in index]
     stop = [min(s + grid.memory_edge, n) for s, n in zip(start, volume.array.shape, strict=True)]
-    return _done(windows_of([volume], start, stop, carried)[0], index, carried, grid, factors, work, extra)
+    with holding(read_cost([volume], start, stop, carried, voxel_bytes=MESH_BYTES)):
+        return _done(windows_of([volume], start, stop, carried)[0], index, carried, grid, factors, work, extra)
 
 
 def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tuple[int, ...], index: tuple[int, ...], shape: tuple[int, ...],
@@ -83,7 +85,8 @@ def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tu
     for piece, child in zip(pieces, children, strict=True):
         at = np.array(child) * grid.memory_edge // np.array(below) - start      # where the child's pooled window starts in this one
         window[tuple(slice(a, a + n) for a, n in zip(at, piece.shape, strict=True))] = piece
-    return _done(window, index, carried, grid, factors, work, extra)
+    with holding(window.size * MESH_BYTES):
+        return _done(window, index, carried, grid, factors, work, extra)
 
 
 def _tree(volume: Lazy, counts: list, shapes: list, rises: list, factors: list, carried: list, grids: list[Grid], work: Work,

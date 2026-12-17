@@ -13,7 +13,8 @@ read once, with the map beside it, and ``chunk`` runs once for every object in t
 outside that object set to 0 (for an object in the halo only, too). The reports are merged and finished per object, and the result is ``{object: result}``. A fixed
 argument that differs between objects is given as ``PerCell``.
 
-A chunk's task waits until its windows fit in the memory budget of the process (``budget``), so fewer run at once where windows are big.
+A chunk's task waits before it reads until its windows fit in the memory budget of the process (``budget``), so fewer run at once where windows
+are big.
 """
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ import dask.array as da
 import numpy as np
 from dask.delayed import Delayed
 
-from organella.arrays.budget import holding_windows
 from organella.arrays.chunks import combined, over_windows, tree_merged
 
 
@@ -73,10 +73,6 @@ class _Run:
         self.chunk, self.starts, self.halo, self.shape, self.count, self.keyed = chunk, starts, halo, shape, count, keyed
 
     def __call__(self, origin: np.ndarray, *rest):
-        with holding_windows(*rest[:self.count + self.keyed]):
-            return self._reported(origin, *rest)
-
-    def _reported(self, origin: np.ndarray, *rest):
         windows, fixed = rest[:self.count], rest[self.count + self.keyed:]
         size = np.array(windows[0].shape) - 2 * np.array(self.halo)
         index = tuple(int(np.searchsorted(s, o)) for s, o in zip(self.starts, origin, strict=True))

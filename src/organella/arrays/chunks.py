@@ -12,6 +12,8 @@ from dask._task_spec import DataNode
 from dask.delayed import Delayed
 from dask.highlevelgraph import HighLevelGraph
 
+from organella.arrays.budget import READ_FACTOR, WINDOW_FACTOR, holding
+
 # How many chunk reports one merge task takes. Merging a few at a time in a tree means no task holds every chunk's report.
 REPORTS_PER_MERGE = 8
 
@@ -50,14 +52,33 @@ def windows_of(volumes: Sequence[Lazy], start: Sequence[int], stop: Sequence[int
     return [np.pad(part, margin) for part in parts]
 
 
+def read_cost(volumes: Sequence[Lazy], start: Sequence[int], stop: Sequence[int], halo: Sequence[int], voxel_bytes: float | None = None) -> int:
+    """The most a task holds that reads the windows ``start`` to ``stop`` with ``halo`` of ``volumes`` and works on them: ``WINDOW_FACTOR`` times the
+    windows' bytes, or ``voxel_bytes`` for each voxel of a window, and ``READ_FACTOR`` times the bytes of the blocks the read computes."""
+    low = [s - h for s, h in zip(start, halo, strict=True)]
+    high = [e + h for e, h in zip(stop, halo, strict=True)]
+    voxels = int(np.prod([b - a for a, b in zip(low, high, strict=True)]))
+    work = voxels * voxel_bytes * len(volumes) if voxel_bytes is not None else WINDOW_FACTOR * voxels * sum(v.array.dtype.itemsize for v in volumes)
+    blocks = 0
+    for volume in volumes:
+        touched = 1
+        for sizes, a, b in zip(volume.array.chunks, low, high, strict=True):
+            ends = np.cumsum(sizes)
+            touched *= int(sum(n for n, e in zip(sizes, ends, strict=True) if e - n < b and e > a))
+        blocks += touched * volume.array.dtype.itemsize
+    return int(work + READ_FACTOR * blocks)
+
+
 def _read_held(function: Callable, start: np.ndarray, stop: np.ndarray, halo: tuple[int, ...], held: tuple):
     volumes, fixed = held
-    return function(start, *windows_of(volumes, start.tolist(), stop.tolist(), halo), *fixed)
+    with holding(read_cost(volumes, start.tolist(), stop.tolist(), halo)):
+        return function(start, *windows_of(volumes, start.tolist(), stop.tolist(), halo), *fixed)
 
 
 def over_windows(function: Callable, arrays: Sequence[da.Array], halo: Sequence[int], *fixed) -> list[tuple[np.ndarray, Delayed]]:
     """For every chunk of the first of ``arrays``: ``(origin, lazy function(origin, *windows, *fixed))``, a window of each array being
-    the chunk with ``halo`` voxels round it. Each task reads its windows itself, so what one task reads is never held for another."""
+    the chunk with ``halo`` voxels round it. Each task reads its windows itself, so what one task reads is never held for another, and waits
+    before reading until the memory budget has room for it (``budget``)."""
     starts = [np.cumsum((0, *sizes[:-1])) for sizes in arrays[0].chunks]
     name = f"over-windows-{uuid4().hex}"
     held = (f"over-windows-held-{uuid4().hex}",)
