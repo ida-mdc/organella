@@ -7,5 +7,5 @@ meshed as a volume of its own, in memory chunks of the same size, which cover tw
     pyramid.py   the pooled volumes
     surface.py   the surface of one label in a chunk
     chunk.py     every label of a memory chunk, cut into the viewer chunks
-    levels.py    the levels of a volume, as lazy viewer chunks
+    levels.py    the levels of a volume, drawn by a tree of memory chunks
 """

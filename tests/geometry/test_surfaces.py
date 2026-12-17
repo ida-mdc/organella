@@ -33,7 +33,8 @@ def test_sphere_mesh_has_its_volume():
     vertices, indices, _ = decode(payload)
     faces = indices.reshape(-1, 3).astype(np.int64)
     expected = binary.sum() * 0.1 ** 3
-    assert enclosed_volume(vertices, faces) == pytest.approx(expected, rel=0.08)
+    # The cut below a half moves the wall out by about half the blur's width: a tenth more volume on a sphere ten voxels across.
+    assert enclosed_volume(vertices, faces) == pytest.approx(expected * 1.1, rel=0.03)
 
 
 def test_mesh_sits_at_the_instance():

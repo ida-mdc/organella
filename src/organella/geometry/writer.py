@@ -20,7 +20,7 @@ from organella.geometry import multires
 from organella.geometry.file import write_parquet
 from organella.geometry.rows import ChunkedJob, contact_rows, instance_rows, mask_rows
 from organella.geometry import fit
-from organella.geometry.meshing.levels import drawn
+from organella.geometry.meshing.levels import assembled
 from organella.geometry.meshing.stored import stored_surfaces
 from organella.progress import phase
 
@@ -72,7 +72,8 @@ class GeometryWriter:
     @staticmethod
     def _chunked(job: ChunkedJob, folder: Path) -> None:
         """Draw a mask, or the big instances of a structure, chunk by chunk, write the tileset, and give each row its coarse surface and the tileset."""
-        levels = drawn(job.levels, job.passes)
+        import dask
+        levels = assembled(job.levels, dask.compute(job.tiles)[0])
         if not levels:
             return
         meshes = stored_surfaces(levels, len(job.rows), job.stored_limit, job.areas)

@@ -6,19 +6,19 @@ import dask.array as da
 import numpy as np
 
 
-def _majority(blocks: np.ndarray, axis: tuple[int, ...] | None = None) -> np.ndarray:
+def _majority(blocks: np.ndarray, axis: tuple[int, ...]) -> np.ndarray:
     """The label that most voxels of each block have, the background only in a block of nothing else."""
-    axis = tuple(range(blocks.ndim)) if axis is None else axis       # dask calls it once with no axis, on an empty array, to learn its dtype
     votes = np.moveaxis(blocks, axis, range(-len(axis), 0))
     votes = votes.reshape(*votes.shape[:-len(axis)], -1)
     counts = (votes[..., :, None] == votes[..., None, :]).sum(-1) * (votes > 0)
     return np.take_along_axis(votes, counts.argmax(-1)[..., None], -1)[..., 0]
 
 
-def pooled(labels: da.Array, factors: tuple[int, ...]) -> da.Array:
+def pooled(labels: np.ndarray, factors: tuple[int, ...]) -> np.ndarray:
     """``labels`` with every block of ``factors`` voxels (2 or 1 along each axis) one voxel. Its shape must be a multiple of them. A thin
     object keeps one voxel of its own where a block has any of it, and a block with several labels takes the one with most of it."""
-    return da.coarsen(_majority, labels, dict(enumerate(factors)))
+    blocks = labels.reshape([x for n, f in zip(labels.shape, factors, strict=True) for x in (n // f, f)])
+    return _majority(blocks, tuple(range(1, blocks.ndim, 2)))
 
 
 def strides(shape: tuple[int, ...], spacing: tuple[float, ...], viewer_edge: int, limit: int = 10) -> list[tuple[int, ...]]:

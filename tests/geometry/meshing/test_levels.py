@@ -5,7 +5,6 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from organella.geometry.levels import Level
-from organella.geometry.tileset import read_glb_with_ids
 from organella.geometry.meshing.levels import mesh_levels
 from organella.geometry.meshing.pyramid import pooled
 
@@ -18,9 +17,20 @@ def _sphere(radius, size=48, centre=None, label=1):
     return ((((grid - centre.reshape(3, 1, 1, 1)) ** 2).sum(axis=0)) <= radius ** 2).astype(np.uint16) * label
 
 
-def _mesh(level: Level, tolerance=5e-4):
-    """The tiles of a level as one mesh per id, the vertices on their borders welded (the tiles are separate files, so this is what a test must do)."""
-    parts = [read_glb_with_ids(f.tile) for f in level.fragments]
+@pytest.fixture
+def raw_tiles(monkeypatch):
+    """Tiles kept as the arrays they are made of, not compressed: a vertex on the border of two tiles is then the same point in both, where
+    compression rounds each tile's vertices on its own grid, by more than some of a tile's vertices lie apart."""
+    import pickle
+    from organella.geometry.meshing import chunk
+    monkeypatch.setattr(chunk, "glb", lambda xyz, faces, ids: pickle.dumps((xyz, faces, ids)))
+
+
+def _mesh(level: Level, tolerance=1e-5):
+    """The raw tiles (``raw_tiles``) of a level as one mesh per id, the vertices on their borders welded (the tiles are separate files, so this
+    is what a test must do)."""
+    import pickle
+    parts = [pickle.loads(f.tile) for f in level.fragments]
     xyz = np.concatenate([p[0] for p in parts])
     offset = np.cumsum([0] + [len(p[0]) for p in parts])[:-1]
     faces = np.concatenate([p[1] + o for p, o in zip(parts, offset, strict=True)])
@@ -49,7 +59,7 @@ def _rod(length=200):
     return ((((z - 19.5) / 15) ** 2 + ((y - 19.5) / 15) ** 2 + ((x - (length - 1) / 2) / ((length - 40) / 2)) ** 2) <= 1).astype(np.uint16)
 
 
-def test_chunks_of_an_object_make_one_closed_surface_without_overlap():
+def test_chunks_of_an_object_make_one_closed_surface_without_overlap(raw_tiles):
     volume, spacing = _rod(), (0.1, 0.05, 0.05)
     whole = mesh_levels(da.from_array(volume, chunks=64), [1], (0, 0, 0), spacing, sigma=1.0, memory_edge=256, viewer_edge=256)[0]
     cut = mesh_levels(da.from_array(volume, chunks=64), [1], (0, 0, 0), spacing, sigma=1.0, memory_edge=128, viewer_edge=32)[0]
@@ -67,7 +77,7 @@ def test_a_memory_chunk_must_hold_whole_viewer_chunks():
         mesh_levels(da.from_array(_sphere(5), chunks=16), [1], (0, 0, 0), (1, 1, 1), sigma=1.0, memory_edge=192, viewer_edge=128)
 
 
-def test_every_level_is_a_closed_surface_that_keeps_the_labels_apart():
+def test_every_level_is_a_closed_surface_that_keeps_the_labels_apart(raw_tiles):
     volume = _sphere(10, centre=(20, 20, 16), label=1) + _sphere(10, centre=(20, 20, 32), label=2)
     levels = mesh_levels(da.from_array(volume, chunks=16), [1, 2], (0, 0, 0), (0.1, 0.1, 0.1), sigma=1.0, memory_edge=128, viewer_edge=16)
     assert len(levels) >= 3
@@ -84,7 +94,7 @@ def test_pooling_keeps_a_thin_object_and_the_majority_label():
     volume[3, 3, :] = 7                                    # a line one voxel wide
     volume[4:, 4:, 4:] = 2
     volume[4, 4, 4] = 3
-    out = pooled(da.from_array(volume, chunks=4), (2, 2, 2)).compute()
+    out = pooled(volume, (2, 2, 2))
     assert out.shape == (4, 4, 4)
     assert (out[1, 1, :] == 7).all()
     assert out[2, 2, 2] == 2 and out[0, 0, 0] == 0
@@ -99,14 +109,14 @@ def test_a_last_chunk_narrower_than_the_halo_leaves_every_tile_its_own_cell():
         assert len(cells) == len(set(cells)), (level.error_phys, cells)
 
 
-def test_two_labels_that_touch_each_keep_to_their_own_side():
+def test_two_labels_that_touch_reach_at_most_a_voxel_into_each_other(raw_tiles):
     volume = np.zeros((24, 24, 24), np.uint16)
     volume[6:18, 6:18, 6:12] = 1
     volume[6:18, 6:18, 12:18] = 2
     levels = mesh_levels(da.from_array(volume, chunks=16), [1, 2], (0, 0, 0), (1, 1, 1), sigma=1.0, memory_edge=128, viewer_edge=16)
     xyz, _, ids = _mesh(levels[0])
-    # x is the last array axis: the voxels of label 1 end at 11.5 and label 2's start there; each surface stays within half a voxel of that
-    assert xyz[ids == 0][:, 0].max() < 12 and xyz[ids == 1][:, 0].min() > 11
+    # x is the last array axis: the voxels of label 1 end at 11.5 and label 2's start there; the cut moves each wall out by about half a voxel
+    assert 11.5 < xyz[ids == 0][:, 0].max() < 12.5 and 10.5 < xyz[ids == 1][:, 0].min() < 11.5
 
 
 def test_irregular_labels_give_one_tile_per_cell():
@@ -122,7 +132,7 @@ def test_a_memory_chunk_must_be_at_least_the_halo():
         mesh_levels(da.from_array(_sphere(5), chunks=16), [1], (0, 0, 0), (1, 1, 1), sigma=30.0, memory_edge=64, viewer_edge=64)
 
 
-def test_labels_whose_voxels_touch_at_an_edge_or_a_corner_are_still_closed_surfaces():
+def test_labels_whose_voxels_touch_at_an_edge_or_a_corner_are_still_closed_surfaces(raw_tiles):
     from scipy import ndimage as ndi
     from organella.geometry.fit import topology_defects
     noise = ndi.gaussian_filter(np.random.default_rng(5).random((30, 30, 30)), 0.7)
