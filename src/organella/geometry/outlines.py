@@ -13,10 +13,12 @@ from organella.geometry.surfaces import generate_outline
 
 
 def _outlines(read: Read, window: np.ndarray, voxel_edge: tuple[float, ...], wanted: frozenset[int]) -> dict[int, bytes]:
+    labels, dense = np.unique(window, return_inverse=True)
+    boxes = ndimage.find_objects(dense.reshape(window.shape).astype(np.intp) + 1)     # the box of every label, in one pass
     out = {}
-    for label in wanted & set(np.unique(window).tolist()):
-        box = ndimage.find_objects((window == label).astype(np.uint8))[0]
-        out[int(label)] = generate_outline(window[box] == label, np.array([s.start for s in box]) + read.origin, voxel_edge)
+    for label, box in zip(labels.tolist(), boxes, strict=True):
+        if label in wanted and label != 0:
+            out[int(label)] = generate_outline(window[box] == label, np.array([s.start for s in box]) + read.origin, voxel_edge)
     return out
 
 

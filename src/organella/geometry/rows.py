@@ -88,8 +88,9 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
                      "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"",
                      "skeleton": skeleton_payload(drawn.vertices, drawn.edges) if drawn is not None else b""})
     if ndim == 2:
-        for row, payload in zip(rows, (outlines.outlines_of(structure.data, stats["id"], tuple(voxel)).get(int(v), b"") for v in stats["id"]), strict=True):
-            row["outline"] = payload
+        drawn_outlines = outlines.outlines_of(structure.data, stats["id"], tuple(voxel))
+        for row in rows:
+            row["outline"] = drawn_outlines.get(int(row["label_id"]), b"")
         return rows, []
     kept = _kept_shapes(structure.data, candidates, tuple(voxel), check=forced is None)
     for row in rows:
