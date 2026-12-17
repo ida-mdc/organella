@@ -10,6 +10,7 @@ The first pass counts each label's blurred values at every level (``surface.hist
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable, Sequence
 
 import dask
@@ -103,11 +104,12 @@ def _tree(volume: Lazy, counts: list, shapes: list, rises: list, factors: list, 
 
 
 def lazy_levels(data: da.Array, labels: Sequence[int], origin_voxels: Sequence[float], spacing: Sequence[float], memory_edge: int,
-                sigma: float | Sequence[float], viewer_edge: int = VIEWER_EDGE) -> tuple[list[Level], list[list[Delayed]]]:
+                sigma: float | Sequence[float], viewer_edge: int = VIEWER_EDGE, spill: Path | None = None) -> tuple[list[Level], list[list[Delayed]]]:
     """The levels of the labels ``labels`` of ``data`` (finest first, without fragments) and, for each, the lazy ``[(cell, fragment)]`` of every
     memory chunk. A memory chunk is ``memory_edge`` samples along each side, a whole number of the ``viewer_edge`` of a tile. A vertex's id is
     its label's place in ``labels``. ``origin_voxels`` is where the volume's first voxel is in its own frame (z, y, x), ``spacing`` a voxel's
-    edge in µm (z, y, x), ``sigma`` the blur (see ``surface.sigma_per_axis``). Every level is blurred by the same width in µm."""
+    edge in µm (z, y, x), ``sigma`` the blur (see ``surface.sigma_per_axis``). Every level is blurred by the same width in µm. With ``spill``, a
+    folder every worker can write to, each tile is written there as it is made and its fragment names the file."""
     if memory_edge % viewer_edge:
         raise ValueError(f"a memory chunk of {memory_edge} is not a whole number of viewer chunks of {viewer_edge}")
     blur = sigma_per_axis(sigma, spacing)
@@ -121,7 +123,7 @@ def lazy_levels(data: da.Array, labels: Sequence[int], origin_voxels: Sequence[f
     shift = tuple(float(o) - BORDER for o in origin_voxels)
     shapes = [tuple(n // s for n, s in zip(volume.shape, step, strict=True)) for step in steps]
     counts = [tuple(-(-n // memory_edge) for n in shape) for shape in shapes]
-    grids = [Grid(tuple(spacing), step, shift, viewer_edge, memory_edge, position, here, halo_for(here))
+    grids = [Grid(tuple(spacing), step, shift, viewer_edge, memory_edge, position, here, halo_for(here), spill)
              for step in steps for here in [tuple(b / s for b, s in zip(blur, step, strict=True))]]
     rises = [tuple(a // b for a, b in zip(above, here, strict=True)) for here, above in zip(steps, steps[1:])]   # how each level is pooled into the next
     factors: list[tuple[int, ...] | None] = [*rises, None]

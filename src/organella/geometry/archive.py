@@ -14,6 +14,7 @@ import os
 import struct
 import zipfile
 from pathlib import Path
+from typing import Mapping
 
 INDEX_NAME = "@3dtilesIndex1@"
 EXTENSION = ".3tz"
@@ -25,7 +26,7 @@ def _hash_order(digest: bytes) -> tuple[int, int]:
     return int.from_bytes(digest[:8], "little"), int.from_bytes(digest[8:], "little")
 
 
-def write_3tz(path: Path, files: dict[str, bytes]) -> None:
+def write_3tz(path: Path, files: Mapping[str, bytes]) -> None:
     """Write ``files`` (path inside the archive to bytes, including ``tileset.json``) as the 3tz at ``path``.
 
     It is written beside ``path`` first, then moved into place."""

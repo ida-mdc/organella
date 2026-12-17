@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -24,6 +25,8 @@ from organella.geometry.meshing.levels import assembled
 from organella.geometry.meshing.stored import stored_surfaces
 from organella.progress import phase
 
+# The folder beside a geometry file its tiles are written to while it is made.
+SPILL_DIRNAME = ".tiles"
 log = logging.getLogger(__name__)
 
 FILENAME = "geometry.parquet"
@@ -55,11 +58,18 @@ class GeometryWriter:
             log.info("%s: reusing the geometry already at %s", name, destination)
             return destination.resolve()
         sample = sample.only(cell)
-        with phase(log, "geometry: rows and whole-structure surfaces"):
-            rows, jobs = self._rows(sample, tables, found, settings)
-        for job in jobs:
-            with phase(log, f"geometry: {job.rows[0]['entity_name']}{job.suffix} by chunks"):
-                self._chunked(job, destination.parent)
+        # Tiles are written here as the chunks make them, beside the geometry, where every worker of a cluster can write.
+        spill = destination.parent / SPILL_DIRNAME
+        shutil.rmtree(spill, ignore_errors=True)
+        spill.mkdir(parents=True)
+        try:
+            with phase(log, "geometry: rows and whole-structure surfaces"):
+                rows, jobs = self._rows(sample, tables, found, settings, spill)
+            for job in jobs:
+                with phase(log, f"geometry: {job.rows[0]['entity_name']}{job.suffix} by chunks"):
+                    self._chunked(job, destination.parent)
+        finally:
+            shutil.rmtree(spill, ignore_errors=True)
         field = "outline" if len(sample.voxel_size.size) == 2 else "surface"
         for row in rows:
             row["object_id"], row["group_id"] = name, sample.group or ""
@@ -87,7 +97,7 @@ class GeometryWriter:
             row["surface"], row["surface_kind"] = multires.coarsest_payload(xyz, faces), "mesh"
 
     @staticmethod
-    def _rows(sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings):
+    def _rows(sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings, spill: Path):
         rows: list[dict] = []
         jobs: list[Any] = []
         entities = {e["entity_name"]: e for e in tables[RowType.ENTITY].to_dicts()}
@@ -98,9 +108,9 @@ class GeometryWriter:
             made: tuple[list[dict], list[Any]]
             if structure.kind is Kind.LABEL and instances is not None and stats.height and settings.instances:
                 own = instances.filter(pl.col("instance_entity") == structure.name)
-                made = instance_rows(structure, sample, stats, own, skeletons.get(structure.name), settings)
+                made = instance_rows(structure, sample, stats, own, skeletons.get(structure.name), settings, spill)
             elif structure.kind is Kind.MASK:
-                made = mask_rows(structure, sample, stats, entities[structure.name], settings)
+                made = mask_rows(structure, sample, stats, entities[structure.name], settings, spill)
             else:
                 continue
             rows += made[0]

@@ -12,6 +12,7 @@ import json
 import re
 import struct
 from pathlib import Path
+from typing import Any, Iterator, Mapping
 
 import DracoPy
 import numpy as np
@@ -133,7 +134,7 @@ def tileset(levels: list, names: dict[tuple[int, tuple[int, ...]], str], extras:
 _TILE_NAME = re.compile(r"^(\d+)_-?\d+_-?\d+_-?\d+\.glb$")
 
 
-def level_vertices(files: dict[str, bytes]) -> list[int]:
+def level_vertices(files: Mapping[str, bytes]) -> list[int]:
     """The vertices of each level of a tileset's tiles (finest first), as the position accessor in each tile's glTF JSON chunk counts them.
 
     Only the start of a tile is read: the chunk is the first thing after the 12-byte header and the 8 of the chunk's own."""
@@ -145,19 +146,36 @@ def level_vertices(files: dict[str, bytes]) -> list[int]:
     return [counts[level] for level in sorted(counts)]
 
 
+class _TileFiles(Mapping[str, bytes]):
+    """A tileset's files by name, each tile's bytes read only when it is asked for, so a tileset bigger than memory is written a tile at a time."""
+
+    def __init__(self) -> None:
+        self.sources: dict[str, Any] = {}
+
+    def __getitem__(self, name: str) -> bytes:
+        source = self.sources[name]
+        return source if isinstance(source, bytes) else source.tile
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.sources)
+
+    def __len__(self) -> int:
+        return len(self.sources)
+
+
 def write_tileset(destination: Path, levels: list, extras: dict | None = None) -> dict:
     """Write the tileset of ``levels`` at ``destination``: a ``.3tz`` archive, or else a folder of ``tileset.json`` and glbs.
 
     Return the centre and radius (µm) of the mesh's bounding sphere."""
     names = {}
-    files = {}
+    files = _TileFiles()
     for l, level in enumerate(levels):
         for fragment in level.fragments:
             names[(l, fragment.cell)] = f"{l}_{'_'.join(map(str, fragment.cell))}.glb"
-            files[names[(l, fragment.cell)]] = fragment.tile
+            files.sources[names[(l, fragment.cell)]] = fragment
     extras = {"errors": "deviation", "merged_levels": sum(level.merged for level in levels)} if extras is None else extras
     described = tileset(levels, names, {**extras, "level_vertices": level_vertices(files)})
-    files["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
+    files.sources["tileset.json"] = json.dumps(described, separators=(",", ":")).encode()
     if destination.suffix == archive.EXTENSION:
         archive.write_3tz(destination, files)
     else:

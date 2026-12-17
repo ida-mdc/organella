@@ -10,6 +10,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import fast_simplification
 import numpy as np
@@ -84,9 +85,14 @@ _DECIMATION_LOCK = threading.Lock()
 @dataclass
 class Fragment:
     cell: tuple[int, ...]
-    tile: bytes               # the glb
+    stored: bytes | Path      # the glb, or the file it was written to
     vertices: int
     triangles: int
+    labels: tuple[int, ...] = ()    # the ids of the vertices in it, where known
+
+    @property
+    def tile(self) -> bytes:
+        return self.stored.read_bytes() if isinstance(self.stored, Path) else self.stored
 
 
 @dataclass

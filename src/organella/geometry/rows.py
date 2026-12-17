@@ -4,6 +4,7 @@ Each row has the report's measurements, so it can be sorted and coloured alone."
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 from dataclasses import dataclass
 
 import numpy as np
@@ -50,7 +51,7 @@ def _bounds(stats: pl.DataFrame, row: int, ndim: int) -> tuple[np.ndarray, np.nd
 
 
 def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, report: pl.DataFrame, traced: list | None,
-                  settings: Settings) -> tuple[list[dict], list[ChunkedJob]]:
+                  settings: Settings, spill: Path | None = None) -> tuple[list[dict], list[ChunkedJob]]:
     """The rows of a labelled structure's instances, and the meshes still to be computed for them.
 
     Which instances are an ellipsoid or a tube comes from their metrics; the shape is kept where it stands for every piece of the instance
@@ -100,7 +101,7 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     if not meshed:
         return rows, []
     levels, tiles = lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], (0,) * ndim, tuple(voxel), memory_edge_for(settings.chunk_edge),
-                                settings.mesh_smooth_sigma)
+                                settings.mesh_smooth_sigma, spill=spill)
     return rows, [ChunkedJob([rows[r] for r in meshed], levels, tiles, areas=[rows[r].get("surface_area") for r in meshed])]
 
 
@@ -116,7 +117,8 @@ def _kept_shapes(data, candidates: dict[int, shapes.Shape], voxel_edge: tuple[fl
     return {label: shape for label, shape in shaped.items() if fits[label]}
 
 
-def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity: dict, settings: Settings) -> tuple[list[dict], list[ChunkedJob]]:
+def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity: dict, settings: Settings,
+              spill: Path | None = None) -> tuple[list[dict], list[ChunkedJob]]:
     """The row of a whole-structure mask: its measurements and its surface, or nothing if it is empty."""
     if stats.height == 0:
         return [], []
@@ -130,7 +132,7 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
         row["outline"] = outlines.outlines_of((structure.foreground > 0).astype(np.uint8), [1], voxel).get(1, b"")
         return [row], []
     levels, tiles = lazy_levels(structure.foreground.astype(np.uint8), [1], (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge),
-                                settings.mesh_smooth_sigma)
+                                settings.mesh_smooth_sigma, spill=spill)
     return [row], [ChunkedJob([row], levels, tiles, stored_limit=MASK_STORED_VERTICES)]
 
 
