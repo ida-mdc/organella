@@ -99,9 +99,18 @@ def direction_reach(offsets_phys: np.ndarray) -> np.ndarray:
     return reach.reshape(shape)
 
 
+# Slices along the first axis whose voxels are listed at once: a chunk's voxels become coordinate rows a slab at a time.
+SLAB = 8
+
+
 def _block_directions(read: Read, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray) -> np.ndarray:
-    offsets = (np.argwhere(block) + read.origin) * voxel_edge - centre_phys
-    return np.stack([direction_counts(offsets), direction_reach(offsets)])
+    parts = []
+    for first in range(0, block.shape[0], SLAB):
+        start = np.array(read.origin)
+        start[0] += first
+        offsets = (np.argwhere(block[first:first + SLAB]) + start) * voxel_edge - centre_phys
+        parts.append(np.stack([direction_counts(offsets), direction_reach(offsets)]))
+    return _merged_directions(parts)
 
 
 def _merged_directions(parts: list[np.ndarray]) -> np.ndarray:
