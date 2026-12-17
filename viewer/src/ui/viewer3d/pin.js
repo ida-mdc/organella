@@ -52,8 +52,8 @@ function showCellInViewer(id, instance) {
   scene.state.focus = same ? null : focus;
   focusSetAt = Date.now();
   scene.state.objectId = object.id;
-  if (focus && scene.state.entities) scene.state.entities.add(focus.entity);
   if (scene.state.explain) scene.state.entities = new Set(explainEntities(scene.state.explain));
+  if (focus && scene.state.entities) scene.state.entities.add(focus.entity);
   scene.state.maxGap = null;
   var dock = document.getElementById('s-3d');
   if (dock) {
