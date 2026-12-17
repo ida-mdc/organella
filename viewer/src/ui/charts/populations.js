@@ -122,16 +122,16 @@ function distributionPanel(host, opts) {
     : boxPlot(series, opts, comparisons);
   var layout = plot.layout;
 
+  // A histogram has the values along x, so its reference and cap lines stand upright.
+  var across = view.plotStyle === 'histogram' && !bars;
   // The reference line (50% for baseline scores), drawn before the brackets append to the same list.
   if (opts.reference != null) {
     layout.shapes = layout.shapes || [];
-    layout.shapes.push({ type:'line', xref:'paper', yref:'y', x0:0, x1:1,
-                         y0:opts.reference, y1:opts.reference,
-                         line:{ color:CS.ink3, width:1, dash:'dot' } });
+    layout.shapes.push(across ? { type:'line', xref:'x', yref:'paper', x0:opts.reference, x1:opts.reference, y0:0, y1:1, line:{ color:CS.ink3, width:1, dash:'dot' } }
+                              : { type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:opts.reference, y1:opts.reference, line:{ color:CS.ink3, width:1, dash:'dot' } });
   }
   // Where the run's reach caps a distance: whatever sits on this line is that far or further, not that far exactly.
   if (opts.cap != null) {
-    var across = view.plotStyle === 'histogram' && !bars;
     layout.shapes = layout.shapes || [];
     layout.shapes.push(across ? { type:'line', xref:'x', yref:'paper', x0:opts.cap, x1:opts.cap, y0:0, y1:1, line:{ color:CS.ink3, width:1, dash:'dash' } }
                               : { type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:opts.cap, y1:opts.cap, line:{ color:CS.ink3, width:1, dash:'dash' } });
