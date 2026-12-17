@@ -18,6 +18,7 @@ import numpy as np
 from dask.delayed import Delayed
 
 from organella.arrays.budget import holding_windows
+from organella.arrays.chunks import Lazy, window_of
 from organella.geometry.levels import Fragment, Level
 from organella.geometry.meshing.chunk import Grid, tiles_of
 from organella.geometry.meshing.pyramid import padded, pooled, strides
@@ -32,24 +33,6 @@ VIEWER_EDGE = 128
 def memory_edge_for(chunk_edge: int) -> int:
     """The memory chunk of a run that reads in chunks of ``chunk_edge``: the most whole viewer chunks that fit in it, at least one."""
     return max(chunk_edge // VIEWER_EDGE, 1) * VIEWER_EDGE
-
-
-class _Lazy:
-    """A lazy array handed to a task as it is: the task reads the part it needs itself, so no two tasks share a piece that has to be held
-    for the other."""
-
-    def __init__(self, array: da.Array) -> None:
-        self.array = array
-
-
-def _window(volume: _Lazy, start: tuple[int, ...], edge: int, halo: tuple[int, ...]) -> np.ndarray:
-    """The memory chunk of ``volume`` that starts at ``start``, with ``halo`` samples round it along each axis: background beyond the volume."""
-    shape = volume.array.shape
-    low = [s - h for s, h in zip(start, halo, strict=True)]
-    high = [min(s + edge, n) + h for s, n, h in zip(start, shape, halo, strict=True)]
-    inside = tuple(slice(max(a, 0), min(b, n)) for a, b, n in zip(low, high, shape, strict=True))
-    part = volume.array[inside].compute(scheduler="sync")
-    return np.pad(part, [(max(-a, 0), max(b - n, 0)) for a, b, n in zip(low, high, shape, strict=True)])
 
 
 # What a memory chunk does with its window: ``(origin, window, grid, extra)``, ``window`` with ``grid.halo`` samples round the core that starts at
@@ -84,8 +67,10 @@ def _done(window: np.ndarray, index: tuple[int, ...], carried: tuple[int, ...], 
     return result, pooled(window[tuple(slice(e, n - e) for e, n in zip(spare, window.shape, strict=True))], factors)
 
 
-def _leaf(volume: _Lazy, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work, extra: Any):
-    return _done(_window(volume, tuple(i * grid.memory_edge for i in index), grid.memory_edge, carried), index, carried, grid, factors, work, extra)
+def _leaf(volume: Lazy, index: tuple[int, ...], carried: tuple[int, ...], grid: Grid, factors: tuple[int, ...] | None, work: Work, extra: Any):
+    start = [i * grid.memory_edge for i in index]
+    stop = [min(s + grid.memory_edge, n) for s, n in zip(start, volume.array.shape, strict=True)]
+    return _done(window_of(volume, start, stop, carried), index, carried, grid, factors, work, extra)
 
 
 def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tuple[int, ...], index: tuple[int, ...], shape: tuple[int, ...],
@@ -100,7 +85,7 @@ def _parent(pieces: list[np.ndarray], children: list[tuple[int, ...]], below: tu
     return _done(window, index, carried, grid, factors, work, extra)
 
 
-def _tree(volume: _Lazy, counts: list, shapes: list, rises: list, factors: list, carried: list, grids: list[Grid], work: Work,
+def _tree(volume: Lazy, counts: list, shapes: list, rises: list, factors: list, carried: list, grids: list[Grid], work: Work,
           extras: Sequence[Any]) -> list[list[Delayed]]:
     """One pass over the tree: for each level, what ``work`` makes of each of its memory chunks, lazily; ``extras`` is handed to the chunks
     of each level."""
@@ -143,7 +128,7 @@ def lazy_levels(data: da.Array, labels: Sequence[int], origin_voxels: Sequence[f
     # The halo read round a chunk of the finest level along each axis: once pooled, enough for every level with more than one chunk along it.
     reach = tuple(max([grids[k].halo * steps[k][a] for k in range(len(steps)) if counts[k][a] > 1], default=0) for a in range(len(steps[0])))
     carried = [tuple(r // s for r, s in zip(reach, step, strict=True)) for step in steps]
-    lazy = _Lazy(volume)
+    lazy = Lazy(volume)
     counted = _tree(lazy, counts, shapes, rises, factors, carried, grids, _counted, [None] * len(grids))
     cuts = [dask.delayed(_cuts)(parts) for parts in counted]
     tiles = _tree(lazy, counts, shapes, rises, factors, carried, grids, _tiles, cuts)

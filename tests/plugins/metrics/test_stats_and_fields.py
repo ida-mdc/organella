@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from organella.arrays.chunks import combined, over_chunks, tree_merged
+from organella.arrays.chunks import combined, over_windows, tree_merged
 from organella.plugins.metrics.distances import minimised, minimum_in_chunk, smallest
 from organella.plugins.metrics.sizes import counts_and_centroids
 import time
@@ -44,7 +44,7 @@ def test_plane_has_two_by_two_covariance():
 def test_minimum_equals_memory_across_chunks():
     labels = labels_across_chunks()
     field = np.random.default_rng(0).random(labels.shape)
-    chunks = over_chunks(lambda origin, chunk, f: minimum_in_chunk(chunk, f), [da.from_array(labels, chunks=8), da.from_array(field, chunks=8)])
+    chunks = over_windows(lambda origin, chunk, f: minimum_in_chunk(chunk, f), [da.from_array(labels, chunks=8), da.from_array(field, chunks=8)], (0,) * labels.ndim)
     found = combined(minimised, tree_merged([report for _, report in chunks], smallest)).compute()
     ids = found["id"].to_numpy()
     np.testing.assert_allclose(found["min"].to_numpy(), ndimage.minimum(field, labels, ids))

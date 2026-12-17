@@ -4,8 +4,8 @@
     merge(reports) -> report                  reports of the same kind into one; applied in a tree, a few at a time
     finish(report, *fixed) -> result          the merged report as what the metric returns
 
-``read`` says where the chunk is (``Read``). A metric never builds a graph, rechunks or pads by itself: ``aggregate`` does, so each
-chunk is read once with ``halo`` voxels of the neighbours (zeros past the volume's edge), and ``partials`` and ``whole`` give the
+``read`` says where the chunk is (``Read``). A metric never builds a graph or pads by itself: ``aggregate`` does, and each
+chunk's task reads its own window, the chunk with ``halo`` voxels of the neighbours (zeros past the volume's edge), and ``partials`` and ``whole`` give the
 reports of the chunks and of the volume as one chunk, which is what the tests and the example plots compare.
 
 With ``cells``, a map of the objects in the volume (0 where there is none), the metric is measured once per object: each chunk is
@@ -24,11 +24,10 @@ from typing import Any, Callable, Sequence
 import dask
 import dask.array as da
 import numpy as np
-from dask.array.overlap import overlap
 from dask.delayed import Delayed
 
 from organella.arrays.budget import holding_windows
-from organella.arrays.chunks import combined, over_chunks, tree_merged
+from organella.arrays.chunks import combined, over_windows, tree_merged
 
 
 @dataclass(frozen=True)
@@ -67,24 +66,11 @@ class Aggregation:
     finish: Callable[..., Any] = lambda report, *fixed: report
 
 
-def _joined_short(sizes: tuple[int, ...], least: int) -> tuple[int, ...]:
-    """Chunk sizes with every chunk shorter than ``least`` joined to the one before it, so a halo never reaches past a neighbour."""
-    out: list[int] = []
-    for size in sizes:
-        if out and (size < least or out[-1] < least):
-            out[-1] += size
-        else:
-            out.append(size)
-    return tuple(out)
-
-
 class _Run:
-    """One chunk's task: where the chunk is, its windows (one per array), and with a map of objects one report per object."""
+    """One chunk's task: its windows (one per array), and with a map of objects one report per object."""
 
-    def __init__(self, chunk: Callable, starts: list[np.ndarray], read_starts: list[np.ndarray], halo: tuple[int, ...],
-                 shape: tuple[int, ...], count: int, keyed: bool) -> None:
-        self.chunk, self.starts, self.read_starts, self.halo, self.shape = chunk, starts, read_starts, halo, shape
-        self.count, self.keyed = count, keyed
+    def __init__(self, chunk: Callable, starts: list[np.ndarray], halo: tuple[int, ...], shape: tuple[int, ...], count: int, keyed: bool) -> None:
+        self.chunk, self.starts, self.halo, self.shape, self.count, self.keyed = chunk, starts, halo, shape, count, keyed
 
     def __call__(self, origin: np.ndarray, *rest):
         with holding_windows(*rest[:self.count + self.keyed]):
@@ -92,10 +78,9 @@ class _Run:
 
     def _reported(self, origin: np.ndarray, *rest):
         windows, fixed = rest[:self.count], rest[self.count + self.keyed:]
-        index = tuple(int(np.searchsorted(rs, o)) for rs, o in zip(self.read_starts, origin, strict=True))
-        first = np.array([s[i] for s, i in zip(self.starts, index, strict=True)])
         size = np.array(windows[0].shape) - 2 * np.array(self.halo)
-        read = Read(first, self.halo, tuple(bool(v) for v in first + size == self.shape), index)
+        index = tuple(int(np.searchsorted(s, o)) for s, o in zip(self.starts, origin, strict=True))
+        read = Read(origin, self.halo, tuple(bool(v) for v in origin + size == self.shape), index)
         if not self.keyed:
             return self.chunk(read, *windows, *fixed)
         cells, reports = rest[self.count], {}
@@ -117,22 +102,19 @@ def partials(aggregation: Aggregation, array: da.Array | Sequence[da.Array], *fi
              cells: da.Array | None = None) -> list[tuple[Read, Delayed]]:
     """The report of every chunk of ``array``, lazily, with its ``Read``; with ``cells``, a report per object in the chunk (an object
     only in the halo too: the voxels just outside it may be the chunk's own). Several arrays of one shape are read side by side, a window of
-    each given to ``chunk``."""
+    each given to ``chunk``. Each task reads its own windows, so memory does not grow with the volume."""
     arrays = [array] if isinstance(array, da.Array) else list(array)
     first = arrays[0]
-    pad = tuple(min(h, n) for h, n in zip([halo] * first.ndim if isinstance(halo, int) else halo, first.shape, strict=True))
-    first = first.rechunk([_joined_short(sizes, h) for sizes, h in zip(first.chunks, pad, strict=True)]) if any(pad) else first
-    if cells is not None and cells.shape != first.shape:
-        raise ValueError(f"the map of objects is {cells.shape}, the volume {first.shape}")
-    together = [first, *(a.rechunk(first.chunks) for a in arrays[1:]), *([cells.rechunk(first.chunks)] if cells is not None else [])]
-    reads = [overlap(a, depth=dict(enumerate(pad)), boundary=0) if any(pad) else a for a in together]
-    starts = [np.cumsum((0, *sizes[:-1])) for sizes in first.chunks]
-    read_starts = [np.cumsum((0, *sizes[:-1])) for sizes in reads[0].chunks]
+    pad = tuple([halo] * first.ndim if isinstance(halo, int) else halo)
+    for other in [*arrays[1:], *([cells] if cells is not None else [])]:
+        if other.shape != first.shape:
+            raise ValueError(f"an array read beside the volume is {other.shape}, the volume {first.shape}")
     shape = tuple(first.shape)
-    lazies = over_chunks(_Run(aggregation.chunk, starts, read_starts, pad, shape, len(arrays), cells is not None), reads, *fixed)
-    where = [Read(np.array([s[i] for s, i in zip(starts, index, strict=True)]), pad, tuple(
-        int(s[i] + n[i]) == m for s, n, i, m in zip(starts, first.chunks, index, shape, strict=True)), index)
-        for index in product(*(range(n) for n in first.numblocks))]
+    starts = [np.cumsum((0, *sizes[:-1])) for sizes in first.chunks]
+    run = _Run(aggregation.chunk, starts, pad, shape, len(arrays), cells is not None)
+    lazies = over_windows(run, [*arrays, *([cells] if cells is not None else [])], pad, *fixed)
+    where = [Read(origin, pad, tuple(bool(v) for v in origin + np.array([first.chunks[a][i] for a, i in enumerate(index)]) == shape), index)
+             for origin, index in zip((o for o, _ in lazies), product(*(range(n) for n in first.numblocks)), strict=True)]
     return [(r, lazy) for r, (_, lazy) in zip(where, lazies, strict=True)]
 
 

@@ -25,27 +25,48 @@ class _Call:
         return self.function(*args, *self.fixed)
 
 
-def _run(function: Callable, origin: np.ndarray, fixed: tuple, *chunks):
-    return function(origin, *chunks, *fixed)
-
-
 # Everything below writes its tasks into the graph itself. A ``dask.delayed`` call on a lazy array or result looks
 # through that collection's whole graph, so with a task per chunk or per instance, the time to build the graph on a
 # cell of a few hundred thousand chunks is hours, spent on one core while the workers wait.
 
-def over_chunks(function: Callable, arrays: Sequence[da.Array], *fixed) -> list[tuple[np.ndarray, Delayed]]:
-    """For every chunk of the first of ``arrays``, which share a chunk grid: ``(origin, lazy function(origin, *chunks, *fixed))``,
-    ``origin`` being the chunk's first voxel."""
+class Lazy:
+    """A lazy array handed to a task as it is: the task reads the part it needs itself, so no two tasks share a piece that has to be
+    held for the other."""
+
+    def __init__(self, array: da.Array) -> None:
+        self.array = array
+
+
+def window_of(volume: Lazy, start: Sequence[int], stop: Sequence[int], halo: Sequence[int]) -> np.ndarray:
+    """The voxels ``start`` to ``stop`` of ``volume`` with ``halo`` voxels round them along each axis, 0 beyond the volume's edge."""
+    shape = volume.array.shape
+    low = [s - h for s, h in zip(start, halo, strict=True)]
+    high = [e + h for e, h in zip(stop, halo, strict=True)]
+    inside = tuple(slice(max(a, 0), min(b, n)) for a, b, n in zip(low, high, shape, strict=True))
+    part = volume.array[inside].compute(scheduler="sync")
+    return np.pad(part, [(max(-a, 0), max(b - n, 0)) for a, b, n in zip(low, high, shape, strict=True)])
+
+
+def over_windows(function: Callable, arrays: Sequence[da.Array], halo: Sequence[int], *fixed) -> list[tuple[np.ndarray, Delayed]]:
+    """For every chunk of the first of ``arrays``: ``(origin, lazy function(origin, *windows, *fixed))``, a window of each array being
+    the chunk with ``halo`` voxels round it. Each task reads its windows itself, so what one task reads is never held for another."""
     starts = [np.cumsum((0, *sizes[:-1])) for sizes in arrays[0].chunks]
-    name, held = f"over-chunks-{uuid4().hex}", (f"over-chunks-fixed-{uuid4().hex}",)
-    layer: dict = {held: DataNode(held, tuple(fixed))}     # what every task shares is in the graph once
+    name = f"over-windows-{uuid4().hex}"
+    held = (f"over-windows-held-{uuid4().hex}",)
+    layer: dict = {held: DataNode(held, (tuple(Lazy(a) for a in arrays), tuple(fixed)))}
     made: list = []
     for index in product(*(range(n) for n in arrays[0].numblocks)):
         origin = np.array([starts[axis][i] for axis, i in enumerate(index)])
-        layer[(name, *index)] = (_run, function, origin, held, *((array.name, *index) for array in arrays))
+        stop = origin + np.array([arrays[0].chunks[axis][i] for axis, i in enumerate(index)])
+        layer[(name, *index)] = (_read_held, function, origin, stop, tuple(halo), held)
         made.append((origin, (name, *index)))
-    graph = HighLevelGraph.from_collections(name, layer, dependencies=list(arrays))  # type: ignore[arg-type]    # dask's typed graph API does not take a hand-built layer
+    graph = HighLevelGraph({name: layer}, {name: set()})  # type: ignore[arg-type]    # the arrays are read inside the tasks, not by the graph
     return [(origin, Delayed(key, graph, layer=name)) for origin, key in made]
+
+
+def _read_held(function: Callable, start: np.ndarray, stop: np.ndarray, halo: tuple[int, ...], held: tuple):
+    volumes, fixed = held
+    return function(start, *(window_of(v, start.tolist(), stop.tolist(), halo) for v in volumes), *fixed)
 
 
 def tree_merged(reports: list[Delayed], merge: Callable[[list], object]) -> Delayed:
