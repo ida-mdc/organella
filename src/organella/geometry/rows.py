@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import polars as pl
-from dask.delayed import Delayed
 
 from organella.core.settings import Settings
 from organella.plugins.sources.voxel_size import micrometres_per
@@ -17,7 +16,7 @@ from organella.geometry import outlines, shapes
 from organella.geometry.levels import MASK_STORED_VERTICES, Level
 from organella.geometry.payloads import skeleton_payload
 from organella.geometry.surfaces import choose_surface
-from organella.geometry.meshing.levels import lazy_levels, memory_edge_for
+from organella.geometry.meshing.levels import Pass, lazy_levels, memory_edge_for
 
 CARRIED = ["aspect_ratio_major_minor", "branches", "length", "tortuosity", "distance_to_closest_same_type",
            "polar_dist", "polar_az_deg", "polar_el_deg", "polar_angle_deg", "polar_nz", "polar_ny", "polar_nx",
@@ -27,13 +26,13 @@ SHAPE = {3: ["volume", "surface_area", "sphericity"], 2: ["area", "perimeter", "
 
 @dataclass
 class ChunkedJob:
-    """Surfaces drawn chunk by chunk (see ``meshing``): for every level, the lazy tiles of each memory chunk, each vertex carrying its row's position
+    """Surfaces drawn chunk by chunk (see ``meshing``): for every level, the work that draws its tiles, each vertex carrying its row's position
     in ``rows``. They come with levels of detail from the start, in a tileset named ``suffix`` after the structure; the geometry file keeps the
     finest level within ``stored_limit`` vertices (0: the coarsest)."""
 
     rows: list[dict]
     levels: list[Level]
-    tiles: list[list[Delayed]]
+    passes: list[Pass]
     suffix: str = ""
     stored_limit: int = 0
     areas: list[float | None] | None = None      # what each row's surface measures: the coarse surface keeps a share of it
@@ -99,9 +98,9 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     meshed = [r for r, row in enumerate(rows) if row["label_id"] not in kept]
     if not meshed:
         return rows, []
-    levels, tiles = lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], (0,) * ndim, tuple(voxel), memory_edge_for(settings.chunk_edge),
+    levels, passes = lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], (0,) * ndim, tuple(voxel), memory_edge_for(settings.chunk_edge),
                                 settings.mesh_smooth_sigma)
-    return rows, [ChunkedJob([rows[r] for r in meshed], levels, tiles, areas=[rows[r].get("surface_area") for r in meshed])]
+    return rows, [ChunkedJob([rows[r] for r in meshed], levels, passes, areas=[rows[r].get("surface_area") for r in meshed])]
 
 
 def _kept_shapes(data, candidates: dict[int, shapes.Shape], voxel_edge: tuple[float, ...], check: bool) -> dict[int, shapes.Shape]:
@@ -129,9 +128,9 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
     if ndim == 2:
         row["outline"] = outlines.outlines_of((structure.foreground > 0).astype(np.uint8), [1], voxel).get(1, b"")
         return [row], []
-    levels, tiles = lazy_levels(structure.foreground.astype(np.uint8), [1], (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge),
+    levels, passes = lazy_levels(structure.foreground.astype(np.uint8), [1], (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge),
                                 settings.mesh_smooth_sigma)
-    return [row], [ChunkedJob([row], levels, tiles, stored_limit=MASK_STORED_VERTICES)]
+    return [row], [ChunkedJob([row], levels, passes, stored_limit=MASK_STORED_VERTICES)]
 
 
 def contact_rows(contacts: pl.DataFrame | None) -> list[dict]:

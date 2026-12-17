@@ -20,7 +20,7 @@ from organella.geometry import multires
 from organella.geometry.file import write_parquet
 from organella.geometry.rows import ChunkedJob, contact_rows, instance_rows, mask_rows
 from organella.geometry import fit
-from organella.geometry.meshing.levels import assemble
+from organella.geometry.meshing.levels import drawn
 from organella.geometry.meshing.stored import stored_surfaces
 from organella.progress import phase
 
@@ -72,18 +72,17 @@ class GeometryWriter:
     @staticmethod
     def _chunked(job: ChunkedJob, folder: Path) -> None:
         """Draw a mask, or the big instances of a structure, chunk by chunk, write the tileset, and give each row its coarse surface and the tileset."""
-        import dask
-        levels = assemble(job.levels, dask.compute(job.tiles)[0])
+        levels = drawn(job.levels, job.passes)
         if not levels:
             return
         meshes = stored_surfaces(levels, len(job.rows), job.stored_limit, job.areas)
         # A row that has no surface at any level (too small to be drawn) is left as it is.
-        drawn = [(i, row, mesh) for i, (row, mesh) in enumerate(zip(job.rows, meshes, strict=True)) if len(mesh[0])]
-        if not drawn:
+        shown = [(i, row, mesh) for i, (row, mesh) in enumerate(zip(job.rows, meshes, strict=True)) if len(mesh[0])]
+        if not shown:
             return
-        multires.store_levels([row for _, row, _ in drawn], [multires.sphere(mesh[0]) for _, _, mesh in drawn], folder, levels, suffix=job.suffix,
-                              ids=[i for i, _, _ in drawn], count=len(job.rows))
-        for _, row, (xyz, faces) in drawn:
+        multires.store_levels([row for _, row, _ in shown], [multires.sphere(mesh[0]) for _, _, mesh in shown], folder, levels, suffix=job.suffix,
+                              ids=[i for i, _, _ in shown], count=len(job.rows))
+        for _, row, (xyz, faces) in shown:
             row["surface"], row["surface_kind"] = multires.coarsest_payload(xyz, faces), "mesh"
 
     @staticmethod
