@@ -432,6 +432,10 @@ html { scroll-behavior: smooth; }
 .chart-cell.flash, #s-3d.flash { animation: flash-ring .9s ease-out; }
 .diff-row { cursor: pointer; border-radius: 4px; transition: background .15s; }
 .diff-row:hover { background: #f3f7fc; }
+/* A row of the object's own numbers has no chart to go to. */
+.diff-row[data-kind="cell"] { cursor: default; }
+.diff-row[data-kind="cell"]:hover { background: none; }
+.diff-go { color: var(--accent); font-size: 1rem; vertical-align: -.15em; }
 .diff-bar span { transition: width .4s ease; }
 .diff-block { transition: box-shadow .2s; }
 .diff-block:hover { box-shadow: 0 6px 20px rgba(20, 30, 40, .06); }

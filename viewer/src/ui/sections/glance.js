@@ -150,7 +150,8 @@ function differenceRowHtml(sides, N, item, ent, testable) {
   return '<div class="diff-row" data-kind="' + item.kind + '" data-ent="' + escHtml(ent || item.ent || '') + '" data-col="' + escHtml(item.key)
     + '"' + (item.kind === 'cell' ? '' : ' role="button" tabindex="0"') + ' title="' + escHtml((item.kind === 'cell' ? '' : 'Go to the chart. ') + differenceLabel(item) + ': median ' + A.label + ' ' + medians[0] + ' vs ' + B.label + ' ' + medians[1]
       + (t.floor || !testable ? '' : ', ' + formatP(t.p) + ', ' + t.n1 + ' vs ' + t.n2 + ' ' + N)) + '">'
-    + '<span class="diff-label">' + escHtml(differenceLabel(item)) + (unit ? ' <span class="unit">(' + escHtml(unit) + ')</span>' : '') + '</span>'
+    + '<span class="diff-label">' + escHtml(differenceLabel(item)) + (unit ? ' <span class="unit">(' + escHtml(unit) + ')</span>' : '')
+    + (item.kind === 'cell' ? '' : ' <i class="bi bi-arrow-right-short diff-go" aria-hidden="true" title="Go to the chart"></i>') + '</span>'
     + '<span class="diff-bar"><span style="' + bar + ';background:' + side.colour + '"></span></span>'
     + '<span class="diff-num">' + (t.delta >= 0 ? '+' : '−') + Math.abs(t.delta).toFixed(2)
     + (testable && significanceLabel(t) ? ' · ' + escHtml(significanceLabel(t)) : '') + '</span></div>';
