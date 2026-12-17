@@ -398,8 +398,10 @@ function structureTotals(host, o) {
   }
   var grid = document.createElement('div');
   grid.className = 'totals-grid';
-  grid.style.gridTemplateColumns = '92px repeat(' + names.length + ', minmax(170px, 1fr))';
+  grid.style.gridTemplateColumns = '92px repeat(' + names.length + ', minmax(200px, 1fr))';
   container.appendChild(grid);
+  // In the page before the charts are drawn, so that each takes the width of its cell.
+  host.appendChild(container);
 
   var cellOf = function(html) {
     var cell = document.createElement('div');
@@ -429,7 +431,6 @@ function structureTotals(host, o) {
                                 showFacetTicks: false, noSizeLine: true });
     });
   });
-  host.appendChild(container);
 }
 
 registerSection({ id: 'overview', order: 1, render: renderOverview });
