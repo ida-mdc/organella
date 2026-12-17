@@ -157,10 +157,16 @@ function groupReachOf(items, edges, columns) {
   return { values: values, groups: groups };
 }
 
-/** The closest approach half of the random groups of size k get beyond: the chance level a group is scored against. */
+/** The closest approach half of the random groups of size k get beyond: the chance level a group is scored against. `pool` is sorted;
+ *  the score falls as the reach grows, so the first value scoring 0.5 or less is found by halving. */
 function typicalReach(pool, k) {
-  for (var i = 0; i < pool.length; i++) if (baselineScore(pool, k, pool[i]) <= 0.5) return pool[i];
-  return pool[pool.length - 1];
+  var low = 0, high = pool.length - 1;
+  while (low < high) {
+    var middle = (low + high) >> 1;
+    if (baselineScore(pool, k, pool[middle]) <= 0.5) high = middle;
+    else low = middle + 1;
+  }
+  return pool[low];
 }
 
 /** For each group of `reach` (from groupReachOf): the share of same-size groups it beats in percent, its closest approach, and the typical one for its size. `pool` is one object's instance distances to the target. */

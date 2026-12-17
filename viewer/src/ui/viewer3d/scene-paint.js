@@ -206,10 +206,11 @@ function sceneColourByGroup(ctx, inSubject) {
       if (!seen[root] && groups.sizeOfRoot(root) >= 2) { seen[root] = true; order.push(root); }
     });
     var scoredGroups = aspect === 'baseline' ? sceneGroupScores(ctx).scores : null;
+    var reached = scoredGroups || aspect === 'size' || !aspect ? null : sceneGroupReach(ctx).values;
     var rank = function(root) {
       if (scoredGroups) return scoredGroups.get(root) ? -scoredGroups.get(root).score : Infinity;
       if (aspect === 'size' || !aspect) return -groups.sizeOfRoot(root);
-      var v = sceneGroupReach(ctx).values.get(root);
+      var v = reached.get(root);
       return v === null || v === undefined ? Infinity : v;
     };
     order.sort(function(a, b){ return rank(a) - rank(b); });
