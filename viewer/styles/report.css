@@ -361,8 +361,6 @@ details.per-object > .per-object-body { padding-top: .5rem; }
   border-bottom: 2px solid transparent; white-space: nowrap; transition: color .15s; }
 .subnav a:hover { color: var(--ink); }
 .subnav a.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
-.subnav .num { font-size: .64rem; letter-spacing: .12em; color: var(--ink-3); margin-right: .4rem;
-  font-weight: 400; }
 .section, .report-description { scroll-margin-top: calc(var(--topbar-h, 3.4rem) + .8rem); }
 
 /* The viewer's status line: what it is showing, and why */
@@ -559,10 +557,10 @@ body { background-color: var(--paper); }
   .main.docked::before, .main.docked::after { display: none; }
 }
 /* The header is over everything, the sheet and the dark side alike. */
-/* Fewer elements. The viewer carries no title, the numbers in the section tabs and the privacy note go,
+/* Fewer elements. The viewer carries no title, the privacy note goes,
    the pinned bar has no rule, and a chart card is a plain outlined box. */
 .main.docked > #s-3d .section-title { display: none; }
-#topbar-privacy, #sig-hint, .subnav .num { display: none !important; }
+#topbar-privacy, #sig-hint { display: none !important; }
 #entity-pills, #ct-pills { border-bottom: 0; }
 .chart-cell, .diff-block { box-shadow: none; border-radius: 10px; }
 .chart-cell:hover, .diff-block:hover { box-shadow: none; }

@@ -8,17 +8,14 @@ function buildSubnav() {
   if (!nav) return;
   nav.replaceChildren();
   var docked = document.getElementById('main-content').classList.contains('docked');
-  var count = 0;
   SUBNAV.forEach(function(entry) {
     var section = document.getElementById(entry[0]);
     // The viewer is a column beside the page when there is geometry, and not a section of it.
     if (!section || section.classList.contains('d-none') || (entry[0] === 's-3d' && docked)) return;
-    count++;
     var link = document.createElement('a');
     link.href = '#' + entry[0];
     link.dataset.target = entry[0];
-    link.innerHTML = '<span class="num">' + (count < 10 ? '0' : '') + count + '</span>'
-      + escHtml(entry[1] || 'The ' + noun() + ' in ' + dimsWord());
+    link.innerHTML = escHtml(entry[1] || 'The ' + noun() + ' in ' + dimsWord());
     link.addEventListener('click', function(event) {
       event.preventDefault();
       section.scrollIntoView({ behavior: 'smooth', block: 'start' });
