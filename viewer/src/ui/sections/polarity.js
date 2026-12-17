@@ -693,9 +693,11 @@ function polarGroupMaps(ctx, host) {
     var sizes = polarWeights(rows);
     var found = polarityIndices(rows.map(function(r){ return r.unit; }), axis.unit, sizes);
     if (!found || !found.mean) return null;
-    // The middle of the instances as drawn: angle to the axis and radius.
-    var centre = polarHalfCentre(rows.map(function(r){ return r.angle_deg; }), rows.map(radiusOf), sizes);
-    return { id: id, r: centre.radius, cone: centre.angle * 180 / Math.PI,
+    // The middle of the instances as drawn: angle to the axis and radius. From the membrane the radial axis runs inwards, so a depth is
+    // drawn at the reach less that depth from the plot's centre.
+    var drawn = function(radius){ return toMask ? ctx.reach - radius : radius; };
+    var centre = polarHalfCentre(rows.map(function(r){ return r.angle_deg; }), rows.map(function(r){ return drawn(radiusOf(r)); }), sizes);
+    return { id: id, r: drawn(centre.radius), cone: centre.angle * 180 / Math.PI,
              R: found.R, V: found.V, n: rows.length };
   };
   setHtml('pol-map-desc', 'One diamond per ' + noun() + ' and structure, one plot per group: the average position of its instances. The radius is '
