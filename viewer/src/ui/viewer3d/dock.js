@@ -56,8 +56,6 @@ function renderDockStatus() {
       if (cell) cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     button('Unpin', true, function(){ pinToViewer(spec); });
-  } else {
-    add('span', 'hint', 'Press <b>' + dimsWord() + '</b> on any chart to see what it measures on a ' + escHtml(noun()) + '.');
   }
 }
 
