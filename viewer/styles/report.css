@@ -64,7 +64,7 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
 .topbar .file-info { font-size: .78rem; color: var(--ink-3); }
 
 .main { max-width: 1500px; margin: 0 auto; padding: 2rem 1.6rem 4rem; flex: 1;
-  counter-reset: section; width: 100%; }
+  width: 100%; }
 
 /* Sections: rules, not cards */
 .section { background: none; border: 0; border-top: 1px solid var(--rule-2);
@@ -73,8 +73,8 @@ code { font-size: .85em; color: var(--ink); background: var(--surface-2);
 .section-title { font-family: var(--serif); font-size: 1.6rem; font-weight: 600;
   text-transform: none; letter-spacing: -.015em; color: var(--ink);
   border: 0; padding: 0; margin: 0 0 .1rem; line-height: 1.15; }
-.section-title::before { counter-increment: section;
-  content: counter(section, decimal-leading-zero); display: block;
+/* What a title's ::before shows where one is given (the docked viewer's "VIEWER"). */
+.section-title::before { display: block;
   font-family: var(--sans); font-size: .68rem; font-weight: 600;
   letter-spacing: .16em; color: var(--ink-3); margin-bottom: .5rem; }
 .section-subtitle { font-size: .895rem; line-height: 1.62; color: var(--ink-2);
@@ -277,7 +277,7 @@ h1 .data-name, .section-title .data-name, .subsection-label .data-name,
   padding: .9rem 1.1rem 1.1rem; z-index: 2; background: #f8f9fb;
   border: 1px solid var(--rule); border-radius: 6px; }
 .main.docked > #s-3d .section-title { font-size: 1.1rem; }
-.main.docked > #s-3d .section-title::before { counter-increment: none; content: "VIEWER";
+.main.docked > #s-3d .section-title::before { content: "VIEWER";
   margin-bottom: .3rem; }
 .main.docked > #s-3d .section-subtitle { display: none; }
 .main.docked > #s-3d .ctrl-bar { gap: .45rem .8rem; margin: .5rem 0 .6rem; font-size: .78rem; }
@@ -467,7 +467,7 @@ body { background-color: var(--paper); }
 .subnav a.active { border-bottom-color: var(--fitc); }
 .main { background: transparent; }
 
-/* Sections: a big outlined numeral and a stain-coloured tick instead of a plain rule */
+/* Sections: a stain-coloured tick instead of a plain rule */
 .section { border-top: 0; position: relative; }
 .section + .section::before { content: ""; position: absolute; top: 0; left: 0; width: 56px; height: 3px;
   border-radius: 3px; background: linear-gradient(90deg, var(--dapi), var(--fitc)); }
@@ -724,11 +724,6 @@ body:has(#landing:not(.d-none):not(.landing-over)) { height: 100vh; overflow: hi
 .cs-footer a:hover { color: #efe9dd; text-decoration: underline; }
 .cs-footer-link-light { color: #efe9dd !important; }
 .subnav a.active { border-bottom-color: var(--fitc); }
-
-/* Section numbers are the landing's numbered steps */
-.section:not(#s-3d) > .section-title::before { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%;
-  margin-bottom: .6rem; background: linear-gradient(135deg, #2f6bff, #13b27a); color: #fff; font-size: .72rem;
-  font-weight: 700; letter-spacing: 0; }
 
 /* Opening another report while one is on screen: the loading card floats over the current
    one, which stays visible and blurred behind it. */
