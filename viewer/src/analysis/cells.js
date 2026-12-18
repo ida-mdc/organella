@@ -36,7 +36,7 @@ function cellTable() {
       }
       if (total != null && isFinite(total)) {
         row['total:' + name] = +total; add('total:' + name, 'total ' + name + ' ' + terms.word, terms.unit, name);
-        if (region) { row['share:' + name] = 100 * total / region; add('share:' + name, name + ' share of the ' + nounWord, '%', name); }
+        if (region) { row['share:' + name] = 100 * total / region; add('share:' + name, name + ' ' + terms.word, '% of ' + nounWord, name); }
       }
       if (e.entity_kind === 'mask') {
         if (e[terms.boundary] != null && isFinite(e[terms.boundary])) { row['edge:' + name] = +e[terms.boundary]; add('edge:' + name, name + ' ' + terms.boundaryLabel.replace(/ \(.*\)$/, '').toLowerCase(), terms.boundaryUnit, name); }
