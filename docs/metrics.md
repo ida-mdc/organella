@@ -27,6 +27,7 @@ The report table has these columns on every row.
 | `object_center_y` | Y coordinate in unit of the object centre. |
 | `object_center_z` | Z coordinate in unit of the object centre. Null for a 2D object. |
 | `object_error` | Why this object could not be measured. Every other column of its row is empty. Null for an object that was measured. |
+| `object_file` | The input this object was measured in: the name of its sample. Objects with the same value lie in one volume. |
 | `object_mask_name` | Name of the structure whose mask bounds the object; every measurement is relative to it. |
 | `object_volume` | Volume in unit³ enclosed by the object mask. |
 | `path` | Path of the object folder, relative to the batch root. |

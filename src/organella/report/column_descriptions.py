@@ -44,6 +44,9 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'The axes along which the object reaches the edge of the volume it was measured in, as letters (e.g. "zx"); empty when it '
             'lies wholly inside. Of an object at the edge, only the part inside the volume is measured.'
         ),
+        'object_file': (
+            'The input this object was measured in: the name of its sample. Objects with the same value lie in one volume.'
+        ),
         'object_center_x': (
             'X coordinate in µm of the object centre.'
         ),

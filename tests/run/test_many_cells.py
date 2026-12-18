@@ -60,6 +60,7 @@ def test_each_object_of_a_label_map_measures_as_if_cut_out_alone():
     assert sorted(together["object_id"].unique()) == ["s_1", "s_2", "s_3"]
     objects = together.filter(pl.col("row_type") == "object").sort("object_id")
     assert objects["object_at_volume_edge"].to_list() == ["", "", "x"]
+    assert objects["object_file"].to_list() == ["s", "s", "s"]
     contacts = together.filter(pl.col("row_type") == "contact")
     assert contacts.height and not contacts.filter(pl.col("contact_label_a").is_in([3, 4]) & pl.col("contact_label_b").is_in([3, 4])).height
     for cell in (1, 2, 3):
