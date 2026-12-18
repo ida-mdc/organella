@@ -557,6 +557,8 @@ body { background-color: var(--paper); }
 .main.docked::before { content: ""; position: absolute; top: .3rem; bottom: .9rem; left: .8rem; z-index: -1;
   right: calc(clamp(420px, 42vw, 960px) + 1.6rem + 1.1rem); background: var(--paper); border-radius: 20px;
   box-shadow: 0 10px 40px rgba(40, 34, 20, .16), 0 2px 8px rgba(40, 34, 20, .08); }
+/* With the viewer hidden the card spans the window. */
+.main.docked.viewer-hidden::before { right: .8rem; }
 .main.docked > #s-3d { padding: 1.2rem 0 1rem .6rem;
   /* Starts where it will stick, flush under the header, so it never travels before it stays. */
   margin-top: -2rem; top: var(--topbar-h, 3.4rem); max-height: calc(100vh - var(--topbar-h, 3.4rem)); }
