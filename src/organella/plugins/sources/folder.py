@@ -161,9 +161,10 @@ class FolderSource:
 
     def _structure(self, file: EntityFile) -> Structure:
         data = open_image(file.path)
-        if file.kind is not None:
-            return Structure(file.name, file.kind, data)
-        return Structure(file.name, Kind.MASK if file.name == self.object_mask else _kind_from_content(data), data)
+        # The object mask is the region of its object: where it is a label map, its labels are the objects, not instances of a structure.
+        if file.name == self.object_mask:
+            return Structure(file.name, Kind.MASK, data)
+        return Structure(file.name, file.kind or _kind_from_content(data), data)
 
     def _voxel_size(self, files: ObjectFiles) -> VoxelSize:
         if self.voxel_size is not None:
