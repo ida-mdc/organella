@@ -3,6 +3,8 @@
     python tests/synthetic.py make 3d batch        # four objects: batch/control/object_{a,b}, batch/treated/object_{c,d}
     python tests/synthetic.py make 2d batch2d
     python tests/synthetic.py check 3d report.parquet
+    python tests/synthetic.py fields 3d batch     # eight more cells, two to a file: batch/{control,treated}/field_{1,2}, pm a label map
+
 
 Each object is a cell with a ragged outline (``pm``, the object mask), an irregular nucleus, a Golgi crescent,
 curved mitochondria and granules. The treated group has more, fatter mitochondria and fewer granules. Everything is seeded.
@@ -31,6 +33,8 @@ from organella.geometry.fit import surface_fits
 from organella.geometry.payloads import decode_quantised, payload_counts
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
+# Files of two cells each, side by side along x; the cells are new ones, seeded after the objects of OBJECTS.
+FIELDS = ("field_1", "field_2")
 REACH_UM = 1.0
 CONTACT_MAX_UM = 0.5
 
@@ -90,14 +94,14 @@ def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, len
 
 def arrays_of(ndim: int, group: str, name: str) -> dict[str, np.ndarray]:
     """The five structures of one object, with everything clipped to the cell."""
-    return _build(ndim, group, name)[0]
+    return _build(ndim, group, OBJECTS[group].index(name))[0]
 
 
 @lru_cache(maxsize=None)
-def _build(ndim: int, group: str, name: str) -> tuple[dict[str, np.ndarray], dict[int, tuple[np.ndarray, float, int]]]:
-    """The arrays of one object, and the centreline of each mitochondrion that was painted around."""
+def _build(ndim: int, group: str, index: int) -> tuple[dict[str, np.ndarray], dict[int, tuple[np.ndarray, float, int]]]:
+    """The arrays of the group's ``index``th cell, and the centreline of each mitochondrion that was painted around."""
     spec = SPEC[ndim]
-    rng = np.random.default_rng(1000 * (ndim == 3) + 10 * list(OBJECTS).index(group) + OBJECTS[group].index(name) + 7)
+    rng = np.random.default_rng(1000 * (ndim == 3) + 10 * list(OBJECTS).index(group) + index + 7)
     shape, centre = spec["shape"], np.array(spec["shape"]) / 2
     grid = np.indices(shape).astype(float)
     pm = (_radius(grid, centre, spec["cell"]) <= 1 + 0.16 * _smooth_noise(rng, shape, 7)).astype(np.uint8)
@@ -135,6 +139,31 @@ def make_batch(root: Path, ndim: int) -> None:
 
 
 LABELLED = ("mito", "granule")
+
+
+def make_fields(root: Path, ndim: int) -> None:
+    """Each file holds two cells side by side along x: ``pm`` labels them 1 and 2, and the second cell's mitochondria and
+    granules are numbered on from the first's, so each file has one label per instance."""
+    spec = SPEC[ndim]
+    for group in OBJECTS:
+        for f, field in enumerate(FIELDS):
+            cells = [_build(ndim, group, len(OBJECTS[group]) + 2 * f + i)[0] for i in range(2)]
+            joined = {}
+            for structure in cells[0]:
+                parts = [c[structure].astype(np.uint16) for c in cells]
+                if structure == "pm":
+                    parts[1] = parts[1] * 2
+                elif structure in LABELLED:
+                    parts[1] = np.where(parts[1] > 0, parts[1] + parts[0].max(), 0).astype(np.uint16)
+                joined[structure] = np.concatenate(parts, axis=-1)
+            folder = root / group / field
+            folder.mkdir(parents=True, exist_ok=True)
+            y_size, x_size = spec["voxel"][-2:]
+            tifffile.imwrite(folder / "sample.tif", np.zeros(joined["pm"].shape, np.uint8), imagej=True, resolution=(1 / x_size, 1 / y_size),
+                             metadata={"unit": "micron", **({"spacing": spec["voxel"][0]} if ndim == 3 else {})})
+            for structure, array in joined.items():
+                kind = "label" if structure in LABELLED or structure == "pm" else "mask"
+                tifffile.imwrite(folder / f"sample_{structure}_{kind}.tif", array if kind == "label" else array.astype(np.uint8))
 
 
 def _contacts(labels: np.ndarray, voxel: np.ndarray) -> dict[tuple[int, int], float]:
@@ -590,7 +619,7 @@ def check(report: Path, ndim: int) -> _Ledger:
         whole_file = pl.read_parquet(report.parent / obj["mesh_geometry_file"])
         geometry = whole_file.filter(pl.col("row_type") == "instance")
         _check_geometry_file(whole_file, ndim, f"{group}-{name}", mine, of)
-        _check_object(ledger, ndim, f"{group}-{name}", arrays, _build(ndim, group, name)[1], geometry, mine, of)
+        _check_object(ledger, ndim, f"{group}-{name}", arrays, _build(ndim, group, OBJECTS[group].index(name))[1], geometry, mine, of)
         for structure in LABELLED:
             have = geometry.filter(pl.col("entity_name") == structure)
             assert have.height == len(np.unique(arrays[structure])) - 1, f"{name}/{structure}: geometry rows"
@@ -611,12 +640,15 @@ def check(report: Path, ndim: int) -> _Ledger:
 
 if __name__ == "__main__":
     command, dimension, target = (sys.argv[1:4] + [None] * 3)[:3]
-    if command not in ("make", "check") or dimension not in ("2d", "3d") or not target:
+    if command not in ("make", "check", "fields") or dimension not in ("2d", "3d") or not target:
         raise SystemExit(__doc__)
     ndim = int(dimension[0])
     if command == "make":
         make_batch(Path(target), ndim)
         print(f"wrote {target}/{{control,treated}}/object_* ({dimension})")
+    elif command == "fields":
+        make_fields(Path(target), ndim)
+        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), two cells to a file")
     else:
         check(Path(target), ndim)
         print(f"{target}: every number matches the arrays ({dimension})")
