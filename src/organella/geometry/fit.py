@@ -29,6 +29,7 @@ MAX_EDGE_VOXELS = 1.5
 VOLUME_RANGE = (0.8, 1.25)
 MIN_VOLUME_VOXELS = 1000
 EDGE_PERCENTILE = 95
+MIN_PIECE_SIDE = 3          # a piece of the voxels smaller than a cube of this many voxels a side is not expected to be drawn
 
 
 def _boundary(mask: np.ndarray) -> np.ndarray:
@@ -190,12 +191,21 @@ def topology_defects(faces: np.ndarray) -> int:
     return int((shared > 2).sum() + (along > 1).sum())
 
 
+def _without_specks(binary: np.ndarray) -> np.ndarray:
+    """The voxels without the pieces smaller than a MIN_PIECE_SIDE cube; all of them where none is that large."""
+    pieces, count = ndimage.label(binary, np.ones((3,) * binary.ndim))
+    sizes = np.bincount(pieces.ravel(), minlength=count + 1)
+    kept = sizes >= MIN_PIECE_SIDE ** binary.ndim
+    kept[0] = False
+    return kept[pieces] if kept.any() else binary
+
+
 def voxel_to_mesh_distance(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: np.ndarray) -> float:
-    """The EDGE_PERCENTILE of how far, in voxels, the voxels' surface (half a voxel out from each boundary voxel's centre) lies from the nearest
-    vertex of a mesh (µm, x, y, z)."""
+    """The EDGE_PERCENTILE of how far, in voxels, the surface of the voxels' pieces that are not specks (half a voxel out from each boundary
+    voxel's centre) lies from the nearest vertex of a mesh (µm, x, y, z)."""
     from scipy.spatial import cKDTree
     spacing = np.asarray(voxel_edge, float)
-    boundary = np.argwhere(_boundary(binary.astype(bool))) + np.asarray(origin_zyx, float)
+    boundary = np.argwhere(_boundary(_without_specks(binary.astype(bool)))) + np.asarray(origin_zyx, float)
     vertices = np.asarray(xyz, float)[:, ::-1] / spacing
     if not len(boundary) or not len(vertices):
         return float("inf")
