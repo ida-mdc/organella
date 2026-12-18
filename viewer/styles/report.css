@@ -442,7 +442,7 @@ html { scroll-behavior: smooth; }
 /* A row of the object's own numbers has no chart to go to. */
 .diff-row[data-kind="cell"] { cursor: default; }
 .diff-row[data-kind="cell"]:hover { background: none; }
-.diff-go { color: var(--accent); font-size: 1rem; vertical-align: -.15em; }
+.diff-go { color: var(--accent); font-size: .95rem; line-height: 1; vertical-align: -.1em; }
 .diff-bar span { transition: width .4s ease; }
 .diff-block { transition: box-shadow .2s; }
 .diff-block:hover { box-shadow: 0 6px 20px rgba(20, 30, 40, .06); }
