@@ -34,7 +34,8 @@ from organella.geometry.payloads import decode_quantised, payload_counts
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
 # Files that hold a patch of tissue: several cells that touch, the ones at the volume's edge cut by it.
-FIELDS = ("field_1", "field_2")
+FIELDS = ("field_1", "field_2", "field_3")
+MIN_CELL_VOXELS = {3: 15000, 2: 1500}
 REACH_UM = 1.0
 CONTACT_MAX_UM = 0.5
 
@@ -42,10 +43,10 @@ CONTACT_MAX_UM = 0.5
 SPEC = {
     3: dict(voxel=(0.1, 0.08, 0.08), shape=(40, 128, 128), cell=(15, 54, 46), nucleus=(8, 21, 19), nucleus_at=(0, -4, 20),
             counts={"control": (22, 70, 3.0), "treated": (32, 45, 3.6)},
-            field=dict(shape=(40, 192, 224), grid=(2, 3), semi=(13, 46, 44))),
+            field=dict(shape=(40, 192, 224), cells=(4, 7), semi=(13, 46, 44))),
     2: dict(voxel=(0.05, 0.05), shape=(192, 192), cell=(78, 68), nucleus=(30, 26), nucleus_at=(-6, 28),
             counts={"control": (24, 60, 4.5), "treated": (34, 38, 5.5)},
-            field=dict(shape=(176, 256), grid=(2, 3), semi=(40, 44))),
+            field=dict(shape=(176, 256), cells=(4, 7), semi=(40, 44))),
 }
 
 
@@ -64,9 +65,10 @@ def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, len
     """``count`` rods with round ends, straight or bent, each label painted only where nothing is yet, inside ``region``. Returns
     each label's centreline, the corners of its path in voxels, its radius in voxels, and how many voxels the rod has before
     the cell and the rods already there take theirs: what it was made around."""
-    ndim, placed, lines = labels.ndim, 0, {}
+    ndim, placed, lines, tries = labels.ndim, 0, {}, 0
     inside = np.argwhere(region)
-    while placed < count:
+    while placed < count and tries < 100 * count:        # a small cell, cut by the volume's edge, may have no room for all of them
+        tries += 1
         start = inside[rng.integers(len(inside))].astype(float)
         direction = rng.normal(size=ndim)
         direction[0] *= flat if ndim == 3 else 1.0       # in a section, rods lie mostly in the plane
@@ -143,34 +145,47 @@ LABELLED = ("mito", "granule")
 
 
 @lru_cache(maxsize=None)
-def _field(ndim: int, group: str, index: int) -> dict[str, np.ndarray]:
-    """One file of tissue: a grid of cells that touch where they meet and are cut by the volume's edge where they reach it. The cells
-    are smaller than the single cells of ``SPEC``, and hold fewer mitochondria and granules for it. ``pm`` is a label map, a cell one
-    label; the mitochondria and granules are numbered on from cell to cell, so each is one label in the file."""
+def _field(ndim: int, group: str, index: int) -> tuple[dict[str, np.ndarray], dict[int, tuple[np.ndarray, float, int]]]:
+    """One file of tissue: cells of different sizes and in a different number in each file, that touch where they meet and are cut by the
+    volume's edge where they reach it. They are smaller than the single cells of ``SPEC``, and hold fewer mitochondria and granules for
+    it. ``pm`` is a label map, a cell one label; the mitochondria and granules are numbered on from cell to cell, so each is one label in
+    the file. Returns the arrays and the centreline of each mitochondrion."""
     spec = SPEC[ndim]["field"]
     rng = np.random.default_rng(5000 + 1000 * (ndim == 3) + 10 * list(OBJECTS).index(group) + index)
     shape, grid, semi = spec["shape"], np.indices(spec["shape"]).astype(float), np.array(spec["semi"])
-    rows, columns = spec["grid"]
-    # the centres sit on a grid, moved about so that the cells are not in rows, and the outer ones may reach past the edge
-    cells = [np.array([shape[0] / 2 if ndim == 3 else None, (r + 0.5) / rows * shape[-2] + rng.uniform(-0.1, 0.1) * shape[-2],
-                       (c + 0.5) / columns * shape[-1] + rng.uniform(-0.1, 0.1) * shape[-1]][(0 if ndim == 3 else 1):], float)
-             for r in range(rows) for c in range(columns)]
-    sizes = [semi * rng.uniform(0.9, 1.12, ndim) for _ in cells]
+    # centres fall anywhere in the volume, a little past its edge too, but not closer to one another than the cells' own size
+    cells, sizes = [], []
+    for _ in range(int(rng.integers(spec["cells"][0], spec["cells"][1] + 1))):
+        for _ in range(200):
+            centre = np.array(shape) * rng.uniform(-0.03, 1.03, ndim)
+            if ndim == 3:
+                centre[0] = shape[0] / 2
+            size = semi * rng.uniform(0.7, 1.15) * rng.uniform(0.92, 1.08, ndim)
+            if all(np.linalg.norm((centre - c) / np.maximum(size, z)) > 1.05 for c, z in zip(cells, sizes)):
+                cells.append(centre)
+                sizes.append(size)
+                break
     # a voxel belongs to the cell it is deepest in, as long as it is inside that one's ragged outline
     deep = np.stack([_radius(grid, c, a) / (1 + 0.14 * _smooth_noise(rng, shape, 6)) for c, a in zip(cells, sizes)])
     owner = deep.argmin(axis=0) + 1
-    pm = np.where(deep.min(axis=0) <= 1, owner, 0).astype(np.uint16)
+    pm = np.where(deep.min(axis=0) <= 1, owner, 0)
+    # a cell that is mostly covered by its neighbours is not one; the others are numbered on from 1
+    kept = [i for i in range(len(cells)) if (pm == i + 1).sum() >= MIN_CELL_VOXELS[ndim]]
+    pm = np.concatenate([[0], [kept.index(i) + 1 if i in kept else 0 for i in range(len(cells))]]).astype(np.uint16)[pm]
+    cells, sizes = [cells[i] for i in kept], [sizes[i] for i in kept]
     out = {name: np.zeros(shape, np.uint16 if name in LABELLED or name == "pm" else np.uint8) for name in ("pm", "nucleus", "golgi", "mito", "granule")}
-    out["pm"] = pm
+    out["pm"], lines = pm, {}
     reference = np.array(SPEC[ndim]["cell"], float)
     for label, (centre, size) in enumerate(zip(cells, sizes), start=1):
-        inside, _ = _inside(ndim, group, rng, grid, pm == label, centre, size / reference)
+        inside, centrelines = _inside(ndim, group, rng, grid, pm == label, centre, size / reference)
+        before = int(out["mito"].max())
+        lines.update({key + before: value for key, value in centrelines.items()})
         for name, array in inside.items():
             if name in LABELLED:
                 out[name][array > 0] = array[array > 0] + out[name].max()
             else:
                 out[name] |= array
-    return out
+    return out, lines
 
 
 def make_batch(root: Path, ndim: int) -> None:
@@ -191,7 +206,7 @@ def make_fields(root: Path, ndim: int) -> None:
     spec = SPEC[ndim]
     for group in OBJECTS:
         for index, field in enumerate(FIELDS):
-            arrays = _field(ndim, group, index)
+            arrays = _field(ndim, group, index)[0]
             folder = root / group / field
             folder.mkdir(parents=True, exist_ok=True)
             y_size, x_size = spec["voxel"][-2:]
@@ -381,6 +396,14 @@ class _Ledger:
         self.seen.update((kind, c) for c in columns)
 
 
+def _rod_made(arrays: dict[str, np.ndarray], lines: dict, label: int) -> bool:
+    """Whether a mitochondrion is the rod it was made as: nothing took its voxels, it does not run out of the volume, and it does not fold back."""
+    points, _, untouched = lines[label]
+    inside = bool((points >= 0).all() and (points < np.array(arrays["mito"].shape)).all())
+    path = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
+    return inside and int((arrays["mito"] == label).sum()) >= 0.97 * untouched and np.linalg.norm(points[-1] - points[0]) >= 0.6 * path
+
+
 def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray], lines: dict, geometry: pl.DataFrame, mine, of) -> None:
     """Everything of one object the report says beyond sizes, distances and contacts."""
     spec = SPEC[ndim]
@@ -411,6 +434,8 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
         row = entities.filter(pl.col("entity_name") == structure).row(0, named=True)
         at = f"{name}/{structure}"
         count = int(binary.sum())
+        if not count:                       # a structure the object has none of, in a cell cut by the volume's edge
+            continue
         edge = _itk_boundary(binary, voxel)
         L.close("entity", size, row[size], count * cell, at, atol=1e-9)
         L.close("entity", boundary, row[boundary], edge, at)
@@ -508,8 +533,8 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                 path = np.linalg.norm(np.diff(points * voxel, axis=0), axis=1).sum()
                 chord = np.linalg.norm((points[-1] - points[0]) * voxel)
                 assert row["instance_length"] > 0, f"{at} {label}: no skeleton length"
-                if painted >= 0.97 * untouched:
-                    assert 0.78 * path <= row["instance_length"] <= 1.3 * (path + 2 * radius * voxel.max()), \
+                if _rod_made(arrays, lines, label):
+                    assert min(0.78 * path, path - 2 * radius * voxel.max()) <= row["instance_length"] <= 1.3 * (path + 2 * radius * voxel.max()), \
                         f"{at} {label}: skeleton {row['instance_length']:.3f} for a rod made around a path of {path:.3f}"
                     assert row["instance_branches"] == 1, f"{at} {label}: {row['instance_branches']} branches in a bent rod"
                     assert 0.8 * path / chord <= row["instance_tortuosity"] <= 1.1 * path / chord, \
@@ -520,7 +545,7 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             found = mine(of("distance")).filter((pl.col("distance_entity") == structure) & (pl.col("distance_target") == target)).sort("distance_label")
             if "distance_end_min" not in found.columns:
                 continue
-            capped = np.minimum(away[target], REACH_UM)
+            capped = np.minimum(away[target], REACH_UM) if (arrays[target] > 0).any() else np.full(pm.shape, np.nan)   # no target, no distance
             ends = {int(label): (np.nan, np.nan) for label in found["distance_label"]}
             for label, tips in tips_of.items():
                 if len(tips):
@@ -532,6 +557,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
 
     # The baseline: the distance to each structure from every voxel of the object but the structure itself.
     for target in ("pm", "nucleus", "golgi", *LABELLED):
+        if not (arrays[target] > 0).any():              # a structure the object has none of has no baseline to it
+            assert not mine(of("baseline")).filter(pl.col("baseline_target") == target).height, f"{name}: a baseline to {target}, of which it has none"
+            continue
         row = mine(of("baseline")).filter(pl.col("baseline_target") == target).row(0, named=True)
         at = f"{name} baseline {target}"
         region = pm if target == "pm" else pm & (arrays[target] == 0)
@@ -539,7 +567,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
         fine = REACH_UM / (FINE_PER_BIN * HISTOGRAM_BINS)     # the baseline's mean and median are read from bins this wide
         L.equal("baseline", "baseline_voxels", [row["baseline_voxels"]], [int(region.sum())], at)
         L.close("baseline", "baseline_mean", row["baseline_mean"], values.mean(), at, atol=fine)
-        L.close("baseline", "baseline_median", row["baseline_median"], np.median(values), at, atol=1.5 * fine)
+        low, high = np.percentile(values, [49.9, 50.1])      # the values lie in clusters, and the median may fall in the gap between two
+        assert low - 1.5 * fine <= row["baseline_median"] <= high + 1.5 * fine, f"{at}: baseline median {row['baseline_median']}, the arrays say {low} to {high}"
+        L.note("baseline", "baseline_median")
         L.close("baseline", "baseline_hist_min", row["baseline_hist_min"], 0.0, at)
         L.close("baseline", "baseline_hist_max", row["baseline_hist_max"], REACH_UM, at)
         _histogram_within_rounding(np.array(json.loads(row["baseline_hist_counts"])), values, REACH_UM, at)
@@ -574,6 +604,28 @@ def _check_geometry_file(file: pl.DataFrame, ndim: int, name: str, mine, of) -> 
             assert stated == held, f"{name}: {count} says {stated}, the {payload} holds {held}"
 
 
+def _expected_objects(ndim: int, fields: bool) -> list[str]:
+    """The ids of the objects of a batch: one per file, or, for the files of tissue, one per cell."""
+    if not fields:
+        return sorted(f"{group}-{name}" for group, names in OBJECTS.items() for name in names)
+    return sorted(f"{group}-{field}_{label}" for group in OBJECTS for index, field in enumerate(FIELDS)
+                  for label in np.unique(_field(ndim, group, index)[0]["pm"]) if label)
+
+
+def _object_arrays(ndim: int, object_id: str) -> tuple[dict[str, np.ndarray], dict, tuple[int, ...]]:
+    """The arrays, the mitochondria's centrelines and the shape of the volume of one object. A cell of a file of tissue is the file's arrays
+    inside its own label, which is how the report measures it."""
+    group, rest = object_id.split("-", 1)
+    if not rest.startswith("field_"):
+        arrays, lines = _build(ndim, group, OBJECTS[group].index(rest))
+        return arrays, lines, tuple(SPEC[ndim]["shape"])
+    field, label = rest.rsplit("_", 1)
+    arrays, lines = _field(ndim, group, FIELDS.index(field))
+    inside = arrays["pm"] == int(label)
+    return {name: inside.astype(np.uint8) if name == "pm" else np.where(inside, array, 0).astype(array.dtype)
+            for name, array in arrays.items()}, lines, tuple(SPEC[ndim]["field"]["shape"])
+
+
 def check(report: Path, ndim: int) -> _Ledger:
     """Assert that ``report``, measured from this batch with ``--object-mask pm --skeletons mito --reach 1 --contact-max 0.5`` and
     geometry, says what the arrays say; ``--distance-histograms`` and ``--polarity-spread`` add the columns that go with them. Returns
@@ -584,18 +636,20 @@ def check(report: Path, ndim: int) -> _Ledger:
     voxel, cell = np.array(spec["voxel"]), float(np.prod(spec["voxel"]))
     axes, size = "zyx"[-ndim:], "area" if ndim == 2 else "volume"
     of = lambda kind: rows.filter(pl.col("row_type") == kind)
-    expected = [(group, name) for group, names in OBJECTS.items() for name in names]
     objects = of("object").sort("object_id")
-    assert objects["object_id"].to_list() == sorted(f"{g}-{n}" for g, n in expected), objects["object_id"].to_list()
-    for group, name in expected:
-        arrays = arrays_of(ndim, group, name)
-        mine = lambda frame: frame.filter(pl.col("object_id") == f"{group}-{name}")
+    expected = _expected_objects(ndim, any("-field_" in i for i in objects["object_id"]))
+    assert objects["object_id"].to_list() == expected, objects["object_id"].to_list()
+    for name in expected:
+        group = name.split("-")[0]
+        arrays, lines, shape = _object_arrays(ndim, name)
+        mine = lambda frame: frame.filter(pl.col("object_id") == name)
         obj = mine(objects).row(0, named=True)
         assert obj["imported_path_short"] == group, f"{name}: group {obj['imported_path_short']}"
-        assert [obj[f"size_{a}"] for a in axes] == list(spec["shape"]), f"{name}: shape"
+        assert [obj[f"size_{a}"] for a in axes] == list(shape), f"{name}: shape"
         assert np.allclose([obj[f"pixel_size_{a}"] for a in axes], voxel, rtol=1e-5), f"{name}: voxel size"
         assert obj["spatial_dims"] == ndim, f"{name}: dimensions"
         assert obj["object_mask_name"] == "pm", f"{name}: object mask {obj['object_mask_name']}"
+        assert obj["object_file"] == (name.rsplit("_", 1)[0] if "-field_" in name else name), f"{name}: file {obj['object_file']}"
         assert (report.parent / obj["mesh_geometry_file"]).is_file(), f"{name}: no geometry file"
         assert abs(obj[f"object_{size}"] - arrays["pm"].sum() * cell) < 1e-9, f"{name}: object {size}"
 
@@ -634,7 +688,7 @@ def check(report: Path, ndim: int) -> _Ledger:
             assert clear <= got_pairs.keys() <= truth.keys(), f"{name}/{structure}: contact pairs differ by {set(got_pairs) ^ set(truth)}"
             assert all(abs(got_pairs[k] - truth[k]) < 1e-5 for k in got_pairs), f"{name}/{structure}: contact gaps"
 
-        ledger.note("object", "object_id", "row_type", "obs_level", "imported_path_short", "spatial_dims", f"object_{size}",
+        ledger.note("object", "object_id", "row_type", "obs_level", "imported_path_short", "spatial_dims", f"object_{size}", "object_file",
                     "object_mask_name", "mesh_geometry_file",
                     *(f"size_{a}" for a in axes), *(f"pixel_size_{a}" for a in axes))
         ledger.note("entity", "object_id", "row_type", "obs_level")
@@ -647,14 +701,16 @@ def check(report: Path, ndim: int) -> _Ledger:
         rods = mine(of("instance")).filter((pl.col("instance_entity") == "mito") & (pl.col(f"instance_{size}") > 200 * cell))
         extent = {int(i): float(np.ptp(np.argwhere(arrays["mito"] == i) * voxel, axis=0).max()) for i in rods["instance_label"]}
         for label, length, branches in zip(rods["instance_label"], rods["instance_length"], rods["instance_branches"]):
+            if not _rod_made(arrays, lines, int(label)):
+                continue
             assert branches >= 1 and length >= 0.5 * extent[int(label)], f"{name}: skeleton of mito {label}: {branches}, {length}"
 
         # Geometry beside the report, a drawable row for nearly every instance.
         drawn = "outline" if ndim == 2 else "surface"
         whole_file = pl.read_parquet(report.parent / obj["mesh_geometry_file"])
         geometry = whole_file.filter(pl.col("row_type") == "instance")
-        _check_geometry_file(whole_file, ndim, f"{group}-{name}", mine, of)
-        _check_object(ledger, ndim, f"{group}-{name}", arrays, _build(ndim, group, OBJECTS[group].index(name))[1], geometry, mine, of)
+        _check_geometry_file(whole_file, ndim, name, mine, of)
+        _check_object(ledger, ndim, name, arrays, lines, geometry, mine, of)
         for structure in LABELLED:
             have = geometry.filter(pl.col("entity_name") == structure)
             assert have.height == len(np.unique(arrays[structure])) - 1, f"{name}/{structure}: geometry rows"
