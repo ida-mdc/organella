@@ -77,7 +77,8 @@ jobs:
             .venv/bin/python tests/synthetic.py fields $dim "fields-$dim"
             .venv/bin/organella process "fields-$dim" -p control -p treated -o "_site/examples/synthetic-fields-$dim.parquet" \
               --object-mask pm --object-noun cell --skeletons mito --with-mesh --reach 1 --contact-max 0.5 --geometry-as mito=mesh,granule=mesh \
-              --description "Synthetic $dim cells, two groups of two files with six cells in each, made by organella's own tests (tests/synthetic.py). The object mask is a label map, one object per label. Not biology."
+              --description "Synthetic $dim cells, two groups of three files with a handful of cells in each, made by organella's own tests (tests/synthetic.py). The object mask is a label map, one object per label. Not biology."
+            .venv/bin/python tests/synthetic.py check $dim "_site/examples/synthetic-fields-$dim.parquet"
           done
 
       - name: Publish the imprint and the privacy policy
