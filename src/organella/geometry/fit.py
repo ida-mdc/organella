@@ -29,6 +29,7 @@ MAX_EDGE_VOXELS = 1.5
 VOLUME_RANGE = (0.8, 1.25)
 MIN_VOLUME_VOXELS = 1000
 EDGE_PERCENTILE = 95
+MIN_SURFACE_SIDE = 5        # an object of fewer voxels than a cube of this many a side is too small for the voxels' surface to be held to the mesh
 MIN_PIECE_SIDE = 3          # a piece of the voxels smaller than a cube of this many voxels a side is not expected to be drawn
 
 
@@ -217,9 +218,9 @@ def mesh_fits(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, xyz: n
     and the voxels' surface near its vertices, and an object of at least MIN_VOLUME_VOXELS encloses about its voxels' volume."""
     if topology_defects(faces) or mesh_edge_distance(binary, origin_zyx, voxel_edge, xyz) > MAX_EDGE_VOXELS:
         return False
-    if voxel_to_mesh_distance(binary, origin_zyx, voxel_edge, xyz) > MAX_EDGE_VOXELS:
-        return False
     count = int(binary.sum())
+    if count >= MIN_SURFACE_SIDE ** binary.ndim and voxel_to_mesh_distance(binary, origin_zyx, voxel_edge, xyz) > MAX_EDGE_VOXELS:
+        return False
     if count < MIN_VOLUME_VOXELS:
         return True
     ratio = volume_ratio(enclosed_volume(xyz, faces), count * float(np.prod(voxel_edge)))
