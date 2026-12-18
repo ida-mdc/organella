@@ -323,11 +323,16 @@ function overviewFacts(summary, cols) {
 /** One row per object: which structures were found in it and how many instances. */
 function overviewPresenceTable(cols, rowObjects, groupOf, entRows, terms) {
   var hasGroups = groupNames().length > 0;
+  // A file column only where a file holds several objects: the others are named after their file already.
+  var fileOf = {};
+  report.objects.forEach(function(r){ fileOf[r.object_id] = r.object_file; });
+  var hasFiles = rowObjects.some(function(oid){ return rowObjects.some(function(other){ return other !== oid && fileOf[other] && fileOf[other] === fileOf[oid]; }); });
   var presence = {};
   entRows.forEach(function(r){ presence[r.object_id + '|' + r.entity_name] = r; });
 
   var thead = '<tr>'
     + (hasGroups ? '<th>group</th>' : '')
+    + (hasFiles ? '<th>file</th>' : '')
     + '<th>' + escHtml(noun()) + '</th>'
     + cols.map(function(c) {
         return '<th class="text-center">' + escHtml(c.name)
@@ -346,6 +351,7 @@ function overviewPresenceTable(cols, rowObjects, groupOf, entRows, terms) {
     var own = object.object_volume != null ? object.object_volume : object.object_area;
     return '<tr>'
       + (hasGroups ? '<td>' + dot + escHtml(gid) + '</td>' : '')
+      + (hasFiles ? '<td>' + escHtml(fileOf[oid] || '') + '</td>' : '')
       + '<td>' + escHtml(oid || '(unnamed)') + '</td>'
       + cols.map(function(c) { return presenceCell(c, presence[oid + '|' + c.name], oid); }).join('')
       + (report.noun.bounded
