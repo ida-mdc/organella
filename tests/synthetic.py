@@ -3,7 +3,7 @@
     python tests/synthetic.py make 3d batch        # four objects: batch/control/object_{a,b}, batch/treated/object_{c,d}
     python tests/synthetic.py make 2d batch2d
     python tests/synthetic.py check 3d report.parquet
-    python tests/synthetic.py fields 3d batch     # eight more cells, two to a file: batch/{control,treated}/field_{1,2}, pm a label map
+    python tests/synthetic.py fields 3d batch     # four files of six cells each: batch/{control,treated}/field_{1,2}, pm a label map
 
 
 Each object is a cell with a ragged outline (``pm``, the object mask), an irregular nucleus, a Golgi crescent,
@@ -33,7 +33,7 @@ from organella.geometry.fit import surface_fits
 from organella.geometry.payloads import decode_quantised, payload_counts
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
-# Files of two cells each, side by side along x; the cells are new ones, seeded after the objects of OBJECTS.
+# Files that hold a patch of tissue: several cells that touch, the ones at the volume's edge cut by it.
 FIELDS = ("field_1", "field_2")
 REACH_UM = 1.0
 CONTACT_MAX_UM = 0.5
@@ -41,9 +41,11 @@ CONTACT_MAX_UM = 0.5
 # Voxel size, shape and (per group) how many mitochondria and granules a cell has and how fat a mitochondrion is, in voxels.
 SPEC = {
     3: dict(voxel=(0.1, 0.08, 0.08), shape=(40, 128, 128), cell=(15, 54, 46), nucleus=(8, 21, 19), nucleus_at=(0, -4, 20),
-            counts={"control": (22, 70, 3.0), "treated": (32, 45, 3.6)}),
+            counts={"control": (22, 70, 3.0), "treated": (32, 45, 3.6)},
+            field=dict(shape=(40, 192, 224), grid=(2, 3), semi=(13, 46, 44))),
     2: dict(voxel=(0.05, 0.05), shape=(192, 192), cell=(78, 68), nucleus=(30, 26), nucleus_at=(-6, 28),
-            counts={"control": (24, 60, 4.5), "treated": (34, 38, 5.5)}),
+            counts={"control": (24, 60, 4.5), "treated": (34, 38, 5.5)},
+            field=dict(shape=(176, 256), grid=(2, 3), semi=(40, 44))),
 }
 
 
@@ -105,65 +107,85 @@ def _build(ndim: int, group: str, index: int) -> tuple[dict[str, np.ndarray], di
     shape, centre = spec["shape"], np.array(spec["shape"]) / 2
     grid = np.indices(shape).astype(float)
     pm = (_radius(grid, centre, spec["cell"]) <= 1 + 0.16 * _smooth_noise(rng, shape, 7)).astype(np.uint8)
-    at = centre + np.array(spec["nucleus_at"]) * rng.uniform(0.7, 1.1)
-    nucleus = ((_radius(grid, at, spec["nucleus"]) <= 1 + 0.13 * _smooth_noise(rng, shape, 5)) & (pm > 0)).astype(np.uint8)
+    arrays, centrelines = _inside(ndim, group, rng, grid, pm > 0, centre, np.ones(ndim))
+    return {"pm": pm, **arrays}, centrelines
+
+
+def _inside(ndim: int, group: str, rng, grid: np.ndarray, cell: np.ndarray, centre: np.ndarray, scale: np.ndarray):
+    """A nucleus, a Golgi crescent, mitochondria and granules in the voxels of ``cell``, all of it ``scale`` times the size it has in a
+    cell of ``SPEC``. Returns the arrays and the centreline of each mitochondrion."""
+    spec = SPEC[ndim]
+    shape = cell.shape
+    nucleus_semi = np.array(spec["nucleus"]) * scale
+    at = centre + np.array(spec["nucleus_at"]) * scale * rng.uniform(0.7, 1.1)
+    nucleus = ((_radius(grid, at, nucleus_semi) <= 1 + 0.13 * _smooth_noise(rng, shape, 5)) & cell).astype(np.uint8)
     # a crescent hugging one side of the nucleus: a shell of it, within a wedge of directions
     out = np.array([g - c for g, c in zip(grid, at)])[-2:]
     unit = out / (np.linalg.norm(out, axis=0) + 1e-9)
-    around = _radius(grid, at, spec["nucleus"])
+    around = _radius(grid, at, nucleus_semi)
     side = np.array([-0.5, 1.0]) / np.hypot(-0.5, 1.0)
-    golgi = ((around > 1.12) & (around < 1.5) & (unit[0] * side[0] + unit[1] * side[1] > 0.55) & (pm > 0)).astype(np.uint8)
+    golgi = ((around > 1.12) & (around < 1.5) & (unit[0] * side[0] + unit[1] * side[1] > 0.55) & cell).astype(np.uint8)
     if ndim == 3:
-        golgi[np.abs(grid[0] - centre[0]) > 0.45 * spec["cell"][0]] = 0
-    cytoplasm = (pm > 0) & (nucleus == 0) & (golgi == 0)
+        golgi[np.abs(grid[0] - centre[0]) > 0.45 * spec["cell"][0] * scale[0]] = 0
+    cytoplasm = cell & (nucleus == 0) & (golgi == 0)
     mitochondria, granules, fat = spec["counts"][group]
+    share = float(np.prod(scale))          # a smaller cell holds fewer of them
     mito = np.zeros(shape, np.uint16)
-    centrelines = _paint_capsules(mito, cytoplasm, rng, mitochondria + int(rng.integers(-2, 3)), (16, 44), fat, bend=0.55, flat=0.3)
+    centrelines = _paint_capsules(mito, cytoplasm, rng, max(round(mitochondria * share), 4) + int(rng.integers(-2, 3)), (16, 44), fat,
+                                  bend=0.55, flat=0.3)
     granule = np.zeros(shape, np.uint16)
-    _paint_capsules(granule, cytoplasm & (mito == 0), rng, granules + int(rng.integers(-5, 6)), (2, 3), 2.6 if ndim == 3 else 3.6,
-                    bend=0.0, flat=1.0)
-    return {"pm": pm, "nucleus": nucleus, "golgi": golgi, "mito": mito, "granule": granule}, centrelines
-
-
-def make_batch(root: Path, ndim: int) -> None:
-    spec = SPEC[ndim]
-    for group, names in OBJECTS.items():
-        for name in names:
-            folder = root / group / name
-            folder.mkdir(parents=True, exist_ok=True)
-            y_size, x_size = spec["voxel"][-2:]
-            tifffile.imwrite(folder / "sample.tif", np.zeros(spec["shape"], np.uint8), imagej=True, resolution=(1 / x_size, 1 / y_size),
-                             metadata={"unit": "micron", **({"spacing": spec["voxel"][0]} if ndim == 3 else {})})
-            for structure, array in arrays_of(ndim, group, name).items():
-                tifffile.imwrite(folder / f"sample_{structure}_{'label' if structure in LABELLED else 'mask'}.tif", array)
+    _paint_capsules(granule, cytoplasm & (mito == 0), rng, max(round(granules * share), 8) + int(rng.integers(-5, 6)), (2, 3),
+                    2.6 if ndim == 3 else 3.6, bend=0.0, flat=1.0)
+    return {"nucleus": nucleus, "golgi": golgi, "mito": mito, "granule": granule}, centrelines
 
 
 LABELLED = ("mito", "granule")
 
 
+@lru_cache(maxsize=None)
+def _field(ndim: int, group: str, index: int) -> dict[str, np.ndarray]:
+    """One file of tissue: a grid of cells that touch where they meet and are cut by the volume's edge where they reach it. The cells
+    are smaller than the single cells of ``SPEC``, and hold fewer mitochondria and granules for it. ``pm`` is a label map, a cell one
+    label; the mitochondria and granules are numbered on from cell to cell, so each is one label in the file."""
+    spec = SPEC[ndim]["field"]
+    rng = np.random.default_rng(5000 + 1000 * (ndim == 3) + 10 * list(OBJECTS).index(group) + index)
+    shape, grid, semi = spec["shape"], np.indices(spec["shape"]).astype(float), np.array(spec["semi"])
+    rows, columns = spec["grid"]
+    # the centres sit on a grid, moved about so that the cells are not in rows, and the outer ones may reach past the edge
+    cells = [np.array([shape[0] / 2 if ndim == 3 else None, (r + 0.5) / rows * shape[-2] + rng.uniform(-0.1, 0.1) * shape[-2],
+                       (c + 0.5) / columns * shape[-1] + rng.uniform(-0.1, 0.1) * shape[-1]][(0 if ndim == 3 else 1):], float)
+             for r in range(rows) for c in range(columns)]
+    sizes = [semi * rng.uniform(0.9, 1.12, ndim) for _ in cells]
+    # a voxel belongs to the cell it is deepest in, as long as it is inside that one's ragged outline
+    deep = np.stack([_radius(grid, c, a) / (1 + 0.14 * _smooth_noise(rng, shape, 6)) for c, a in zip(cells, sizes)])
+    owner = deep.argmin(axis=0) + 1
+    pm = np.where(deep.min(axis=0) <= 1, owner, 0).astype(np.uint16)
+    out = {name: np.zeros(shape, np.uint16 if name in LABELLED or name == "pm" else np.uint8) for name in ("pm", "nucleus", "golgi", "mito", "granule")}
+    out["pm"] = pm
+    reference = np.array(SPEC[ndim]["cell"], float)
+    for label, (centre, size) in enumerate(zip(cells, sizes), start=1):
+        inside, _ = _inside(ndim, group, rng, grid, pm == label, centre, size / reference)
+        for name, array in inside.items():
+            if name in LABELLED:
+                out[name][array > 0] = array[array > 0] + out[name].max()
+            else:
+                out[name] |= array
+    return out
+
+
 def make_fields(root: Path, ndim: int) -> None:
-    """Each file holds two cells side by side along x: ``pm`` labels them 1 and 2, and the second cell's mitochondria and
-    granules are numbered on from the first's, so each file has one label per instance."""
+    """The files of ``FIELDS``, in each group, as ``make_batch`` writes its objects."""
     spec = SPEC[ndim]
     for group in OBJECTS:
-        for f, field in enumerate(FIELDS):
-            cells = [_build(ndim, group, len(OBJECTS[group]) + 2 * f + i)[0] for i in range(2)]
-            joined = {}
-            for structure in cells[0]:
-                parts = [c[structure].astype(np.uint16) for c in cells]
-                if structure == "pm":
-                    parts[1] = parts[1] * 2
-                elif structure in LABELLED:
-                    parts[1] = np.where(parts[1] > 0, parts[1] + parts[0].max(), 0).astype(np.uint16)
-                joined[structure] = np.concatenate(parts, axis=-1)
+        for index, field in enumerate(FIELDS):
+            arrays = _field(ndim, group, index)
             folder = root / group / field
             folder.mkdir(parents=True, exist_ok=True)
             y_size, x_size = spec["voxel"][-2:]
-            tifffile.imwrite(folder / "sample.tif", np.zeros(joined["pm"].shape, np.uint8), imagej=True, resolution=(1 / x_size, 1 / y_size),
+            tifffile.imwrite(folder / "sample.tif", np.zeros(arrays["pm"].shape, np.uint8), imagej=True, resolution=(1 / x_size, 1 / y_size),
                              metadata={"unit": "micron", **({"spacing": spec["voxel"][0]} if ndim == 3 else {})})
-            for structure, array in joined.items():
-                kind = "label" if structure in LABELLED or structure == "pm" else "mask"
-                tifffile.imwrite(folder / f"sample_{structure}_{kind}.tif", array if kind == "label" else array.astype(np.uint8))
+            for structure, array in arrays.items():
+                tifffile.imwrite(folder / f"sample_{structure}_{'label' if structure in LABELLED or structure == 'pm' else 'mask'}.tif", array)
 
 
 def _contacts(labels: np.ndarray, voxel: np.ndarray) -> dict[tuple[int, int], float]:
