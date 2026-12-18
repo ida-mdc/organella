@@ -173,6 +173,19 @@ def _field(ndim: int, group: str, index: int) -> dict[str, np.ndarray]:
     return out
 
 
+def make_batch(root: Path, ndim: int) -> None:
+    spec = SPEC[ndim]
+    for group, names in OBJECTS.items():
+        for name in names:
+            folder = root / group / name
+            folder.mkdir(parents=True, exist_ok=True)
+            y_size, x_size = spec["voxel"][-2:]
+            tifffile.imwrite(folder / "sample.tif", np.zeros(spec["shape"], np.uint8), imagej=True, resolution=(1 / x_size, 1 / y_size),
+                             metadata={"unit": "micron", **({"spacing": spec["voxel"][0]} if ndim == 3 else {})})
+            for structure, array in arrays_of(ndim, group, name).items():
+                tifffile.imwrite(folder / f"sample_{structure}_{'label' if structure in LABELLED else 'mask'}.tif", array)
+
+
 def make_fields(root: Path, ndim: int) -> None:
     """The files of ``FIELDS``, in each group, as ``make_batch`` writes its objects."""
     spec = SPEC[ndim]
@@ -670,7 +683,7 @@ if __name__ == "__main__":
         print(f"wrote {target}/{{control,treated}}/object_* ({dimension})")
     elif command == "fields":
         make_fields(Path(target), ndim)
-        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), two cells to a file")
+        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), six cells to a file")
     else:
         check(Path(target), ndim)
         print(f"{target}: every number matches the arrays ({dimension})")
