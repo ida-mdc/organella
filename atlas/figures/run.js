@@ -3,6 +3,9 @@
 // and any object the run could not process, with why.
 import { esc } from '../kit/figure.js';
 import { pretty, fmt } from '../kit/style.js';
+import { fiveOf } from '../kit/stats.js';
+
+const MANY = 40;
 
 const sig = v => v == null || !Number.isFinite(v) ? '' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(3));
 const json = s => { try { return JSON.parse(s); } catch { return null; } };
@@ -43,6 +46,22 @@ export function runTable(host, R, { number, colours, typical }) {
         return `<td>${!e ? '<span class="miss">–</span>' : e.instance_count != null && e.entity_kind === 'label' ? e.instance_count.toLocaleString('en') : '✓'}</td>`;
       }).join('') + `<td>${duration(secs[o.object_id])}</td></tr>`;
   }).join('');
+  // Many objects: a row per file instead, saying how many objects it holds, how many reach the volume's edge, and how many hold each structure.
+  const many = objs.length > MANY;
+  const byFile = Object.values(objs.reduce((acc, o) => { (acc[o.object_file || o.object_id] ??= []).push(o); return acc; }, {}));
+  const fileHead = `<tr>${groups ? '<th class="l">group</th>' : ''}<th class="l">file</th><th>${esc(R.noun)}s</th><th>at the edge</th>`
+    + `<th>${esc(R.sizeWord)}, ${esc(R.unit)}${R.dims === 3 ? '³' : '²'}<small>median, middle half</small></th>`
+    + R.structures.filter(s => s.name !== R.mask).map(s => `<th><i style="background:${colours[s.name]}"></i>${esc(pretty(s.name))}<small>${esc(R.noun)}s with it</small></th>`).join('') + '<th>time</th></tr>';
+  const fileBody = byFile.map(os => {
+    const f = fiveOf(os.map(o => o.size).filter(Number.isFinite)), cut = os.filter(o => o.cut).length;
+    const me = os.some(o => o.object_id === typical) ? ' class="me"' : '';
+    return `<tr${me}>${groups ? `<td class="m">${esc(os[0].group)}</td>` : ''}<td class="m">${esc(os[0].object_file || os[0].name)}</td><td>${os.length.toLocaleString('en')}</td>`
+      + `<td>${os.some(o => o.cut != null) ? cut.toLocaleString('en') : ''}</td><td>${sig(f.q[2])}<small>${sig(f.q[1])}–${sig(f.q[3])}</small></td>`
+      + R.structures.filter(s => s.name !== R.mask).map(s => {
+        const n = os.filter(o => { const e = present[o.object_id + '|' + s.name]; return e && (e.instance_count ?? 1) > 0; }).length;
+        return `<td>${n.toLocaleString('en')}</td>`;
+      }).join('') + `<td>${duration(os.reduce((t, o) => t + (secs[o.object_id] || 0), 0) || stats.seconds_per_object?.[os[0].object_file])}</td></tr>`;
+  }).join('');
   const failed = R.failed.length ? `<h4>Not processed</h4><div class="scroll"><table><tr><th class="l">${esc(R.noun)}</th><th class="l">why</th></tr>`
     + R.failed.map(o => `<tr><td class="m">${esc(o.object_id)}</td><td class="m">${esc(o.object_error)}</td></tr>`).join('') + '</table></div>' : '';
 
@@ -50,9 +69,10 @@ export function runTable(host, R, { number, colours, typical }) {
   el.className = 'fig table';
   el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">The run</span></header>
     <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    <div class="scroll"><table>${head}${body}</table></div>${failed}
-    <figcaption><b>${esc(number)}.</b> What the run read and how. A row per ${esc(R.noun)}: its extent in voxels, its own ${esc(R.sizeWord)},
-    and for each structure the number of its instances, a tick for a structure measured as a whole, or a dash where it is missing; the ${esc(R.noun)} the figures are drawn on is shaded.</figcaption>`;
+    <div class="scroll"><table>${many ? fileHead + fileBody : head + body}</table></div>${failed}
+    <figcaption><b>${esc(number)}.</b> What the run read and how. ${many
+      ? `A row per file: how many ${esc(R.noun)}s it holds, how many of them the volume's edge cuts, their ${esc(R.sizeWord)}, and how many hold each structure; the file of the ${esc(R.noun)} the figures are drawn on is shaded. The CSV of every number has a column per ${esc(R.noun)}.`
+      : `A row per ${esc(R.noun)}: its extent in voxels, its own ${esc(R.sizeWord)}, and for each structure the number of its instances, a tick for a structure measured as a whole, or a dash where it is missing; the ${esc(R.noun)} the figures are drawn on is shaded.`}</figcaption>`;
   host.appendChild(el);
   return el;
 }

@@ -53,6 +53,10 @@ export const INSTANCE_METRICS = {
   instance_polar_dist: 'distance from the centre',
 };
 
+// What the object's own mask says about the object: its size and shape.
+export const OWN_METRICS = { volume: 'volume', area: 'area', surface_area: 'surface area', perimeter: 'perimeter', sphericity: 'sphericity',
+  circularity: 'circularity', aspect_ratio_major_minor: 'aspect ratio' };
+
 export class Report {
   static async open(url) {
     const r = new Report();
@@ -80,7 +84,7 @@ export class Report {
   async load() {
     const objCols = this.pick(['object_id', 'imported_path_short', 'object_volume', 'object_area', 'spatial_dims', 'mesh_geometry_file',
       'object_center_x', 'object_center_y', 'object_center_z', 'pixel_size_x', 'pixel_size_y', 'pixel_size_z', 'object_mask_name',
-      'size_x', 'size_y', 'size_z', 'object_error', 'object_file']);
+      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge']);
     const all = await query(`SELECT ${objCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'object' ORDER BY object_id`);
     // An object the run could not process has a row saying why, and nothing else.
     this.failed = all.filter(o => o.object_error != null);
@@ -88,9 +92,19 @@ export class Report {
     for (const o of this.objects) {
       o.group = o.imported_path_short != null ? String(o.imported_path_short) : '';
       o.size = o.object_volume ?? o.object_area;
+      // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report).
+      o.cut = o.object_at_volume_edge == null ? null : o.object_at_volume_edge !== '';
       // The name drawn: the id without the group it already sits under.
       const id = String(o.object_id);
       o.name = o.group && id.startsWith(o.group + '-') ? id.slice(o.group.length + 1) : id;
+    }
+    // Where every object of a group comes from one file, the file's name in an object's name says nothing the group does not: "cell 532".
+    const filesIn = {};
+    for (const o of this.objects) (filesIn[o.group] ??= new Set()).add(o.object_file);
+    for (const o of this.objects) {
+      const f = o.object_file;
+      const id = String(o.object_id);
+      if (f && filesIn[o.group].size === 1 && id.startsWith(f + '_')) o.name = `${this.noun} ${id.slice(f.length + 1)}`;
     }
     this.dims = this.objects[0]?.spatial_dims ?? 3;
     this.sizeWord = this.dims === 2 ? 'area' : 'volume';
@@ -132,6 +146,11 @@ export class Report {
       if (Object.keys(values).length >= 2) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
+    // The object itself, as its mask measures it: its size and its shape.
+    if (this.mask) {
+      const rows = this.entities.filter(e => e.entity_name === this.mask);
+      for (const [field, word] of Object.entries(OWN_METRICS)) add(`own:${field}`, this.mask, word, word, rows, field);
+    }
     for (const s of this.structures) {
       if (s.name === this.mask) continue;
       const rows = this.entities.filter(e => e.entity_name === s.name).map(e => ({ ...e, share: (e[size] ?? 0) / (this.byId[e.object_id]?.size || NaN) }));
@@ -171,9 +190,14 @@ export class Report {
 
   /** The object nearest the middle on every measurement at once, among these objects. */
   typical(ids = this.objects.map(o => o.object_id)) {
-    // A piece of an object cut off by the volume's edge is not a fair example: only objects at least half the size of the largest compete.
-    const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
-    if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
+    // A piece of an object cut off by the volume's edge is not a fair example. Where the report says which objects reach the edge, only
+    // the others compete; where it does not, only objects at least half the size of the largest.
+    const whole = ids.filter(i => this.byId[i]?.cut === false);
+    if (whole.length) ids = whole;
+    else {
+      const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
+      if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
+    }
     const R = this.ranks();
     let best = null, bestD = Infinity;
     for (const id of ids) {

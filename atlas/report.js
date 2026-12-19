@@ -20,6 +20,7 @@ import { measures, canShowMeasures } from './figures/measures.js';
 import { polarityFigure, canShowPolarity } from './figures/polarity.js';
 import { runTable } from './figures/run.js';
 import { chains, canShowChains } from './figures/chains.js';
+import { tissue, canShowTissue } from './figures/tissue.js';
 
 document.getElementById('kitcss').textContent = CSS;
 const P = new URLSearchParams(location.search);
@@ -52,7 +53,7 @@ const slot = (key, title) => {
   const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
 };
 let tocPart = null;
-const PARTS = { cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', polarity: 'Relations',
+const PARTS = { cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', tissue: 'The data', where: 'Relations', polarity: 'Relations',
   near: 'Relations', touch: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
@@ -89,6 +90,7 @@ async function build() {
   const plan = [['cell', `The ${R.noun}`], ['measured', 'How it was measured']];
   if (R.groups.length > 1) plan.push(['groups', 'What differs between groups']);
   plan.push(['every', `Every ${R.noun}`]);
+  if (canShowTissue(R)) plan.push(['tissue', `The ${R.noun}s in place`]);
   if (canShowWhere(R)) plan.push(['where', 'Where things lie']);
   if (canShowPolarity(R)) plan.push(['polarity', 'Which way things lean']);
   if (canShowNear(R)) plan.push(['near', 'Who lies near whom']);
@@ -96,6 +98,8 @@ async function build() {
   if (canShowChains(R)) plan.push(['chains', 'Contact groups']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
+  // The object itself first: its own size and shape.
+  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)}, measured`]);
   for (const s of R.structures) {
     if (s.name === R.mask) continue;
     if (inst.has(s.name)) plan.push(['s:' + s.name, pretty(s.name)]);
@@ -129,6 +133,7 @@ async function build() {
       else if (k === 'measured') await measured(host, R, { id: typical, number, colours });
       else if (k === 'groups') await groupsFigure(host, R, { number, colours, a: P.get('a'), b: P.get('b') });
       else if (k === 'every') await every(host, R, { number, colours, typical });
+      else if (k === 'tissue') result = await tissue(host, R, { number, colours, id: typical, file: P.get('file'), metric: P.get('colour') });
       else if (k === 'where') await where(host, R, { id: typical, number, colours });
       else if (k === 'near') await near(host, R, { id: typical, number, colours });
       else if (k === 'touch') result = await touch(host, R, { id: typical, number, colours });
