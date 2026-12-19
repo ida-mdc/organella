@@ -195,3 +195,35 @@ export function lines(r, { series, xlog = false, xlo, xhi, ylo, yhi, ref = null,
   if (ylabel) s += `<text class="lab" x="${r.x + 4}" y="${r.y - 4}">${esc(ylabel)}</text>`;
   return s;
 }
+
+/**
+ * A row per object: a line from its 5th to its 95th percentile, a box over its middle half, a tick at its median.
+ * rows: [{ q: [p5, p25, p50, p75, p95], y, g, me }], drawn on the scale x. An object with one value (a mask) is a dot.
+ * The object the figure is about is drawn in the structure's colour, the others in ink; groups keep their marks.
+ */
+export function boxes(rows, x, { colour = INK, h = 5 } = {}) {
+  let s = '';
+  for (const r of rows) {
+    if (!r.q || !r.q.every(Number.isFinite)) continue;
+    const m = GROUP_MARK[(r.g || 0) % GROUP_MARK.length], c = r.me ? colour : (r.g ? m.stroke : INK);
+    const [a, b, med, d, e] = r.q.map(v => x(Math.min(x.hi, Math.max(x.lo, v))));
+    if (r.single) {
+      s += `<circle cx="${med}" cy="${r.y}" r="2.4" fill="${r.me ? colour : m.fill}" stroke="${c}" stroke-width=".9"/>`;
+      continue;
+    }
+    s += `<line x1="${a}" x2="${e}" y1="${r.y}" y2="${r.y}" stroke="${c}" stroke-width=".7" stroke-dasharray="${r.g ? m.dash : ''}"/>`
+      + `<rect x="${b}" y="${r.y - h / 2}" width="${Math.max(.8, d - b)}" height="${h}" fill="${r.me ? colour : r.g ? PAPER_FILL : FAINT}" stroke="${c}" stroke-width=".8"/>`
+      + `<line x1="${med}" x2="${med}" y1="${r.y - h / 2 - 1}" y2="${r.y + h / 2 + 1}" stroke="${INK}" stroke-width="1.4"/>`;
+  }
+  return s;
+}
+const PAPER_FILL = '#fbfaf7';
+
+/** A scale wide enough for every row's 5th to 95th percentile, log where the values span orders of magnitude. */
+export function boxScale(rows, x0, x1, { log = null, lo = null, hi = null } = {}) {
+  const v = rows.flatMap(r => r.q ? [r.q[0], r.q[4]] : []).filter(Number.isFinite);
+  let l = Math.min(...v), h = Math.max(...v);
+  if (log == null) log = l > 0 && h / l > 30;
+  if (!log) { const pad = (h - l) * .06 || Math.abs(h) * .1 || 1; l = l >= 0 && l - pad < 0 ? 0 : l - pad; h += pad; } else { l /= 1.2; h *= 1.2; }
+  return scale(lo ?? l, hi ?? h, x0, x1, log);
+}

@@ -11,7 +11,7 @@ const NONE = { meshes: [], ellipsoids: [], tubes: [], outlines: [] };
 
 export async function structureFigure(host, R, { structure, number, colours, id, metric = null }) {
   const choices = R.instMetrics.filter(m => R.metrics.some(x => x.key === `inst:${structure}:${m}`));
-  if (!choices.length) throw new Error('no measurements of single instances');
+  if (!choices.length) return null;
   const lengthy = choices.includes('instance_length');
   let mcol = choices.includes(metric) ? metric : lengthy ? 'instance_length' : choices[0];
   const wrap = document.createElement('div');

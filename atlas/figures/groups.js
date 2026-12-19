@@ -4,22 +4,44 @@ import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty } from '../kit/style.js';
+import { mannWhitney, holm, pText } from '../kit/stats.js';
 
 const W = 720, LEFT = 372, ROW = 31, NROWS = 9;
 
-export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = null, b = null } = {}) {
-  const [gA, gB] = [a || R.groups[0], b || R.groups[1]];
+export async function groupsFigure(host, R, opts = {}) {
+  const wrap = document.createElement('div');
+  host.appendChild(wrap);
+  let { a = null, b = null, all = false } = opts;
+  const draw = async () => {
+    wrap.innerHTML = '';
+    const fig = await build(wrap, R, { ...opts, a, b, all });
+    const pick = (v, on) => { const sel = document.createElement('select');
+      sel.innerHTML = R.groups.map(g => `<option ${g === v ? 'selected' : ''}>${esc(g)}</option>`).join(''); sel.onchange = () => on(sel.value); return sel; };
+    if (R.groups.length > 2) fig.controls.append(pick(fig.gA, v => { a = v; if (v === fig.gB) b = fig.gA; draw(); }), ' against ', pick(fig.gB, v => { b = v; if (v === fig.gA) a = fig.gB; draw(); }));
+    const n = document.createElement('select');
+    n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
+    n.onchange = () => { all = !!n.value; draw(); };
+    fig.controls.append(n);
+  };
+  await draw();
+}
+
+async function build(host, R, { number = 'Figure 3', colours, a = null, b = null, all = false } = {}) {
+  const [gA, gB] = [a || R.groups[0], b || (R.groups[1] === a ? R.groups[0] : R.groups[1])];
   const diffs = R.differences(gA, gB);
-  // At most two measurements of one structure, so the list is not one structure told several ways.
+  // Each measurement tested between the groups, one value per object, adjusted over every measurement listed.
+  holm(diffs.map(d => d.test = mannWhitney(d.a, d.b)));
+  // At most two measurements of one structure, so the short list is not one structure told several ways.
   const per = {}, rows = [];
-  for (const d of diffs) { if ((per[d.m.structure] = (per[d.m.structure] || 0) + 1) <= 2) rows.push(d); if (rows.length >= NROWS) break; }
+  if (all) rows.push(...diffs);
+  else for (const d of diffs) { if ((per[d.m.structure] = (per[d.m.structure] || 0) + 1) <= 2) rows.push(d); if (rows.length >= NROWS) break; }
   const H = Math.max(300, 34 + rows.length * ROW + 30);
   const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
   const shapes = await Promise.all(ids.map(id => shapesOf(R, id)));
 
   // One scale for both: the larger object sets it.
-  const pw = (LEFT - 10) / 2, ph = H - 34;
+  const pw = (LEFT - 10) / 2, ph = Math.min(H - 34, 330);
   const views = shapes.map(s => viewOf(s, R.mask, pw / ph, { dims: R.dims, margin: 1.03 }));
   const span = Math.max(...views.map(v => v.span));
   // Every structure at first; a row clicked brings one forward.
@@ -62,6 +84,7 @@ export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = 
       const bx = scale(-1, 1, W - 64, W - 4), mid = bx(0);
       s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + 9}" y2="${y + 9}" stroke="${RULE}"/><line x1="${mid}" x2="${mid}" y1="${y + 4}" y2="${y + 14}" stroke="${MUTED}" stroke-width=".6"/>`
         + `<rect x="${Math.min(mid, bx(d.delta))}" y="${y + 6}" width="${Math.abs(bx(d.delta) - mid)}" height="6" fill="${INK}"/>`;
+      if (pText(d.test)) s += `<text class="tick" x="${W - 4}" y="${y + 23}" text-anchor="end">${pText(d.test)}</text>`;
       s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
     const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 64, W - 4);
@@ -71,8 +94,11 @@ export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = 
   };
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
+  fig.gA = gA; fig.gB = gB;
+  const tested = rows.some(d => pText(d.test));
   fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with every structure drawn.
     Right: the measurements on which the groups differ most, a dot per ${esc(R.noun)} in a row per group, ordered by the bar: how often a ${esc(R.noun)} of one group lies above one of the other, less the reverse (Cliff's delta).
+    ${tested ? `Under each bar, the two-sided Mann–Whitney U test on one value per ${esc(R.noun)}, adjusted over every measurement tested (Holm).` : ''}
     Click a row to show its structure alone.`);
   return fig;
 }

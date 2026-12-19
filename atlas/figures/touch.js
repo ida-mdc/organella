@@ -19,7 +19,7 @@ function classesOf(values) {
   return out.slice(0, 4).map(([a, b]) => [a, b, b === Infinity ? `${a} or more` : a === b ? `${a}` : `${a}–${b}`]);
 }
 
-export function canShowTouch(R) { return R.has('contact_gap') && R.has('contact_label_a'); }
+export function canShowTouch(R) { return R.has('contact_gap') && R.has('contact_label_a') && R.has('instance_entity'); }
 
 const shade = (hex, k, n = 4) => {
   k = Math.round(k * 3 / Math.max(1, n - 1));
