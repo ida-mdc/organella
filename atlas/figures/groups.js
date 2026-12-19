@@ -5,7 +5,7 @@ import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty } from '../kit/style.js';
 
-const W = 720, LEFT = 330, ROW = 31, NROWS = 9;
+const W = 720, LEFT = 372, ROW = 31, NROWS = 9;
 
 export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = null, b = null } = {}) {
   const [gA, gB] = [a || R.groups[0], b || R.groups[1]];
@@ -22,7 +22,8 @@ export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = 
   const pw = (LEFT - 10) / 2, ph = H - 34;
   const views = shapes.map(s => viewOf(s, R.mask, pw / ph, { dims: R.dims, margin: 1.03 }));
   const span = Math.max(...views.map(v => v.span));
-  let focus = rows[0]?.m.structure || null;
+  // Every structure at first; a row clicked brings one forward.
+  let focus = null;
   const landmark = R.structures.find(x => x.kind !== 'label' && x.name !== R.mask)?.name;
   const panels = ids.map((id, i) => fig.panel3d({ x: i * (pw + 10), y: 30, w: pw, h: ph }, { view: { ...views[i], span }, cut: R.dims === 3, slab: span * .16, bar: i === 0 }));
   // Lights survive a redraw: keep them aside.
@@ -39,16 +40,16 @@ export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = 
     fig.paint();
   };
 
-  const x0 = LEFT + 16, labW = 128, sx = x0 + labW, sw = W - sx - 52;
+  const x0 = LEFT + 14, labW = 132, sx = x0 + labW, sw = W - sx - 76;
   const inkAll = () => {
     let s = '';
     [gA, gB].forEach((g, i) => {
       const m = GROUP_MARK[i];
       s += `<circle cx="${i * (pw + 10) + 4}" cy="${10}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
-        + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(ids[i])}</text>`;
+        + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(R.byId[ids[i]].name)}</text>`;
     });
     s += `<text class="axis" x="${sx}" y="14">a dot per ${esc(R.noun)}, the drawn ones ringed</text>`
-      + `<text class="axis" x="${W - 2}" y="14" text-anchor="end">separation</text>`;
+      + `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`;
     rows.forEach((d, k) => {
       const y = 30 + k * ROW, st = d.m.structure, on = st === focus;
       const vals = R.objects.filter(o => (o.group === gA || o.group === gB) && d.m.values[o.object_id] != null)
@@ -58,20 +59,20 @@ export async function groupsFigure(host, R, { number = 'Figure 3', colours, a = 
       s += `<text class="sub" x="${x0 + 11}" y="${y + 20}">${esc(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label)}</text>`;
       s += strip({ x: sx, y: y + 2, w: sw, h: 16 }, { values: vals, groups: 2, rowH: 6 }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
       // Separation as a bar from the middle: how often a cell of one group lies above one of the other, less the reverse.
-      const bx = scale(-1, 1, W - 44, W - 2), mid = bx(0);
+      const bx = scale(-1, 1, W - 64, W - 4), mid = bx(0);
       s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + 9}" y2="${y + 9}" stroke="${RULE}"/><line x1="${mid}" x2="${mid}" y1="${y + 4}" y2="${y + 14}" stroke="${MUTED}" stroke-width=".6"/>`
         + `<rect x="${Math.min(mid, bx(d.delta))}" y="${y + 6}" width="${Math.abs(bx(d.delta) - mid)}" height="6" fill="${INK}"/>`;
       s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
-    const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 44, W - 2);
-    s += `<text class="tick" x="${bx(-1)}" y="${by + 6}" text-anchor="middle">${esc(gB)}</text><text class="tick" x="${bx(1)}" y="${by + 6}" text-anchor="middle">${esc(gA)}</text>`
-      + `<text class="tick" x="${bx(-1)}" y="${by + 15}" text-anchor="middle">higher</text><text class="tick" x="${bx(1)}" y="${by + 15}" text-anchor="middle">higher</text>`;
+    const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 64, W - 4);
+    s += `<text class="tick" x="${bx(-1)}" y="${by + 15}" text-anchor="start">← ${esc(gB)}</text><text class="tick" x="${bx(1)}" y="${by + 15}" text-anchor="end">${esc(gA)} →</text>`
+      + `<text class="tick" x="${bx(0)}" y="${by + 6}" text-anchor="middle">higher in</text>`;
     return s;
   };
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
-  fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with one structure in colour and a single large structure in grey for orientation.
+  fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with every structure drawn.
     Right: the measurements on which the groups differ most, a dot per ${esc(R.noun)} in a row per group, ordered by the bar: how often a ${esc(R.noun)} of one group lies above one of the other, less the reverse (Cliff's delta).
-    Click a row to bring its structure forward.`);
+    Click a row to show its structure alone.`);
   return fig;
 }

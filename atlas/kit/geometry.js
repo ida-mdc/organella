@@ -27,6 +27,10 @@ export function ellipsoid(bytes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const f = Array.from({ length: 15 }, (_, i) => dv.getFloat32(4 * i, true));
   if (!f.every(Number.isFinite) || !(Math.min(f[3], f[4], f[5]) > 0)) return null;
+  // A collapsed fit (one radius near zero, another huge) is not drawn: the writer bounds the stretch the same way.
+  if (Math.max(f[3], f[4], f[5]) / Math.cbrt(f[3] * f[4] * f[5]) > 100) return null;
+  // A fit with one radius under a hundredth of another is a flat instance whose volume stretched the others.
+  if (Math.min(f[3], f[4], f[5]) < Math.max(f[3], f[4], f[5]) / 100) return null;
   return { c: f.slice(0, 3), r: f.slice(3, 6), axes: [f.slice(6, 9), f.slice(9, 12), f.slice(12, 15)] };
 }
 
@@ -54,7 +58,10 @@ export function ellipsoidMesh(list, material, detail = 1) {
   const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, detail), material, list.length);
   const mat = new THREE.Matrix4();
   list.forEach((e, i) => {
-    const [a, b, c] = e.axes;
+    let [a, b, c] = e.axes;
+    // Axes that make a mirror image would turn the sphere inside out: one is flipped, which leaves the shape as it is.
+    const det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    if (det < 0) c = c.map(v => -v);
     mat.set(a[0] * e.r[0], b[0] * e.r[1], c[0] * e.r[2], e.c[0],
             a[1] * e.r[0], b[1] * e.r[1], c[1] * e.r[2], e.c[1],
             a[2] * e.r[0], b[2] * e.r[1], c[2] * e.r[2], e.c[2],
@@ -125,12 +132,40 @@ export function outlineLoops(d) {
 }
 
 /** A 2D shape filled from its outline loops, lying in the plane z of its first point. Holes are filled over. */
+const inside = (p, loop) => {
+  let c = false;
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const [xi, yi] = loop[i], [xj, yj] = loop[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+const loopArea = loop => { let a = 0; for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) a += (loop[j][0] - loop[i][0]) * (loop[j][1] + loop[i][1]); return Math.abs(a / 2); };
+// For each loop, the loops around it: a loop inside an odd number of others is a hole in the innermost of them.
+const enclosing = loops => loops.map((loop, i) => loops.map((o, k) => k !== i && loopArea(o) > loopArea(loop) && inside(loop[0], o) ? k : -1).filter(k => k >= 0));
+
+/** The area an outline fills: its outer edges less its holes. */
+export function outlineArea(d) {
+  const loops = outlineLoops(d), parents = enclosing(loops);
+  return loops.reduce((a, loop, i) => a + (parents[i].length % 2 ? -1 : 1) * loopArea(loop), 0);
+}
+
 export function outlineFill(d) {
   const loops = outlineLoops(d);
-  const geos = loops.map(loop => {
-    const s = new THREE.Shape(loop.map(p => new THREE.Vector2(p[0], p[1])));
-    const g = new THREE.ShapeGeometry(s);
-    g.translate(0, 0, loop[0][2]);
+  const parents = enclosing(loops), area = loopArea;
+  const shapes = new Map();
+  loops.forEach((loop, i) => {
+    if (parents[i].length % 2) return;
+    shapes.set(i, new THREE.Shape(loop.map(p => new THREE.Vector2(p[0], p[1]))));
+  });
+  loops.forEach((loop, i) => {
+    if (!(parents[i].length % 2)) return;
+    const host = parents[i].reduce((b, k) => area(loops[k]) < area(loops[b]) ? k : b);
+    shapes.get(host)?.holes.push(new THREE.Path(loop.map(p => new THREE.Vector2(p[0], p[1]))));
+  });
+  const geos = [...shapes.entries()].map(([i, shape]) => {
+    const g = new THREE.ShapeGeometry(shape);
+    g.translate(0, 0, loops[i][0][2]);
     return g;
   });
   return { geos, loops };

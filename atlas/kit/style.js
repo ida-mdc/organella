@@ -29,8 +29,20 @@ export function palette(names, mask) {
   return out;
 }
 
-/** A structure's name as prose: underscores to spaces, first letter up. */
-export const pretty = n => { const s = String(n).replace(/[_-]+/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+// Short names that segmentation files use, in full.
+const NAMES = { er: 'ER', ld: 'lipid droplets', mito: 'mitochondria', mito_mem: 'mitochondrial membrane', nuc: 'nucleus',
+  nuc_mem: 'nuclear envelope', endo: 'endosomes', lyso: 'lysosomes', cent: 'centrosome', er_sheets: 'ER sheets',
+  er_tubules: 'ER tubules', mtoc_cilium: 'MTOC and cilium', ves: 'vesicles', pm: 'plasma membrane', golgi: 'Golgi' };
+
+/** A structure's name as prose: short names in full, underscores to spaces, first letter up. */
+export const pretty = n => {
+  const key = String(n).toLowerCase().replace(/[-\s]+/g, '_').replace(/_seg$/, '');
+  const s = (NAMES[key] ?? key.replace(/_+/g, ' ')).trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** The same name inside a sentence: first letter down, unless the name is an abbreviation or a proper name. */
+export const prose = n => { const s = pretty(n); return /^[A-Z]{2}|^Golgi/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); };
 
 export const CSS = `
 :root { --ink: ${INK}; --muted: ${MUTED}; --paper: ${PAPER}; --rule: ${RULE}; }
@@ -49,7 +61,8 @@ svg .pletter { font-size: 12px; font-weight: 700; fill: ${INK}; }
 export function fmt(v) {
   if (v === 0) return '0';
   const a = Math.abs(v);
-  if (a >= 1e4 || a < 1e-3) return v.toExponential(0).replace('e+', 'e');
+  if (a >= 1e4 && a < 1e7) return Math.round(v).toLocaleString('en');
+  if (a >= 1e7 || a < 1e-3) return v.toExponential(0).replace('e+', 'e');
   return String(+v.toPrecision(a >= 100 ? 3 : 2));
 }
 

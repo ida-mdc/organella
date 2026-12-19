@@ -28,6 +28,8 @@ export function scale(lo, hi, x0, x1, log = false) {
     const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
     const out = [];
     for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+    // As many decimals as the step needs, so neighbouring ticks never read the same.
+    f.dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
     return out;
   };
   return f;
@@ -37,7 +39,7 @@ export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
   let s = `<line x1="${x.lo != null ? x(x.lo) : 0}" x2="${x(x.hi)}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".8"/>`;
   for (const t of x.ticks(ticks)) {
     s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
-      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${fmt(t)}</text>`;
+      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${x.log || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
   }
   if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}</text>`;
   return s;
@@ -148,4 +150,48 @@ export function rebin(counts, lo, hi, x0, x1, n) {
     }
   });
   return out;
+}
+
+/**
+ * Lines over a shared x, each labelled at its right end. series: [{ pts: [[x, y]], colour, dash, open, name }].
+ * ref draws a reference line across, band a shaded range around it.
+ */
+export function lines(r, { series, xlog = false, xlo, xhi, ylo, yhi, ref = null, band = null, xlabel = '', ylabel = '', reverse = false, yfmt = null, xticks = null, yticks = null, minSpan = 0 }) {
+  const ys = series.flatMap(s => s.pts.map(p => p[1])).concat(ref != null ? [ref] : []).concat(band || []);
+  let lo = ylo ?? Math.min(...ys), hi = yhi ?? Math.max(...ys);
+  // A range never narrower than minSpan around the reference, so agreement to rounding does not read as a swing.
+  if (ref != null && minSpan) { lo = Math.min(lo, ref - minSpan / 2); hi = Math.max(hi, ref + minSpan / 2); }
+  const pad = (hi - lo) * .12 || .1; if (ylo == null) lo -= pad; if (yhi == null) hi += pad;
+  const plotR = r.x + r.w - (series.some(s => s.name) ? 30 : 2);
+  const base = scale(xlo, xhi, r.x + 4, plotR, xlog);
+  // Reversed: the same scale read from the right, so finer voxels sit to the right.
+  const x = reverse ? Object.assign(v => r.x + 4 + plotR - base(v), { lo: base.lo, hi: base.hi, log: base.log, ticks: n => { const t = base.ticks(n); x.dec = base.dec; return t; } }) : base;
+  const yb = r.y + r.h - 20, yt = r.y + 4, y = v => yb - (v - lo) / (hi - lo) * (yb - yt);
+  let s = '';
+  if (band) s += `<rect x="${r.x + 4}" y="${y(band[1])}" width="${plotR - r.x - 4}" height="${Math.max(0, y(band[0]) - y(band[1]))}" fill="#ece8df"/>`;
+  if (ref != null) s += `<line x1="${r.x + 4}" x2="${plotR}" y1="${y(ref)}" y2="${y(ref)}" stroke="${MUTED}" stroke-width=".7"/>`;
+  // y ticks: the reference and the ends, in the reader's terms
+  const yt3 = yticks || scale(lo, hi, 0, 1).ticks(2).filter(v => v > lo && v < hi);
+  for (const v of yt3) s += `<text class="tick" x="${r.x + 1}" y="${y(v) + 2.5}" text-anchor="end">${yfmt ? yfmt(v) : fmt(v)}</text>`;
+  const placed = [];
+  for (const sr of series) {
+    const pts = sr.pts.filter(p => Number.isFinite(p[1])).sort((a, b) => x(a[0]) - x(b[0]));
+    if (!pts.length) continue;
+    s += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])},${y(Math.min(hi, Math.max(lo, p[1])))}`).join('')}" fill="none" stroke="${sr.colour}" stroke-width="1.1" stroke-dasharray="${sr.dash || ''}"/>`;
+    for (const p of pts) {
+      const out = p[1] > hi || p[1] < lo, py = y(Math.min(hi, Math.max(lo, p[1])));
+      s += out ? `<path d="M${x(p[0]) - 2.4},${py + (p[1] > hi ? 2 : -2)}L${x(p[0])},${py + (p[1] > hi ? -2 : 2)}L${x(p[0]) + 2.4},${py + (p[1] > hi ? 2 : -2)}" fill="${sr.colour}"/>`
+        : `<circle cx="${x(p[0])}" cy="${py}" r="1.9" fill="${sr.open ? '#fbfaf7' : sr.colour}" stroke="${sr.colour}" stroke-width=".9"/>`;
+    }
+    if (sr.name) {
+      let ly = y(Math.min(hi, Math.max(lo, pts.at(-1)[1]))) + 3;
+      while (placed.some(v => Math.abs(v - ly) < 8)) ly += 8;
+      placed.push(ly);
+      s += `<text class="tick" x="${plotR + 4}" y="${ly}" fill="${sr.colour}" style="fill:${sr.colour}">${esc(sr.name)}</text>`;
+    }
+  }
+  if (xticks) { const t0 = x.ticks; x.ticks = () => xticks; s += axis(x, yb, '', { y: yb }); x.ticks = t0; } else s += axis(x, yb, '', { y: yb });
+  if (xlabel) s += `<text class="axis" x="${plotR}" y="${yb + 19}" text-anchor="end">${esc(xlabel)}</text>`;
+  if (ylabel) s += `<text class="lab" x="${r.x + 4}" y="${r.y - 4}">${esc(ylabel)}</text>`;
+  return s;
 }

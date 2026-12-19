@@ -5,7 +5,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { hist, rebin } from '../kit/charts.js';
 import { shapesOf, drawShapes, pointsOf, centreOf, dist2 } from '../kit/cell.js';
 import { decode, tube, principal, segmentTubes, tubeSegments } from '../kit/geometry.js';
-import { INK, MUTED, pretty } from '../kit/style.js';
+import { INK, MUTED, pretty, prose } from '../kit/style.js';
 
 const PW = 172, GAP = 10, DH = 150, TOP = 17, RH = TOP + DH + 14, W = 720;
 const NONE = { meshes: [], ellipsoids: [], tubes: [], outlines: [] };
@@ -53,7 +53,7 @@ function dotAt(panel, p, colour = INK, k = 1) {
 
 /** The closest pair of points between two clouds, the second thinned to what is near the first. */
 function closest(A, B) {
-  const lo = [0, 1, 2].map(k => Math.min(...A.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...A.map(p => p[k])));
+  const lo = [0, 1, 2].map(k => A.reduce((m, p) => Math.min(m, p[k]), Infinity)), hi = [0, 1, 2].map(k => A.reduce((m, p) => Math.max(m, p[k]), -Infinity));
   let best = [null, null, Infinity], pad = .05 * Math.max(...hi.map((h, k) => h - lo[k]), .1);
   for (let tries = 0; tries < 8 && !best[0]; tries++, pad *= 3) {
     const near = B.filter(p => p.every((v, k) => v > lo[k] - pad && v < hi[k] + pad));
@@ -147,7 +147,7 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
     else {
       if (!pts.length) return false;
       const pc = principal(new Float32Array(pts.flat())); c = pc.centre; axes = pc.axes;
-      half = axes.map(a => Math.max(...pts.map(q => Math.abs(dot(sub(q, c), a)))));
+      half = axes.map(a => pts.reduce((m, q) => Math.max(m, Math.abs(dot(sub(q, c), a))), 0));
     }
     if (dims === 2) { const k = axes.map((a, i) => i).filter(i => Math.abs(axes[i][2]) < .5); axes = k.map(i => axes[i]); half = k.map(i => half[i]); }
     const longest = axes[0], shortest = axes[axes.length - 1], hs = half[half.length - 1];
@@ -208,7 +208,7 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
     if (!A.length || !B.length) return false;
     const [a, b] = closest(A.length > 3000 ? A.filter((_, i) => i % 3 === 0) : A, B);
     if (!a) return false;
-    const size = Math.sqrt(Math.max(...A.map(p => dist2(p, a)))), gap = norm(sub(b, a));
+    const size = Math.sqrt(A.reduce((m, p) => Math.max(m, dist2(p, a)), 0)), gap = norm(sub(b, a));
     // The target shown near the instance only: within a few instance sizes of the nearest point.
     const keep = Math.max(size, gap) * 2.2;
     const view = viewAcross([...A, b, addv(b, sub(b, a), .3)], sub(b, a), dims, rect.w / rect.h, 1.35);
@@ -221,7 +221,7 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
     drawShapes(panel, near, { mask: null, colours, dims, style: () => ({ opacity: .7 }) });
     rod(panel, a, b, INK, 1.1); dotAt(panel, a, INK, .4); dotAt(panel, b, INK, .4);
     panel.label('distance', addv(a, sub(b, a), .5), 't', 'nearest points');
-    panel.label(pretty(dpair.t).toLowerCase(), b, 'br', 'the target');
+    panel.label(prose(dpair.t), b, 'br', 'the target');
     return panel;
   } });
 
@@ -298,10 +298,10 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
     for (const h of hs) rebin(JSON.parse(h.counts), h.lo, h.hi, lo, hi, N).forEach((v, i) => mine[i] += v);
     const r2 = { x: rect.x + 4, y: rect.y + 56, w: rect.w - 8, h: rect.h - 58 };
     const h = hist(r2, { series: [{ counts: rebin(bc, lo, hi, lo, hi, N), fill: '#d3cec4', opacity: 1 }, { counts: mine, line: colours[bl.s], weight: 1.6 }],
-      lo, hi, bins: N, label: `distance to ${pretty(bl.t).toLowerCase()}, ${R.unit}` });
+      lo, hi, bins: N, label: `distance to ${prose(bl.t)}, ${R.unit}` });
     fig.ink(h.svg + `<rect x="${rect.x + 4}" y="${rect.y + 6}" width="9" height="7" fill="#d3cec4"/><text class="lab" x="${rect.x + 17}" y="${rect.y + 13}">every voxel</text>`
       + `<text class="sub" x="${rect.x + 17}" y="${rect.y + 23}">of the ${esc(R.noun)}: the baseline</text>`
-      + `<line x1="${rect.x + 4}" x2="${rect.x + 13}" y1="${rect.y + 34}" y2="${rect.y + 34}" stroke="${colours[bl.s]}" stroke-width="1.6"/><text class="lab" x="${rect.x + 17}" y="${rect.y + 37}">${esc(pretty(bl.s).toLowerCase())}</text>`
+      + `<line x1="${rect.x + 4}" x2="${rect.x + 13}" y1="${rect.y + 34}" y2="${rect.y + 34}" stroke="${colours[bl.s]}" stroke-width="1.6"/><text class="lab" x="${rect.x + 17}" y="${rect.y + 37}">${esc(prose(bl.s))}</text>`
       + `<text class="sub" x="${rect.x + 17}" y="${rect.y + 47}">its own voxels</text>`);
     return true;
   } });
@@ -324,7 +324,7 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
   }
   fig.setHeight(Math.max(1, Math.ceil(k / 4)) * RH - 8);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)}.</b> Each measurement the report holds, drawn on instances of ${esc(id)}. What is measured is in ink, reference lines in grey.
+  fig.setCaption(`<b>${esc(number)}.</b> Each measurement the report holds, drawn on instances of ${esc(R.byId[id].name)}. What is measured is in ink, reference lines in grey.
     The instances are picked by rule: one of middling size, an elongated one, one whose drawn skeleton has as many branches as the report counts, and pairs at a middling distance or gap.`);
   return fig;
 }

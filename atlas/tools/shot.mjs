@@ -1,5 +1,8 @@
 // Screenshot pages with headless Chrome over CDP: node shot.mjs out.png url [out2.png url2 ...]
+// SHOT=WxH@scale sets the window and pixel density; CLIP=<css selector> keeps one element.
 import { spawn, execSync } from 'node:child_process';
+// A kill from outside (timeout, Ctrl-C) still takes Chrome down with this script.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { chrome.kill(); } catch {} process.exit(1); });
 const args = process.argv.slice(2);
 // Page size and pixel density: SHOT=WxH@S, default 1800x1060@1.
 const [, SW, SH, SS] = /(\d+)x(\d+)@([\d.]+)/.exec(process.env.SHOT || '1800x1060@1').map(Number);
@@ -28,7 +31,14 @@ try {
     }
     const dbg = await send('Runtime.evaluate', { expression: 'window.__debug', returnByValue: true }, sessionId);
     if (dbg.result?.result?.value) console.log(dbg.result.result.value);
-    const shot = await send('Page.captureScreenshot', { format: 'png' }, sessionId);
+    // CLIP=<selector>: only that element, at the device scale.
+    let clip;
+    if (process.env.CLIP) {
+      const r = await send('Runtime.evaluate', { expression: `JSON.stringify(document.querySelector(${JSON.stringify(process.env.CLIP)})?.getBoundingClientRect())`, returnByValue: true }, sessionId);
+      const b = JSON.parse(r.result?.result?.value || 'null');
+      if (b && b.width > 0 && b.height > 0) clip = { x: b.x, y: b.y, width: b.width, height: b.height, scale: 1 };
+    }
+    const shot = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip, captureBeyondViewport: true } : {}) }, sessionId);
     (await import('node:fs')).writeFileSync(args[a], Buffer.from(shot.result.data, 'base64'));
     console.log('wrote', args[a], ((Date.now() - t0) / 1000).toFixed(1) + ' s');
     await send('Target.closeTarget', { targetId });

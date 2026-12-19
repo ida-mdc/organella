@@ -87,7 +87,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   }).join('');
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
-  fig.setCaption(`<b>${esc(number)}.</b> One ${esc(R.noun)}, ${esc(id)}${o.group ? ` (${esc(o.group)})` : ''}, the one nearest the middle of them all on every measurement${R.dims === 3 ? ', cut open through its centre; instances are drawn in a slab behind the cut' : ''}.
+  fig.setCaption(`<b>${esc(number)}.</b> One ${esc(R.noun)}, ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the one nearest the middle of them all on every measurement${R.dims === 3 ? ', cut open through its centre; instances are drawn in a slab behind the cut' : ''}.
     Each callout places it among the others: a dot per ${esc(R.noun)}${R.groups.length > 1 ? ', a row per group' : ''}, this one ringed; below, single instances, this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ' and each group\'s as a line' : ' and all of them as a line'}.`);
   return fig;
 }

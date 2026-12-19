@@ -3,7 +3,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
-import { INK, MUTED, RULE, pretty } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, prose } from '../kit/style.js';
 
 const W = 720, MAXN = 24;
 
@@ -33,7 +33,7 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
     const o = R.byId[id], g = R.groups.indexOf(o.group), m = GROUP_MARK[g % GROUP_MARK.length];
     let yy = y + th + 10;
     ink += (R.groups.length > 1 ? `<circle cx="${x + 3}" cy="${yy - 3}" r="2.6" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>` : '')
-      + `<text class="lab" x="${x + (R.groups.length > 1 ? 9 : 0)}" y="${yy}" style="font-size:9.5px">${esc(id)}</text>`
+      + `<text class="lab" x="${x + (R.groups.length > 1 ? 9 : 0)}" y="${yy}" style="font-size:9.5px">${esc(R.byId[id].name)}</text>`
       + (id === typical ? `<text class="sub" x="${x + tw}" y="${yy}" text-anchor="end">typical</text>` : '');
     // What the structures take up, as parts of the whole object.
     yy += 5;
@@ -50,7 +50,7 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
     if (top) {
       const mm = metricOf[top.k], vals = Object.values(mm.values).sort((a, b) => a - b), mine = mm.values[id];
       const end = mine >= vals[vals.length - 1] ? 'highest' : mine <= vals[0] ? 'lowest' : mine > vals[Math.floor(vals.length / 2)] ? 'high' : 'low';
-      ink += `<text class="sub" x="${x}" y="${yy + 15}">${esc(end)} ${esc(pretty(mm.structure).toLowerCase())}</text>`
+      ink += `<text class="sub" x="${x}" y="${yy + 15}">${esc(end)} ${esc(prose(mm.structure))}</text>`
         + `<text class="sub" x="${x}" y="${yy + 25}">${esc(mm.word === 'share' ? 'share' : mm.label)}</text>`;
     }
   });

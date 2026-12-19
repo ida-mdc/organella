@@ -5,6 +5,7 @@
 //   &only=<figure>&print=1  one figure alone, at print size, for export
 import { Report } from './kit/data.js';
 import { CSS, palette, pretty } from './kit/style.js';
+import { esc } from './kit/figure.js';
 import { plate } from './figures/plate.js';
 import { measured } from './figures/measured.js';
 import { groupsFigure } from './figures/groups.js';
@@ -47,8 +48,14 @@ async function build() {
   const colours = palette(R.structures.map(s => s.name), R.mask);
   R.colours = colours;
   const only = P.get('only');
-  mast.innerHTML = `<div class="kicker">Atlas of a report</div><h1>${pretty(R.name)}</h1>`
-    + (R.meta.organella_description ? `<p>${R.meta.organella_description}</p>` : '')
+  const known = EXAMPLES.find(e => e[0] === reportParam)?.[1];
+  // What the report holds, in a line: how many objects, in which groups, measured in how many dimensions.
+  const n = R.objects.length, nouns = n === 1 ? R.noun : R.noun + 's';
+  const groups = R.groups.length > 1 ? ` in ${R.groups.length} groups, ${R.groups.map(esc).join(', ')}` : '';
+  const holds = `${n} ${nouns}${groups}, ${R.structures.filter(s => s.name !== R.mask).length} structures, measured in ${R.dims}D.`;
+  mast.innerHTML = `<div class="kicker">Atlas of a report</div><h1>${esc(known || pretty(R.name))}</h1>`
+    + `<p class="holds">${holds}</p>`
+    + (R.meta.organella_description ? `<p>${esc(R.meta.organella_description)}</p>` : '')
     + `<div class="chips">${R.structures.map(s => `<span><i style="background:${colours[s.name]}"></i>${pretty(s.name)}</span>`).join('')}</div>`;
 
   const typical = P.get('object') || R.typical();

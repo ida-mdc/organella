@@ -3,7 +3,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { hist, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes, pointsOf } from '../kit/cell.js';
-import { INSTANCE_METRICS } from '../kit/data.js';
+import { INSTANCE_METRICS, withUnit } from '../kit/data.js';
 import { INK, PAPER, pretty } from '../kit/style.js';
 
 const W = 720, H = 330, LW = 300, LETTERS = 'abcde', Q = [.05, .25, .5, .75, .95];
@@ -30,8 +30,12 @@ export async function structureFigure(host, R, { structure, number, colours, id,
 async function build(host, R, { structure, number, colours, id, mcol }) {
   const word = INSTANCE_METRICS[mcol], fig = new Figure(host, { width: W, height: H, number, title: pretty(structure) });
   const all = (await R.instances(structure, [mcol])).filter(r => Number.isFinite(r[mcol]));
+  // The typical object, unless it has too few of this structure to letter: then the one that has most.
+  const counts = {};
+  for (const r of all) counts[r.object_id] = (counts[r.object_id] || 0) + 1;
+  if ((counts[id] || 0) < 5) id = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] ?? id;
   const mine = all.filter(r => r.object_id === id).sort((a, b) => a[mcol] - b[mcol]);
-  const log = !/tortuosity|aspect|sphericity|circularity|branches/.test(mcol) && Math.min(...all.map(r => r[mcol])) > 0;
+  const log = !/tortuosity|aspect|sphericity|circularity|branches/.test(mcol) && all.every(r => r[mcol] > 0);
   // Five instances of this object at fixed places along its own distribution.
   const picks = Q.map(q => mine[Math.round(q * (mine.length - 1))]).filter((r, i, a) => r && a.indexOf(r) === i);
 
@@ -81,13 +85,12 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="${x0}" y="${gy - 8}">The lettered instances, at one scale</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)}.</b> ${esc(pretty(structure))} in ${esc(id)}, the other structures left out but for one in grey.
+  fig.setCaption(`<b>${esc(number)}.</b> ${esc(pretty(structure))} in ${esc(R.byId[id].name)}, the other structures left out but for one in grey.
     Five of its instances, lettered at fixed places along its own distribution of ${esc(word)}, are marked in the ${esc(R.noun)}, on the distribution of every instance (this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ', each group\'s as a line' : ''}), and drawn on their own below.`);
   return fig;
 }
 
 /** A measurement's name with its unit: cubed for a volume, squared for an area, none for a ratio or a count. */
 export function unitLabel(R, col, word) {
-  const u = /volume/.test(col) ? `${R.unit}³` : /area/.test(col) ? `${R.unit}²` : /length|perimeter|distance|polar_dist/.test(col) ? R.unit : '';
-  return u ? `${word}, ${u}` : word;
+  return withUnit(word, col, R.unit);
 }

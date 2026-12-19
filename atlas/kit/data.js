@@ -1,5 +1,6 @@
 // A report, read with DuckDB in the browser: the file is read by byte range, so only the columns and rows asked for travel.
 import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
+import { pretty, prose } from './style.js';
 
 let dbPromise = null;
 function db() {
@@ -79,6 +80,9 @@ export class Report {
     for (const o of this.objects) {
       o.group = o.imported_path_short != null ? String(o.imported_path_short) : '';
       o.size = o.object_volume ?? o.object_area;
+      // The name drawn: the id without the group it already sits under.
+      const id = String(o.object_id);
+      o.name = o.group && id.startsWith(o.group + '-') ? id.slice(o.group.length + 1) : id;
     }
     this.dims = this.objects[0]?.spatial_dims ?? 3;
     this.sizeWord = this.dims === 2 ? 'area' : 'volume';
@@ -117,7 +121,7 @@ export class Report {
     const add = (key, structure, label, word, rows, field) => {
       const values = {};
       for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
-      if (Object.keys(values).length >= 2) M.push({ key, structure, label, word, values });
+      if (Object.keys(values).length >= 2) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
     for (const s of this.structures) {
@@ -138,10 +142,10 @@ export class Report {
       }
     }
     if (this.targets.length) {
-      const rows = await query(`SELECT object_id, distance_entity AS s, distance_target AS t, median(distance) AS d
+      const rows = await query(`SELECT object_id, distance_entity AS s, distance_target AS t, median(distance) AS distance
         FROM ${this.src} WHERE row_type = 'distance' AND isfinite(distance) GROUP BY 1, 2, 3`);
       for (const { s, t } of this.targets) {
-        add(`dist:${s}:${t}`, s, `median distance to ${t}`, `distance to ${t}`, rows.filter(r => r.s === s && r.t === t), 'd');
+        add(`dist:${s}:${t}`, s, `median distance to ${prose(t)}`, `distance to ${t}`, rows.filter(r => r.s === s && r.t === t), 'distance');
         M.at(-1) && (M.at(-1).target = t);
       }
     }
@@ -159,6 +163,9 @@ export class Report {
 
   /** The object nearest the middle on every measurement at once, among these objects. */
   typical(ids = this.objects.map(o => o.object_id)) {
+    // A piece of an object cut off by the volume's edge is not a fair example: only objects at least half the size of the largest compete.
+    const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
+    if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
     const R = this.ranks();
     let best = null, bestD = Infinity;
     for (const id of ids) {
@@ -243,4 +250,10 @@ export class Report {
     return this._geo[key] = query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, surface_kind AS kind, surface, outline, skeleton
       FROM read_parquet(${q(f)}) WHERE ${where.join(' AND ')}`);
   }
+}
+
+/** A measurement's name with its unit, read from the column it comes from. */
+export function withUnit(label, field, unit) {
+  const u = /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
+  return u ? `${label}, ${u}` : label;
 }

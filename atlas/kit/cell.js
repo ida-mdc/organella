@@ -1,7 +1,7 @@
 // One object drawn into a 3D panel from its geometry file: the object's own outline as a backdrop, every other
 // structure in its hue. Used by every figure, so a cell looks the same wherever it appears.
 import * as THREE from 'three';
-import { decode, ellipsoid, tube, meshGeometry, ellipsoidMesh, segmentTubes, tubeSegments, outlineFill, principal } from './geometry.js';
+import { decode, ellipsoid, tube, meshGeometry, ellipsoidMesh, segmentTubes, tubeSegments, outlineFill, outlineArea, principal } from './geometry.js';
 import { MUTED } from './style.js';
 
 /** Decoded shapes of one object, grouped by structure. Cached on the report. */
@@ -66,21 +66,24 @@ export function viewOf(shapes, mask, aspect = 1, { margin = 1.06, dims = 3 } = {
 export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3 }) {
   const anchors = {};
   const behind = p => panel.inSection(p);
-  for (const s of Object.values(shapes)) {
+  // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
+  const filled = s => (s.outlines || []).reduce((a, o) => a + outlineArea(o.d), 0);
+  const list = dims === 2 ? Object.values(shapes).map(s => [s, filled(s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]) : Object.values(shapes);
+  for (const [layer, s] of list.entries()) {
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
     if (!st.show) continue;
     const isMask = s.name === mask;
     if (dims === 2) {
       for (const o of s.outlines) {
         const { geos, loops } = outlineFill(o.d);
-        const mat = new THREE.MeshBasicMaterial({ color: isMask ? '#e4e1da' : st.colour, transparent: st.opacity < 1, opacity: st.opacity, depthWrite: !isMask, side: THREE.DoubleSide });
-        for (const g of geos) { const m = new THREE.Mesh(g, mat); m.renderOrder = isMask ? -1 : 0; if (isMask) m.position.z -= .01; panel.add(m); }
+        const mat = new THREE.MeshBasicMaterial({ color: isMask ? '#e4e1da' : st.colour, transparent: st.opacity < 1, opacity: st.opacity, depthTest: false, side: THREE.DoubleSide });
+        for (const g of geos) { const m = new THREE.Mesh(g, mat); m.renderOrder = isMask ? -10 : 2 * layer; panel.add(m); }
         // The outline itself, a hair darker, so touching shapes stay apart.
         const seg = [];
         for (const loop of loops) for (let i = 0; i < loop.length; i++) seg.push(...loop[i], ...loop[(i + 1) % loop.length]);
         const w = Math.max(panel.view.span * .004, 1e-4);
-        const line = new THREE.Mesh(segmentTubes(new Float32Array(seg), w), new THREE.MeshBasicMaterial({ color: isMask ? '#8f969e' : new THREE.Color(st.colour).multiplyScalar(.7) }));
-        line.position.z += .01; panel.add(line);
+        const line = new THREE.Mesh(segmentTubes(new Float32Array(seg), w), new THREE.MeshBasicMaterial({ color: isMask ? '#8f969e' : new THREE.Color(st.colour).multiplyScalar(.7), depthTest: false }));
+        line.renderOrder = isMask ? -9 : 2 * layer + 1; panel.add(line);
       }
     } else {
       for (const m of s.meshes) {
