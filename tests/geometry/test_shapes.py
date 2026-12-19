@@ -1,3 +1,4 @@
+import struct
 import dask.array as da
 import numpy as np
 
@@ -53,3 +54,12 @@ def test_a_shape_with_no_voxels_does_not_fit():
     labels = ball((20, 20, 20), (10, 10, 10), 4.0).astype(np.uint16)
     payload = shapes.ellipsoid_of(np.eye(3) * 4, np.array([10.0, 10.0, 10.0]), np.array(SPACING), 100)
     assert shapes.fitting(da.from_array(labels, chunks=10), {2: shapes.Shape("ellipsoid", payload=payload)}, SPACING) == {2: False}
+
+
+def test_an_instance_one_voxel_thick_gets_an_ellipsoid_as_thick_as_a_voxel_and_as_wide_as_itself():
+    labels = np.zeros((5, 12, 12), np.uint16)
+    labels[2, 3:9, 3:9] = 1                                    # a 6 x 6 square, one voxel thick
+    points = np.argwhere(labels)
+    payload = shapes.ellipsoid_of(np.cov(points.T, bias=True), points.mean(axis=0), np.array(SPACING), len(points))
+    diameters = np.sort(2 * np.array(struct.unpack("<15f", payload)[3:6]) / np.array(SPACING).min())  # stored as semi-axes
+    assert 0.8 < diameters[0] < 2.0 and 5.0 < diameters[2] < 9.0, diameters

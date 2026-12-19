@@ -48,10 +48,13 @@ class Shape:
 def ellipsoid_of(covariance_voxels: np.ndarray, centroid_voxels: np.ndarray, voxel_edge: np.ndarray, voxels: int) -> bytes:
     """Ellipsoid payload: centre, diameters, axes (x, y, z; rows, ascending diameter).
 
-    Diameters come from the second moments (variance r²/5 per axis), scaled to the instance's volume."""
+    Diameters come from the second moments (variance r²/5 per axis), scaled to the instance's volume. No axis has less
+    variance than one voxel, a solid cube, has across itself: an instance one voxel thick keeps that thickness instead of
+    fitting a flat disc whose other diameters the volume then stretches."""
     if len(voxel_edge) != 3:
         return b""
     values, vectors = np.linalg.eigh(covariance_voxels * np.outer(voxel_edge, voxel_edge))
+    values = np.maximum(values, float(np.min(voxel_edge)) ** 2 / 12.0)
     diameters = 2.0 * np.sqrt(5.0 * np.maximum(values, 0.0))
     implied = np.pi / 6.0 * np.prod(diameters)
     if implied > 0:
