@@ -1,6 +1,7 @@
 // A report, read with DuckDB in the browser: the file is read by byte range, so only the columns and rows asked for travel.
 import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
 import { pretty, prose } from './style.js';
+import { screen } from './figure.js';
 
 let dbPromise = null;
 function db() {
@@ -64,6 +65,7 @@ export class Report {
     r.name = r.meta.organella_project_name || url.split('/').pop().replace(/\.parquet$/, '');
     r.noun = r.meta.organella_object_noun || 'object';
     r.unit = r.meta.organella_unit === 'um' ? 'µm' : (r.meta.organella_unit || 'µm');
+    screen.unit = r.unit;      // the unit scale bars are read in: one report per page
     r.describe = JSON.parse(r.meta.organella_column_descriptions || '{}');
     r.columns = new Set((await query(`DESCRIBE SELECT * FROM ${r.src}`)).map(x => x.column_name));
     await r.load();

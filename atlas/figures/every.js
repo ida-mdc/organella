@@ -43,15 +43,17 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
       if (s.name === R.mask) continue;
       const e = R.entities.find(e => e.object_id === id && e.entity_name === s.name);
       const share = (e?.[sizeKey] ?? 0) / (o.size || Infinity);
-      if (share > 0) { const w = Math.min(share, 1) * tw; ink += `<rect x="${bx}" y="${yy}" width="${w}" height="5" fill="${colours[s.name]}"/>`; bx += w; }
+      if (share > 0 && bx < x + tw) { const w = Math.min(share, 1, (x + tw - bx) / tw) * tw; ink += `<rect x="${bx}" y="${yy}" width="${w}" height="5" fill="${colours[s.name]}"/>`; bx += w; }
     }
     // The measurement on which this object lies furthest from the middle, said as which end it is at.
     const top = byId[id]?.extremes?.[0];
     if (top) {
       const mm = metricOf[top.k], vals = Object.values(mm.values).sort((a, b) => a - b), mine = mm.values[id];
       const end = mine >= vals[vals.length - 1] ? 'highest' : mine <= vals[0] ? 'lowest' : mine > vals[Math.floor(vals.length / 2)] ? 'high' : 'low';
-      ink += `<text class="sub" x="${x}" y="${yy + 15}">${esc(end)} ${esc(prose(mm.structure))}</text>`
-        + `<text class="sub" x="${x}" y="${yy + 25}">${esc(mm.word === 'share' ? 'share' : mm.label)}</text>`;
+      // Each line cut to the tile's width, so a long name does not run into the next tile.
+      const fit = t => t.length * 4.7 <= tw ? t : t.slice(0, Math.max(4, Math.floor(tw / 4.7) - 1)) + '…';
+      ink += `<text class="sub" x="${x}" y="${yy + 15}">${esc(fit(`${end} ${prose(mm.structure)}`))}</text>`
+        + `<text class="sub" x="${x}" y="${yy + 25}">${esc(fit(mm.word === 'share' ? 'share' : mm.label))}</text>`;
     }
   });
   fig.ink(ink);

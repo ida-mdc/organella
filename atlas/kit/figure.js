@@ -17,6 +17,9 @@ function renderer() {
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export { esc };
 
+// How much larger than print size figures are shown on screen; canvases are drawn this much finer so they stay sharp.
+export const screen = { zoom: 1, figures: [], unit: 'µm' };
+
 export class Figure {
   /** host: element to add to. width/height in page px. */
   constructor(host, { width = 720, height = 400, number = '', title = '', caption = '' } = {}) {
@@ -28,6 +31,7 @@ export class Figure {
       <div class="page" style="width:${width}px;height:${height}px"><svg class="ink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"></svg></div>
       <figcaption></figcaption>`;
     host.appendChild(this.el);
+    screen.figures.push(this);
     this.page = this.el.querySelector('.page');
     this.svg = this.el.querySelector('svg.ink');
     this.controls = this.el.querySelector('.fcontrols');
@@ -118,7 +122,7 @@ export class Panel3D {
     this.dir = dir; this.up = up; this.right = new THREE.Vector3().crossVectors(up, dir).normalize();
     this.centre = new THREE.Vector3(...v.centre);
     const a = this.r.w / this.r.h, s = v.span;
-    this.cam = new THREE.OrthographicCamera(-s * a, s * a, s, -s, -1e4, 1e4);
+    this.cam = new THREE.OrthographicCamera(-s * a, s * a, s, -s, -1e3 * s, 1e3 * s);
     this.cam.position.copy(this.centre).addScaledVector(dir, 100 * s);
     this.cam.up.copy(up); this.cam.lookAt(this.centre); this.cam.updateMatrixWorld();
     this.sun.position.copy(this.cam.position).addScaledVector(up, 60 * s).addScaledVector(this.right, -40 * s);
@@ -152,7 +156,7 @@ export class Panel3D {
   }
 
   /** Render; into the panel's own canvas, or (scale given, copy true) into a new canvas for export. */
-  draw(scale = window.devicePixelRatio || 1, copy = false) {
+  draw(scale = (window.devicePixelRatio || 1) * screen.zoom, copy = false) {
     const R = renderer(), W = Math.round(this.r.w * scale), H = Math.round(this.r.h * scale);
     R.setPixelRatio(1); R.setSize(W, H, false);
     R.clear(); R.render(this.scene, this.cam);
@@ -216,10 +220,10 @@ function place(L, r, [px, py]) {
 }
 
 /** A bar a round length long, bottom left. */
-export function scaleBar(r, pxPerUm, at = null) {
+export function scaleBar(r, pxPerUm, at = null, unit = screen.unit) {
   const want = r.w * .22 / pxPerUm, p = 10 ** Math.floor(Math.log10(want));
   const um = [1, 2, 5].map(k => k * p).filter(v => v <= want).pop() || p;
   const px = um * pxPerUm, [x, y] = at || [r.x + 3, r.y + r.h - 3];
   return `<line x1="${x}" x2="${x + px}" y1="${y}" y2="${y}" stroke="${INK}" stroke-width="1.5"/>`
-    + `<text class="axis halo" x="${x + px + 4}" y="${y + 3}">${length(um)}</text><text class="axis" x="${x + px + 4}" y="${y + 3}">${length(um)}</text>`;
+    + `<text class="axis halo" x="${x + px + 4}" y="${y + 3}">${length(um, unit)}</text><text class="axis" x="${x + px + 4}" y="${y + 3}">${length(um, unit)}</text>`;
 }

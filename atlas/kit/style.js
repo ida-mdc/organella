@@ -67,6 +67,8 @@ export function fmt(v) {
 }
 
 /** A length with the unit that keeps it short. */
-export function length(um) {
-  return um < 1 ? `${Math.round(um * 1000)} nm` : `${+um.toPrecision(2)} µm`;
+export function length(v, unit = 'µm') {
+  const nm = unit === 'nm' ? v : unit === 'µm' ? v * 1000 : null;
+  if (nm == null) return `${+v.toPrecision(2)} ${unit}`;
+  return nm < 1000 ? `${Math.round(nm)} nm` : `${+(nm / 1000).toPrecision(2)} µm`;
 }

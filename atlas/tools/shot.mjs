@@ -31,6 +31,9 @@ try {
     }
     const dbg = await send('Runtime.evaluate', { expression: 'window.__debug', returnByValue: true }, sessionId);
     if (dbg.result?.result?.value) console.log(dbg.result.result.value);
+    // A page may leave a result for the caller in window.__out: it goes to OUT=<file>, one JSON line per page.
+    const out = await send('Runtime.evaluate', { expression: 'window.__out', returnByValue: true }, sessionId);
+    if (out.result?.result?.value && process.env.OUT) (await import('node:fs')).appendFileSync(process.env.OUT, out.result.result.value + '\n');
     // CLIP=<selector>: only that element, at the device scale.
     let clip;
     if (process.env.CLIP) {
