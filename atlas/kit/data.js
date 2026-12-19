@@ -1,0 +1,246 @@
+// A report, read with DuckDB in the browser: the file is read by byte range, so only the columns and rows asked for travel.
+import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
+
+let dbPromise = null;
+function db() {
+  if (!dbPromise) dbPromise = (async () => {
+    const bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
+    // A worker must come from the page's own origin: a blob that imports the CDN script is.
+    const url = URL.createObjectURL(new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }));
+    const d = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(url));
+    await d.instantiate(bundle.mainModule, bundle.pthreadWorker);
+    URL.revokeObjectURL(url);
+    await d.open({ filesystem: { reliableHeadRequests: true, allowFullHTTPReads: true } });
+    return d;
+  })();
+  return dbPromise;
+}
+
+export const q = s => "'" + String(s).replace(/'/g, "''") + "'";
+export const col = s => '"' + String(s).replace(/"/g, '""') + '"';
+
+export async function query(sql) {
+  const conn = await (await db()).connect();
+  try {
+    const res = await conn.query(sql);
+    const names = res.schema.fields.map(f => f.name);
+    return res.toArray().map(row => {
+      const o = {};
+      for (const n of names) { let v = row[n]; if (typeof v === 'bigint') v = Number(v); o[n] = v; }
+      return o;
+    });
+  } finally { await conn.close(); }
+}
+
+let fileCount = 0;
+async function register(url) {
+  const name = `f${fileCount++}.parquet`;
+  const abs = new URL(url, location.href).href;
+  await (await db()).registerFileURL(name, abs, duckdb.DuckDBDataProtocol.HTTP, true);
+  return name;
+}
+
+// Per-instance columns that are a measurement, in 3D and in 2D, and what they are called in prose.
+export const INSTANCE_METRICS = {
+  instance_volume: 'volume', instance_area: 'area',
+  instance_surface_area: 'surface area', instance_perimeter: 'perimeter',
+  instance_sphericity: 'sphericity', instance_circularity: 'circularity',
+  instance_aspect_ratio_major_minor: 'aspect ratio',
+  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_branches: 'branches',
+  instance_distance_to_closest_same_type: 'nearest of the same structure',
+  instance_polar_dist: 'distance from the centre',
+};
+
+export class Report {
+  static async open(url) {
+    const r = new Report();
+    r.url = url;
+    r.file = await register(url);
+    r.src = `read_parquet(${q(r.file)})`;
+    const kv = await query(`SELECT key, value FROM parquet_kv_metadata(${q(r.file)})`);
+    const dec = v => typeof v === 'string' ? v : new TextDecoder().decode(v);
+    r.meta = Object.fromEntries(kv.map(x => [dec(x.key), dec(x.value)]));
+    r.name = r.meta.organella_project_name || url.split('/').pop().replace(/\.parquet$/, '');
+    r.noun = r.meta.organella_object_noun || 'object';
+    r.unit = r.meta.organella_unit === 'um' ? 'µm' : (r.meta.organella_unit || 'µm');
+    r.describe = JSON.parse(r.meta.organella_column_descriptions || '{}');
+    r.columns = new Set((await query(`DESCRIBE SELECT * FROM ${r.src}`)).map(x => x.column_name));
+    await r.load();
+    return r;
+  }
+
+  has(c) { return this.columns.has(c); }
+  pick(cols) { return cols.filter(c => this.has(c)); }
+
+  async load() {
+    const objCols = this.pick(['object_id', 'imported_path_short', 'object_volume', 'object_area', 'spatial_dims', 'mesh_geometry_file',
+      'object_center_x', 'object_center_y', 'object_center_z', 'pixel_size_x', 'pixel_size_y', 'pixel_size_z', 'object_mask_name']);
+    this.objects = await query(`SELECT ${objCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'object' ORDER BY object_id`);
+    for (const o of this.objects) {
+      o.group = o.imported_path_short != null ? String(o.imported_path_short) : '';
+      o.size = o.object_volume ?? o.object_area;
+    }
+    this.dims = this.objects[0]?.spatial_dims ?? 3;
+    this.sizeWord = this.dims === 2 ? 'area' : 'volume';
+    this.groups = [...new Set(this.objects.map(o => o.group))];
+    this.byId = Object.fromEntries(this.objects.map(o => [o.object_id, o]));
+    const entCols = this.pick(['object_id', 'entity_name', 'entity_kind', 'total_volume', 'total_area', 'instance_count', 'volume', 'area',
+      'surface_area', 'perimeter', 'sphericity', 'circularity', 'aspect_ratio_major_minor', 'polar_dist', 'polar_depth']);
+    this.entities = await query(`SELECT ${entCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'entity'`);
+    // The object mask is the structure that is the object; everything else is inside it.
+    this.mask = this.objects[0]?.object_mask_name || null;
+    const names = {};
+    for (const e of this.entities) {
+      const n = names[e.entity_name] ??= { name: e.entity_name, kind: e.entity_kind, total: 0 };
+      n.total += e.total_volume ?? e.total_area ?? e.volume ?? e.area ?? 0;
+    }
+    this.structures = Object.values(names).sort((a, b) => b.total - a.total);
+    this.instMetrics = this.pick(Object.keys(INSTANCE_METRICS));
+    this.instanceStructures = this.has('instance_entity')
+      ? (await query(`SELECT instance_entity AS s, COUNT(*) AS n FROM ${this.src} WHERE row_type = 'instance' GROUP BY 1 ORDER BY 2 DESC`))
+      : [];
+    this.targets = this.has('distance_target')
+      ? await query(`SELECT DISTINCT distance_entity AS s, distance_target AS t FROM ${this.src} WHERE row_type = 'distance'`)
+      : [];
+    await this.objectTable();
+  }
+
+  structure(name) { return this.structures.find(s => s.name === name); }
+
+  /**
+   * One row per object, one column per measurement that says something about the whole object: what each structure
+   * takes up, how many instances it has, their median size and shape, and how far they lie from each other structure.
+   * Typical objects, group differences and outliers are all read from this table.
+   */
+  async objectTable() {
+    const M = this.metrics = [];      // { key, structure, label, kind, values: {object_id: v} }
+    const add = (key, structure, label, word, rows, field) => {
+      const values = {};
+      for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
+      if (Object.keys(values).length >= 2) M.push({ key, structure, label, word, values });
+    };
+    const size = this.dims === 2 ? 'total_area' : 'total_volume';
+    for (const s of this.structures) {
+      if (s.name === this.mask) continue;
+      const rows = this.entities.filter(e => e.entity_name === s.name).map(e => ({ ...e, share: (e[size] ?? 0) / (this.byId[e.object_id]?.size || NaN) }));
+      add(`share:${s.name}`, s.name, `share of the ${this.noun}`, 'share', rows, 'share');
+      if (s.kind === 'label') add(`count:${s.name}`, s.name, 'instances', 'count', rows, 'instance_count');
+      add(`polar:${s.name}`, s.name, 'offset from the centre', 'offset', rows, 'polar_dist');
+    }
+    if (this.instMetrics.length) {
+      const med = this.instMetrics.filter(m => m !== 'instance_polar_dist')
+        .map(m => `median(${col(m)}) FILTER (WHERE isfinite(${col(m)})) AS ${col(m)}`).join(', ');
+      const rows = await query(`SELECT object_id, instance_entity AS s, ${med} FROM ${this.src} WHERE row_type = 'instance' GROUP BY 1, 2`);
+      for (const s of this.instanceStructures) {
+        const mine = rows.filter(r => r.s === s.s);
+        for (const m of this.instMetrics) if (m !== 'instance_polar_dist')
+          add(`inst:${s.s}:${m}`, s.s, `median ${INSTANCE_METRICS[m]}`, INSTANCE_METRICS[m], mine, m);
+      }
+    }
+    if (this.targets.length) {
+      const rows = await query(`SELECT object_id, distance_entity AS s, distance_target AS t, median(distance) AS d
+        FROM ${this.src} WHERE row_type = 'distance' AND isfinite(distance) GROUP BY 1, 2, 3`);
+      for (const { s, t } of this.targets) {
+        add(`dist:${s}:${t}`, s, `median distance to ${t}`, `distance to ${t}`, rows.filter(r => r.s === s && r.t === t), 'd');
+        M.at(-1) && (M.at(-1).target = t);
+      }
+    }
+  }
+
+  /** Every object's place among the others on each measurement, 0 to 1. */
+  ranks() {
+    const out = {};
+    for (const m of this.metrics) {
+      const ids = Object.keys(m.values).sort((a, b) => m.values[a] - m.values[b]);
+      ids.forEach((id, i) => { (out[id] ??= {})[m.key] = ids.length > 1 ? i / (ids.length - 1) : .5; });
+    }
+    return out;
+  }
+
+  /** The object nearest the middle on every measurement at once, among these objects. */
+  typical(ids = this.objects.map(o => o.object_id)) {
+    const R = this.ranks();
+    let best = null, bestD = Infinity;
+    for (const id of ids) {
+      const r = R[id] || {}, ks = Object.keys(r);
+      const d = ks.reduce((s, k) => s + Math.abs(r[k] - .5), 0) / Math.max(1, ks.length);
+      if (d < bestD) { bestD = d; best = id; }
+    }
+    return best;
+  }
+
+  /** How far each object lies from the middle, over every measurement: the highest are the ones that stand out. */
+  unusual() {
+    const R = this.ranks();
+    return this.objects.map(o => {
+      const r = R[o.object_id] || {}, ks = Object.keys(r);
+      const extremes = ks.map(k => ({ k, v: Math.abs(r[k] - .5) })).sort((a, b) => b.v - a.v);
+      return { id: o.object_id, score: ks.reduce((s, k) => s + Math.abs(r[k] - .5), 0) / Math.max(1, ks.length), extremes };
+    }).sort((a, b) => b.score - a.score);
+  }
+
+  /** Cliff's delta between two groups for every measurement, largest first. */
+  differences(gA, gB) {
+    const inG = g => this.objects.filter(o => o.group === g).map(o => o.object_id);
+    const A = inG(gA), B = inG(gB);
+    return this.metrics.map(m => {
+      const a = A.map(id => m.values[id]).filter(v => v != null), b = B.map(id => m.values[id]).filter(v => v != null);
+      if (a.length < 2 || b.length < 2) return null;
+      let gt = 0, lt = 0;
+      for (const x of a) for (const y of b) { if (x > y) gt++; else if (x < y) lt++; }
+      return { m, delta: (gt - lt) / (a.length * b.length), a, b };
+    }).filter(Boolean).sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+  }
+
+  /** One structure's instances: label, object and the asked columns. */
+  async instances(structure, cols) {
+    const c = this.pick(cols);
+    return query(`SELECT object_id, instance_label AS label, ${this.pick(['instance_centroid_x', 'instance_centroid_y', 'instance_centroid_z']).map(col).join(', ')}
+      ${c.length ? ', ' + c.map(col).join(', ') : ''} FROM ${this.src} WHERE row_type = 'instance' AND instance_entity = ${q(structure)}`);
+  }
+
+  async distances(object, structure, target) {
+    return query(`SELECT distance_label AS label, distance, ${this.pick(['distance_end_min', 'distance_end_max']).map(col).join(', ') || 'NULL AS none'}
+      FROM ${this.src} WHERE row_type = 'distance' AND object_id = ${q(object)} AND distance_entity = ${q(structure)} AND distance_target = ${q(target)}`);
+  }
+
+  async contacts(object) {
+    if (!this.has('contact_gap')) return [];
+    return query(`SELECT contact_entity AS pair, contact_label_a AS a, contact_label_b AS b, contact_gap AS gap
+      FROM ${this.src} WHERE row_type = 'contact' AND object_id = ${q(object)}`);
+  }
+
+  async baseline(object) {
+    if (!this.has('baseline_target')) return [];
+    return query(`SELECT baseline_target AS t, baseline_hist_counts AS counts, baseline_hist_min AS lo, baseline_hist_max AS hi
+      FROM ${this.src} WHERE row_type = 'baseline' AND object_id = ${q(object)}`);
+  }
+
+  async histograms(object, structure, target) {
+    if (!this.has('distance_hist_counts')) return [];
+    return query(`SELECT distance_hist_counts AS counts, distance_hist_min AS lo, distance_hist_max AS hi FROM ${this.src}
+      WHERE row_type = 'distance' AND object_id = ${q(object)} AND distance_entity = ${q(structure)} AND distance_target = ${q(target)}
+      AND distance_hist_counts IS NOT NULL`);
+  }
+
+  /** Where an object's geometry is: <report>_meshes/<object>/geometry.parquet unless the report says otherwise. */
+  geometryUrl(id) {
+    const o = this.byId[id], base = this.url.replace(/[^/]*$/, '');
+    if (o?.mesh_geometry_file) return base + o.mesh_geometry_file;
+    return this.url.replace(/\.parquet$/, '') + '_meshes/' + encodeURIComponent(id) + '/geometry.parquet';
+  }
+
+  async geometry(id, { structures = null, rowTypes = ['file', 'instance'], labels = null } = {}) {
+    const key = id + '|' + (structures || []).join(',') + '|' + rowTypes.join(',') + '|' + (labels ? labels.join(',') : '');
+    this._geo ??= {};
+    if (this._geo[key]) return this._geo[key];
+    this._geoFile ??= {};
+    this._geoFile[id] ??= register(this.geometryUrl(id));
+    const f = await this._geoFile[id];
+    const where = [`row_type IN (${rowTypes.map(q).join(', ')})`, `(surface IS NOT NULL OR outline IS NOT NULL)`];
+    if (structures) where.push(`entity_name IN (${structures.map(q).join(', ')})`);
+    if (labels) where.push(`label_id IN (${labels.join(', ')})`);
+    return this._geo[key] = query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, surface_kind AS kind, surface, outline, skeleton
+      FROM read_parquet(${q(f)}) WHERE ${where.join(' AND ')}`);
+  }
+}

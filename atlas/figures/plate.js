@@ -1,0 +1,93 @@
+// The object as an atlas plate: the most typical one cut open, and around it one callout per structure,
+// each a small chart of where this object sits among all of them.
+import { Figure, esc } from '../kit/figure.js';
+import { strip, hist, chip, groupKey } from '../kit/charts.js';
+import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
+import { INK, pretty } from '../kit/style.js';
+
+const W = 720, COL = 168, GAP = 12;
+
+/** What a callout charts for a structure: where the object sits, and how its instances are spread. */
+export function calloutSpec(R, s) {
+  const share = R.metrics.find(m => m.key === `share:${s.name}`), count = R.metrics.find(m => m.key === `count:${s.name}`);
+  const lengthy = R.has('instance_length') && R.metrics.some(m => m.key === `inst:${s.name}:instance_length`);
+  const sizeCol = lengthy ? 'instance_length' : R.dims === 2 ? 'instance_area' : 'instance_volume';
+  const sizeLabel = lengthy ? `length of each, ${R.unit}` : `${R.sizeWord} of each, ${R.unit}${R.dims === 2 ? '²' : '³'}`;
+  const where = s.kind === 'label' ? count : share;
+  const spread = s.kind === 'label' && R.has(sizeCol) && R.metrics.some(m => m.key === `inst:${s.name}:${sizeCol}`);
+  return { where, whereLabel: s.kind === 'label' ? `instances per ${R.noun}` : `share of the ${R.noun}, %`, percent: s.kind !== 'label',
+           sizeCol: spread ? sizeCol : null, sizeLabel };
+}
+
+export async function calloutInk(R, s, spec, { x, y, w, h, id, colour }) {
+  const gi = Object.fromEntries(R.groups.map((g, i) => [g, i]));
+  let ink = chip(x, y + 10, colour, pretty(s.name)), yy = y + 18;
+  if (spec.where) {
+    const k = spec.percent ? 100 : 1;
+    const vals = R.objects.filter(o => spec.where.values[o.object_id] != null)
+      .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id }));
+    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: R.groups.length, label: spec.whereLabel, colour });
+    ink += st.svg; yy += st.height + 4;
+  }
+  if (spec.sizeCol) {
+    const rows = await R.instances(s.name, [spec.sizeCol]);
+    const series = R.groups.map((g, i) => ({ values: rows.filter(r => R.byId[r.object_id]?.group === g).map(r => r[spec.sizeCol]),
+      line: INK, dash: ['', '3 2', '1 2'][i % 3], weight: .9 }));
+    series.unshift({ values: rows.filter(r => r.object_id === id).map(r => r[spec.sizeCol]), fill: colour, opacity: .55 });
+    ink += hist({ x, y: yy, w: w - 4, h: Math.max(40, y + h - yy) }, { series, log: true, label: spec.sizeLabel, bins: 24 }).svg;
+  }
+  return ink;
+}
+
+export async function plate(host, R, { id, number = 'Figure 1', colours, onPick = () => {} } = {}) {
+  const o = R.byId[id];
+  const shown = R.structures.filter(s => s.name !== R.mask).map(s => ({ s, spec: calloutSpec(R, s) }))
+    .filter(c => c.spec.where || c.spec.sizeCol).slice(0, 8);
+  const perSide = Math.ceil(shown.length / 2);
+  const heightOf = c => 30 + (c.spec.where ? 34 : 0) + (c.spec.sizeCol ? 58 : 0);
+  const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
+  const fig = new Figure(host, { width: W, height: H, number, title: `The ${R.noun}` });
+  const shapes = await shapesOf(R, id);
+  const rect = { x: COL + GAP, y: 4, w: W - 2 * (COL + GAP), h: H - 8 };
+  const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
+  const panel = fig.panel3d(rect, { view, cut: R.dims === 3, slab: view.span * .16 });
+  const anchors = drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims });
+
+  // Sides by where each structure is drawn, evened out; top to bottom by the same.
+  const mid = p => { const q = p.map(a => panel.project(a)); return [q.reduce((s, v) => s + v[0], 0) / q.length, q.reduce((s, v) => s + v[1], 0) / q.length]; };
+  const placed = shown.map(c => ({ ...c, m: anchors[c.s.name]?.length ? mid(anchors[c.s.name]) : [W / 2, H / 2] }));
+  placed.sort((a, b) => a.m[0] - b.m[0]);
+  const sides = [['l', placed.slice(0, perSide)], ['r', placed.slice(perSide)]].map(([k, l]) => [k, l.sort((a, b) => a.m[1] - b.m[1])]);
+
+  let ink = '';
+  const leaders = [];
+  for (const [side, list] of sides) {
+    const x0 = side === 'l' ? 0 : W - COL, total = list.reduce((a, c) => a + heightOf(c), 0);
+    let y = Math.max(0, (H - 18 - total) / 2);
+    for (const c of list) {
+      const h = heightOf(c);
+      ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 8, id, colour: colours[c.s.name] });
+      const from = [side === 'l' ? COL + 2 : W - COL - 2, y + 7];
+      const nameEnd = side === 'l' ? x0 + 13 + pretty(c.s.name).length * 5.9 : x0 - 2;
+      // The leader ends on the visible point of the structure nearest the callout.
+      const cand = anchors[c.s.name] || [];
+      const at = cand.length ? cand.reduce((b, p) => { const q = panel.project(p), qb = panel.project(b);
+        return Math.hypot(q[0] - from[0], (q[1] - from[1]) * 1.6) < Math.hypot(qb[0] - from[0], (qb[1] - from[1]) * 1.6) ? p : b; }, cand[0]) : null;
+      if (at) leaders.push({ from, at, nameEnd, side });
+      ink += `<rect class="hit" data-s="${esc(c.s.name)}" x="${x0}" y="${y}" width="${COL}" height="${h - 6}" fill="transparent" style="cursor:pointer"/>`;
+      y += h;
+    }
+  }
+  if (R.groups.length > 1) ink += groupKey(0, H - 2, R.groups);
+  fig.ink(ink);
+  panel.extra = () => leaders.map(L => {
+    const [px, py] = panel.project(L.at);
+    const start = L.side === 'l' ? `M${L.nameEnd},${L.from[1]} L${L.from[0]},${L.from[1]}` : `M${L.from[0] + 4},${L.from[1]} L${L.from[0]},${L.from[1]}`;
+    return `<path d="${start} L${px},${py}" fill="none" stroke="${INK}" stroke-width=".6"/><circle cx="${px}" cy="${py}" r="1.6" fill="${INK}"/>`;
+  }).join('');
+  fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
+  panel.draw(); fig.paint();
+  fig.setCaption(`<b>${esc(number)}.</b> One ${esc(R.noun)}, ${esc(id)}${o.group ? ` (${esc(o.group)})` : ''}, the one nearest the middle of them all on every measurement${R.dims === 3 ? ', cut open through its centre; instances are drawn in a slab behind the cut' : ''}.
+    Each callout places it among the others: a dot per ${esc(R.noun)}${R.groups.length > 1 ? ', a row per group' : ''}, this one ringed; below, single instances, this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ' and each group\'s as a line' : ' and all of them as a line'}.`);
+  return fig;
+}

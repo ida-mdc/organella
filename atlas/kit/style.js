@@ -1,0 +1,59 @@
+// One look for every figure: warm paper, dark ink, one hue per structure and nothing else in colour.
+export const INK = '#1d232b', MUTED = '#6b7380', PAPER = '#fbfaf7', RULE = '#d9d6cf', FAINT = '#e9e6df';
+export const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+
+// Hues for structures by what they usually are, so the same organelle reads the same in every report.
+const KNOWN = [
+  [/^(pm|membrane|cell|plasma|object|platelet)/i, '#9aa3ad'],
+  [/nucle(us|i)$|^nuc/i, '#8e7cc3'],
+  [/mito/i, '#2ca25f'],
+  [/golgi/i, '#d6559a'],
+  [/granule|insulin|vesicle|^ves/i, '#b5a33a'],
+  [/microtub|^mt$|tubul/i, '#c0392b'],
+  [/^er$|reticulum/i, '#e08a2e'],
+  [/centriol|mtoc|cilium/i, '#6d4c41'],
+  [/endo|lyso/i, '#3f88c5'],
+  [/lipid|ld$/i, '#e6b422'],
+];
+const SPARE = ['#3f88c5', '#e08a2e', '#7a9e3a', '#a05195', '#2a9d8f', '#e76f51', '#6d597a', '#b56576', '#355070', '#8d99ae'];
+
+export function palette(names, mask) {
+  const out = {}, used = new Set();
+  for (const n of names) {
+    if (n === mask) { out[n] = '#9aa3ad'; continue; }
+    const hit = KNOWN.find(([re, c]) => re.test(n) && !used.has(c));
+    if (hit) { out[n] = hit[1]; used.add(hit[1]); }
+  }
+  let i = 0;
+  for (const n of names) if (!out[n]) { while (used.has(SPARE[i % SPARE.length]) && i < 40) i++; out[n] = SPARE[i++ % SPARE.length]; }
+  return out;
+}
+
+/** A structure's name as prose: underscores to spaces, first letter up. */
+export const pretty = n => { const s = String(n).replace(/[_-]+/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+export const CSS = `
+:root { --ink: ${INK}; --muted: ${MUTED}; --paper: ${PAPER}; --rule: ${RULE}; }
+svg text { font-family: ${FONT}; }
+svg .lab { font-size: 10px; font-weight: 600; fill: ${INK}; }
+svg .sub { font-size: 9px; fill: ${MUTED}; }
+svg .tick { font-size: 8px; fill: ${MUTED}; }
+svg .axis { font-size: 8.5px; fill: ${MUTED}; }
+svg .name { font-size: 10px; font-weight: 600; }
+svg .halo { stroke: ${PAPER}; stroke-width: 3px; stroke-linejoin: round; }
+svg .ptitle { font-size: 11px; font-weight: 600; fill: ${INK}; }
+svg .pletter { font-size: 12px; font-weight: 700; fill: ${INK}; }
+`;
+
+/** A tidy number for a tick: few digits, no trailing zeros. */
+export function fmt(v) {
+  if (v === 0) return '0';
+  const a = Math.abs(v);
+  if (a >= 1e4 || a < 1e-3) return v.toExponential(0).replace('e+', 'e');
+  return String(+v.toPrecision(a >= 100 ? 3 : 2));
+}
+
+/** A length with the unit that keeps it short. */
+export function length(um) {
+  return um < 1 ? `${Math.round(um * 1000)} nm` : `${+um.toPrecision(2)} µm`;
+}

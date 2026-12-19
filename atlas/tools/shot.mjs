@@ -1,0 +1,43 @@
+// Screenshot pages with headless Chrome over CDP: node shot.mjs out.png url [out2.png url2 ...]
+import { spawn, execSync } from 'node:child_process';
+const args = process.argv.slice(2);
+// Page size and pixel density: SHOT=WxH@S, default 1800x1060@1.
+const [, SW, SH, SS] = /(\d+)x(\d+)@([\d.]+)/.exec(process.env.SHOT || '1800x1060@1').map(Number);
+const profile = execSync('mktemp -d /tmp/cdpXXXXXX').toString().trim();
+const chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+  '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--window-size=' + SW + ',' + SH,
+  '--hide-scrollbars', 'about:blank']);
+const ws = await new Promise(res => chrome.stderr.on('data', d => { const m = /ws:\/\/\S+/.exec(d.toString()); if (m) res(m[0]); }));
+const sock = new WebSocket(ws); await new Promise(r => sock.onopen = r);
+let id = 0; const pending = {};
+sock.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending[m.id]) { pending[m.id](m); delete pending[m.id]; } };
+const send = (method, params = {}, sessionId) => new Promise(r => { const i = ++id; pending[i] = r; sock.send(JSON.stringify({ id: i, method, params, sessionId })); });
+try {
+  for (let a = 0; a < args.length; a += 2) {
+    const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
+    const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
+    await send('Emulation.setDeviceMetricsOverride', { width: SW, height: SH, deviceScaleFactor: SS, mobile: false }, sessionId);
+    await send('Runtime.enable', {}, sessionId);
+    await send('Page.navigate', { url: args[a + 1] }, sessionId);
+    const t0 = Date.now();
+    for (;;) {
+      const r = await send('Runtime.evaluate', { expression: 'window.__ready === true', returnByValue: true }, sessionId);
+      if (r.result?.result?.value) break;
+      if (Date.now() - t0 > 240000) { console.error('timeout', args[a + 1]); break; }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    const dbg = await send('Runtime.evaluate', { expression: 'window.__debug', returnByValue: true }, sessionId);
+    if (dbg.result?.result?.value) console.log(dbg.result.result.value);
+    const shot = await send('Page.captureScreenshot', { format: 'png' }, sessionId);
+    (await import('node:fs')).writeFileSync(args[a], Buffer.from(shot.result.data, 'base64'));
+    console.log('wrote', args[a], ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+    await send('Target.closeTarget', { targetId });
+  }
+} finally {
+  const gone = new Promise(r => chrome.on('exit', r));
+  chrome.kill();
+  await gone;
+  await new Promise(r => setTimeout(r, 500));
+  execSync('rm -rf ' + profile);
+}
+process.exit(0);

@@ -1,0 +1,225 @@
+// A figure is a page at print size (720 px = 180 mm) made of panels: 3D drawings, charts, and the words on them.
+// Every 3D panel is drawn by one shared WebGL renderer and copied into a canvas of its own, so a page may hold
+// any number of them, each can be turned on its own, and exporting is copying canvases at a higher scale.
+import * as THREE from 'three';
+import { INK, MUTED, PAPER, FONT, CSS, length } from './style.js';
+
+let shared = null;
+function renderer() {
+  if (!shared) {
+    shared = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    shared.localClippingEnabled = true;
+    shared.setClearColor(0x000000, 0);
+  }
+  return shared;
+}
+
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export { esc };
+
+export class Figure {
+  /** host: element to add to. width/height in page px. */
+  constructor(host, { width = 720, height = 400, number = '', title = '', caption = '' } = {}) {
+    this.w = width; this.h = height; this.panels = []; this.layers = { static: '' };
+    this.el = document.createElement('figure');
+    this.el.className = 'fig';
+    this.el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">${esc(title)}</span>
+      <span class="fcontrols"></span><span class="fexport"><button data-x="png">PNG</button><button data-x="svg">SVG</button></span></header>
+      <div class="page" style="width:${width}px;height:${height}px"><svg class="ink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"></svg></div>
+      <figcaption></figcaption>`;
+    host.appendChild(this.el);
+    this.page = this.el.querySelector('.page');
+    this.svg = this.el.querySelector('svg.ink');
+    this.controls = this.el.querySelector('.fcontrols');
+    this.setCaption(caption);
+    this.el.querySelector('.fexport').addEventListener('click', e => {
+      const x = e.target.dataset.x; if (!x) return;
+      (x === 'png' ? this.downloadPNG() : this.downloadSVG());
+    });
+  }
+
+  setCaption(html) { this.el.querySelector('figcaption').innerHTML = html; }
+  setHeight(h) { this.h = h; this.page.style.height = h + 'px'; this.svg.setAttribute('height', h); this.svg.setAttribute('viewBox', `0 0 ${this.w} ${h}`); }
+
+  /** Anything drawn in ink that does not move: charts, titles, rules. */
+  ink(s) { this.layers.static += s; this.paint(); }
+  paint() {
+    this.svg.innerHTML = this.layers.static + this.panels.map(p => p.overlay || '').join('');
+  }
+
+  heading(x, y, letter, title) {
+    this.ink((letter ? `<text class="pletter" x="${x}" y="${y + 11}">${esc(letter)}</text>` : '')
+      + (title ? `<text class="ptitle" x="${x + (letter ? 12 : 0)}" y="${y + 11}">${esc(title)}</text>` : ''));
+  }
+
+  panel3d(rect, opts = {}) { const p = new Panel3D(this, rect, opts); this.panels.push(p); return p; }
+
+  async drawAll() { for (const p of this.panels) p.draw(); this.paint(); }
+
+  /** The figure as one canvas at this many pixels per page pixel. */
+  async canvas(scale = 4) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(this.w * scale); c.height = Math.round(this.h * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, c.width, c.height);
+    for (const p of this.panels) ctx.drawImage(p.draw(scale, true), p.r.x * scale, p.r.y * scale, p.r.w * scale, p.r.h * scale);
+    for (const p of this.panels) p.draw();
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(this.svgText(false));
+    await img.decode();
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  /** The ink as a standalone SVG; with pictures, each 3D panel goes in as a PNG at 4x. */
+  svgText(withPictures = true) {
+    const pics = withPictures ? this.panels.map(p => `<image x="${p.r.x}" y="${p.r.y}" width="${p.r.w}" height="${p.r.h}" href="${p.draw(4, true).toDataURL('image/png')}"/>`).join('') : '';
+    if (withPictures) this.panels.forEach(p => p.draw());
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.w}" height="${this.h}" viewBox="0 0 ${this.w} ${this.h}">`
+      + `<style>${CSS}</style>${withPictures ? `<rect width="100%" height="100%" fill="${PAPER}"/>` : ''}${pics}${this.svg.innerHTML}</svg>`;
+  }
+
+  name() { return (this.el.querySelector('.ftitle').textContent || 'figure').toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+  async downloadPNG() { const c = await this.canvas(6); c.toBlob(b => save(b, this.name() + '.png')); }
+  downloadSVG() { save(new Blob([this.svgText(true)], { type: 'image/svg+xml' }), this.name() + '.svg'); }
+}
+
+function save(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/**
+ * A 3D drawing in a rectangle of the page, seen straight on with no perspective so lengths read alike everywhere.
+ * view: { centre: [x,y,z], dir: towards the viewer, up, span: half the drawn height in µm }.
+ * cut: drop everything on the viewer's side of the plane through the centre; a mesh marked backdrop shows its inside.
+ */
+export class Panel3D {
+  constructor(fig, rect, { view, cut = false, slab = 0, bar = true, turn = true } = {}) {
+    this.fig = fig; this.r = rect; this.scene = new THREE.Scene(); this.labels = []; this.overlay = '';
+    // slab: how deep the section behind the cut is, in µm; 0 keeps everything behind it.
+    this.cut = cut; this.slab = slab; this.bar = bar;
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'p3d';
+    Object.assign(this.canvas.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
+    fig.page.insertBefore(this.canvas, fig.svg);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a6, 1.6));
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.6); this.scene.add(this.sun);
+    this.clip = new THREE.Plane(); this.back = new THREE.Plane();
+    this.setView(view || { centre: [0, 0, 0], dir: [0, 0, 1], up: [0, 1, 0], span: 1 });
+    this.home = JSON.parse(JSON.stringify(this.view));
+    if (turn) this.listen();
+  }
+
+  setView(v) {
+    this.view = v;
+    const dir = new THREE.Vector3(...v.dir).normalize(), up = new THREE.Vector3(...v.up);
+    up.sub(dir.clone().multiplyScalar(up.dot(dir))).normalize();
+    this.dir = dir; this.up = up; this.right = new THREE.Vector3().crossVectors(up, dir).normalize();
+    this.centre = new THREE.Vector3(...v.centre);
+    const a = this.r.w / this.r.h, s = v.span;
+    this.cam = new THREE.OrthographicCamera(-s * a, s * a, s, -s, -1e4, 1e4);
+    this.cam.position.copy(this.centre).addScaledVector(dir, 100 * s);
+    this.cam.up.copy(up); this.cam.lookAt(this.centre); this.cam.updateMatrixWorld();
+    this.sun.position.copy(this.cam.position).addScaledVector(up, 60 * s).addScaledVector(this.right, -40 * s);
+    // The cut plane faces away from the viewer: what is kept lies behind the centre.
+    this.clip.setFromNormalAndCoplanarPoint(dir.clone().negate(), this.centre.clone().addScaledVector(dir, v.cutAt || 0));
+    this.back.setFromNormalAndCoplanarPoint(dir.clone(), this.centre.clone().addScaledVector(dir, (v.cutAt || 0) - (this.slab || 1e6)));
+    this.pxPerUm = this.r.h / (2 * s);
+  }
+
+  /** A material in a structure's colour; cut panels clip it unless told not to. */
+  material(colour, { opacity = 1, clip = this.cut, slab = true, flat = false, side = THREE.FrontSide } = {}) {
+    const m = new (flat ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ color: colour, roughness: .75, metalness: 0, side,
+      clippingPlanes: clip ? (slab && this.slab ? [this.clip, this.back] : [this.clip]) : [] });
+    if (opacity < 1) Object.assign(m, { transparent: true, opacity, depthWrite: false });
+    return m;
+  }
+
+  add(o) { this.scene.add(o); return o; }
+
+  /** How far a point lies behind the cut, in µm: 0 on it, positive behind. */
+  depth(p) { return -new THREE.Vector3(...p).sub(this.centre).dot(this.dir) + (this.view.cutAt || 0); }
+  /** Whether a point is in what the panel shows: behind the cut, and within the slab if there is one. */
+  inSection(p, pad = 0) { if (!this.cut) return true; const d = this.depth(p); return d >= -pad && (!this.slab || d <= this.slab + pad); }
+
+  /** A label by the panel's edge, joined to a point of the drawing by a leader. pos: l r t b tl tr bl br. */
+  label(t, at, pos, sub = '') { this.labels.push({ t, at, pos, sub }); }
+
+  project(v) {
+    const p = new THREE.Vector3(...v).project(this.cam);
+    return [this.r.x + (p.x + 1) / 2 * this.r.w, this.r.y + (1 - p.y) / 2 * this.r.h];
+  }
+
+  /** Render; into the panel's own canvas, or (scale given, copy true) into a new canvas for export. */
+  draw(scale = window.devicePixelRatio || 1, copy = false) {
+    const R = renderer(), W = Math.round(this.r.w * scale), H = Math.round(this.r.h * scale);
+    R.setPixelRatio(1); R.setSize(W, H, false);
+    R.clear(); R.render(this.scene, this.cam);
+    const out = copy ? document.createElement('canvas') : this.canvas;
+    out.width = W; out.height = H;
+    out.getContext('2d').drawImage(R.domElement, 0, 0);
+    if (!copy) { this.overlay = this.inkOverlay(); }
+    return out;
+  }
+
+  inkOverlay() {
+    let s = '';
+    if (this.bar) s += scaleBar(this.r, this.pxPerUm);
+    const leaders = [], texts = [];
+    for (const L of this.labels) {
+      const at = typeof L.at === 'function' ? L.at() : L.at;
+      if (!at) continue;
+      const [lx, ly, x, y, anchor] = place(L, this.r, this.project(at));
+      if (lx != null) leaders.push(`<line x1="${lx}" y1="${ly}" x2="${this.project(at)[0]}" y2="${this.project(at)[1]}" stroke="${INK}" stroke-width=".7"/>`
+        + `<circle cx="${this.project(at)[0]}" cy="${this.project(at)[1]}" r="1.4" fill="${INK}"/>`);
+      for (const cls of ['halo', '']) {
+        texts.push(`<text class="lab ${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${esc(L.t)}</text>`);
+        if (L.sub) texts.push(`<text class="sub ${cls}" x="${x}" y="${y + 10}" text-anchor="${anchor}">${esc(L.sub)}</text>`);
+      }
+    }
+    return s + (this.extra ? this.extra() : '') + leaders.join('') + texts.join('');
+  }
+
+  listen() {
+    let drag = null;
+    this.canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: JSON.parse(JSON.stringify(this.view)) }; this.canvas.setPointerCapture(e.pointerId); });
+    this.canvas.addEventListener('pointerup', () => drag = null);
+    this.canvas.addEventListener('dblclick', () => { this.setView(JSON.parse(JSON.stringify(this.home))); this.draw(); this.fig.paint(); });
+    this.canvas.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = (e.clientX - drag.x) / 120, dy = (e.clientY - drag.y) / 120;
+      const d = new THREE.Vector3(...drag.v.dir), u = new THREE.Vector3(...drag.v.up);
+      const right = new THREE.Vector3().crossVectors(u, d).normalize();
+      const q = new THREE.Quaternion().setFromAxisAngle(u, -dx).multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy));
+      d.applyQuaternion(q); u.applyQuaternion(q);
+      this.setView({ ...drag.v, dir: d.toArray(), up: u.toArray() });
+      this.draw(); this.fig.paint();
+    });
+  }
+}
+
+/** Where a label goes and where its leader starts. */
+function place(L, r, [px, py]) {
+  const pad = 4, pos = L.pos;
+  let x = px, y = py, anchor = 'middle';
+  if (pos.includes('l')) { x = r.x + pad; anchor = 'start'; }
+  if (pos.includes('r')) { x = r.x + r.w - pad; anchor = 'end'; }
+  if (pos.startsWith('t')) y = r.y + 12;
+  if (pos.startsWith('b')) y = r.y + r.h - (L.sub ? 24 : 14);
+  if (pos === 'l' || pos === 'r') y = Math.max(r.y + 12, Math.min(r.y + r.h - 26, py - 10));
+  if (pos === 't' || pos === 'b') x = Math.max(r.x + 40, Math.min(r.x + r.w - 40, px));
+  const w = Math.max(L.t.length * 5.6, (L.sub || '').length * 4.6);
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+  const lx = Math.max(left, Math.min(left + w, px)), ly = py < y - 8 ? y - 9 : y + (L.sub ? 13 : 3);
+  return Math.hypot(px - lx, py - ly) > 8 ? [lx, ly, x, y, anchor] : [null, null, x, y, anchor];
+}
+
+/** A bar a round length long, bottom left. */
+export function scaleBar(r, pxPerUm, at = null) {
+  const want = r.w * .22 / pxPerUm, p = 10 ** Math.floor(Math.log10(want));
+  const um = [1, 2, 5].map(k => k * p).filter(v => v <= want).pop() || p;
+  const px = um * pxPerUm, [x, y] = at || [r.x + 3, r.y + r.h - 3];
+  return `<line x1="${x}" x2="${x + px}" y1="${y}" y2="${y}" stroke="${INK}" stroke-width="1.5"/>`
+    + `<text class="axis halo" x="${x + px + 4}" y="${y + 3}">${length(um)}</text><text class="axis" x="${x + px + 4}" y="${y + 3}">${length(um)}</text>`;
+}

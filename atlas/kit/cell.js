@@ -1,0 +1,126 @@
+// One object drawn into a 3D panel from its geometry file: the object's own outline as a backdrop, every other
+// structure in its hue. Used by every figure, so a cell looks the same wherever it appears.
+import * as THREE from 'three';
+import { decode, ellipsoid, tube, meshGeometry, ellipsoidMesh, segmentTubes, tubeSegments, outlineFill, principal } from './geometry.js';
+import { MUTED } from './style.js';
+
+/** Decoded shapes of one object, grouped by structure. Cached on the report. */
+export async function shapesOf(report, id, opts = {}) {
+  report._shapes ??= {};
+  const key = id + JSON.stringify(opts);
+  if (report._shapes[key]) return report._shapes[key];
+  const rows = await report.geometry(id, opts);
+  const by = {};
+  for (const r of rows) {
+    const s = by[r.s] ??= { name: r.s, meshes: [], ellipsoids: [], tubes: [], outlines: [], labels: [] };
+    if (r.outline) { const d = decode(r.outline, 2); if (d) s.outlines.push({ label: r.label, d, rt: r.rt }); continue; }
+    if (r.kind === 'ellipsoid') { const e = ellipsoid(r.surface); if (e) s.ellipsoids.push({ ...e, label: r.label }); }
+    else if (r.kind === 'tube') { const t = tube(r.surface); if (t) s.tubes.push({ ...t, label: r.label }); }
+    else { const d = decode(r.surface, 3); if (d) s.meshes.push({ ...d, label: r.label, rt: r.rt }); }
+  }
+  return report._shapes[key] = by;
+}
+
+/** Every point of a structure that stands for where it is: mesh vertices, ellipsoid centres, tube vertices. */
+export function pointsOf(s, every = 1) {
+  const out = [];
+  for (const m of s.meshes) for (let i = 0; i < m.pos.length; i += 3 * every) out.push([m.pos[i], m.pos[i + 1], m.pos[i + 2]]);
+  // An ellipsoid by its centre and the ends of its axes, so a view framed on the points holds all of it.
+  for (const e of s.ellipsoids) { out.push(e.c); for (let k = 0; k < 3; k++) for (const sg of [1, -1]) out.push(e.c.map((v, j) => v + sg * e.r[k] * e.axes[k][j])); }
+  for (const t of s.tubes) for (let i = 0; i < t.pos.length; i += 3 * every) out.push([t.pos[i], t.pos[i + 1], t.pos[i + 2]]);
+  for (const o of s.outlines) for (let i = 0; i < o.d.pos.length; i += 3 * every) out.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]);
+  return out;
+}
+
+/**
+ * A view that shows the object at its widest: looking along its thinnest axis, its longest across the page.
+ * aspect is the panel's width over height. 2D objects are seen from above.
+ */
+export function viewOf(shapes, mask, aspect = 1, { margin = 1.06, dims = 3 } = {}) {
+  const s = shapes[mask] || Object.values(shapes).sort((a, b) => pointsOf(b, 50).length - pointsOf(a, 50).length)[0];
+  const pts = pointsOf(s, 7);
+  const flat = new Float32Array(pts.flat());
+  const pc = principal(flat);
+  let dir = dims === 2 ? [0, 0, 1] : pc.axes[2], up = dims === 2 ? [0, 1, 0] : pc.axes[1];
+  if (dims === 2) {
+    // A plane drawn as it lies, y downwards as in the image.
+    up = [0, -1, 0];
+  }
+  const D = new THREE.Vector3(...dir), U = new THREE.Vector3(...up).normalize(), Rt = new THREE.Vector3().crossVectors(U, D);
+  let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  for (const p of pts) {
+    const v = new THREE.Vector3(p[0] - pc.centre[0], p[1] - pc.centre[1], p[2] - pc.centre[2]);
+    const a = v.dot(Rt), b = v.dot(U);
+    lo = [Math.min(lo[0], a), Math.min(lo[1], b)]; hi = [Math.max(hi[0], a), Math.max(hi[1], b)];
+  }
+  const c = new THREE.Vector3(...pc.centre).addScaledVector(Rt, (lo[0] + hi[0]) / 2).addScaledVector(U, (lo[1] + hi[1]) / 2);
+  const span = Math.max((hi[1] - lo[1]) / 2, (hi[0] - lo[0]) / 2 / aspect) * margin;
+  return { centre: c.toArray(), dir: D.toArray(), up: U.toArray(), span, extent: [(hi[0] - lo[0]), (hi[1] - lo[1])] };
+}
+
+/**
+ * Put an object's structures into a panel.
+ * style(name) -> { colour, opacity, show } decides how each structure is drawn; the mask is a backdrop when the panel cuts.
+ * Returns where each structure can be pointed at.
+ */
+export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3 }) {
+  const anchors = {};
+  const behind = p => panel.inSection(p);
+  for (const s of Object.values(shapes)) {
+    const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
+    if (!st.show) continue;
+    const isMask = s.name === mask;
+    if (dims === 2) {
+      for (const o of s.outlines) {
+        const { geos, loops } = outlineFill(o.d);
+        const mat = new THREE.MeshBasicMaterial({ color: isMask ? '#e4e1da' : st.colour, transparent: st.opacity < 1, opacity: st.opacity, depthWrite: !isMask, side: THREE.DoubleSide });
+        for (const g of geos) { const m = new THREE.Mesh(g, mat); m.renderOrder = isMask ? -1 : 0; if (isMask) m.position.z -= .01; panel.add(m); }
+        // The outline itself, a hair darker, so touching shapes stay apart.
+        const seg = [];
+        for (const loop of loops) for (let i = 0; i < loop.length; i++) seg.push(...loop[i], ...loop[(i + 1) % loop.length]);
+        const w = Math.max(panel.view.span * .004, 1e-4);
+        const line = new THREE.Mesh(segmentTubes(new Float32Array(seg), w), new THREE.MeshBasicMaterial({ color: isMask ? '#8f969e' : new THREE.Color(st.colour).multiplyScalar(.7) }));
+        line.position.z += .01; panel.add(line);
+      }
+    } else {
+      for (const m of s.meshes) {
+        // A single instance is kept whole or left out, by where its middle is; a whole structure is cut with the section.
+        if (m.rt === 'instance' && !panel.inSection(centreOf(m.pos))) continue;
+        const g = meshGeometry(m);
+        if (isMask) {
+          const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
+          const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
+        } else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: m.rt === 'instance', side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
+      }
+      // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
+      const ells = s.ellipsoids.filter(e => panel.inSection(e.c));
+      if (ells.length) panel.add(ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
+      if (s.tubes.length) {
+        const seg = [], rad = [];
+        for (const t of s.tubes) {
+          const ts = tubeSegments(t);
+          const r = tubeRadius ?? t.radii.reduce((a, b) => a + b, 0) / Math.max(1, t.radii.length);
+          for (let i = 0; i < ts.length; i += 6) {
+            if (!panel.inSection(ts.subarray(i, i + 3))) continue;
+            seg.push(...ts.subarray(i, i + 6)); rad.push(Math.max(r, panel.view.span * .0035));
+          }
+        }
+        if (seg.length) panel.add(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
+      }
+    }
+    // Points a label for this structure may lead to: what is visible of it, thinned to a few hundred.
+    const pts = pointsOf(s, 3).filter(p => behind(p));
+    if (pts.length) anchors[s.name] = pts.filter((_, i) => i % Math.ceil(pts.length / 400) === 0);
+  }
+  return anchors;
+}
+
+function centreOf(pos) {
+  const c = [0, 0, 0], n = pos.length / 3;
+  for (let i = 0; i < pos.length; i += 3) { c[0] += pos[i] / n; c[1] += pos[i + 1] / n; c[2] += pos[i + 2] / n; }
+  return c;
+}
+export { centreOf };
+
+const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+export { dist2 };
