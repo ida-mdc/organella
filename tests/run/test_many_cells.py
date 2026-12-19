@@ -1,4 +1,6 @@
 """A file whose object mask is a label map: one object per label, each measured as if it had been cut out alone."""
+import struct
+
 import dask.array as da
 import numpy as np
 import polars as pl
@@ -84,13 +86,42 @@ def test_each_object_of_a_label_map_gets_its_own_geometry(tmp_path):
         assert set(geometry.filter(pl.col("entity_name") == "mito")["label_id"]) == mito
 
 
-def test_one_object_of_a_label_map_is_every_structure_zeroed_outside_it_and_read_only_in_its_box():
+def test_one_object_of_a_label_map_is_its_box_with_every_structure_zeroed_outside_it():
     arrays = _three_cells()
     sample = prepared(_sample(arrays), SETTINGS)
     assert sample.objects.boxes[1] == (slice(0, 24), slice(0, 40), slice(0, 32))
     for cell in sample.objects.ids:
         alone = sample.only(cell)
+        box = sample.objects.boxes[cell]
+        assert alone.first_voxel == tuple(b.start for b in box)
         for name, structure in alone.structures.items():
-            assert structure.data.chunks == sample.structures[name].data.chunks
-            expected = np.where(arrays["cells"] == cell, np.asarray(sample.structures[name].data), 0)
+            expected = np.where(arrays["cells"] == cell, np.asarray(sample.structures[name].data), 0)[box]
             np.testing.assert_array_equal(np.asarray(structure.data), expected)
+
+
+def _drawn_where(path) -> dict[tuple[str, int | None], np.ndarray]:
+    """Where each drawn surface of a geometry file lies: the centre of its box, µm (x, y, z)."""
+    from organella.geometry.payloads import decode_quantised
+    out = {}
+    for row in pl.read_parquet(path).filter(pl.col("surface").bin.size() > 0).iter_rows(named=True):
+        if row["surface_kind"] == "ellipsoid":
+            out[row["entity_name"], row["label_id"]] = np.array(struct.unpack("<15f", row["surface"])[:3])
+        elif row["surface_kind"] == "mesh":
+            xyz = decode_quantised(row["surface"])[0]
+            out[row["entity_name"], row["label_id"]] = (xyz.min(axis=0) + xyz.max(axis=0)) / 2
+    return out
+
+
+def test_an_object_cut_to_its_box_is_drawn_where_it_lies_in_the_volume(tmp_path):
+    from organella.geometry.writer import GeometryWriter
+    settings = Settings(reach=0.6, chunk_edge=32, contact_max=0.5)
+    arrays = _three_cells()
+    measure(prepared(_sample(arrays), settings), metrics(), settings, GeometryWriter(tmp_path / "together"))
+    for cell in (1, 2, 3):
+        inside = arrays["cells"] == cell
+        alone = _sample({n: np.where(inside, a, 0).astype(a.dtype) for n, a in arrays.items()})
+        measure(prepared(alone, settings), metrics(), settings, GeometryWriter(tmp_path / f"alone_{cell}"))
+        cut, whole = _drawn_where(tmp_path / "together" / f"s_{cell}" / "geometry.parquet"), _drawn_where(tmp_path / f"alone_{cell}" / "s" / "geometry.parquet")
+        assert cut.keys() == whole.keys() and cut
+        for key in cut:
+            np.testing.assert_allclose(cut[key], whole[key], atol=max(VOXEL), err_msg=str(key))

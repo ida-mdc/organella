@@ -4,7 +4,7 @@
     merge(reports) -> report                  reports of the same kind into one; applied in a tree, a few at a time
     finish(report, *fixed) -> result          the merged report as what the metric returns
 
-``read`` says where the chunk is (``Read``). A metric never builds a graph or pads by itself: ``aggregate`` does, and each
+``read`` says where the chunk is (``Read``), in the frame of the volume the array was cut from when ``offset`` says where its first voxel is there. A metric never builds a graph or pads by itself: ``aggregate`` does, and each
 chunk's task reads its own window, the chunk with ``halo`` voxels of the neighbours (zeros past the volume's edge), and ``partials`` and ``whole`` give the
 reports of the chunks and of the volume as one chunk, which is what the tests and the example plots compare.
 
@@ -69,14 +69,15 @@ class Aggregation:
 class _Run:
     """One chunk's task: its windows (one per array), and with a map of objects one report per object."""
 
-    def __init__(self, chunk: Callable, starts: list[np.ndarray], halo: tuple[int, ...], shape: tuple[int, ...], count: int, keyed: bool) -> None:
-        self.chunk, self.starts, self.halo, self.shape, self.count, self.keyed = chunk, starts, halo, shape, count, keyed
+    def __init__(self, chunk: Callable, starts: list[np.ndarray], halo: tuple[int, ...], shape: tuple[int, ...], count: int, keyed: bool,
+                 offset: np.ndarray) -> None:
+        self.chunk, self.starts, self.halo, self.shape, self.count, self.keyed, self.offset = chunk, starts, halo, shape, count, keyed, offset
 
     def __call__(self, origin: np.ndarray, *rest):
         windows, fixed = rest[:self.count], rest[self.count + self.keyed:]
         size = np.array(windows[0].shape) - 2 * np.array(self.halo)
         index = tuple(int(np.searchsorted(s, o)) for s, o in zip(self.starts, origin, strict=True))
-        read = Read(origin, self.halo, tuple(bool(v) for v in origin + size == self.shape), index)
+        read = Read(origin + self.offset, self.halo, tuple(bool(v) for v in origin + size == self.shape), index)
         if not self.keyed:
             return self.chunk(read, *windows, *fixed)
         cells, reports = rest[self.count], {}
@@ -95,7 +96,7 @@ def _merged_by_cell(merge: Callable, reports: list[dict]) -> dict:
 
 
 def partials(aggregation: Aggregation, array: da.Array | Sequence[da.Array], *fixed, halo: int | Sequence[int] = 0,
-             cells: da.Array | None = None) -> list[tuple[Read, Delayed]]:
+             cells: da.Array | None = None, offset: Sequence[int] | None = None) -> list[tuple[Read, Delayed]]:
     """The report of every chunk of ``array``, lazily, with its ``Read``; with ``cells``, a report per object in the chunk (an object
     only in the halo too: the voxels just outside it may be the chunk's own). Several arrays of one shape are read side by side, a window of
     each given to ``chunk``. Each task reads its own windows, so memory does not grow with the volume."""
@@ -107,16 +108,18 @@ def partials(aggregation: Aggregation, array: da.Array | Sequence[da.Array], *fi
             raise ValueError(f"an array read beside the volume is {other.shape}, the volume {first.shape}")
     shape = tuple(first.shape)
     starts = [np.cumsum((0, *sizes[:-1])) for sizes in first.chunks]
-    run = _Run(aggregation.chunk, starts, pad, shape, len(arrays), cells is not None)
+    shift = np.zeros(first.ndim, np.int64) if offset is None else np.asarray(offset, np.int64)
+    run = _Run(aggregation.chunk, starts, pad, shape, len(arrays), cells is not None, shift)
     lazies = over_windows(run, [*arrays, *([cells] if cells is not None else [])], pad, *fixed)
-    where = [Read(origin, pad, tuple(bool(v) for v in origin + np.array([first.chunks[a][i] for a, i in enumerate(index)]) == shape), index)
+    where = [Read(origin + shift, pad, tuple(bool(v) for v in origin + np.array([first.chunks[a][i] for a, i in enumerate(index)]) == shape), index)
              for origin, index in zip((o for o, _ in lazies), product(*(range(n) for n in first.numblocks)), strict=True)]
     return [(r, lazy) for r, (_, lazy) in zip(where, lazies, strict=True)]
 
 
-def aggregate(aggregation: Aggregation, array: da.Array | Sequence[da.Array], *fixed, halo: int | Sequence[int] = 0, cells: da.Array | None = None) -> Delayed:
+def aggregate(aggregation: Aggregation, array: da.Array | Sequence[da.Array], *fixed, halo: int | Sequence[int] = 0, cells: da.Array | None = None,
+              offset: Sequence[int] | None = None) -> Delayed:
     """The metric of ``array``: every chunk's report, merged in a tree, finished; one lazy result. With ``cells``, ``{object: result}``."""
-    parts = [lazy for _, lazy in partials(aggregation, array, *fixed, halo=halo, cells=cells)]
+    parts = [lazy for _, lazy in partials(aggregation, array, *fixed, halo=halo, cells=cells, offset=offset)]
     if cells is None:
         return combined(lambda report: aggregation.finish(report, *fixed), tree_merged(parts, aggregation.merge))
     merged = tree_merged(parts, _CellMerge(aggregation.merge))

@@ -33,6 +33,7 @@ class Sample:
     structures: Mapping[str, Structure]
     object_mask: str | None = None
     cells: Cells | None = None     # set when the sample is prepared for measuring (``run.prepare``)
+    origin: tuple[int, ...] | None = None    # where the first voxel is in the volume this sample was cut from (``only``); None for that volume itself
 
     def __post_init__(self) -> None:
         shapes = {s.data.shape for s in self.structures.values()}
@@ -64,18 +65,23 @@ class Sample:
         return self.id if len(self.objects.ids) == 1 else f"{self.id}_{cell}"
 
     def only(self, cell: int) -> Sample:
-        """The sample with every voxel outside one of its objects set to 0, on the same grid and chunks. Only the chunks of the object's box
-        are read; the rest are zeros."""
+        """The sample cut to the box of one of its objects, the chunks that hold it, with every voxel outside the object set to 0; ``origin``
+        says where the box starts. A sample of one object is itself."""
         if len(self.objects.ids) == 1:
             return self
         box = self.objects.boxes[cell]
         inside = self.objects.map[box] == cell
-        around = [(b.start, n - b.stop) for b, n in zip(box, self.shape, strict=True)]
 
         def masked(data: da.Array) -> da.Array:
-            return da.pad(da.where(inside, data[box], 0).astype(data.dtype), around).rechunk(data.chunks)
+            return da.where(inside, data[box], 0).astype(data.dtype)
 
-        return replace(self, structures={name: replace(s, data=masked(s.data)) for name, s in self.structures.items()})
+        return replace(self, structures={name: replace(s, data=masked(s.data)) for name, s in self.structures.items()}, cells=None,
+                       origin=tuple(b.start for b in box))
+
+    @property
+    def first_voxel(self) -> tuple[int, ...]:
+        """Where the sample's first voxel is in the volume it was read from: zeros unless it was cut out of it (``only``)."""
+        return self.origin if self.origin is not None else (0,) * len(self.shape)
 
     @property
     def region(self) -> da.Array:

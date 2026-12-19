@@ -13,6 +13,7 @@ skeleton and voxels (a tube); the shape is kept when it stands for the voxels of
 from __future__ import annotations
 
 import math
+from typing import Sequence
 from dataclasses import dataclass
 
 import dask.array as da
@@ -126,10 +127,11 @@ def _filled(gathered: dict[int, list], voxel_edge: tuple[float, ...], lines: dic
 RADII = Aggregation(_radii, _gathered, _filled)
 
 
-def tube_radii(data: da.Array, lines: dict[int, Line], voxel_edge: tuple[float, ...]) -> dict[int, np.ndarray]:
-    """The section radius of every node of every line, measured on ``data``'s labels chunk by chunk."""
+def tube_radii(data: da.Array, lines: dict[int, Line], voxel_edge: tuple[float, ...], offset: Sequence[int] | None = None) -> dict[int, np.ndarray]:
+    """The section radius of every node of every line, measured on ``data``'s labels chunk by chunk; ``offset`` is where ``data``'s first voxel
+    is in the lines' frame."""
     import dask
-    return dask.compute(aggregate(RADII, data, voxel_edge, lines, halo=halo_for(lines, voxel_edge)))[0]
+    return dask.compute(aggregate(RADII, data, voxel_edge, lines, halo=halo_for(lines, voxel_edge), offset=offset))[0]
 
 
 # ---- fits ----------------------------------------------------------------------------------------------------------------------------
@@ -170,8 +172,9 @@ def _kept(report: dict[int, tuple[int, int]], *fixed) -> dict[int, bool]:
 FITS = Aggregation(_fits, _added, _kept)
 
 
-def fitting(data: da.Array, shapes: dict[int, Shape], voxel_edge: tuple[float, ...]) -> dict[int, bool]:
-    """Whether each shape stands for every piece of its instance in ``data``; an instance with no voxels there does not fit."""
+def fitting(data: da.Array, shapes: dict[int, Shape], voxel_edge: tuple[float, ...], offset: Sequence[int] | None = None) -> dict[int, bool]:
+    """Whether each shape stands for every piece of its instance in ``data``; an instance with no voxels there does not fit. ``offset`` is
+    where ``data``'s first voxel is in the shapes' frame."""
     import dask
-    found = dask.compute(aggregate(FITS, data, voxel_edge, shapes))[0]
+    found = dask.compute(aggregate(FITS, data, voxel_edge, shapes, offset=offset))[0]
     return {label: found.get(label, False) for label in shapes}

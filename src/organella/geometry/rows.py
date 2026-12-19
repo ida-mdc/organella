@@ -88,11 +88,11 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
                      "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"",
                      "skeleton": skeleton_payload(drawn.vertices, drawn.edges) if drawn is not None else b""})
     if ndim == 2:
-        drawn_outlines = outlines.outlines_of(structure.data, stats["id"], tuple(voxel))
+        drawn_outlines = outlines.outlines_of(structure.data, stats["id"], tuple(voxel), sample.first_voxel)
         for row in rows:
             row["outline"] = drawn_outlines.get(int(row["label_id"]), b"")
         return rows, []
-    kept = _kept_shapes(structure.data, candidates, tuple(voxel), check=forced is None)
+    kept = _kept_shapes(structure.data, candidates, tuple(voxel), sample.first_voxel, check=forced is None)
     for row in rows:
         if row["label_id"] in kept:
             shape = kept[row["label_id"]]
@@ -101,20 +101,20 @@ def instance_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, rep
     meshed = [r for r, row in enumerate(rows) if row["label_id"] not in kept]
     if not meshed:
         return rows, []
-    levels, tiles = lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], (0,) * ndim, tuple(voxel), memory_edge_for(settings.chunk_edge),
+    levels, tiles = lazy_levels(structure.data, [int(stats["id"][r]) for r in meshed], sample.first_voxel, tuple(voxel), memory_edge_for(settings.chunk_edge),
                                 settings.mesh_smooth_sigma, spill=spill)
     return rows, [ChunkedJob([rows[r] for r in meshed], levels, tiles, areas=[rows[r].get("surface_area") for r in meshed])]
 
 
-def _kept_shapes(data, candidates: dict[int, shapes.Shape], voxel_edge: tuple[float, ...], check: bool) -> dict[int, shapes.Shape]:
+def _kept_shapes(data, candidates: dict[int, shapes.Shape], voxel_edge: tuple[float, ...], offset: tuple[int, ...], check: bool) -> dict[int, shapes.Shape]:
     """The candidates, tubes with their radii measured on the voxels, that stand for every piece of their instance (all of them when
-    ``check`` is off: a kind asked for by name is drawn as asked)."""
+    ``check`` is off: a kind asked for by name is drawn as asked). ``offset`` is where ``data``'s first voxel is in the candidates' frame."""
     lines = {label: shape.line for label, shape in candidates.items() if shape.kind == "tube" and shape.line is not None}
-    radii = shapes.tube_radii(data, lines, voxel_edge) if lines else {}
+    radii = shapes.tube_radii(data, lines, voxel_edge, offset) if lines else {}
     shaped = {label: dataclasses.replace(shape, radii=radii[label]) if label in radii else shape for label, shape in candidates.items()}
     if not check:
         return shaped
-    fits = shapes.fitting(data, shaped, voxel_edge)
+    fits = shapes.fitting(data, shaped, voxel_edge, offset)
     return {label: shape for label, shape in shaped.items() if fits[label]}
 
 
@@ -130,9 +130,9 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
            "entity_name": structure.name, "entity_kind": "mask", "row_type": "file", "label_id": None,
            "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"", "skeleton": b""}
     if ndim == 2:
-        row["outline"] = outlines.outlines_of((structure.foreground > 0).astype(np.uint8), [1], voxel).get(1, b"")
+        row["outline"] = outlines.outlines_of((structure.foreground > 0).astype(np.uint8), [1], voxel, sample.first_voxel).get(1, b"")
         return [row], []
-    levels, tiles = lazy_levels(structure.foreground.astype(np.uint8), [1], (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge),
+    levels, tiles = lazy_levels(structure.foreground.astype(np.uint8), [1], sample.first_voxel, voxel, memory_edge_for(settings.chunk_edge),
                                 settings.mesh_smooth_sigma, spill=spill)
     return [row], [ChunkedJob([row], levels, tiles, stored_limit=MASK_STORED_VERTICES)]
 

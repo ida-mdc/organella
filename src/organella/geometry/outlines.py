@@ -29,7 +29,8 @@ def _united(reports: list[dict[int, bytes]]) -> dict[int, bytes]:
 OUTLINES = Aggregation(_outlines, _united)
 
 
-def outlines_of(data: da.Array, labels, voxel_edge: tuple[float, ...]) -> dict[int, bytes]:
-    """The outline payload of each of ``labels`` in the plane ``data``; a label that is not in it has none."""
+def outlines_of(data: da.Array, labels, voxel_edge: tuple[float, ...], offset=None) -> dict[int, bytes]:
+    """The outline payload of each of ``labels`` in the plane ``data``; a label that is not in it has none. ``offset`` is where ``data``'s
+    first voxel is in the frame the outlines are drawn in."""
     import dask
-    return dask.compute(aggregate(OUTLINES, data.rechunk(data.shape), voxel_edge, frozenset(int(v) for v in labels)))[0]
+    return dask.compute(aggregate(OUTLINES, data.rechunk(data.shape), voxel_edge, frozenset(int(v) for v in labels), offset=offset))[0]
