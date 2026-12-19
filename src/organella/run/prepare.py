@@ -7,6 +7,7 @@ from dataclasses import replace
 import dask
 import dask.array as da
 import numpy as np
+from scipy import ndimage
 
 from organella.plugins.metrics.sizes import counts_and_centroids
 from organella.core.settings import Settings
@@ -39,22 +40,30 @@ def _with_cells(sample: Sample) -> Sample:
     # across that axis.
     faces = [da.unique(cells[(slice(None),) * axis + (end,)]) for axis in range(cells.ndim) for end in (0, -1)]
     blocks = cells.to_delayed()
-    per_block = [dask.delayed(np.unique)(blocks[index]) for index in np.ndindex(blocks.shape)]
+    starts = [np.concatenate([[0], np.cumsum(c)]) for c in cells.chunks]
+    per_block = [dask.delayed(_extents)(blocks[index], tuple(int(s[i]) for s, i in zip(starts, index, strict=True))) for index in np.ndindex(blocks.shape)]
     found, *on_faces = dask.compute(per_block, *faces)
-    holding: dict[int, list[tuple[int, ...]]] = {}
-    for index, values in zip(np.ndindex(blocks.shape), found, strict=True):
-        for value in values:
-            if value:
-                holding.setdefault(int(value), []).append(index)
-    ids = tuple(sorted(holding))
+    # Each object's box: the voxels from its lowest to its highest along every axis, over every block it is in.
+    boxes: dict[int, tuple[slice, ...]] = {}
+    for extents in found:
+        for value, (low, high) in extents.items():
+            was = boxes.get(value)
+            boxes[value] = tuple(slice(lo, hi) if was is None else slice(min(lo, w.start), max(hi, w.stop))
+                                 for lo, hi, w in zip(low, high, was or [None] * len(low), strict=True))
+    ids = tuple(sorted(boxes))
     if not ids:
         raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
     axes = sample.voxel_size.axes
     at_edge = {cell: "".join(a for i, a in enumerate(axes) if cell in on_faces[2 * i] or cell in on_faces[2 * i + 1]) for cell in ids}
-    starts = [np.concatenate([[0], np.cumsum(c)]) for c in cells.chunks]
-    boxes = {cell: tuple(slice(int(s[min(i[a] for i in where)]), int(s[max(i[a] for i in where) + 1])) for a, s in enumerate(starts))
-             for cell, where in holding.items()}
     return replace(sample, cells=Cells(cells, ids, at_edge, boxes))
+
+
+def _extents(block: np.ndarray, origin: tuple[int, ...]) -> dict[int, tuple[tuple[int, ...], tuple[int, ...]]]:
+    """Each non-zero value of a block and the box it fills there, from its first voxel to one past its last, in the volume."""
+    values, dense = np.unique(block, return_inverse=True)
+    found = ndimage.find_objects(dense.reshape(block.shape).astype(np.intp) + 1)
+    return {int(v): (tuple(o + b.start for o, b in zip(origin, box, strict=True)), tuple(o + b.stop for o, b in zip(origin, box, strict=True)))
+            for v, box in zip(values.tolist(), found, strict=True) if v and box is not None}
 
 
 def _on_one_chunk_grid(sample: Sample, edge: int | None) -> Sample:

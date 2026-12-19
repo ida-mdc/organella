@@ -14,7 +14,7 @@ from organella.core.voxel import VoxelSize
 @dataclass(frozen=True)
 class Cells:
     """The objects a sample holds: a map of them on its grid (0 where there is none), their ids, and the axes along which each reaches
-    the edge of the volume ('' for none), and the box of each: the map's chunks that hold it. A sample without an object mask is one
+    the edge of the volume ('' for none), and the box of each: from its first voxel to one past its last along each axis. A sample without an object mask is one
     object, the whole volume; with a mask whose voxels are all one value, one object; with a label map as its mask, one object per label."""
 
     map: da.Array
@@ -65,7 +65,7 @@ class Sample:
         return self.id if len(self.objects.ids) == 1 else f"{self.id}_{cell}"
 
     def only(self, cell: int) -> Sample:
-        """The sample cut to the box of one of its objects, the chunks that hold it, with every voxel outside the object set to 0; ``origin``
+        """The sample cut to the box of one of its objects, with every voxel outside the object set to 0; ``origin``
         says where the box starts. A sample of one object is itself."""
         if len(self.objects.ids) == 1:
             return self

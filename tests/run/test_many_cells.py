@@ -89,7 +89,7 @@ def test_each_object_of_a_label_map_gets_its_own_geometry(tmp_path):
 def test_one_object_of_a_label_map_is_its_box_with_every_structure_zeroed_outside_it():
     arrays = _three_cells()
     sample = prepared(_sample(arrays), SETTINGS)
-    assert sample.objects.boxes[1] == (slice(0, 24), slice(0, 40), slice(0, 32))
+    assert sample.objects.boxes[1] == (slice(2, 22), slice(3, 37), slice(2, 24))
     for cell in sample.objects.ids:
         alone = sample.only(cell)
         box = sample.objects.boxes[cell]
