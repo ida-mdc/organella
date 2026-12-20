@@ -45,7 +45,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const rect = { x: 0, y: 4, w: LW, h: H - 8 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
   const panel = fig.panel3d(rect, { view, cut: R.dims === 3, slab: view.span * .25 });
-  drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims,
+  drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims, whole: [structure],
     style: n => n === structure || n === R.mask ? {} : n === landmark ? { colour: '#d8d3c9' } : { show: false } });
   const C = r => R.dims === 2 ? [r.instance_centroid_x, r.instance_centroid_y, 0] : [r.instance_centroid_x, r.instance_centroid_y, r.instance_centroid_z];
   // The letters sit on the picked instances wherever they are, in front of or behind the cut.

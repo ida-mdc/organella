@@ -64,13 +64,14 @@ export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) 
  * style(name) -> { colour, opacity, show } decides how each structure is drawn; the mask is a backdrop when the panel cuts.
  * Returns where each structure can be pointed at.
  */
-export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3 }) {
+// whole: the names of structures whose every instance is drawn, wherever it lies; the section applies to the rest.
+export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [] }) {
   const anchors = {};
-  const behind = p => panel.inSection(p);
   // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
   const filled = s => (s.outlines || []).reduce((a, o) => a + outlineArea(o.d), 0);
   const list = dims === 2 ? Object.values(shapes).map(s => [s, filled(s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]) : Object.values(shapes);
   for (const [layer, s] of list.entries()) {
+    const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown;
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
     if (!st.show) continue;
     const isMask = s.name === mask;
@@ -89,7 +90,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
     } else {
       for (const m of s.meshes) {
         // A single instance is kept whole or left out, by where its middle is; a whole structure is cut with the section.
-        if (m.rt === 'instance' && !panel.inSection(centreOf(m.pos))) continue;
+        if (m.rt === 'instance' && !shown(centreOf(m.pos))) continue;
         const g = meshGeometry(m);
         if (isMask) {
           const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
@@ -98,19 +99,20 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
-      const ells = s.ellipsoids.filter(e => panel.inSection(e.c));
+      const ells = s.ellipsoids.filter(e => shown(e.c));
       if (ells.length) panel.add(ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
       if (s.tubes.length) {
         const seg = [], rad = [], caps = [];
         for (const t0 of s.tubes) {
           const t = smoothed(t0), ts = tubeSegments(t);
+          // A tube, like a mesh, is kept whole or left out, by the point halfway along it.
+          if (ts.length && !shown(ts.subarray(6 * Math.floor(ts.length / 12), 6 * Math.floor(ts.length / 12) + 3))) continue;
           const r = tubeRadius ?? t.radii.reduce((a, b) => a + b, 0) / Math.max(1, t.radii.length);
           for (let i = 0; i < ts.length; i += 6) {
-            if (!panel.inSection(ts.subarray(i, i + 3))) continue;
             seg.push(...ts.subarray(i, i + 6)); rad.push(Math.max(r, panel.view.span * .0035));
           }
           // A round cap on each tip, as the tube is measured.
-          for (const v of t.tips) if (panel.inSection(v)) caps.push({ c: v, r: [Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035)], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
+          for (const v of t.tips) caps.push({ c: v, r: [Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035)], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
         }
         if (seg.length) panel.add(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
         if (caps.length) panel.add(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), 1));
