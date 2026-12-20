@@ -66,9 +66,11 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const aH = 30 + aRows * (ch + 46);
   // The territories of every structure but the one the axis points to: that one would only show where the axis was put.
   const placed = structures.filter(s => s !== ref);
-  const terr = ref && placed.length ? groups.slice(0, 4) : [];
-  const disc = Math.min(200, (W - 160) / Math.max(1, terr.length) - 30), bH = terr.length ? disc + 60 : 0;
-  const H = aH + bH + (R.groups.length > 1 ? 16 : 0);
+  // A disc per group up to eight, in two rows past four; more groups are laid over each other in one disc.
+  const terr = !ref || !placed.length ? [] : groups.length <= 8 ? groups : [''];
+  const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
+  const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30), bH = tRows * (disc + 60);
+  const H = aH + bH + (R.groups.length > 1 && R.groups.length <= 4 ? 16 : 0);
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where things lie' });
   if (choices.length) {
     const sel = document.createElement('select');
@@ -98,12 +100,16 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     for (const t of ticks) ink += `<text class="tick" x="${x0 + 20}" y="${Y(t) + 3}" text-anchor="end">${t < 1 ? `1/${Math.round(1 / t)}` : t}</text>`;
     ink += `<text class="tick" x="${X(1)}" y="${y0 - 12}" text-anchor="end">× an even spread</text>`;
     ink += `<text class="tick" x="${X(0)}" y="${y0 + ch + 10}" text-anchor="start">centre</text><text class="tick" x="${X(1)}" y="${y0 + ch + 10}" text-anchor="end">edge</text>`;
-    groups.forEach((g, gi) => {
+    // Past four groups, each is a thin grey line behind all of them together in the structure's colour.
+    const many = groups.length > 4;
+    (many ? [...groups, ''] : groups).forEach((g, gi) => {
       const mine = rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g));
       const e = enrichment(mine, dims);
       if (!e) return;
       const m = GROUP_MARK[gi % GROUP_MARK.length];
       const pts = e.map((v, i) => [X((i + .5) / DEPTHS), Y(v)]);
+      if (many && g !== '') { ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${MUTED}" stroke-opacity=".55" stroke-width=".8"/>`; return; }
+      if (many) { ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${colours[s]}" stroke-width="1.8"/>`; return; }
       // A depth with nothing of it drawn at the floor of the scale, so the line shows it as empty.
       ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${groups.length > 1 ? INK : colours[s]}" stroke-width="1.3" stroke-dasharray="${groups.length > 1 ? m.dash : ''}"/>`
         + pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="1.8" fill="${groups.length > 1 ? m.fill : colours[s]}" stroke="${groups.length > 1 ? m.stroke : colours[s]}" stroke-width=".8"/>`).join('');
@@ -115,7 +121,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     const yb = aH + 12;
     fig.heading(0, yb - 12, 'b', `Where each structure gathers, every ${R.noun} turned so its axis points up`);
     terr.forEach((g, gi) => {
-      const cx = 16 + gi * (disc + 40) + disc / 2, cy = yb + 14 + disc / 2, r = disc / 2 * .82;
+      const cx = 16 + (gi % perRow) * (disc + 40) + disc / 2, cy = yb + 14 + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
       ink += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
         + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`;
       for (const s of placed) {
@@ -139,15 +145,15 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     });
     // Which colour is which, beside the discs.
     let ly = yb + 24;
-    const lx = 16 + terr.length * (disc + 40);
+    const lx = 16 + perRow * (disc + 40);
     for (const s of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
   }
-  if (R.groups.length > 1) ink += groupKey(0, H - 4, R.groups);
+  if (R.groups.length > 1 && R.groups.length <= 4) ink += groupKey(0, H - 4, R.groups);
   fig.ink(ink);
   fig.drawAll();
   fig.setCaption(`<b>${esc(number)}.</b> <b>a</b> For each structure, how much of it lies at each depth, from the ${esc(R.noun)}'s centre (left) to its edge (right), over what an even spread through the ${esc(R.noun)} would put there; the dashed line is an even spread, the scale doubles at each step.
-    Depth is an instance's share of the way from the centre to the edge in its own direction, so every ${esc(R.noun)} runs from centre to edge alike; instances count by their ${esc(R.sizeWord)}${R.groups.length > 1 ? '; a line per group' : ''}.
-    ${terr.length ? `<b>b</b> Every ${esc(R.noun)} turned so that the way from its centre to its ${esc(prose(ref))} points up, and drawn on a ${esc(R.noun)} of the same size, the circle; the instances of all ${esc(R.noun)}s of a group laid over each other, and each structure as the region where the densest half of its instances lie${dims === 3 ? `; the distance from the axis is drawn to both sides` : ''}.` : ''}`);
+    Depth is an instance's share of the way from the centre to the edge in its own direction, so every ${esc(R.noun)} runs from centre to edge alike; instances count by their ${esc(R.sizeWord)}${R.groups.length > 4 ? `; a grey line per group, and every ${esc(R.noun)} together in the structure's colour` : R.groups.length > 1 ? '; a line per group' : ''}.
+    ${terr.length ? `<b>b</b> Every ${esc(R.noun)} turned so that the way from its centre to its ${esc(prose(ref))} points up, and drawn on a ${esc(R.noun)} of the same size, the circle; the instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? 'of every group' : 'of a group'} laid over each other, and each structure as the region where the densest half of its instances lie${dims === 3 ? `; the distance from the axis is drawn to both sides` : ''}.` : ''}`);
 }
 
 /** Observed share at each depth over an even spread's, by size; null with too few instances. */

@@ -23,20 +23,23 @@ export function calloutSpec(R, s) {
            sizeCol: spread ? sizeCol : null, sizeLabel };
 }
 
+// Up to three groups a callout keeps them apart, a row and a line each; more are pooled, and the groups figure tells them apart.
+export const splitGroups = R => R.groups.length > 1 && R.groups.length <= 3;
+
 export async function calloutInk(R, s, spec, { x, y, w, h, id, colour }) {
-  const gi = Object.fromEntries(R.groups.map((g, i) => [g, i]));
+  const split = splitGroups(R), gi = Object.fromEntries(R.groups.map((g, i) => [g, split ? i : 0]));
   let ink = chip(x, y + 10, colour, pretty(s.name)), yy = y + 18;
   if (spec.where) {
     const k = spec.percent ? 100 : 1;
     const vals = R.objects.filter(o => spec.where.values[o.object_id] != null)
       .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id }));
-    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: R.groups.length, label: spec.whereLabel, colour });
+    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour });
     ink += st.svg; yy += st.height + 4;
   }
   if (spec.sizeCol) {
     const rows = await R.instances(s.name, [spec.sizeCol]);
-    const series = R.groups.map((g, i) => ({ values: rows.filter(r => R.byId[r.object_id]?.group === g).map(r => r[spec.sizeCol]),
-      line: INK, dash: ['', '3 2', '1 2'][i % 3], weight: .9 }));
+    const series = split ? R.groups.map((g, i) => ({ values: rows.filter(r => R.byId[r.object_id]?.group === g).map(r => r[spec.sizeCol]),
+      line: INK, dash: ['', '3 2', '1 2'][i % 3], weight: .9 })) : [{ values: rows.map(r => r[spec.sizeCol]), line: INK, weight: .9 }];
     series.unshift({ values: rows.filter(r => r.object_id === id).map(r => r[spec.sizeCol]), fill: colour, opacity: .55 });
     ink += hist({ x, y: yy, w: w - 4, h: Math.max(40, y + h - yy) }, { series, log: true, label: spec.sizeLabel, bins: 24 }).svg;
   }
@@ -82,7 +85,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
       y += h;
     }
   }
-  if (R.groups.length > 1) ink += groupKey(0, H - 2, R.groups, { width: COL });
+  if (splitGroups(R)) ink += groupKey(0, H - 2, R.groups, { width: COL });
   fig.ink(ink);
   panel.extra = () => leaders.map(L => {
     const [px, py] = panel.project(L.at);
@@ -95,7 +98,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   fig.setCaption(`<b>${esc(number)}.</b> One ${esc(R.noun)}, ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the one nearest the middle of them all on every measurement${R.dims === 3 ? ', cut open through its centre; instances are drawn in a slab behind the cut' : ''}.
-    Each callout places it among the others: a dot per ${esc(R.noun)}${R.groups.length > 1 ? ', a row per group' : ''}, this one ringed; below, single instances, this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ' and each group\'s as a line' : ' and all of them as a line'}.`);
+    Each callout places it among the others: a dot per ${esc(R.noun)}${splitGroups(R) ? ', a row per group' : ''}, this one ringed; below, single instances, this ${esc(R.noun)}'s filled${splitGroups(R) ? ' and each group\'s as a line' : ' and all of them as a line'}.`);
   return fig;
 }
 
