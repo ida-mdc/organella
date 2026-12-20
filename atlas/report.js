@@ -19,6 +19,7 @@ import { touch, canShowTouch } from './figures/touch.js';
 import { numbers } from './figures/numbers.js';
 import { measures, canShowMeasures } from './figures/measures.js';
 import { polarityFigure, canShowPolarity } from './figures/polarity.js';
+import { orient, canShowOrient } from './figures/orient.js';
 import { runTable } from './figures/run.js';
 import { chains, canShowChains } from './figures/chains.js';
 
@@ -53,7 +54,7 @@ const slot = (key, title) => {
   const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
 };
 let tocPart = null;
-const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', polarity: 'Relations',
+const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', orient: 'Relations', polarity: 'Relations',
   near: 'Relations', touch: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
@@ -91,6 +92,7 @@ async function build() {
   if (R.groups.length > 1) plan.push(['groups', 'What differs between groups']);
   plan.push(['every', `Every ${R.noun}`]);
   if (canShowWhere(R)) plan.push(['where', 'Where things lie']);
+  if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
   if (canShowPolarity(R)) plan.push(['polarity', 'Which way things lean']);
   if (canShowNear(R)) plan.push(['near', 'Who lies near whom']);
   if (canShowTouch(R)) plan.push(['touch', 'What touches what']);
@@ -137,6 +139,7 @@ async function build() {
       else if (k === 'near') await near(host, R, { id: typical, number, colours });
       else if (k === 'touch') result = await touch(host, R, { id: typical, number, colours });
       else if (k === 'chains') result = await chains(host, R, { id: typical, number, colours });
+      else if (k === 'orient') result = await orient(host, R, { number, colours, towards: P.get('points') });
       else if (k === 'polarity') result = await polarityFigure(host, R, { id: typical, number, colours, reference: P.get('towards') });
       else if (k === 'numbers') numbers(host, R, { number, colours, typical });
       else if (k === 'run') runTable(host, R, { number, colours, typical });
