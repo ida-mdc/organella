@@ -98,7 +98,9 @@ def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, len
             t = np.clip(sum((g - p) * d for g, p, d in zip(grid, a, along)) / max(float(along @ along), 1e-9), 0, 1)
             nearest = np.minimum(nearest, np.sqrt(sum((g - (p + t * d)) ** 2 for g, p, d in zip(grid, a, along))))
         shape = (nearest <= r) & region[box] & (labels[box] == 0)
-        # A rod the region's ragged edge cuts keeps its largest piece: a segmentation gives an instance as one piece, not as specks.
+        # Where the region's ragged edge or a rod already there cuts it, a rod keeps no part thinner than a voxel or two (an opening) and only
+        # its largest piece: a segmentation gives an instance as one solid piece, not with spikes and specks.
+        shape = ndimage.binary_opening(shape)
         pieces, count_pieces = ndimage.label(shape)
         if count_pieces > 1:
             shape = pieces == 1 + int(np.argmax(np.bincount(pieces.ravel())[1:]))
