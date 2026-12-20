@@ -2,10 +2,12 @@
 // measurement on which it lies furthest from the others.
 import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
+import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, prose } from '../kit/style.js';
 
-const W = 720, MAXN = 24;
+// Up to MAXN objects all are shown, past COMPACT in a gallery of small tiles; more than MAXN are sampled by size.
+const W = 720, MAXN = 72, COMPACT = 24, NOTED = 8;
 const SIZES = [[.05, 'small'], [.25, 'smaller than most'], [.5, 'median size'], [.75, 'larger than most'], [.95, 'large']];
 
 export async function every(host, R, { number = 'Figure 4', colours, typical }) {
@@ -21,10 +23,20 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
       const os = R.objects.filter(o => o.group === g && o.size > 0).sort((a, b) => a.size - b.size);
       SIZES.forEach(([q, word]) => { const o = os[Math.round(q * (os.length - 1))]; if (o && !place[o.object_id]) { ids.push(o.object_id); place[o.object_id] = word; } });
     }
-  } else ids.sort((a, b) => R.groups.indexOf(R.byId[a].group) - R.groups.indexOf(R.byId[b].group) || a.localeCompare(b));
-  const cols = sampled ? SIZES.length : ids.length <= 4 ? ids.length : ids.length <= 8 ? 4 : 6;
-  const gap = 10, tw = (W - (cols - 1) * gap) / cols, th = tw * (cols <= 4 ? .8 : 1), below = 44;
-  const rows = Math.ceil(ids.length / cols), H = rows * (th + below + 12);
+  }
+  const compact = !sampled && ids.length > COMPACT;
+  // The gallery is laid out by group, each under its name; the other layouts mark a group by its dot.
+  const headed = compact && R.groups.length > 1, head = headed ? 16 : 0, groupOf = id => R.byId[id].group;
+  // A gallery takes the column count that packs its groups into the fewest rows.
+  const cols = sampled ? SIZES.length : compact ? (headed ? bestCols(ids, [10, 12, 8], groupOf) : 10) : ids.length <= 4 ? ids.length : ids.length <= 8 ? 4 : 6;
+  const gap = compact ? 6 : 10, tw = (W - (cols - 1) * gap) / cols, th = tw * (cols <= 4 ? .8 : 1), below = compact ? 16 : 44;
+  // In the gallery only the objects furthest from the others say on what.
+  const noted = new Set(unusual.slice(0, NOTED).map(u => u.id));
+  const slots = headed ? packByGroup(ids, cols, groupOf) : ids.map((id, k) => ({ item: id, col: k % cols, row: Math.floor(k / cols), first: false }));
+  // A gallery row is taller only where a tile in it says more than its name.
+  const lines = id => (id === typical && compact ? 1 : 0) + (compact && noted.has(id) ? 2 : 0);
+  const extra = r => compact ? 10 * Math.max(0, ...slots.filter(s => s.row === r).map(s => lines(s.item))) : 0;
+  const tops = rowTops(slots, r => th + below + 12 + extra(r), head), H = tops.at(-1);
   const fig = new Figure(host, { width: W, height: H, number, title: sampled ? `${pretty(R.noun)}s, small to large` : `Every ${R.noun}` });
 
   const shapes = [];
@@ -36,14 +48,15 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
   const sizeKey = R.dims === 2 ? 'total_area' : 'total_volume';
   let ink = '';
   ids.forEach((id, i) => {
-    const x = (i % cols) * (tw + gap), y = Math.floor(i / cols) * (th + below + 12);
+    const sl = slots[i], x = sl.col * (tw + gap), y = tops[sl.row] + (slots.some(t => t.row === sl.row && t.first) ? head : 0);
+    if (sl.first) ink += groupHeading(slots, sl, x, y - 5, tw, gap);
     const p = fig.panel3d({ x, y, w: tw, h: th }, { view: { ...views[i], span }, cut: R.dims === 3, slab: span * .16, bar: i === 0 });
     drawShapes(p, shapes[i], { mask: R.mask, colours, dims: R.dims });
     const o = R.byId[id], g = R.groups.indexOf(o.group), m = GROUP_MARK[g % GROUP_MARK.length];
     let yy = y + th + 10;
-    ink += (R.groups.length > 1 ? `<circle cx="${x + 3}" cy="${yy - 3}" r="2.6" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>` : '')
-      + `<text class="lab" x="${x + (R.groups.length > 1 ? 9 : 0)}" y="${yy}" style="font-size:9.5px">${esc(R.byId[id].name)}</text>`
-      + (id === typical ? `<text class="sub" x="${x + tw}" y="${yy}" text-anchor="end">typical</text>` : '')
+    ink += (R.groups.length > 1 && !headed ? `<circle cx="${x + 3}" cy="${yy - 3}" r="2.6" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>` : '')
+      + `<text class="lab" x="${x + (R.groups.length > 1 && !headed ? 9 : 0)}" y="${yy}" style="font-size:9.5px">${esc(R.byId[id].name)}</text>`
+      + (id === typical ? (compact ? `<text class="sub" x="${x}" y="${yy + 16}">typical</text>` : `<text class="sub" x="${x + tw}" y="${yy}" text-anchor="end">typical</text>`) : '')
       + (sampled ? `<text class="sub" x="${x}" y="${yy + 20}">${esc(place[id])}${i % cols === 0 && o.group ? ` in ${esc(o.group)}` : ''}</text>` : '');
     // What the structures take up, as parts of the whole object.
     yy += 5;
@@ -56,14 +69,15 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
       if (share > 0 && bx < x + tw) { const w = Math.min(share, 1, (x + tw - bx) / tw) * tw; ink += `<rect x="${bx}" y="${yy}" width="${w}" height="5" fill="${colours[s.name]}"/>`; bx += w; }
     }
     // The measurement on which this object lies furthest from the middle, said as which end it is at.
-    const top = !sampled && byId[id]?.extremes?.[0];
+    const top = !sampled && (!compact || noted.has(id)) && byId[id]?.extremes?.[0];
     if (top) {
       const mm = metricOf[top.k], vals = Object.values(mm.values).sort((a, b) => a - b), mine = mm.values[id];
       const end = mine >= vals[vals.length - 1] ? 'highest' : mine <= vals[0] ? 'lowest' : mine > vals[Math.floor(vals.length / 2)] ? 'high' : 'low';
       // Each line cut to the tile's width, so a long name does not run into the next tile.
       const fit = t => t.length * 4.7 <= tw ? t : t.slice(0, Math.max(4, Math.floor(tw / 4.7) - 1)) + '…';
-      ink += `<text class="sub" x="${x}" y="${yy + 15}">${esc(fit(`${end} ${prose(mm.structure)}`))}</text>`
-        + `<text class="sub" x="${x}" y="${yy + 25}">${esc(fit(mm.word === 'share' ? 'share' : mm.label))}</text>`;
+      const dy = id === typical && compact ? 10 : 0;
+      ink += `<text class="sub" x="${x}" y="${yy + 15 + dy}">${esc(fit(`${end} ${prose(mm.structure)}`))}</text>`
+        + `<text class="sub" x="${x}" y="${yy + 25 + dy}">${esc(fit(mm.word === 'share' ? 'share' : mm.label))}</text>`;
     }
   });
   fig.ink(ink);
@@ -72,6 +86,6 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
     ? `<b>${esc(number)}.</b> Five ${esc(R.noun)}s of each group, from small to large: each at a fixed place along its group's ${esc(R.sizeWord)}s, drawn at one scale${R.dims === 3 ? ', cut open' : ''}.
     The bar under each is the ${esc(R.noun)} as a whole and what each structure takes up of it.`
     : `<b>${esc(number)}.</b> Every ${esc(R.noun)}, drawn at one scale${R.dims === 3 ? ', cut open' : ''}, in group order.
-    The bar under each is the ${esc(R.noun)} as a whole and what each structure takes up of it; below it, the measurement on which that ${esc(R.noun)} lies furthest from the others, and at which end.`);
+    The bar under each is the ${esc(R.noun)} as a whole and what each structure takes up of it; below it${compact ? `, for the ${NOTED} ${esc(R.noun)}s furthest from the others,` : ','} the measurement on which that ${esc(R.noun)} lies furthest from the others, and at which end.`);
   return fig;
 }

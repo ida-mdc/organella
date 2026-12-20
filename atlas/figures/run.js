@@ -36,18 +36,18 @@ export function runTable(host, R, { number, colours, typical }) {
   const groups = R.groups.length > 1;
   const head = `<tr>${groups ? '<th class="l">group</th>' : ''}<th class="l">${esc(R.noun)}</th>${files ? '<th class="l">file</th>' : ''}`
     + (voxels.length > 1 ? `<th>voxel, ${esc(R.unit)}</th>` : '') + `<th>extent, voxels</th><th>${esc(R.sizeWord)}, ${esc(R.unit)}${R.dims === 3 ? '³' : '²'}</th>`
-    + R.structures.map(s => `<th><i style="background:${colours[s.name]}"></i>${esc(pretty(s.name))}</th>`).join('') + '<th>time</th></tr>';
+    + R.structures.filter(s => s.name !== R.mask).map(s => `<th><i style="background:${colours[s.name]}"></i>${esc(pretty(s.name))}</th>`).join('') + '<th>time</th></tr>';
   const body = objs.map(o => {
     const me = o.object_id === typical ? ' class="me"' : '';
     return `<tr${me}>${groups ? `<td class="m">${esc(o.group)}</td>` : ''}<td class="m">${esc(o.name)}</td>${files ? `<td class="m">${esc(R.files.find(f => f.key === String(o.object_file))?.name || o.object_file || '')}</td>` : ''}`
       + (voxels.length > 1 ? `<td>${voxel(o)}</td>` : '') + `<td>${extent(o)}</td><td>${sig(o.size)}</td>`
-      + R.structures.map(s => {
+      + R.structures.filter(s => s.name !== R.mask).map(s => {
         const e = present[o.object_id + '|' + s.name];
         return `<td>${!e ? '<span class="miss">–</span>' : e.instance_count != null && e.entity_kind === 'label' ? e.instance_count.toLocaleString('en') : '✓'}</td>`;
       }).join('') + `<td>${duration(secs[o.object_id])}</td></tr>`;
   }).join('');
-  // Many objects: a row per file instead, saying how many objects it holds, how many reach the volume's edge, and how many hold each structure.
-  const many = objs.length > MANY;
+  // Many objects, several to a file: a row per file instead, saying how many objects it holds, how many reach the volume's edge, and how many hold each structure.
+  const many = R.manyPerFile && objs.length > MANY;
   const byFile = Object.values(objs.reduce((acc, o) => { (acc[o.object_file || o.object_id] ??= []).push(o); return acc; }, {}));
   const fileHead = `<tr>${groups ? '<th class="l">group</th>' : ''}<th class="l">file</th><th>${esc(R.noun)}s</th><th>at the edge</th>`
     + `<th>${esc(R.sizeWord)}, ${esc(R.unit)}${R.dims === 3 ? '³' : '²'}<small>median, middle half</small></th>`

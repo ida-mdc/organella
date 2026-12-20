@@ -98,6 +98,10 @@ export class Report {
       const id = String(o.object_id);
       o.name = o.group && id.startsWith(o.group + '-') ? id.slice(o.group.length + 1) : id;
     }
+    // Objects in group order (as the report lists the groups), then by file and name as a person counts: field_2 before field_10.
+    const order = [...new Set(this.objects.map(o => o.group))];
+    const natural = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'en', { numeric: true });
+    this.objects.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || natural(a.object_file, b.object_file) || natural(a.object_id, b.object_id));
     // Where every object of a group comes from one file, the file's name in an object's name says nothing the group does not: "cell 532".
     const filesIn = {};
     for (const o of this.objects) (filesIn[o.group] ??= new Set()).add(o.object_file);

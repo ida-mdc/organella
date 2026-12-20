@@ -13,6 +13,7 @@ import { shapesOf, pointsOf, viewOfPoints } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { query } from '../kit/data.js';
+import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose, fmt } from '../kit/style.js';
 
 const W = 720, BINS = 12, BUDGET = 500000, DENSE = 150;
@@ -74,9 +75,15 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const ch = 112, keyRows = groups.length > 1 ? Math.ceil(groups.reduce((t, g) => t + 32 + String(g).length * 5, 0) / (W - 420)) : 0;
   const aH = Math.max(roseRows * roseH, 26 + ch + 40 + keyRows * 11 - 18);
   // b: files of many objects as maps; objects one to a file as a row of tiles, up to sixteen.
-  const tiles = many ? [] : objs.slice(0, 16), tcols = Math.min(8, Math.max(1, tiles.length)), tw = (W - (tcols - 1) * 8) / tcols;
+  // Up to 72 objects one to a file: all of them, in group order, twelve to a row past sixteen.
+  const tiles = many ? [] : objs.slice().sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group)).slice(0, 72);
+  // Past sixteen tiles, by group under each group's name, in the column count that packs the groups into the fewest rows.
+  const tHead = !many && tiles.length > 16 && groups.length > 1 ? 16 : 0;
+  const tcols = tiles.length <= 16 ? Math.min(8, Math.max(1, tiles.length)) : tHead ? bestCols(tiles, [10, 12], o => o.group) : 12, tw = (W - (tcols - 1) * 8) / tcols;
   const mapN = Math.min(4, groups.length), mapW = (W - (mapN - 1) * 10) / mapN;
-  const bH = many ? Math.min(300, mapW + 30) : Math.ceil(tiles.length / tcols) * (tw + 16) + 4;
+  const tSlots = tHead ? packByGroup(tiles, tcols, o => o.group) : tiles.map((o, k) => ({ item: o, col: k % tcols, row: Math.floor(k / tcols), first: false }));
+  const tTops = rowTops(tSlots, tw + 16, tHead);
+  const bH = many ? Math.min(300, mapW + 30) : tTops.at(-1) + 4;
   const H = 18 + aH + 26 + bH + 8;
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way each ${R.noun} points` });
   const sel = document.createElement('select');
@@ -110,7 +117,8 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
     fig.heading(0, yb - 14, 'b', `Each ${R.noun}, seen from above`);
     const at = await centres(R);
     for (const [k, o] of tiles.entries()) {
-      const rect = { x: (k % tcols) * (tw + 8), y: yb + 4 + Math.floor(k / tcols) * (tw + 16), w: tw, h: tw };
+      const sl = tSlots[k], rect = { x: sl.col * (tw + 8), y: yb + 4 + tTops[sl.row] + (tSlots.some(t => t.row === sl.row && t.first) ? tHead : 0), w: tw, h: tw };
+      if (sl.first) ink += groupHeading(tSlots, sl, rect.x, rect.y - 5, tw, 8);
       const shapes = await shapesOf(R, o.object_id, R.mask ? { structures: [R.mask] } : {});
       const pts = Object.values(shapes).flatMap(x => pointsOf(x, 5));
       if (!pts.length) continue;
@@ -123,7 +131,9 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
       }
       const d = dirs[o.object_id], c0 = at[o.object_id];
       if (c0) p.extra = () => { const [x0, y0] = p.project(c0), [x1, y1] = p.project(c0.map((x, k) => x + d.u[k] * d.d)); return arrow(x0, y0, x1, y1); };
-      ink += `<text class="sub" x="${rect.x}" y="${rect.y + rect.h + 10}" style="fill:${INK}">${esc(o.name)}</text>`;
+      const gm = GROUP_MARK[groups.indexOf(o.group) % GROUP_MARK.length];
+      ink += (groups.length > 1 && !tHead ? `<circle cx="${rect.x + 2.5}" cy="${rect.y + rect.h + 7}" r="2.2" fill="${gm.fill}" stroke="${gm.stroke}" stroke-width=".8"/>` : '')
+        + `<text class="sub" x="${rect.x + (groups.length > 1 && !tHead ? 7 : 0)}" y="${rect.y + rect.h + 10}" style="fill:${INK}">${esc(o.name)}</text>`;
     }
   } else {
     fig.heading(0, yb - 14, 'b', `Where they point, in place`);
