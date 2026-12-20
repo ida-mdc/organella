@@ -72,32 +72,38 @@ export function ellipsoidMesh(list, material, detail = 1) {
   return m;
 }
 
-/** Segments (pairs of xyz) as one mesh of thin square tubes: WebGL lines are one pixel wide whatever is asked. */
-export function segmentTubes(seg, r) {
-  const n = seg.length / 6, pos = new Float32Array(n * 24), idx = new Uint32Array(n * 24);
+/** Segments (pairs of xyz) as one mesh of thin round tubes, six sides each with normals straight out from the line, so they shade
+ *  as round: WebGL lines are one pixel wide whatever is asked. */
+export function segmentTubes(seg, r, sides = 6) {
+  const n = seg.length / 6, per = 2 * sides, pos = new Float32Array(n * per * 3), nor = new Float32Array(n * per * 3), idx = new Uint32Array(n * sides * 6);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3();
   const zAxis = new THREE.Vector3(0, 0, 1), xAxis = new THREE.Vector3(1, 0, 0);
   const rr = typeof r === 'number' ? () => r : i => r[i];
+  const ring = Array.from({ length: sides }, (_, k) => [Math.cos(2 * Math.PI * k / sides), Math.sin(2 * Math.PI * k / sides)]);
   for (let i = 0; i < n; i++) {
     a.fromArray(seg, 6 * i); b.fromArray(seg, 6 * i + 3);
     t.subVectors(b, a).normalize();
-    u.crossVectors(t, Math.abs(t.z) < .9 ? zAxis : xAxis).normalize().multiplyScalar(rr(i));
-    v.crossVectors(t, u).normalize().multiplyScalar(rr(i));
-    [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([p, q], k) => {
-      for (const [end, o] of [[a, 0], [b, 4]]) {
-        const j = 3 * (8 * i + k + o);
-        pos[j] = end.x + u.x * p + v.x * q; pos[j + 1] = end.y + u.y * p + v.y * q; pos[j + 2] = end.z + u.z * p + v.z * q;
+    u.crossVectors(t, Math.abs(t.z) < .9 ? zAxis : xAxis).normalize();
+    v.crossVectors(t, u).normalize();
+    const R = rr(i);
+    ring.forEach(([p, q], k) => {
+      const nx = u.x * p + v.x * q, ny = u.y * p + v.y * q, nz = u.z * p + v.z * q;
+      for (const [end, o] of [[a, 0], [b, sides]]) {
+        const j = 3 * (per * i + k + o);
+        pos[j] = end.x + nx * R; pos[j + 1] = end.y + ny * R; pos[j + 2] = end.z + nz * R;
+        nor[j] = nx; nor[j + 1] = ny; nor[j + 2] = nz;
       }
     });
-    for (let k = 0; k < 4; k++) {
-      const k1 = (k + 1) % 4, base = 8 * i;
-      idx.set([base + k, base + 4 + k, base + k1, base + 4 + k, base + 4 + k1, base + k1], 24 * i + 6 * k);
+    for (let k = 0; k < sides; k++) {
+      const k1 = (k + 1) % sides, base = per * i;
+      // Wound so each face looks outwards: the ring runs anticlockwise about the segment's direction.
+      idx.set([base + k, base + k1, base + sides + k, base + sides + k, base + k1, base + sides + k1], sides * 6 * i + 6 * k);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
   return g;
 }
 

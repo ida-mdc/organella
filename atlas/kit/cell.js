@@ -94,22 +94,26 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         if (isMask) {
           const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
           const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
-        } else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: m.rt === 'instance', side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
+        } else if (m.rt === 'instance') panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
+        else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
       const ells = s.ellipsoids.filter(e => panel.inSection(e.c));
       if (ells.length) panel.add(ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
       if (s.tubes.length) {
-        const seg = [], rad = [];
-        for (const t of s.tubes) {
-          const ts = tubeSegments(t);
+        const seg = [], rad = [], caps = [];
+        for (const t0 of s.tubes) {
+          const t = smoothed(t0), ts = tubeSegments(t);
           const r = tubeRadius ?? t.radii.reduce((a, b) => a + b, 0) / Math.max(1, t.radii.length);
           for (let i = 0; i < ts.length; i += 6) {
             if (!panel.inSection(ts.subarray(i, i + 3))) continue;
             seg.push(...ts.subarray(i, i + 6)); rad.push(Math.max(r, panel.view.span * .0035));
           }
+          // A round cap on each tip, as the tube is measured.
+          for (const v of t.tips) if (panel.inSection(v)) caps.push({ c: v, r: [Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035)], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
         }
         if (seg.length) panel.add(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
+        if (caps.length) panel.add(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), 1));
       }
     }
     // Points a label for this structure may lead to: what is visible of it, thinned to a few hundred.
@@ -128,3 +132,25 @@ export { centreOf };
 
 const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 export { dist2 };
+
+/**
+ * A tube's centre line for drawing: each vertex between two others moved towards their middle a few times, so a line traced through
+ * voxels is drawn without its staircase; tips and junctions stay where they are. Its tips, for the caps.
+ */
+function smoothed(t) {
+  const n = t.pos.length / 3, nb = Array.from({ length: n }, () => []);
+  for (let e = 0; e < t.edges.length; e += 2) { nb[t.edges[e]].push(t.edges[e + 1]); nb[t.edges[e + 1]].push(t.edges[e]); }
+  let pos = Float32Array.from(t.pos);
+  for (let it = 0; it < 6; it++) {
+    const next = Float32Array.from(pos);
+    for (let i = 0; i < n; i++) {
+      if (nb[i].length !== 2) continue;
+      const [a, b] = nb[i];
+      for (let k = 0; k < 3; k++) next[3 * i + k] = .5 * pos[3 * i + k] + .25 * (pos[3 * a + k] + pos[3 * b + k]);
+    }
+    pos = next;
+  }
+  const tips = [];
+  for (let i = 0; i < n; i++) if (nb[i].length === 1) tips.push([pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]);
+  return { ...t, pos, tips };
+}
