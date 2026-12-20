@@ -28,4 +28,7 @@ export const CASES = [
   { key: 'tissue-3d', title: 'Tissue, many cells to a file', sub: 'in a volume', what: 'Two groups of four files, each a label map of four to seven cells, some cut by the edge.' },
   { key: 'tissue-2d', title: 'Tissue, many cells to a file', sub: 'in a section', what: 'The same in a plane.' },
   { key: 'volume-3d', title: 'Whole volumes, no outline', sub: 'in a volume', what: 'Four files of one group, each file the object as a whole.' },
+  { key: 'cells-3d-60', title: 'Many cells, one to a file', sub: 'in a volume', what: 'Two groups of thirty files, each one cell and its outline.' },
+  { key: 'groups-3d', title: 'Many groups', sub: 'in a volume', what: 'Ten groups of six files, each one cell and its outline.' },
+  { key: 'tissue-3d-12', title: 'Many files of tissue', sub: 'in a volume', what: 'Two groups of twelve files, each a label map of four to seven cells.' },
 ];
