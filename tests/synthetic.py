@@ -1,13 +1,16 @@
 """Two small batches that look like cells, with known answers, and the check that a report measured from one is right.
 
     python tests/synthetic.py make 3d batch        # four objects: batch/control/object_{a,b}, batch/treated/object_{c,d}
-    python tests/synthetic.py make 2d batch2d
+    python tests/synthetic.py make 2d batch2d 6    # six to a group: control/object_{a..f}, treated/object_{g..l}
     python tests/synthetic.py check 3d report.parquet
-    python tests/synthetic.py fields 3d batch     # four files of six cells each: batch/{control,treated}/field_{1,2}, pm a label map
+    python tests/synthetic.py fields 3d batch      # three files of four to seven cells to a group: batch/{control,treated}/field_{1,2,3}, pm a label map
+    python tests/synthetic.py fields 3d batch 5    # five files to a group
 
 
 Each object is a cell with a ragged outline (``pm``, the object mask), an irregular nucleus, a Golgi crescent,
-curved mitochondria and granules. The treated group has more, fatter mitochondria and fewer granules. Everything is seeded.
+curved mitochondria and granules. The treated group has more, fatter mitochondria and fewer granules. Each cell leans along an axis of
+its own in the plane: its nucleus sits off the centre away from it and its Golgi faces it. A control cell's axis points anywhere; a treated
+cell's points along x, give or take, and its granules crowd towards that side. Everything is seeded.
 
 ``check`` rebuilds the arrays and takes volumes, centroids, distances and contacts from numpy and scipy by brute force,
 and holds every drawn surface to the test in ``organella.geometry.fit``.
@@ -33,10 +36,14 @@ from organella.geometry.fit import surface_fits
 from organella.geometry.payloads import decode_quantised, payload_counts
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
+LETTERS = "abcdefghijklmnopqrstuvwxyz"
 # Files that hold a patch of tissue: several cells that touch, the ones at the volume's edge cut by it.
 FIELDS = ("field_1", "field_2", "field_3")
 MIN_CELL_VOXELS = {3: 15000, 2: 1500}
 REACH_UM = 1.0
+# Each cell's axis: in the control group any direction, in the treated group along x within this spread (degrees). A treated cell's
+# granules are placed with a weight that grows towards its axis, exp(LEAN * cos) of the angle from the cell's centre.
+AXIS_SPREAD_DEG, LEAN = 25.0, 2.0
 CONTACT_MAX_UM = 0.5
 
 # Voxel size, shape and (per group) how many mitochondria and granules a cell has and how fat a mitochondrion is, in voxels.
@@ -61,15 +68,17 @@ def _radius(grid, centre, semi_axes) -> np.ndarray:
 
 
 def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, length: tuple[int, int], radius: float,
-                    bend: float, flat: float) -> dict[int, tuple[np.ndarray, float, int]]:
-    """``count`` rods with round ends, straight or bent, each label painted only where nothing is yet, inside ``region``. Returns
-    each label's centreline, the corners of its path in voxels, its radius in voxels, and how many voxels the rod has before
-    the cell and the rods already there take theirs: what it was made around."""
+                    bend: float, flat: float, weight: np.ndarray | None = None) -> dict[int, tuple[np.ndarray, float, int]]:
+    """``count`` rods with round ends, straight or bent, each label painted only where nothing is yet, inside ``region``; a rod starts at a
+    voxel of ``region`` drawn in proportion to ``weight`` there (evenly without). Returns each label's centreline, the corners of its path
+    in voxels, its radius in voxels, and how many voxels the rod has before the cell and the rods already there take theirs: what it was
+    made around."""
     ndim, placed, lines, tries = labels.ndim, 0, {}, 0
     inside = np.argwhere(region)
+    odds = np.cumsum(weight[region] if weight is not None else np.ones(len(inside)))
     while placed < count and tries < 100 * count:        # a small cell, cut by the volume's edge, may have no room for all of them
         tries += 1
-        start = inside[rng.integers(len(inside))].astype(float)
+        start = inside[min(int(np.searchsorted(odds, rng.random() * odds[-1])), len(inside) - 1)].astype(float)
         direction = rng.normal(size=ndim)
         direction[0] *= flat if ndim == 3 else 1.0       # in a section, rods lie mostly in the plane
         direction /= np.linalg.norm(direction)
@@ -89,6 +98,10 @@ def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, len
             t = np.clip(sum((g - p) * d for g, p, d in zip(grid, a, along)) / max(float(along @ along), 1e-9), 0, 1)
             nearest = np.minimum(nearest, np.sqrt(sum((g - (p + t * d)) ** 2 for g, p, d in zip(grid, a, along))))
         shape = (nearest <= r) & region[box] & (labels[box] == 0)
+        # A rod the region's ragged edge cuts keeps its largest piece: a segmentation gives an instance as one piece, not as specks.
+        pieces, count_pieces = ndimage.label(shape)
+        if count_pieces > 1:
+            shape = pieces == 1 + int(np.argmax(np.bincount(pieces.ravel())[1:]))
         if shape.sum() >= 12:
             placed += 1
             labels[box][shape] = placed
@@ -96,9 +109,22 @@ def _paint_capsules(labels: np.ndarray, region: np.ndarray, rng, count: int, len
     return lines
 
 
+def names_of(per_group: int) -> dict[str, tuple[str, ...]]:
+    """The objects of a batch of ``per_group`` to a group, lettered on from one group to the next."""
+    return {group: tuple(f"object_{LETTERS[g * per_group + i]}" for i in range(per_group)) for g, group in enumerate(OBJECTS)}
+
+
 def arrays_of(ndim: int, group: str, name: str) -> dict[str, np.ndarray]:
     """The five structures of one object, with everything clipped to the cell."""
-    return _build(ndim, group, OBJECTS[group].index(name))[0]
+    return _build(ndim, group, LETTERS.index(name.removeprefix("object_")))[0]
+
+
+def _axis(ndim: int, group: str, rng) -> np.ndarray:
+    """A cell's axis, a unit vector in the plane (z, y, x or y, x): anywhere in the control group, along x within ``AXIS_SPREAD_DEG`` in the
+    treated one."""
+    angle = rng.uniform(-np.pi, np.pi) if group == "control" else np.radians(rng.normal(0.0, AXIS_SPREAD_DEG))
+    yx = np.array([np.sin(angle), np.cos(angle)])
+    return np.concatenate([[0.0], yx]) if ndim == 3 else yx
 
 
 @lru_cache(maxsize=None)
@@ -118,14 +144,16 @@ def _inside(ndim: int, group: str, rng, grid: np.ndarray, cell: np.ndarray, cent
     cell of ``SPEC``. Returns the arrays and the centreline of each mitochondrion."""
     spec = SPEC[ndim]
     shape = cell.shape
+    axis = _axis(ndim, group, rng)
     nucleus_semi = np.array(spec["nucleus"]) * scale
-    at = centre + np.array(spec["nucleus_at"]) * scale * rng.uniform(0.7, 1.1)
+    # the nucleus sits a little off the centre, on the side away from the axis, so the Golgi on its far side lies well towards the axis
+    at = centre - axis * 0.4 * np.linalg.norm(np.array(spec["nucleus_at"]) * scale) * rng.uniform(0.7, 1.1)
     nucleus = ((_radius(grid, at, nucleus_semi) <= 1 + 0.13 * _smooth_noise(rng, shape, 5)) & cell).astype(np.uint8)
-    # a crescent hugging one side of the nucleus: a shell of it, within a wedge of directions
+    # a crescent hugging the side of the nucleus that faces the axis: a shell of it, within a wedge of directions
     out = np.array([g - c for g, c in zip(grid, at)])[-2:]
     unit = out / (np.linalg.norm(out, axis=0) + 1e-9)
     around = _radius(grid, at, nucleus_semi)
-    side = np.array([-0.5, 1.0]) / np.hypot(-0.5, 1.0)
+    side = axis[-2:]
     golgi = ((around > 1.12) & (around < 1.5) & (unit[0] * side[0] + unit[1] * side[1] > 0.55) & cell).astype(np.uint8)
     if ndim == 3:
         golgi[np.abs(grid[0] - centre[0]) > 0.45 * spec["cell"][0] * scale[0]] = 0
@@ -136,8 +164,12 @@ def _inside(ndim: int, group: str, rng, grid: np.ndarray, cell: np.ndarray, cent
     centrelines = _paint_capsules(mito, cytoplasm, rng, max(round(mitochondria * share), 4) + int(rng.integers(-2, 3)), (16, 44), fat,
                                   bend=0.55, flat=0.3)
     granule = np.zeros(shape, np.uint16)
+    # a treated cell's granules crowd towards its axis
+    away = np.array([g - c for g, c in zip(grid, centre)])
+    cosine = sum(a * u for a, u in zip(away, axis)) / (np.linalg.norm(away, axis=0) + 1e-9)
+    weight = np.exp(LEAN * cosine) if group == "treated" else None
     _paint_capsules(granule, cytoplasm & (mito == 0), rng, max(round(granules * share), 8) + int(rng.integers(-5, 6)), (2, 3),
-                    2.6 if ndim == 3 else 3.6, bend=0.0, flat=1.0)
+                    2.6 if ndim == 3 else 3.6, bend=0.0, flat=1.0, weight=weight)
     return {"nucleus": nucleus, "golgi": golgi, "mito": mito, "granule": granule}, centrelines
 
 
@@ -188,9 +220,9 @@ def _field(ndim: int, group: str, index: int) -> tuple[dict[str, np.ndarray], di
     return out, lines
 
 
-def make_batch(root: Path, ndim: int) -> None:
+def make_batch(root: Path, ndim: int, per_group: int = 2) -> None:
     spec = SPEC[ndim]
-    for group, names in OBJECTS.items():
+    for group, names in names_of(per_group).items():
         for name in names:
             folder = root / group / name
             folder.mkdir(parents=True, exist_ok=True)
@@ -201,11 +233,11 @@ def make_batch(root: Path, ndim: int) -> None:
                 tifffile.imwrite(folder / f"sample_{structure}_{'label' if structure in LABELLED else 'mask'}.tif", array)
 
 
-def make_fields(root: Path, ndim: int) -> None:
-    """The files of ``FIELDS``, in each group, as ``make_batch`` writes its objects."""
+def make_fields(root: Path, ndim: int, per_group: int = len(FIELDS)) -> None:
+    """``per_group`` files of tissue to a group, ``field_1`` on, as ``make_batch`` writes its objects."""
     spec = SPEC[ndim]
     for group in OBJECTS:
-        for index, field in enumerate(FIELDS):
+        for index, field in enumerate(f"field_{i + 1}" for i in range(per_group)):
             arrays = _field(ndim, group, index)[0]
             folder = root / group / field
             folder.mkdir(parents=True, exist_ok=True)
@@ -524,7 +556,8 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             assert row["instance_branches"] == drawn["branches"], f"{at} {label}: {row['instance_branches']} branches in the report, {drawn['branches']} drawn"
             assert abs(row["instance_length"] - drawn["smooth_length"]) <= 2e-3 + 1e-3 * drawn["smooth_length"], \
                 f"{at} {label}: length {row['instance_length']} in the report, {drawn['smooth_length']} along the drawn skeleton once smoothed"
-            assert row["instance_length"] <= drawn["length"] * (1 + 1e-6), f"{at} {label}: smoothed length above the raw path"
+            # the drawn path is stored quantised, so a one-step skeleton may read a hair shorter than the report's exact length
+            assert row["instance_length"] <= drawn["length"] * (1 + 1e-6) + 1e-5, f"{at} {label}: smoothed length above the raw path"
             assert 1 - 1e-6 <= row["instance_tortuosity"] <= drawn["tortuosity"] + 1e-6, \
                 f"{at} {label}: tortuosity {row['instance_tortuosity']}, between 1 and {drawn['tortuosity']} (the drawn skeleton's, unsmoothed)"
             if structure == "mito":
@@ -604,11 +637,14 @@ def _check_geometry_file(file: pl.DataFrame, ndim: int, name: str, mine, of) -> 
             assert stated == held, f"{name}: {count} says {stated}, the {payload} holds {held}"
 
 
-def _expected_objects(ndim: int, fields: bool) -> list[str]:
-    """The ids of the objects of a batch: one per file, or, for the files of tissue, one per cell."""
-    if not fields:
-        return sorted(f"{group}-{name}" for group, names in OBJECTS.items() for name in names)
-    return sorted(f"{group}-{field}_{label}" for group in OBJECTS for index, field in enumerate(FIELDS)
+def _expected_objects(ndim: int, ids: list[str]) -> list[str]:
+    """The ids of the objects of the batch the report was measured from: one per file, or, for the files of tissue, one per cell. The
+    batch is told by the files the report names (``object_a`` on, ``field_1`` on), and every object of those files must be there."""
+    if not any("-field_" in i for i in ids):
+        per_group = len(ids) // len(OBJECTS)
+        return sorted(f"{group}-{name}" for group, names in names_of(per_group).items() for name in names)
+    files = max(int(i.split("-field_")[1].split("_")[0]) for i in ids)
+    return sorted(f"{group}-field_{index + 1}_{label}" for group in OBJECTS for index in range(files)
                   for label in np.unique(_field(ndim, group, index)[0]["pm"]) if label)
 
 
@@ -617,10 +653,10 @@ def _object_arrays(ndim: int, object_id: str) -> tuple[dict[str, np.ndarray], di
     inside its own label, which is how the report measures it."""
     group, rest = object_id.split("-", 1)
     if not rest.startswith("field_"):
-        arrays, lines = _build(ndim, group, OBJECTS[group].index(rest))
+        arrays, lines = _build(ndim, group, LETTERS.index(rest.removeprefix("object_")))
         return arrays, lines, tuple(SPEC[ndim]["shape"])
     field, label = rest.rsplit("_", 1)
-    arrays, lines = _field(ndim, group, FIELDS.index(field))
+    arrays, lines = _field(ndim, group, int(field.removeprefix("field_")) - 1)
     inside = arrays["pm"] == int(label)
     return {name: inside.astype(np.uint8) if name == "pm" else np.where(inside, array, 0).astype(array.dtype)
             for name, array in arrays.items()}, lines, tuple(SPEC[ndim]["field"]["shape"])
@@ -637,7 +673,7 @@ def check(report: Path, ndim: int) -> _Ledger:
     axes, size = "zyx"[-ndim:], "area" if ndim == 2 else "volume"
     of = lambda kind: rows.filter(pl.col("row_type") == kind)
     objects = of("object").sort("object_id")
-    expected = _expected_objects(ndim, any("-field_" in i for i in objects["object_id"]))
+    expected = _expected_objects(ndim, objects["object_id"].to_list())
     assert objects["object_id"].to_list() == expected, objects["object_id"].to_list()
     for name in expected:
         group = name.split("-")[0]
@@ -697,13 +733,14 @@ def check(report: Path, ndim: int) -> _Ledger:
         ledger.note("contact", "object_id", "row_type", "obs_level", "contact_entity", "contact_label_a", "contact_label_b", "contact_gap")
         ledger.note("baseline", "object_id", "row_type", "obs_level")
 
-        # Skeletons on the mitochondria: at least half as long as the rod.
+        # Skeletons on the mitochondria: at least three quarters of the centreline the rod was made around, which is a capsule's medial
+        # axis; a skeleton comes up a little short of it at the rounded ends.
         rods = mine(of("instance")).filter((pl.col("instance_entity") == "mito") & (pl.col(f"instance_{size}") > 200 * cell))
-        extent = {int(i): float(np.ptp(np.argwhere(arrays["mito"] == i) * voxel, axis=0).max()) for i in rods["instance_label"]}
         for label, length, branches in zip(rods["instance_label"], rods["instance_length"], rods["instance_branches"]):
             if not _rod_made(arrays, lines, int(label)):
                 continue
-            assert branches >= 1 and length >= 0.5 * extent[int(label)], f"{name}: skeleton of mito {label}: {branches}, {length}"
+            centreline = float(np.linalg.norm(np.diff(lines[int(label)][0] * voxel, axis=0), axis=1).sum())
+            assert branches >= 1 and length >= 0.75 * centreline, f"{name}: skeleton of mito {label}: {branches}, {length} along {centreline}"
 
         # Geometry beside the report, a drawable row for nearly every instance.
         drawn = "outline" if ndim == 2 else "surface"
@@ -730,16 +767,16 @@ def check(report: Path, ndim: int) -> _Ledger:
 
 
 if __name__ == "__main__":
-    command, dimension, target = (sys.argv[1:4] + [None] * 3)[:3]
+    command, dimension, target, count = (sys.argv[1:5] + [None] * 4)[:4]
     if command not in ("make", "check", "fields") or dimension not in ("2d", "3d") or not target:
         raise SystemExit(__doc__)
     ndim = int(dimension[0])
     if command == "make":
-        make_batch(Path(target), ndim)
+        make_batch(Path(target), ndim, int(count or 2))
         print(f"wrote {target}/{{control,treated}}/object_* ({dimension})")
     elif command == "fields":
-        make_fields(Path(target), ndim)
-        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), six cells to a file")
+        make_fields(Path(target), ndim, int(count or len(FIELDS)))
+        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), four to seven cells to a file")
     else:
         check(Path(target), ndim)
         print(f"{target}: every number matches the arrays ({dimension})")
