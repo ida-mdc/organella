@@ -4,6 +4,10 @@ import { Figure, esc } from '../kit/figure.js';
 import { strip, hist, chip, groupKey } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, pretty } from '../kit/style.js';
+import * as THREE from 'three';
+import { viewOfPoints } from '../kit/cell.js';
+import { tilesetLevel, levelMesh } from '../kit/tiles.js';
+import { decode, outlineFill } from '../kit/geometry.js';
 
 const W = 720, COL = 168, GAP = 12;
 
@@ -85,9 +89,39 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
     const start = L.side === 'l' ? `M${L.nameEnd},${L.from[1]} L${L.from[0]},${L.from[1]}` : `M${L.from[0] + 4},${L.from[1]} L${L.from[0]},${L.from[1]}`;
     return `<path d="${start} L${px},${py}" fill="none" stroke="${INK}" stroke-width=".6"/><circle cx="${px}" cy="${py}" r="1.6" fill="${INK}"/>`;
   }).join('');
+  // Where it lies in its file, when the file holds others: the file small in a corner, this object dark, the others pale.
+  const file = R.files.find(f => f.objects.some(x => x.object_id === id));
+  if (file && file.objects.length > 1) await inset(fig, { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   fig.setCaption(`<b>${esc(number)}.</b> One ${esc(R.noun)}, ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the one nearest the middle of them all on every measurement${R.dims === 3 ? ', cut open through its centre; instances are drawn in a slab behind the cut' : ''}.
     Each callout places it among the others: a dot per ${esc(R.noun)}${R.groups.length > 1 ? ', a row per group' : ''}, this one ringed; below, single instances, this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ' and each group\'s as a line' : ' and all of them as a line'}.`);
   return fig;
+}
+
+/** A file drawn small: the object `id` in ink, the others pale, seen from above. */
+async function inset(fig, r, R, file, id) {
+  const geo = await R.fileGeometry(file);
+  if (!geo) return;
+  const DARK = new THREE.Color('#3d4a57'), PALE = new THREE.Color('#dcd8cf');
+  const pts = [];
+  let add;
+  if (geo.tileset) {
+    const L = await tilesetLevel(geo.tileset, 150000);
+    for (let i = 0; i < L.pos.length; i += 3 * 31) pts.push([L.pos[i], L.pos[i + 1], L.pos[i + 2]]);
+    add = p => p.add(levelMesh(L, k => geo.objectOf.get(k) === id ? DARK : PALE, new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide })));
+  } else if (geo.outlines) {
+    const outs = geo.outlines.map(o => ({ object: o.object, d: decode(o.bytes, 2) })).filter(o => o.d);
+    for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) pts.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]);
+    add = p => { for (const o of outs) for (const g of outlineFill(o.d).geos) p.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.object === id ? DARK : PALE, side: THREE.DoubleSide }))); };
+  }
+  if (!pts.length) return;
+  const v = viewOfPoints(pts, r.w / r.h, { dims: 2, margin: 1.04 });
+  const p = fig.panel3d(r, { view: { ...v, dir: [0, 0, -1], up: [0, -1, 0] }, cut: false, turn: false, bar: false });
+  // Opaque, so the drawing under the corner does not show through.
+  p.scene.background = new THREE.Color('#fbfaf7');
+  add(p);
+  fig.ink(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#d9d6cf" stroke-width=".8"/>`
+    + `<text class="tick" x="${r.x + r.w}" y="${r.y + r.h + 9}" text-anchor="end">in its file, ${esc(file.name)}, seen from above</text>`);
+  p.draw();
 }
