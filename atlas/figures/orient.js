@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, GROUP_MARK, groupKey } from '../kit/charts.js';
-import { coarseShapesOf, pointsOf, viewOfPoints } from '../kit/cell.js';
+import { coarseShapesOf, pointsOf, viewOfPoints, pooled as inParallel } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { query } from '../kit/data.js';
@@ -116,10 +116,11 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   if (!many) {
     fig.heading(0, yb - 14, 'b', `Each ${R.noun}, seen from above`);
     const at = await centres(R);
+    const tileShapes = await inParallel(tiles, 8, o => coarseShapesOf(R, o.object_id, { structures: R.mask ? [R.mask] : null, budget: BUDGET / tiles.length }));
     for (const [k, o] of tiles.entries()) {
       const sl = tSlots[k], rect = { x: sl.col * (tw + 8), y: yb + 4 + tTops[sl.row] + (tSlots.some(t => t.row === sl.row && t.first) ? tHead : 0), w: tw, h: tw };
       if (sl.first) ink += groupHeading(tSlots, sl, rect.x, rect.y - 5, tw, 8);
-      const shapes = await coarseShapesOf(R, o.object_id, { structures: R.mask ? [R.mask] : null, budget: BUDGET / tiles.length });
+      const shapes = tileShapes[k];
       const pts = Object.values(shapes).flatMap(x => pointsOf(x, 5));
       if (!pts.length) continue;
       const v = viewOfPoints(pts, 1, { dims: 2, margin: 1.05 });

@@ -2,7 +2,7 @@
 // where they fall among all instances, and on their own at one scale.
 import { Figure, esc } from '../kit/figure.js';
 import { hist, GROUP_MARK, groupKey } from '../kit/charts.js';
-import { shapesOf, viewOf, drawShapes, pointsOf } from '../kit/cell.js';
+import { shapesOf, coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
 import { INSTANCE_METRICS, withUnit } from '../kit/data.js';
 import { INK, PAPER, pretty } from '../kit/style.js';
 
@@ -70,11 +70,10 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
 
   // Right bottom: the picks on their own, at one scale, each turned to show its longest side.
   const gy = 176, gh = H - gy - 4, gw = (rw - 4 * 8) / 5;
-  const ps = [];
-  for (const [i, r] of picks.entries()) {
-    const s = await shapesOf(R, r.object_id, { structures: [structure], labels: [r.label] });
-    ps.push(s);
-  }
+  // Picks from other objects are drawn from the coarse levels of their tilesets: one whole structure each would mean reading its every mesh.
+  const ps = await inParallel(picks, 5, r => pooled && r.object_id !== id
+    ? coarseShapesOf(R, r.object_id, { structures: [structure], labels: [r.label], budget: 80000 })
+    : shapesOf(R, r.object_id, { structures: [structure], labels: [r.label] }));
   const spans = ps.map(s => { const v = pointsOf(s[structure] || NONE); return v.length ? viewOf({ x: s[structure] }, 'x', gw / gh, { dims: R.dims, margin: 1.1 }) : null; });
   const span = Math.max(...spans.filter(Boolean).map(v => v.span));
   ps.forEach((s, i) => {

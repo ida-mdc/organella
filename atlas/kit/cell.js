@@ -26,18 +26,28 @@ export async function shapesOf(report, id, opts = {}) {
  * Shapes of one object for a small picture: each structure's meshes from the coarsest level of its tileset within `budget` vertices,
  * read by range, with the ellipsoids and tubes of instances that have no tileset. Falls back to shapesOf where there are no tilesets.
  */
-export async function coarseShapesOf(report, id, { structures = null, budget = 20000 } = {}) {
+export async function coarseShapesOf(report, id, { structures = null, budget = 20000, labels = null } = {}) {
   const g = await report.coarseGeometry(id, { structures });
-  if (!g) return shapesOf(report, id, structures ? { structures } : {});
+  if (!g) return shapesOf(report, id, { ...(structures ? { structures } : {}), ...(labels ? { labels } : {}) });
   const by = {};
   const of = s => by[s] ??= { name: s, meshes: [], ellipsoids: [], tubes: [], outlines: [], labels: [] };
   const each = Math.max(2000, budget / Math.max(1, g.tilesets.length));
   await Promise.all(g.tilesets.map(async t => {
     const L = await tilesetLevel(t.url, each);
-    // The whole tileset as one mesh, cut with the section like a structure measured whole.
-    of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file' });
+    if (!labels) {
+      // The whole tileset as one mesh, cut with the section like a structure measured whole.
+      of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file' });
+      return;
+    }
+    // Only the asked instances: the triangles whose corners all belong to one of them.
+    const want = new Set(labels.map(l => t.idOf.get(Number(l))).filter(v => v != null));
+    if (!want.size) return;
+    const keep = [];
+    for (let k = 0; k < L.idx.length; k += 3) if (want.has(L.ids[L.idx[k]]) && want.has(L.ids[L.idx[k + 1]]) && want.has(L.ids[L.idx[k + 2]])) keep.push(L.idx[k], L.idx[k + 1], L.idx[k + 2]);
+    if (keep.length) of(t.s).meshes.push({ pos: L.pos, idx: Uint32Array.from(keep), label: labels[0], rt: 'instance' });
   }));
   for (const r of g.small) {
+    if (labels && !labels.map(Number).includes(Number(r.label))) continue;
     if (r.kind === 'ellipsoid') { const e = ellipsoid(r.surface); if (e) of(r.s).ellipsoids.push({ ...e, label: r.label }); }
     else if (r.kind === 'tube') { const t = tube(r.surface); if (t) of(r.s).tubes.push({ ...t, label: r.label }); }
   }
@@ -190,4 +200,12 @@ function smoothed(t) {
   const tips = [];
   for (let i = 0; i < n; i++) if (nb[i].length === 1) tips.push([pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]);
   return { ...t, pos, tips };
+}
+
+/** fn over items, at most `n` at a time, results in order. */
+export async function pooled(items, n, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } }));
+  return out;
 }

@@ -2,7 +2,7 @@
 // what each group holds; and what each structure takes up of an object, group by group.
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
-import { coarseShapesOf, pointsOf, viewOfPoints } from '../kit/cell.js';
+import { coarseShapesOf, pointsOf, viewOfPoints, pooled as inParallel } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { INK, MUTED, RULE, pretty, fmt } from '../kit/style.js';
@@ -36,24 +36,22 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   const shade = o => !o ? null : o.cut ? CUT : SMALL.clone().lerp(LARGE, rank(o.size));
 
   // What each file is drawn from, and the points that frame it.
-  const drawn = [];
-  for (const f of files) {
+  const drawn = await inParallel(files, 8, async f => {
     const geo = R.manyPerFile ? await R.fileGeometry(f) : null;
     if (geo?.tileset) {
       const L = await tilesetLevel(geo.tileset, BUDGET / Math.max(1, files.length));
       const pts = []; for (let i = 0; i < L.pos.length; i += 3 * 23) pts.push([L.pos[i], L.pos[i + 1], L.pos[i + 2]]);
-      drawn.push({ f, kind: 'tiles', L, geo, pts });
-    } else if (geo?.outlines) {
+      return { f, kind: 'tiles', L, geo, pts };
+    }
+    if (geo?.outlines) {
       const outs = geo.outlines.map(o => ({ object: o.object, d: decode(o.bytes, 2) })).filter(o => o.d);
       const pts = []; for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) pts.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]);
-      drawn.push({ f, kind: 'outlines', outs, pts });
-    } else {
-      // A file of one object: the object's own outline, or with no mask every structure it holds.
-      const only = f.objects[0], shapes = await coarseShapesOf(R, only.object_id, { structures: R.mask ? [R.mask] : null, budget: BUDGET / Math.max(1, files.length) });
-      const pts = Object.values(shapes).flatMap(s => pointsOf(s, 5));
-      drawn.push({ f, kind: 'shapes', shapes, pts });
+      return { f, kind: 'outlines', outs, pts };
     }
-  }
+    // A file of one object: the object's own outline, or with no mask every structure it holds.
+    const only = f.objects[0], shapes = await coarseShapesOf(R, only.object_id, { structures: R.mask ? [R.mask] : null, budget: BUDGET / Math.max(1, files.length) });
+    return { f, kind: 'shapes', shapes, pts: Object.values(shapes).flatMap(s => pointsOf(s, 5)) };
+  });
 
   // One scale for every file: the largest decides it.
   // Up to eight files on one row; groups of up to eight files a row each; more, as many to a row as fit.

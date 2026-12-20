@@ -356,23 +356,29 @@ export class Report {
     this._geoFile ??= {};
     this._geoFile[id] ??= register(this.geometryUrl(id));
     const f = await this._geoFile[id];
-    const cols = (await query(`DESCRIBE SELECT * FROM read_parquet(${q(f)})`)).map(x => x.column_name);
-    if (!cols.includes('multires')) return this._coarse[key] = null;
     const only = structures ? ` AND entity_name IN (${structures.map(q).join(', ')})` : '';
     const dec = v => typeof v === 'string' ? v : new TextDecoder().decode(v);
     const seen = new Map();
-    for (const r of await query(`SELECT entity_name AS s, row_type AS rt, multires FROM read_parquet(${q(f)})
-        WHERE row_type IN ('file', 'instance') AND multires IS NOT NULL${only}`)) {
-      const tileset = JSON.parse(dec(r.multires)).tileset;
-      if (!seen.has(tileset)) seen.set(tileset, { s: r.s, rt: r.rt, tileset });
+    // An older file has no multires column: it is drawn from its meshes.
+    let rows;
+    try {
+      rows = await query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, multires FROM read_parquet(${q(f)})
+        WHERE row_type IN ('file', 'instance') AND multires IS NOT NULL${only}`);
+    } catch { return this._coarse[key] = null; }
+    for (const r of rows) {
+      const m = JSON.parse(dec(r.multires));
+      if (!seen.has(m.tileset)) seen.set(m.tileset, { s: r.s, rt: r.rt, tileset: m.tileset, idOf: new Map() });
+      // Which feature of the tileset each instance is.
+      if (r.label != null) seen.get(m.tileset).idOf.set(Number(r.label), m.id);
     }
     const tiled = [...seen.values()];
     if (!tiled.length) return this._coarse[key] = null;
     const dir = this.geometryUrl(id).replace(/[^/]*$/, '');
     // Meshes too small for a tileset of their own are left out: at the size these are drawn they would not show.
-    const small = await query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, surface_kind AS kind, surface, NULL AS outline, skeleton
+    // The object's own outline has no fitted instances.
+    const small = structures && structures.every(x => x === this.mask) ? [] : await query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, surface_kind AS kind, surface, NULL AS outline, skeleton
       FROM read_parquet(${q(f)}) WHERE row_type = 'instance' AND surface_kind IN ('ellipsoid', 'tube') AND surface IS NOT NULL${only}`);
-    return this._coarse[key] = { tilesets: tiled.map(t => ({ s: t.s, rt: t.rt, url: dir + t.tileset })), small };
+    return this._coarse[key] = { tilesets: tiled.map(t => ({ s: t.s, rt: t.rt, url: dir + t.tileset, idOf: t.idOf })), small };
   }
 
   async geometry(id, { structures = null, rowTypes = ['file', 'instance'], labels = null } = {}) {

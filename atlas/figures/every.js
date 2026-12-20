@@ -3,7 +3,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
-import { shapesOf, coarseShapesOf, viewOf, drawShapes } from '../kit/cell.js';
+import { shapesOf, coarseShapesOf, viewOf, drawShapes, pooled as inParallel } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, prose } from '../kit/style.js';
 
 // Up to MAXN objects all are shown, past COMPACT in a gallery of small tiles; more than MAXN are sampled by size.
@@ -39,9 +39,8 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
   const tops = rowTops(slots, r => th + below + 12 + extra(r), head), H = tops.at(-1);
   const fig = new Figure(host, { width: W, height: H, number, title: sampled ? `${pretty(R.noun)}s, small to large` : `Every ${R.noun}` });
 
-  const shapes = [];
   // A gallery of small tiles draws each object from the coarse levels of its tilesets, so many objects do not mean reading every mesh.
-  for (const id of ids) shapes.push(compact ? await coarseShapesOf(R, id, { budget: 300000 / ids.length }) : await shapesOf(R, id));
+  const shapes = await inParallel(ids, 8, id => compact ? coarseShapesOf(R, id, { budget: 300000 / ids.length }) : shapesOf(R, id));
   const views = shapes.map(s => viewOf(s, R.mask, tw / th, { dims: R.dims, margin: 1.02 }));
   const span = Math.max(...views.map(v => v.span));
   const byId = Object.fromEntries(unusual.map(u => [u.id, u]));
