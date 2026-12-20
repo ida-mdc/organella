@@ -112,6 +112,23 @@ def _drawn_where(path) -> dict[tuple[str, int | None], np.ndarray]:
     return out
 
 
+def _tileset_where(folder, rows: pl.DataFrame) -> dict[int, np.ndarray]:
+    """Where each row's surface lies in the finest level of its tileset: the centre of its box, µm (x, y, z)."""
+    import json
+    import re
+    from organella.geometry.archive import read_3tz
+    from organella.geometry.tileset import read_glb_with_ids
+    out = {}
+    for row in rows.iter_rows(named=True):
+        found = json.loads(row["multires"])
+        tiles = read_3tz(folder / found["tileset"])
+        points = [xyz[ids == found["id"]] for name, data in tiles.items() if re.match(r"^0_.*\.glb$", name)
+                  for xyz, _, ids in [read_glb_with_ids(data)]]
+        xyz = np.concatenate(points)
+        out[row["label_id"]] = (xyz.min(axis=0) + xyz.max(axis=0)) / 2
+    return out
+
+
 def test_an_object_cut_to_its_box_is_drawn_where_it_lies_in_the_volume(tmp_path):
     from organella.geometry.writer import GeometryWriter
     settings = Settings(reach=0.6, chunk_edge=32, contact_max=0.5)
@@ -134,13 +151,13 @@ def test_a_file_of_several_objects_gets_one_geometry_file_with_every_object_wher
                      how="diagonal_relaxed")
     objects = rows.filter(pl.col("row_type") == "object").sort("object_id")
     assert objects["file_geometry_file"].to_list() == ["meshes/s/geometry.parquet"] * 3
-    together = _drawn_where(tmp_path / "meshes" / "s" / "geometry.parquet")
-    assert sorted(together) == [("cells", 1), ("cells", 2), ("cells", 3)]
-    file = pl.read_parquet(tmp_path / "meshes" / "s" / "geometry.parquet")
-    assert file.sort("label_id")["object_id"].to_list() == ["s_1", "s_2", "s_3"] and file["multires"].null_count() == 0
+    file = pl.read_parquet(tmp_path / "meshes" / "s" / "geometry.parquet").sort("label_id")
+    assert file["object_id"].to_list() == ["s_1", "s_2", "s_3"] and file["multires"].null_count() == 0
+    assert file["surface"].null_count() == 3        # only the tileset: no surface of its own per row
+    together = _tileset_where(tmp_path / "meshes" / "s", file)
     for cell in (1, 2, 3):
         own = _drawn_where(tmp_path / "meshes" / f"s_{cell}" / "geometry.parquet")[("cells", None)]
-        np.testing.assert_allclose(together[("cells", cell)], own, atol=2 * max(VOXEL))
+        np.testing.assert_allclose(together[cell], own, atol=2 * max(VOXEL))
 
 
 def test_a_file_of_one_object_has_no_geometry_file_beside_its_own(tmp_path):

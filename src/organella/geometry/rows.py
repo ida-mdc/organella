@@ -38,6 +38,7 @@ class ChunkedJob:
     suffix: str = ""
     stored_limit: int = 0
     areas: list[float | None] | None = None      # what each row's surface measures: the coarse surface keeps a share of it
+    stored: bool = True     # whether each row also keeps a surface of its own in the geometry file, or only its place in the tileset
 
 
 def volume_in_um3(volume: float | None, unit: str) -> float | None:
@@ -152,7 +153,8 @@ def object_rows(sample: Sample, settings: Settings, spill: Path | None = None) -
             row["outline"] = drawn.get(int(row["label_id"]), b"")
         return rows, []
     levels, tiles = lazy_levels(sample.objects.map, ids, (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge), settings.mesh_smooth_sigma, spill=spill)
-    return rows, [ChunkedJob(rows, levels, tiles)]
+    # Only the tileset: a file of thousands of objects is drawn from its coarse levels, never from a surface per row.
+    return rows, [ChunkedJob(rows, levels, tiles, stored=False)]
 
 
 def contact_rows(contacts: pl.DataFrame | None) -> list[dict]:

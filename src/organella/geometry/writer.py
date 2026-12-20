@@ -118,8 +118,9 @@ class GeometryWriter:
             return
         multires.store_levels([row for _, row, _ in shown], [multires.sphere(mesh[0]) for _, _, mesh in shown], folder, levels, suffix=job.suffix,
                               ids=[i for i, _, _ in shown], count=len(job.rows))
-        for _, row, (xyz, faces) in shown:
-            row["surface"], row["surface_kind"] = multires.coarsest_payload(xyz, faces), "mesh"
+        if job.stored:
+            for _, row, (xyz, faces) in shown:
+                row["surface"], row["surface_kind"] = multires.coarsest_payload(xyz, faces), "mesh"
 
     @staticmethod
     def _rows(sample: Sample, tables: Mapping[RowType, pl.DataFrame], found: Mapping[str, Any], settings: Settings, spill: Path):
