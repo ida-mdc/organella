@@ -2,7 +2,7 @@
 // what each group holds; and what each structure takes up of an object, group by group.
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
-import { coarseShapesOf, pointsOf, viewOfPoints, pooled as inParallel } from '../kit/cell.js';
+import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { INK, MUTED, RULE, pretty, fmt, fitName } from '../kit/style.js';
@@ -48,9 +48,10 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
       const pts = []; for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) pts.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]);
       return { f, kind: 'outlines', outs, pts };
     }
-    // A file of one object: the object's own outline, or with no mask every structure it holds.
-    const only = f.objects[0], shapes = await coarseShapesOf(R, only.object_id, { structures: R.mask ? [R.mask] : null, budget: BUDGET / Math.max(1, files.length) });
-    return { f, kind: 'shapes', shapes, pts: Object.values(shapes).flatMap(s => pointsOf(s, 5)) };
+    // A file of one object: every structure it holds; the points that frame it are its outline's, where it has one.
+    const only = f.objects[0], shapes = await coarseShapesOf(R, only.object_id, { structures: R.dims === 2 && R.mask ? [R.mask] : null, budget: BUDGET / Math.max(1, files.length) });
+    const frame = R.mask && shapes[R.mask] ? [shapes[R.mask]] : Object.values(shapes);
+    return { f, kind: 'shapes', shapes, pts: frame.flatMap(s => pointsOf(s, 5)) };
   });
 
   // One scale for every file: the largest decides it.
@@ -102,7 +103,11 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
       }
     } else {
       const o = d.f.objects[0];
-      for (const s of Object.values(d.shapes)) {
+      // In a volume the object is drawn whole with what it holds, its outline see-through and shaded by its size.
+      if (R.dims === 3) {
+        drawShapes(p, d.shapes, { mask: R.mask, colours, dims: 3, whole: Object.keys(d.shapes), small: n > 8,
+          style: name => name === R.mask ? { opacity: .3 } : {} });
+      } else for (const s of Object.values(d.shapes)) {
         const c = R.mask ? shade(o) : new THREE.Color(colours[s.name] || MUTED);
         if (R.dims === 2) {
           for (const ol of s.outlines) for (const g of outlineFill(ol.d).geos) p.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })));
@@ -117,7 +122,9 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
     }
     const fitText = t => fitName(t, tw, 5);
     const label = R.manyPerFile ? d.f.name : d.f.objects[0].name;
-    ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(fitText(label))}</text>`;
+    const cutNote = !R.manyPerFile && R.dims === 3 && d.f.objects[0].cut;
+    const shown = fitName(label, tw - (cutNote ? 24 : 0), 5);
+    ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(shown)}${cutNote ? `<tspan style="fill:${MUTED}"> · cut</tspan>` : ''}</text>`;
     if (R.manyPerFile) {
       const cut = d.f.objects.filter(o => o.cut).length;
       ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s${cut ? `, ${cut.toLocaleString('en')} cut` : ''}`))}</text>`;
@@ -126,7 +133,8 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
 
   // The key to the shading, at the top right.
   const ky = 4, kx = W - 250;
-  if (R.mask || R.manyPerFile) {
+  const whole3d = !R.manyPerFile && R.dims === 3;
+  if ((R.mask || R.manyPerFile) && !whole3d) {
     const stops = [0, .25, .5, .75, 1].map(t => `<stop offset="${t}" stop-color="#${SMALL.clone().lerp(LARGE, t).getHexString()}"/>`).join('');
     ink += `<defs><linearGradient id="sizeRamp">${stops}</linearGradient></defs>`
       + `<rect x="${kx}" y="${ky}" width="90" height="6" fill="url(#sizeRamp)"/>`
@@ -194,7 +202,7 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   const some = Object.keys(left).length ? `An even sample of the files of each group (each says how many more it holds)` : '';
   fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${!R.mask && !many ? `${some || 'Every file that was read'}, each as one object, drawn at one scale with every structure in its colour.`
     : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''}; each ${esc(R.noun)} in it ${shading}`
-    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest; each ${shading}`}
+    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest; ${R.dims === 3 ? `each with every structure in its colour inside its ${esc(pretty(R.mask).toLowerCase())}, drawn see-through${R.objects.some(o => o.cut) ? `; those the volume's edge cuts are marked “cut”` : ''}.` : `each ${shading}`}`}
     <b>b</b>, The number of files and ${esc(R.noun)}s in each group, and of instances of each structure; bar lengths are relative within each column.
     ${shares.length && R.mask ? `<b>c</b>, The median fraction of the ${esc(R.noun)} occupied by each structure, per group.` : ''}`);
   return fig;

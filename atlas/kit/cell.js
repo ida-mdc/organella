@@ -94,11 +94,12 @@ export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) 
 
 /**
  * Put an object's structures into a panel.
- * style(name) -> { colour, opacity, show } decides how each structure is drawn; the mask is a backdrop when the panel cuts.
+ * style(name) -> { colour, opacity, show, tint } decides how each structure is drawn (tint: the mask's colour where the panel does not cut); the mask is a backdrop when the panel cuts.
  * Returns where each structure can be pointed at.
  */
 // whole: the names of structures whose every instance is drawn, wherever it lies; the section applies to the rest.
-export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [] }) {
+// small: a picture a few lines tall, whose ellipsoids need no more than a few faces each.
+export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [], small = false }) {
   const anchors = {};
   // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
   const filled = s => (s.outlines || []).reduce((a, o) => a + outlineArea(o.d), 0);
@@ -130,7 +131,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         const g = meshGeometry(m);
         if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
-          const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
+          const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material(st.tint || '#c9ced3', { opacity: st.opacity ?? .18, clip: false });
           const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
         } else if (m.rt === 'instance' && !few) panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
         else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
@@ -138,7 +139,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
       for (const inside of [true, false]) {
         const ells = s.ellipsoids.filter(e => (shown(e.c) && kept(e.c)) === inside);
-        if (ells.length) (inside ? panel.add : panel.addOutside).call(panel, ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
+        if (ells.length) (inside ? panel.add : panel.addOutside).call(panel, ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), small ? 0 : ells.length > 3000 ? 1 : 2));
       }
       if (s.tubes.length) {
         const sets = { true: { seg: [], rad: [], caps: [] }, false: { seg: [], rad: [], caps: [] } };
