@@ -5,7 +5,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { boxes, boxScale, axis, strip, chip, groupKey } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query } from '../kit/data.js';
-import { INK, MUTED, pretty, prose, fmt } from '../kit/style.js';
+import { INK, MUTED, pretty, prose, fmt, fitName } from '../kit/style.js';
 import { quantile } from '../kit/stats.js';
 
 const W = 720, LW = 300, TOPN = 6;
@@ -128,7 +128,7 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
     const xs = boxScale(boxRows, bx + 3, bx + bw - 3, { log: true, lo: 2 });
     ink += boxes(boxRows, xs, { colour: colours[s], h: Math.min(6, rowH - 2) }) + axis(xs, null, 'instances', { y: top + 14 + yy + 2 });
   }
-  if (!many) for (const r of rows) ink += `<text class="${r.o.object_id === id ? 'name' : 'tick'}" x="${bx - 6}" y="${top + 14 + r.dy + 2.5}" text-anchor="end">${esc(r.o.name)}</text>`;
+  if (!many) for (const r of rows) ink += `<text class="${r.o.object_id === id ? 'name' : 'tick'}" x="${bx - 6}" y="${top + 14 + r.dy + 2.5}" text-anchor="end">${esc(fitName(r.o.name, lab - 8, 4.8))}</text>`;
   const sy = top + 14 + yy + 40;
   ink += `<text class="ptitle" x="${bx}" y="${sy}">Share of the instances in the largest group</text>`;
   ink += strip({ x: bx, y: sy + 8, w: bw, h: 20 }, { values: per.map(pp => ({ v: pp.share * 100, g: Math.max(0, R.groups.indexOf(R.byId[pp.o]?.group)), me: pp.o === id })),

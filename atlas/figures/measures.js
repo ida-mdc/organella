@@ -4,7 +4,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { boxes, boxScale, axis, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { INSTANCE_METRICS, withUnit, query, q, col } from '../kit/data.js';
-import { INK, MUTED, RULE, pretty, prose } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, prose, fitName } from '../kit/style.js';
 import { fiveOf } from '../kit/stats.js';
 
 const W = 720, LAB = 78, COLS = 3, GAP = 16;
@@ -167,7 +167,7 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   // Row names once per line of panels, on the left.
   for (const ly of lineStarts) for (const r of rowsOf) {
     if (n > 24 && !r.me && r.group == null) continue;
-    ink += `<text class="${r.me ? 'name' : 'tick'}" x="${LAB - 8}" y="${ly + 16 + r.dy + 2.5}" text-anchor="end">${esc(r.label)}</text>`;
+    ink += `<text class="${r.me ? 'name' : 'tick'}" x="${LAB - 8}" y="${ly + 16 + r.dy + 2.5}" text-anchor="end">${esc(fitName(r.label, LAB - 10, 4.8))}</text>`;
   }
   fig.ink(ink + placed.map(pl => pl.hit || '').join(''));
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
