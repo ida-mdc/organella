@@ -97,6 +97,8 @@ function save(blob, name) {
  * A 3D drawing in a rectangle of the page, seen straight on with no perspective so lengths read alike everywhere.
  * view: { centre: [x,y,z], dir: towards the viewer, up, span: half the drawn height in µm }.
  * cut: drop everything on the viewer's side of the plane through the centre; a mesh marked backdrop shows its inside.
+ * As drawn, a cut panel shows a section: the instances whose centre lies in it, kept whole. Turned, the cut is the plane through the
+ * centre facing the reader, wherever they turn: everything is shown, and every surface is cut open by that plane.
  */
 export class Panel3D {
   constructor(fig, rect, { view, cut = false, slab = 0, bar = true, turn = true } = {}) {
@@ -104,7 +106,7 @@ export class Panel3D {
     // slab: how deep the section behind the cut is, in µm; 0 keeps everything behind it.
     this.cut = cut; this.slab = slab; this.bar = bar;
     // What lies outside the section: built with the rest, shown once the reader turns the panel.
-    this.outside = []; this.turned = false;
+    this.outside = []; this.turned = false; this.mats = [];
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'p3d';
     Object.assign(this.canvas.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
@@ -128,8 +130,7 @@ export class Panel3D {
     this.cam.position.copy(this.centre).addScaledVector(dir, 100 * s);
     this.cam.up.copy(up); this.cam.lookAt(this.centre); this.cam.updateMatrixWorld();
     this.sun.position.copy(this.cam.position).addScaledVector(up, 60 * s).addScaledVector(this.right, -40 * s);
-    // The cut stays where the drawn view put it: turning the panel shows the same cut from another side.
-    if (!this.turned) this.planes(v);
+    this.planes(v);
     this.pxPerUm = this.r.h / (2 * s);
   }
 
@@ -145,6 +146,7 @@ export class Panel3D {
     const m = new (flat ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ color: colour, roughness: .75, metalness: 0, side,
       clippingPlanes: clip ? (slab && this.slab ? [this.clip, this.back] : [this.clip]) : [] });
     if (opacity < 1) Object.assign(m, { transparent: true, opacity, depthWrite: false });
+    if (this.cut) { m.userData.home = { planes: m.clippingPlanes, side: m.side }; this.mats.push(m); }
     return m;
   }
 
@@ -195,16 +197,21 @@ export class Panel3D {
     return s + (this.extra ? this.extra() : '') + leaders.join('') + texts.join('');
   }
 
-  /** Turned, a panel shows everything behind its cut; back home, the section it was drawn with. */
+  /** Turned, a panel shows everything, cut open by the plane facing the reader; back home, the section it was drawn with. */
   setTurned(on) {
     if (on === this.turned) return;
     this.turned = on;
     for (const o of this.outside) o.visible = on;
     if (on) { this.homeSlab = this.slab; this.slab = 0; } else this.slab = this.homeSlab;
-    this.planes(this.home);
+    for (const m of this.mats) {
+      if (on) Object.assign(m, { clippingPlanes: [this.clip], side: THREE.DoubleSide });
+      else Object.assign(m, { clippingPlanes: m.userData.home.planes, side: m.userData.home.side });
+      m.needsUpdate = true;
+    }
+    this.planes(on ? this.view : this.home);
   }
 
-  /** Something behind the section: in the scene, hidden until the panel is turned. */
+  /** Something outside the section (beside it, or in front of the cut): in the scene, hidden until the panel is turned. */
   addOutside(o) { o.visible = this.turned; this.outside.push(o); return this.add(o); }
 
   listen() {
