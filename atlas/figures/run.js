@@ -17,7 +17,7 @@ export function runTable(host, R, { number, colours, typical }) {
   const voxel = o => [o.pixel_size_x, o.pixel_size_y, o.pixel_size_z].filter(v => v != null).map(v => sig(v)).join(' × ');
   const voxels = [...new Set(R.objects.map(voxel))];
   const facts = [
-    ['Read', `${R.objects.length} ${R.noun}${R.objects.length === 1 ? '' : 's'}${R.groups.length > 1 ? ` in ${R.groups.length} groups` : ''}, ${R.structures.filter(x => x.name !== R.mask).length} structures in it, in ${R.dims}D`],
+    ['Read', `${R.objects.length} ${R.noun}${R.objects.length === 1 ? '' : 's'}${R.groups.length > 1 ? ` in ${R.groups.length} groups` : ''}, ${(n => `${n} structure${n === 1 ? '' : 's'}`)(R.structures.filter(x => x.name !== R.mask).length)} in it, in ${R.dims}D`],
     ['Voxel size', voxels.length === 1 ? `${voxels[0]} ${R.unit}` : `${voxels.length} sizes, by ${R.noun} below`],
     R.reach != null && ['Distance cap', `${fmt(R.reach)} ${R.unit}: a distance further than this reads as the cap`],
     blur && ['Surface blur', `Gaussian, σ ${[].concat(blur).map(fmt).join(' × ')} voxels, before the surfaces were drawn`],
@@ -39,7 +39,7 @@ export function runTable(host, R, { number, colours, typical }) {
     + R.structures.map(s => `<th><i style="background:${colours[s.name]}"></i>${esc(pretty(s.name))}</th>`).join('') + '<th>time</th></tr>';
   const body = objs.map(o => {
     const me = o.object_id === typical ? ' class="me"' : '';
-    return `<tr${me}>${groups ? `<td class="m">${esc(o.group)}</td>` : ''}<td class="m">${esc(o.name)}</td>${files ? `<td class="m">${esc(o.object_file || '')}</td>` : ''}`
+    return `<tr${me}>${groups ? `<td class="m">${esc(o.group)}</td>` : ''}<td class="m">${esc(o.name)}</td>${files ? `<td class="m">${esc(R.files.find(f => f.key === String(o.object_file))?.name || o.object_file || '')}</td>` : ''}`
       + (voxels.length > 1 ? `<td>${voxel(o)}</td>` : '') + `<td>${extent(o)}</td><td>${sig(o.size)}</td>`
       + R.structures.map(s => {
         const e = present[o.object_id + '|' + s.name];
@@ -55,7 +55,7 @@ export function runTable(host, R, { number, colours, typical }) {
   const fileBody = byFile.map(os => {
     const f = fiveOf(os.map(o => o.size).filter(Number.isFinite)), cut = os.filter(o => o.cut).length;
     const me = os.some(o => o.object_id === typical) ? ' class="me"' : '';
-    return `<tr${me}>${groups ? `<td class="m">${esc(os[0].group)}</td>` : ''}<td class="m">${esc(os[0].object_file || os[0].name)}</td><td>${os.length.toLocaleString('en')}</td>`
+    return `<tr${me}>${groups ? `<td class="m">${esc(os[0].group)}</td>` : ''}<td class="m">${esc(R.files.find(f => f.key === String(os[0].object_file))?.name || os[0].object_file || os[0].name)}</td><td>${os.length.toLocaleString('en')}</td>`
       + `<td>${os.some(o => o.cut != null) ? cut.toLocaleString('en') : ''}</td><td>${sig(f.q[2])}<small>${sig(f.q[1])}–${sig(f.q[3])}</small></td>`
       + R.structures.filter(s => s.name !== R.mask).map(s => {
         const n = os.filter(o => { const e = present[o.object_id + '|' + s.name]; return e && (e.instance_count ?? 1) > 0; }).length;

@@ -15,7 +15,8 @@ const DISTINCT = ['#1b6f8f', '#c2571a', '#6a4c93', '#2f8f46', '#b0263b', '#8a6d1
 export function canShowChains(R) { return R.has('contact_gap') && R.has('contact_label_a') && R.has('instance_entity'); }
 
 export async function chains(host, R, { id, number, colours }) {
-  const withContacts = (await query(`SELECT contact_entity AS s, count(*) AS n FROM ${R.src} WHERE row_type = 'contact' GROUP BY 1 ORDER BY 2 DESC`)).map(r => r.s);
+  const withContacts = (await query(`SELECT contact_entity AS s, count(*) AS n FROM ${R.src} WHERE row_type = 'contact' GROUP BY 1 ORDER BY 2 DESC`))
+    .map(r => r.s).filter(x => R.manyInstances(x));
   if (!withContacts.length) return null;
   let s = withContacts[0];
   const wrap = document.createElement('div');
@@ -72,6 +73,13 @@ function groupsAt(obj, gap) {
 /** The rows the right side shares, a row per object by group, and the height they make. */
 function layout(R) {
   const objs = R.objects.slice().sort((a, b) => R.groups.indexOf(a.group) - R.groups.indexOf(b.group));
+  // Past a few dozen objects a row is a group, its objects pooled.
+  if (objs.length > 48) {
+    const rowH = 12, top = R.groups.length > 1 ? 34 : 22;
+    const rows = R.groups.map((g, k) => ({ o: { group: g, name: g || 'all', object_id: null }, os: objs.filter(o => o.group === g).map(o => o.object_id), dy: k * rowH + rowH / 2 }));
+    const yy = R.groups.length * rowH;
+    return { rows, yy, top, many: false, pooled: true, rowH, H: Math.max(300, top + yy + 120) };
+  }
   const many = objs.length > 24, rowH = objs.length <= 12 ? 10 : many ? 4 : 7;
   const top = R.groups.length > 1 ? 34 : 22;
   let yy = 0;
@@ -79,7 +87,7 @@ function layout(R) {
   return { rows, yy, top, many, rowH, H: Math.max(300, top + yy + 120) };
 }
 
-function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many, rowH, H }, number) {
+function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many, pooled, rowH, H }, number) {
   const view = { shapes };
   // Per object: the members of each group of two or more, and the share of instances in one.
   const per = Object.entries(data.by).map(([o, obj]) => {
@@ -111,7 +119,8 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
 
   // Right: members per group, a row per object; and the share of instances in a group.
   const x0 = LW + 24, lab = 66, bx = x0 + lab, bw = W - bx - 6;
-  const boxRows = rows.map(r => { const pp = per.find(x => x.o === r.o.object_id); const sz = pp?.sizes || [];
+  const perOf = Object.fromEntries(per.map(x => [x.o, x]));
+  const boxRows = rows.map(r => { const sz = (r.os || [r.o.object_id]).flatMap(o => perOf[o]?.sizes || []).sort((a, b) => a - b);
     return sz.length ? { q: [.05, .25, .5, .75, .95].map(f => quantile(sz, f)), y: top + 14 + r.dy, g: Math.max(0, R.groups.indexOf(r.o.group)), me: r.o.object_id === id } : null; }).filter(Boolean);
   let ink = R.groups.length > 1 ? groupKey(x0, 12, R.groups) : '';
   ink += `<text class="ptitle" x="${bx}" y="${top + 6}">Instances in each group</text>`;
@@ -135,5 +144,5 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   p.draw();
   fig.setCaption(`<b>${esc(number)}.</b> Instances of ${esc(prose(s))} that chain together, each within the set gap of the next, in ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}:
     its largest groups each in a colour, the other grouped instances in the structure's own, lone ones pale.
-    Right: how many instances each group of two or more holds, a row per ${esc(R.noun)}${R.groups.length > 1 ? ' by group' : ''}, and how many of each ${esc(R.noun)}'s instances are in its largest group. Both follow the slider.`);
+    Right: how many instances each group of two or more holds, ${pooled ? 'a row per group' : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ' by group' : ''}`}, and how many of each ${esc(R.noun)}'s instances are in its largest group. Both follow the slider.`);
 }

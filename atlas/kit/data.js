@@ -121,7 +121,10 @@ export class Report {
       f.name = g || f.key;
     }
     this.manyPerFile = this.files.some(f => f.objects.length > 1);
-    this.by = this.manyPerFile ? 'file' : 'object';
+    // File against file needs at least two files in a group; with one file a group, its objects are what is compared.
+    const filesPer = {};
+    for (const f of this.files) filesPer[f.group] = (filesPer[f.group] || 0) + 1;
+    this.by = this.manyPerFile && Object.values(filesPer).every(n => n >= 2) ? 'file' : 'object';
     this.dims = this.objects[0]?.spatial_dims ?? 3;
     this.sizeWord = this.dims === 2 ? 'area' : 'volume';
     this.groups = [...new Set(this.objects.map(o => o.group))];
@@ -142,7 +145,8 @@ export class Report {
       ? (await query(`SELECT instance_entity AS s, COUNT(*) AS n FROM ${this.src} WHERE row_type = 'instance' GROUP BY 1 ORDER BY 2 DESC`))
       : [];
     this.targets = this.has('distance_target')
-      ? await query(`SELECT DISTINCT distance_entity AS s, distance_target AS t FROM ${this.src} WHERE row_type = 'distance'`)
+      // A distance to the object's own structure (its mask, when that is also listed as a structure) is from inside it to itself: left out.
+      ? (await query(`SELECT DISTINCT distance_entity AS s, distance_target AS t FROM ${this.src} WHERE row_type = 'distance'`)).filter(r => r.t !== this.mask)
       : [];
     await this.objectTable();
   }
@@ -238,6 +242,13 @@ export class Report {
    * What groups are compared by: each object, or each file with the median of its objects (by default when files hold many objects,
    * so that the objects of one file do not count as if they were independent).
    */
+  /** Whether objects typically hold several instances of structure s (the median object at least three): what groups, chains and
+   * contacts between them need. */
+  manyInstances(s) {
+    const n = this.entities.filter(e => e.entity_name === s).map(e => e.instance_count ?? 0).sort((a, b) => a - b);
+    return n.length > 0 && n[Math.floor(n.length / 2)] >= 3;
+  }
+
   units() {
     if (this.by === 'file') return this.files.map(f => ({ id: f.group + '|' + f.key, group: f.group, name: f.name, objects: f.objects.map(o => o.object_id) }));
     return this.objects.map(o => ({ id: o.object_id, group: o.group, name: o.name, objects: [o.object_id] }));

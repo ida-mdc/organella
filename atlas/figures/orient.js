@@ -67,10 +67,16 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const ml = Math.hypot(...mean) || 1, axisDir = mean.map(v => v / ml);
 
   const many = R.manyPerFile;
-  const roseR = 58, aH = 2 * roseR + 46;
+  // a: the roses fill the 400 px left of c, four to a row.
+  const perRow = Math.min(4, groups.length), roseRows = Math.ceil(groups.length / perRow), rw = 400 / perRow;
+  const roseR = Math.min(58, rw / 2 - 12), roseH = 2 * roseR + 46;
+  // c: its charts, their axis titles, and the group key wrapped to c's width under them.
+  const ch = 112, keyRows = groups.length > 1 ? Math.ceil(groups.reduce((t, g) => t + 32 + String(g).length * 5, 0) / (W - 420)) : 0;
+  const aH = Math.max(roseRows * roseH, 26 + ch + 40 + keyRows * 11 - 18);
   // b: files of many objects as maps; objects one to a file as a row of tiles, up to sixteen.
   const tiles = many ? [] : objs.slice(0, 16), tcols = Math.min(8, Math.max(1, tiles.length)), tw = (W - (tcols - 1) * 8) / tcols;
-  const bH = many ? 300 : Math.ceil(tiles.length / tcols) * (tw + 16) + 4;
+  const mapN = Math.min(4, groups.length), mapW = (W - (mapN - 1) * 10) / mapN;
+  const bH = many ? Math.min(300, mapW + 30) : Math.ceil(tiles.length / tcols) * (tw + 16) + 4;
   const H = 18 + aH + 26 + bH + 8;
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way each ${R.noun} points` });
   const sel = document.createElement('select');
@@ -81,24 +87,22 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
 
   // a: a rose per group.
   fig.heading(0, 0, 'a', `Which way, by group`);
-  const per = Math.min(3, groups.length), rw = Math.min(170, 400 / per);
   groups.forEach((g, i) => {
-    const cx = i * rw + rw / 2, cy = 18 + 14 + roseR;
+    const cx = (i % perRow) * rw + rw / 2, cy = 18 + 14 + roseR + Math.floor(i / perRow) * roseH;
     const a = objs.filter(o => o.group === g).map(angle);
     ink += rose(cx, cy, roseR, a, g, R.noun);
   });
-  if (groups.length > 3) ink += `<text class="sub" x="0" y="${18 + aH}">the first three groups</text>`;
 
   // c: the angle to the mean direction against chance, and agreement by distance.
   const xc = 420, cw = W - xc;
   fig.heading(xc, 0, 'c', `Against directions at random`);
   const angles = groups.map(g => objs.filter(o => o.group === g).map(o => Math.acos(Math.max(-1, Math.min(1, dot(dirs[o.object_id].u, axisDir))))));
-  ink += angleChart({ x: xc + 4, y: 26, w: (many ? cw / 2 - 14 : cw - 8), h: aH - 50 }, angles, R.dims, groups);
+  ink += angleChart({ x: xc + 4, y: 26, w: (many ? cw / 2 - 14 : cw - 8), h: ch }, angles, R.dims, groups);
   if (many) {
     const pairs = await agreement(R, objs, dirs);
-    ink += agreementChart({ x: xc + cw / 2 + 8, y: 26, w: cw / 2 - 10, h: aH - 50 }, pairs, groups, R.unit);
+    ink += agreementChart({ x: xc + cw / 2 + 8, y: 26, w: cw / 2 - 10, h: ch }, pairs, groups, R.unit);
   }
-  if (groups.length > 1) ink += groupKey(xc, aH + 14, groups);
+  if (groups.length > 1) ink += groupKey(xc, 26 + ch + 40 + keyRows * 11, groups, { width: cw });
 
   // b: where they point, in place.
   const yb = 18 + aH + 18;
@@ -124,13 +128,13 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   } else {
     fig.heading(0, yb - 14, 'b', `Where they point, in place`);
     // One file per group: the one with the most objects.
-    const shown = groups.slice(0, 3).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
+    const shown = groups.slice(0, 4).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
     const fw = (W - (shown.length - 1) * 10) / shown.length;
     for (const [k, f] of shown.entries()) {
       const geo = await R.fileGeometry(f);
       const rect = { x: k * (fw + 10), y: yb + 4, w: fw, h: bH - 22 };
       await placeMap(fig, rect, R, f, geo, dirs, angle);
-      ink += `<text class="sub" x="${rect.x}" y="${rect.y + rect.h + 12}" style="fill:${INK}">${esc(f.group ? `${f.group} · ${f.name}` : f.name)}</text>`;
+      ink += `<text class="sub" x="${rect.x}" y="${rect.y + rect.h + 12}" style="fill:${INK}">${esc(f.group && f.group !== f.name ? `${f.group} · ${f.name}` : f.name)}</text>`;
     }
   }
   fig.ink(ink);
@@ -162,8 +166,8 @@ function rose(cx, cy, r, angles, name, noun) {
     const [x0, y0] = P(a0, rr), [x1, y1] = P(a1, rr);
     s += `<path d="M${cx},${cy} L${x0},${y0} A${rr},${rr} 0 0 1 ${x1},${y1} Z" fill="${css(hueOf((a0 + a1) / 2))}" stroke="${PAPER}" stroke-width=".6"/>`;
   });
-  // One tick per object on the rim.
-  for (const a of angles) { const [x0, y0] = P(a, r), [x1, y1] = P(a, r + 4); s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${INK}" stroke-width=".7"/>`; }
+  // One tick per object on the rim, where they are few enough to tell apart.
+  if (n <= 80) for (const a of angles) { const [x0, y0] = P(a, r), [x1, y1] = P(a, r + 4); s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${INK}" stroke-width=".7"/>`; }
   const C = angles.reduce((t, a) => t + Math.cos(a), 0) / n, S = angles.reduce((t, a) => t + Math.sin(a), 0) / n, Rl = Math.hypot(C, S);
   const [ex, ey] = [cx + r * C, cy + r * S];
   const head = Math.atan2(S, C), hx = (k, d) => ex - 6 * Math.cos(head + k * .45), hy = k => ey - 6 * Math.sin(head + k * .45);

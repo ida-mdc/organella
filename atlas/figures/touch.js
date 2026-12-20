@@ -36,7 +36,8 @@ export async function touch(host, R, { id, number, colours }) {
     SELECT i.object_id, i.instance_entity AS s, i.instance_label AS label, coalesce(d.n, 0) AS n
     FROM ${R.src} i LEFT JOIN d ON d.object_id = i.object_id AND d.s = i.instance_entity AND d.label = i.instance_label
     WHERE i.row_type = 'instance' AND i.instance_entity IN (SELECT DISTINCT s FROM d)`);
-  const structures = [...new Set(deg.filter(r => r.n > 0).map(r => r.s))]
+  // Contacts between instances say something only where an object holds several of them.
+  const structures = [...new Set(deg.filter(r => r.n > 0).map(r => r.s))].filter(x => R.manyInstances(x))
     .sort((a, b) => R.structures.findIndex(x => x.name === a) - R.structures.findIndex(x => x.name === b)).slice(0, MAXS);
   if (!structures.length) return null;
   const gapTop = (await query(`SELECT quantile_cont(contact_gap, .995) AS g FROM ${R.src} WHERE row_type = 'contact'`))[0].g || 1;

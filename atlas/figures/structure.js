@@ -30,14 +30,14 @@ export async function structureFigure(host, R, { structure, number, colours, id,
 async function build(host, R, { structure, number, colours, id, mcol }) {
   const word = INSTANCE_METRICS[mcol], fig = new Figure(host, { width: W, height: H, number, title: pretty(structure) });
   const all = (await R.instances(structure, [mcol])).filter(r => Number.isFinite(r[mcol]));
-  // The typical object, unless it has too few of this structure to letter: then the one that has most.
-  const counts = {};
-  for (const r of all) counts[r.object_id] = (counts[r.object_id] || 0) + 1;
-  if ((counts[id] || 0) < 5) id = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] ?? id;
+  // Five instances at fixed places along the typical object's own distribution; where objects hold only a few each (a cell's
+  // nucleus), along every object's, each pick drawn from its own object.
+  const pooled = !R.manyInstances(structure);
   const mine = all.filter(r => r.object_id === id).sort((a, b) => a[mcol] - b[mcol]);
+  const from = pooled ? all.slice().sort((a, b) => a[mcol] - b[mcol]) : mine;
   const log = !/sphericity|circularity|branches/.test(mcol) && all.every(r => r[mcol] > 0);
   // Five instances of this object at fixed places along its own distribution.
-  const picks = Q.map(q => mine[Math.round(q * (mine.length - 1))]).filter((r, i, a) => r && a.indexOf(r) === i);
+  const picks = Q.map(q => from[Math.round(q * (from.length - 1))]).filter((r, i, a) => r && a.indexOf(r) === i);
 
   // Left: the object, this structure solid, the largest other single structure grey for orientation.
   const shapes = await shapesOf(R, id);
@@ -50,7 +50,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const C = r => R.dims === 2 ? [r.instance_centroid_x, r.instance_centroid_y, 0] : [r.instance_centroid_x, r.instance_centroid_y, r.instance_centroid_z];
   // The letters sit on the picked instances wherever they are, in front of or behind the cut.
   panel.extra = () => picks.map((r, i) => {
-    if (r.instance_centroid_x == null) return '';
+    if (r.instance_centroid_x == null || r.object_id !== id) return '';
     const [px, py] = panel.project(C(r));
     return `<circle cx="${px}" cy="${py}" r="6.5" fill="${PAPER}" fill-opacity=".85" stroke="${INK}" stroke-width=".9"/>`
       + `<text class="lab" x="${px}" y="${py + 3.3}" text-anchor="middle" style="font-size:9px">${LETTERS[i]}</text>`;
@@ -59,7 +59,8 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   // Right top: every instance of every object, by group, this object's filled, the picks lettered.
   const x0 = LW + 22, rw = W - x0;
   const series = R.groups.map((g, i) => ({ values: all.filter(r => R.byId[r.object_id]?.group === g).map(r => r[mcol]), line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 }));
-  series.unshift({ values: mine.map(r => r[mcol]), fill: colours[structure], opacity: .6 });
+  // This object's own instances filled; pooled, every instance is, as the picks come from all of them.
+  series.unshift({ values: (pooled ? all : mine).map(r => r[mcol]), fill: colours[structure], opacity: .6 });
   // A ratio of a length to a shorter one is never below 1: its axis starts there.
   const h = hist({ x: x0, y: 28, w: rw, h: 118 }, { series, log, bins: 36, lo: /tortuosity|aspect/.test(mcol) ? 1 : undefined,
     label: unitLabel(R, mcol, word),
@@ -71,7 +72,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const gy = 176, gh = H - gy - 4, gw = (rw - 4 * 8) / 5;
   const ps = [];
   for (const [i, r] of picks.entries()) {
-    const s = await shapesOf(R, id, { structures: [structure], labels: [r.label] });
+    const s = await shapesOf(R, r.object_id, { structures: [structure], labels: [r.label] });
     ps.push(s);
   }
   const spans = ps.map(s => { const v = pointsOf(s[structure] || NONE); return v.length ? viewOf({ x: s[structure] }, 'x', gw / gh, { dims: R.dims, margin: 1.1 }) : null; });
@@ -87,7 +88,9 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   fig.setCaption(`<b>${esc(number)}.</b> ${esc(pretty(structure))} in ${esc(R.byId[id].name)}, the other structures left out but for one in grey.
-    Five of its instances, lettered at fixed places along its own distribution of ${esc(word)}, are marked in the ${esc(R.noun)}, on the distribution of every instance (this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ', each group\'s as a line' : ''}), and drawn on their own below.`);
+    ${pooled
+      ? `Five instances from across every ${esc(R.noun)}, lettered at fixed places along the distribution of ${esc(word)} of them all (filled${R.groups.length > 1 ? '; each group\'s as a line' : ''}), are marked on it and drawn on their own below.`
+      : `Five of its instances, lettered at fixed places along its own distribution of ${esc(word)}, are marked in the ${esc(R.noun)}, on the distribution of every instance (this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ', each group\'s as a line' : ''}), and drawn on their own below.`}`);
   return fig;
 }
 

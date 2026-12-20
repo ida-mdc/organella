@@ -76,7 +76,7 @@ async function instancePanels(R, s) {
       query(`SELECT object_id, distance_target AS t, ${sel} FROM ${R.src} WHERE row_type = 'distance' AND distance_entity = ${q(s)} GROUP BY 1, 2`),
       query(`SELECT o.g, distance_target AS t, ${sel} FROM ${R.src} JOIN ${groupsOf(R)} o USING (object_id) WHERE row_type = 'distance' AND distance_entity = ${q(s)} GROUP BY 1, 2`),
     ]);
-    const targets = [...new Set(per.map(r => r.t))].sort((a, b) => R.structures.findIndex(x => x.name === a) - R.structures.findIndex(x => x.name === b));
+    const targets = [...new Set(per.map(r => r.t))].filter(t => t !== R.mask).sort((a, b) => R.structures.findIndex(x => x.name === a) - R.structures.findIndex(x => x.name === b));
     for (const [field, part, word] of [['d', 'Distance from each instance to the nearest of', 'to'], ['e', 'Distance from the nearer end of each instance to', 'end to']]) {
       if (field === 'e' && !ends) continue;
       for (const t of targets) {

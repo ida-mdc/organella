@@ -63,6 +63,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   };
 
   const x0 = LEFT + 14, labW = 132, sx = x0 + labW, sw = W - sx - 76;
+  const boxed = [gA, gB].some(g => R.units().filter(u => u.group === g).length > 60);
   const inkAll = () => {
     let s = '';
     [gA, gB].forEach((g, i) => {
@@ -70,7 +71,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       s += `<circle cx="${i * (pw + 10) + 4}" cy="${10}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
         + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(R.byId[ids[i]].name)}</text>`;
     });
-    s += `<text class="axis" x="${sx}" y="14">${R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
+    s += `<text class="axis" x="${sx}" y="14">${boxed ? `a box per group, the drawn ${esc(R.noun)}s ringed` : R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
       + `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`;
     rows.forEach((d, k) => {
       const y = 30 + k * ROW, st = d.m.structure, on = st === focus;
@@ -99,7 +100,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const tested = rows.some(d => pText(d.test));
   const unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
   fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with every structure drawn.
-    Right: the measurements on which the groups differ most, a dot per ${unit} in a row per group, ordered by the bar: how often a ${unit} of one group lies above one of the other, less the reverse (Cliff's delta).
+    Right: the measurements on which the groups differ most, ${boxed ? `a box per group (the middle half of its ${unit}s, whiskers to the 5th and 95th percentiles, the median a stroke)` : `a dot per ${unit} in a row per group`}, ordered by the bar: how often a ${unit} of one group lies above one of the other, less the reverse (Cliff's delta).
     ${tested ? `Under each bar, the two-sided Mann–Whitney U test on one value per ${unit}, adjusted over every measurement tested (Holm).` : ''}
     Click a row to show its structure alone.`);
   return fig;

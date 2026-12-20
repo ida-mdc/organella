@@ -62,9 +62,11 @@ export async function where(host, R, { number, colours, towards = null }) {
 function drawFigure(host, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick }) {
   const dims = R.dims;
   // a: one small chart per structure, four to a row.
-  const cols = Math.min(4, structures.length), gap = 22, cw = (W - (cols - 1) * gap) / cols, ch = 92, aRows = Math.ceil(structures.length / cols);
-  const aH = 22 + aRows * (ch + 46);
-  const terr = ref ? groups.slice(0, 3) : [];
+  const cols = Math.min(4, structures.length), gap = 22, cw = Math.min(330, (W - (cols - 1) * gap) / cols), ch = 92, aRows = Math.ceil(structures.length / cols);
+  const aH = 30 + aRows * (ch + 46);
+  // The territories of every structure but the one the axis points to: that one would only show where the axis was put.
+  const placed = structures.filter(s => s !== ref);
+  const terr = ref && placed.length ? groups.slice(0, 4) : [];
   const disc = Math.min(200, (W - 160) / Math.max(1, terr.length) - 30), bH = terr.length ? disc + 60 : 0;
   const H = aH + bH + (R.groups.length > 1 ? 16 : 0);
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where things lie' });
@@ -76,16 +78,25 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   }
   let ink = '';
   fig.heading(0, 0, 'a', `How deep each structure lies, against an even spread`);
-  const y = scale(.25, 4, 0, 1, true);        // a log scale of enrichment, mapped below per chart
+  // A log scale of enrichment from the lowest to the highest value drawn, in powers of two, at least from ×½ to ×2 and at most ×1/16 to ×16.
+  let lo = .5, hi = 2;
+  for (const s of structures) for (const g of groups) {
+    const e = enrichment(rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g)), dims);
+    for (const v of e || []) if (v > 0 && Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  }
+  lo = Math.max(1 / 16, 2 ** Math.floor(Math.log2(lo))); hi = Math.min(16, 2 ** Math.ceil(Math.log2(hi)));
+  const y = scale(lo, hi, 0, 1, true);
   structures.forEach((s, k) => {
-    const x0 = (k % cols) * (cw + gap), y0 = 22 + Math.floor(k / cols) * (ch + 46) + 20;
-    ink += `<text class="name" x="${x0}" y="${y0 - 4}" style="fill:${colours[s]}">${esc(pretty(s))}</text>`;
-    const X = scale(0, 1, x0 + 16, x0 + cw), Y = v => y0 + ch - y(Math.min(4, Math.max(.25, v))) * ch;
+    const x0 = (k % cols) * (cw + gap), y0 = 30 + Math.floor(k / cols) * (ch + 46) + 20;
+    ink += `<text class="name" x="${x0}" y="${y0 - 12}" style="fill:${colours[s]}">${esc(pretty(s))}</text>`;
+    const X = scale(0, 1, x0 + 24, x0 + cw), Y = v => y0 + ch - y(Math.min(hi, Math.max(lo, v))) * ch;
     // The even spread, and the frame.
     ink += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y(1)}" y2="${Y(1)}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`
       + `<line x1="${X(0)}" x2="${X(1)}" y1="${y0 + ch}" y2="${y0 + ch}" stroke="${RULE}" stroke-width=".8"/>`;
-    for (const t of [.25, .5, 1, 2, 4]) ink += `<text class="tick" x="${x0 + 12}" y="${Y(t) + 3}" text-anchor="end">${t === .25 ? '¼' : t === .5 ? '½' : t}</text>`;
-    ink += `<text class="tick" x="${x0 + 16}" y="${Y(4) + 3}">× even</text>`;
+    const ticks = [];
+    for (let t = lo; t <= hi * 1.001; t *= 2) if (t === lo || t === hi || t === 1 || (Math.log2(hi / lo) <= 4)) ticks.push(t);
+    for (const t of ticks) ink += `<text class="tick" x="${x0 + 20}" y="${Y(t) + 3}" text-anchor="end">${t < 1 ? `1/${Math.round(1 / t)}` : t}</text>`;
+    ink += `<text class="tick" x="${X(1)}" y="${y0 - 12}" text-anchor="end">× an even spread</text>`;
     ink += `<text class="tick" x="${X(0)}" y="${y0 + ch + 10}" text-anchor="start">centre</text><text class="tick" x="${X(1)}" y="${y0 + ch + 10}" text-anchor="end">edge</text>`;
     groups.forEach((g, gi) => {
       const mine = rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g));
@@ -107,7 +118,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       const cx = 16 + gi * (disc + 40) + disc / 2, cy = yb + 14 + disc / 2, r = disc / 2 * .82;
       ink += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
         + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`;
-      for (const s of structures) {
+      for (const s of placed) {
         const pts = [];
         for (const o of rows) {
           if (o.s !== s || o.out == null || (g !== '' && R.byId[o.object_id]?.group !== g)) continue;
@@ -129,7 +140,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     // Which colour is which, beside the discs.
     let ly = yb + 24;
     const lx = 16 + terr.length * (disc + 40);
-    for (const s of structures) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
+    for (const s of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
   }
   if (R.groups.length > 1) ink += groupKey(0, H - 4, R.groups);
   fig.ink(ink);

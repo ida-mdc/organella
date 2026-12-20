@@ -24,7 +24,7 @@ export async function near(host, R, { id, number, colours }) {
     const sum = new Array(lists[0]?.length || 0).fill(0);
     for (const l of lists) l.forEach((v, i) => { sum[i] += v; });
     return { s: r.s, t: r.t, lo: r.lo, hi: r.hi, counts: sum };
-  }).filter(p => p.counts.some(v => v > 0));
+  }).filter(p => p.t !== R.mask && p.counts.some(v => v > 0));
   const rowsS = [...new Set(pairs.map(p => p.s))].sort((a, b) => R.structures.findIndex(x => x.name === a) - R.structures.findIndex(x => x.name === b));
   const colsT = [...new Set(pairs.map(p => p.t))].sort((a, b) => R.structures.findIndex(x => x.name === a) - R.structures.findIndex(x => x.name === b));
   const bOf = Object.fromEntries(base.map(b => [b.t, { counts: JSON.parse(b.counts), lo: b.lo, hi: b.hi }]));
