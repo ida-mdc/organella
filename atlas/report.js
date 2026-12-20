@@ -135,7 +135,7 @@ async function build() {
       else if (k === 'measured') await measured(host, R, { id: typical, number, colours });
       else if (k === 'groups') await groupsFigure(host, R, { number, colours, a: P.get('a'), b: P.get('b') });
       else if (k === 'every') await every(host, R, { number, colours, typical });
-      else if (k === 'where') await where(host, R, { id: typical, number, colours });
+      else if (k === 'where') result = await where(host, R, { number, colours, towards: P.get('axis') });
       else if (k === 'near') await near(host, R, { id: typical, number, colours });
       else if (k === 'touch') result = await touch(host, R, { id: typical, number, colours });
       else if (k === 'chains') result = await chains(host, R, { id: typical, number, colours });

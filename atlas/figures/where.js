@@ -1,15 +1,20 @@
-// Where each structure lies, seen from the object's centre. Every direction is unrolled onto a map of equal shares
-// (around the z axis across, z up), the object's own reach in each direction shaded behind; below, how far out each
-// instance lies as a share of the way from the centre to the object's edge in its direction.
+// Where things lie, in two ways that read without a key.
+//   a  depth: for each structure, how much of it lies at each depth from the object's centre to its edge, over what an even spread
+//      would put there (1 on the dashed line). Depth is an instance's share of the way from the centre to the object's edge in its own
+//      direction, so a cell of any shape runs from 0 to 1. In a body every ray from the centre leaves once (star-shaped), an even
+//      spread puts a share s³ of it within depth s in a volume (s² in a plane); the curve is the observed share over that.
+//      (Radial distribution as in CellProfiler's MeasureObjectIntensityDistribution, and Peng & Murphy 2011.)
+//   b  territories: every object turned so that its axis, from its centre towards one structure, points up; the instances of all objects
+//      of a group laid over each other on an object of radius 1; each structure as the region that holds half of its instances, the
+//      densest half (Schauer et al. 2010, Nature Methods). In a volume, the distance from the axis is drawn to both sides.
 import { Figure, esc } from '../kit/figure.js';
-import { hist, chip, groupKey } from '../kit/charts.js';
-import { q, col, query } from '../kit/data.js';
+import { scale, GROUP_MARK, groupKey } from '../kit/charts.js';
+import { col, query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
 
-const W = 720, GAP = 16, LM = 14;
-const BINS = 32;
+const W = 720, BINS = 32, DEPTHS = 8;
 
-/** Which cell of the direction grid a unit vector (z, y, x) falls in: the same grid the report counts on. */
+/** Which cell of the direction grid a unit vector falls in: the grid the report counts the object's reach on. */
 function cellOf(nz, ny, nx, dims) {
   if (dims === 2) return Math.min(359, Math.max(0, Math.floor((Math.atan2(ny, nx) + Math.PI) / (2 * Math.PI) * 360)));
   const zb = Math.min(BINS - 1, Math.max(0, Math.floor((nz + 1) / 2 * BINS)));
@@ -21,83 +26,172 @@ export function canShowWhere(R) {
   return R.has('polar_shape_reach') && R.has('instance_polar_nx') && R.has('instance_polar_dist') && R.instanceStructures.length > 0;
 }
 
-export async function where(host, R, { id, number, colours }) {
+export async function where(host, R, { number, colours, towards = null }) {
   const dims = R.dims;
   const reachRows = await query(`SELECT object_id, polar_shape_reach AS reach FROM ${R.src} WHERE row_type = 'object' AND polar_shape_reach IS NOT NULL`);
   const reachOf = Object.fromEntries(reachRows.map(r => [r.object_id, JSON.parse(r.reach)]));
   const size = R.pick([dims === 2 ? 'instance_area' : 'instance_volume'])[0];
   const rows = await query(`SELECT object_id, instance_entity AS s, instance_polar_nx AS nx, instance_polar_ny AS ny,
-      ${R.has('instance_polar_nz') ? 'instance_polar_nz' : '0'} AS nz, instance_polar_dist AS d${size ? `, ${col(size)} AS v` : ''}
-    FROM ${R.src} WHERE row_type = 'instance' AND instance_polar_dist IS NOT NULL`);
-  // Masks (the nucleus, say) have one direction each: landmarks on every map.
-  const marks = R.has('polar_nx') ? await query(`SELECT entity_name AS s, polar_nx AS nx, polar_ny AS ny, ${R.has('polar_nz') ? 'polar_nz' : '0'} AS nz, polar_dist AS d
-    FROM ${R.src} WHERE row_type = 'entity' AND object_id = ${q(id)} AND polar_dist IS NOT NULL AND entity_name <> ${q(R.mask || '')}`) : [];
-
-  // Share of the way out: the instance's distance over the object's reach in its direction.
+      ${R.has('instance_polar_nz') ? 'coalesce(instance_polar_nz, 0)' : '0'} AS nz, instance_polar_dist AS d${size ? `, ${col(size)} AS v` : ''}
+    FROM ${R.src} WHERE row_type = 'instance' AND instance_polar_dist IS NOT NULL AND isfinite(instance_polar_nx)`);
+  // Depth: the share of the way out, the instance's distance over the object's reach in its direction.
   for (const r of rows) {
     const g = reachOf[r.object_id];
     if (!g) continue;
     const c = cellOf(r.nz, r.ny, r.nx, dims), reach = dims === 2 ? g[c] : g[c[0]]?.[c[1]];
-    r.out = reach > 0 ? r.d / reach : null;
+    r.out = reach > 0 ? Math.min(1, r.d / reach) : null;
   }
-  const structures = R.instanceStructures.map(s => s.s).filter(s => rows.some(r => r.s === s && r.object_id === id)).slice(0, 8);
-  // As few columns as the structures need, so two structures get half the page each.
-  const COLS = Math.min(4, Math.max(2, structures.length));
-  const MW = (W - LM - (COLS - 1) * GAP) / COLS, MH = MW / 2, HH = Math.max(62, MW * .3);
-  const nRows = Math.ceil(structures.length / COLS);
-  const top = 30, rowH = (dims === 3 ? MH + 22 : 0) + HH + 40;
-  const H = top + nRows * rowH;
+  const structures = R.instanceStructures.map(s => s.s).filter(s => s !== R.mask && rows.some(r => r.s === s && r.out != null)).slice(0, 8);
+  if (!structures.length) return null;
+  const groups = R.groups.length ? R.groups : [''];
+
+  // Each object's axis: towards the structure that sits furthest off its centre, unless one is asked for.
+  const axes = await axesOf(R);
+  const choices = Object.keys(axes).filter(s => s !== R.mask && Object.keys(axes[s]).length >= Math.max(2, R.objects.length / 2));
+  // A structure measured whole comes first: an axis towards the mean of a structure's own instances would make them gather on it.
+  const med = s => { const v = Object.values(axes[s]).map(x => x.d).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const whole = s => Object.values(axes[s]).some(x => x.whole);
+  choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
+
+  const wrap = document.createElement('div'); host.appendChild(wrap);
+  const draw = ref => { wrap.innerHTML = ''; drawFigure(wrap, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick: draw }); };
+  draw(choices.includes(towards) ? towards : choices[0] ?? null);
+  return wrap;
+}
+
+function drawFigure(host, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick }) {
+  const dims = R.dims;
+  // a: one small chart per structure, four to a row.
+  const cols = Math.min(4, structures.length), gap = 22, cw = (W - (cols - 1) * gap) / cols, ch = 92, aRows = Math.ceil(structures.length / cols);
+  const aH = 22 + aRows * (ch + 46);
+  const terr = ref ? groups.slice(0, 3) : [];
+  const disc = Math.min(200, (W - 160) / Math.max(1, terr.length) - 30), bH = terr.length ? disc + 60 : 0;
+  const H = aH + bH + (R.groups.length > 1 ? 16 : 0);
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where things lie' });
-  const grid = reachOf[id];
-
-  let ink = '';
-  if (R.groups.length > 1) ink += groupKey(W - 4 - R.groups.reduce((a, g) => a + 32 + g.length * 5, 0), 12, R.groups);
-  if (dims === 3 && grid) {
-    // The shading's key: darker where the object reaches farther.
-    ink += `<text class="sub" x="0" y="12">shaded: how far the ${esc(R.noun)} reaches in each direction, darker farther</text>`;
-    ink += marks.length ? `<text class="sub" x="0" y="23">⊕ the direction of a whole structure's centre</text>` : '';
+  if (choices.length) {
+    const sel = document.createElement('select');
+    sel.innerHTML = choices.map(c => `<option value="${esc(c)}" ${c === ref ? 'selected' : ''}>axis towards ${esc(prose(c))}</option>`).join('');
+    sel.onchange = () => onPick(sel.value);
+    fig.controls.appendChild(sel);
   }
-
+  let ink = '';
+  fig.heading(0, 0, 'a', `How deep each structure lies, against an even spread`);
+  const y = scale(.25, 4, 0, 1, true);        // a log scale of enrichment, mapped below per chart
   structures.forEach((s, k) => {
-    const x = LM + (k % COLS) * (MW + GAP), y0 = top + Math.floor(k / COLS) * rowH;
-    ink += chip(x, y0 + 9, colours[s], pretty(s));
-    let y = y0 + 16;
-    const mine = rows.filter(r => r.s === s && r.object_id === id);
-    if (dims === 3 && grid) {
-      const far = Math.max(...grid.flat()) || 1;
-      const cw = MW / BINS, ch = MH / BINS;
-      // The reach, bin by bin: z bins run up the map, azimuths across.
-      for (let zb = 0; zb < BINS; zb++) for (let ab = 0; ab < BINS; ab++) {
-        const v = grid[zb][ab] / far, g = Math.round(245 - 150 * v);
-        ink += `<rect x="${(x + ab * cw).toFixed(2)}" y="${(y + (BINS - 1 - zb) * ch).toFixed(2)}" width="${(cw + .3).toFixed(2)}" height="${(ch + .3).toFixed(2)}" fill="rgb(${g},${g - 2},${g - 6})"/>`;
-      }
-      ink += `<rect x="${x}" y="${y}" width="${MW}" height="${MH}" fill="none" stroke="${RULE}" stroke-width=".6"/>`;
-      const vmax = Math.max(...mine.map(r => r.v || 0)) || 1;
-      const px = r => x + (Math.atan2(r.ny, r.nx) + Math.PI) / (2 * Math.PI) * MW, py = r => y + (1 - (r.nz + 1) / 2) * MH;
-      // Big instances last, so the many small ones do not hide behind them.
-      // Many instances are drawn fainter and smaller, so where they crowd still reads.
-      const fade = Math.min(.6, Math.max(.08, 40 / Math.sqrt(mine.length))), rmax = Math.min(2.4, Math.max(.9, 60 / Math.sqrt(mine.length)));
-      for (const r of mine.slice().sort((a, b) => (b.v || 0) - (a.v || 0)))
-        ink += `<circle cx="${px(r).toFixed(1)}" cy="${py(r).toFixed(1)}" r="${(.4 + rmax * Math.cbrt((r.v || vmax) / vmax)).toFixed(2)}" fill="${colours[s]}" fill-opacity="${fade.toFixed(2)}"/>`;
-      for (const m of marks) {
-        const mx = px(m), my = py(m), right = mx < x + MW - 50;
-        ink += `<circle cx="${mx}" cy="${my}" r="3.6" fill="${PAPER}" fill-opacity=".75" stroke="${INK}" stroke-width=".9"/><path d="M${mx - 3.6},${my}H${mx + 3.6}M${mx},${my - 3.6}V${my + 3.6}" stroke="${INK}" stroke-width=".7"/>`;
-        for (const cls of ['halo', '']) ink += `<text class="tick ${cls}" x="${right ? mx + 6 : mx - 6}" y="${my + 3}" text-anchor="${right ? 'start' : 'end'}" style="fill:${INK}">${esc(prose(m.s))}</text>`;
-      }
-      if (k === 0) ink += `<text class="tick" x="${x + 2}" y="${y + MH + 8}">around z →</text><text class="tick" x="${x - 2}" y="${y + 6}" text-anchor="end">+z</text><text class="tick" x="${x - 2}" y="${y + MH}" text-anchor="end">−z</text>`;
-      y += MH + 22;
-    }
-    const series = R.groups.map((g, i) => ({ values: rows.filter(r => r.s === s && R.byId[r.object_id]?.group === g).map(r => r.out),
-      line: INK, dash: ['', '3 2', '1 2'][i % 3], weight: .9 }));
-    series.unshift({ values: mine.map(r => r.out), fill: colours[s], opacity: .6 });
-    ink += hist({ x, y, w: MW, h: HH }, { series, lo: 0, hi: 1.2, bins: 24, label: k % COLS === 0 ? 'centre → edge' : '' }).svg;
-    // The edge itself: a share of one.
-    const ex = x + 2 + (1 / 1.2) * (MW - 4);
-    ink += `<line x1="${ex}" x2="${ex}" y1="${y - 2}" y2="${y + HH - 22}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`;
+    const x0 = (k % cols) * (cw + gap), y0 = 22 + Math.floor(k / cols) * (ch + 46) + 20;
+    ink += `<text class="name" x="${x0}" y="${y0 - 4}" style="fill:${colours[s]}">${esc(pretty(s))}</text>`;
+    const X = scale(0, 1, x0 + 16, x0 + cw), Y = v => y0 + ch - y(Math.min(4, Math.max(.25, v))) * ch;
+    // The even spread, and the frame.
+    ink += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y(1)}" y2="${Y(1)}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`
+      + `<line x1="${X(0)}" x2="${X(1)}" y1="${y0 + ch}" y2="${y0 + ch}" stroke="${RULE}" stroke-width=".8"/>`;
+    for (const t of [.25, .5, 1, 2, 4]) ink += `<text class="tick" x="${x0 + 12}" y="${Y(t) + 3}" text-anchor="end">${t === .25 ? '¼' : t === .5 ? '½' : t}</text>`;
+    ink += `<text class="tick" x="${x0 + 16}" y="${Y(4) + 3}">× even</text>`;
+    ink += `<text class="tick" x="${X(0)}" y="${y0 + ch + 10}" text-anchor="start">centre</text><text class="tick" x="${X(1)}" y="${y0 + ch + 10}" text-anchor="end">edge</text>`;
+    groups.forEach((g, gi) => {
+      const mine = rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g));
+      const e = enrichment(mine, dims);
+      if (!e) return;
+      const m = GROUP_MARK[gi % GROUP_MARK.length];
+      const pts = e.map((v, i) => [X((i + .5) / DEPTHS), Y(v)]);
+      // A depth with nothing of it drawn at the floor of the scale, so the line shows it as empty.
+      ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${groups.length > 1 ? INK : colours[s]}" stroke-width="1.3" stroke-dasharray="${groups.length > 1 ? m.dash : ''}"/>`
+        + pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="1.8" fill="${groups.length > 1 ? m.fill : colours[s]}" stroke="${groups.length > 1 ? m.stroke : colours[s]}" stroke-width=".8"/>`).join('');
+    });
   });
+
+  // b: the territories, a disc per group.
+  if (terr.length) {
+    const yb = aH + 12;
+    fig.heading(0, yb - 12, 'b', `Where each structure gathers, every ${R.noun} turned so its axis points up`);
+    terr.forEach((g, gi) => {
+      const cx = 16 + gi * (disc + 40) + disc / 2, cy = yb + 14 + disc / 2, r = disc / 2 * .82;
+      ink += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
+        + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`;
+      for (const s of structures) {
+        const pts = [];
+        for (const o of rows) {
+          if (o.s !== s || o.out == null || (g !== '' && R.byId[o.object_id]?.group !== g)) continue;
+          const a = axes[ref]?.[o.object_id]; if (!a) continue;
+          // Along the axis, and the distance from it, both as shares of the way to the edge.
+          const u = [o.nx, o.ny, o.nz], along = u[0] * a.u[0] + u[1] * a.u[1] + u[2] * a.u[2];
+          const side = dims === 2 ? Math.sign(a.u[0] * u[1] - a.u[1] * u[0]) || 1 : 1;
+          const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
+          pts.push([o.out * across, o.out * along]);
+          if (dims === 3) pts.push([-o.out * across, o.out * along]);
+        }
+        if (pts.length < 8) continue;
+        ink += territory(pts, cx, cy, r, colours[s]);
+      }
+      ink += `<circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>`;
+      ink += `<text class="lab" x="${cx}" y="${cy + r + 22}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
+      if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards ${esc(prose(ref))}</text>`;
+    });
+    // Which colour is which, beside the discs.
+    let ly = yb + 24;
+    const lx = 16 + terr.length * (disc + 40);
+    for (const s of structures) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
+  }
+  if (R.groups.length > 1) ink += groupKey(0, H - 4, R.groups);
   fig.ink(ink);
-  fig.setCaption(`<b>${esc(number)}.</b> Where each structure lies in ${esc(R.byId[id].name)}, seen from its centre.
-    ${dims === 3 ? `Top: every direction from the centre unrolled, around the z axis across and z up, so that equal areas are equal shares of all directions; each dot is an instance, larger for larger ones. ` : ''}
-    ${dims === 3 ? 'Below' : 'For each structure'}: how far out each instance lies, as a share of the way from the centre to the ${esc(R.noun)}'s edge in its direction (dashed); this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ', each group\'s as a line' : ', every ' + esc(R.noun) + '\'s as a line'}.`);
-  return fig;
+  fig.drawAll();
+  fig.setCaption(`<b>${esc(number)}.</b> <b>a</b> For each structure, how much of it lies at each depth, from the ${esc(R.noun)}'s centre (left) to its edge (right), over what an even spread through the ${esc(R.noun)} would put there; the dashed line is an even spread, the scale doubles at each step.
+    Depth is an instance's share of the way from the centre to the edge in its own direction, so every ${esc(R.noun)} runs from centre to edge alike; instances count by their ${esc(R.sizeWord)}${R.groups.length > 1 ? '; a line per group' : ''}.
+    ${terr.length ? `<b>b</b> Every ${esc(R.noun)} turned so that the way from its centre to its ${esc(prose(ref))} points up, and drawn on a ${esc(R.noun)} of the same size, the circle; the instances of all ${esc(R.noun)}s of a group laid over each other, and each structure as the region where the densest half of its instances lie${dims === 3 ? `; the distance from the axis is drawn to both sides` : ''}.` : ''}`);
+}
+
+/** Observed share at each depth over an even spread's, by size; null with too few instances. */
+function enrichment(list, dims) {
+  if (list.length < 5) return null;
+  const w = new Array(DEPTHS).fill(0);
+  let total = 0;
+  for (const r of list) { const b = Math.min(DEPTHS - 1, Math.floor(r.out * DEPTHS)), v = r.v > 0 ? r.v : 1; w[b] += v; total += v; }
+  return w.map((v, i) => (v / total) / (((i + 1) / DEPTHS) ** dims - (i / DEPTHS) ** dims));
+}
+
+/** The region holding the densest half of points (x, y in object radii; y up), filled with its edge, on a disc of radius r at cx, cy. */
+function territory(pts, cx, cy, r, colour) {
+  const N = 56, lo = -1.1, hi = 1.1, step = (hi - lo) / N, bw = .12;
+  const grid = new Float64Array((N + 1) * (N + 1));
+  const k = Math.ceil(3 * bw / step);
+  for (const [x, y] of pts) {
+    const i0 = Math.round((x - lo) / step), j0 = Math.round((y - lo) / step);
+    for (let i = Math.max(0, i0 - k); i <= Math.min(N, i0 + k); i++) for (let j = Math.max(0, j0 - k); j <= Math.min(N, j0 + k); j++) {
+      const dx = lo + i * step - x, dy = lo + j * step - y;
+      grid[j * (N + 1) + i] += Math.exp(-(dx * dx + dy * dy) / (2 * bw * bw));
+    }
+  }
+  // The level above which half the density lies.
+  const sorted = Array.from(grid).sort((a, b) => b - a), total = sorted.reduce((a, b) => a + b, 0);
+  let acc = 0, level = sorted[0];
+  for (const v of sorted) { acc += v; level = v; if (acc >= total / 2) break; }
+  const P = (i, j) => [cx + (lo + i * step) * r, cy - (lo + j * step) * r];
+  let fill = '', line = '';
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = grid[j * (N + 1) + i], b = grid[j * (N + 1) + i + 1], c = grid[(j + 1) * (N + 1) + i + 1], d = grid[(j + 1) * (N + 1) + i];
+    if ((a + b + c + d) / 4 >= level) { const [x, y] = P(i, j + 1), s = (step * r + .3).toFixed(2); fill += `M${x.toFixed(1)},${y.toFixed(1)}h${s}v${s}h-${s}Z`; }
+    // Marching squares: where the level crosses an edge of this square, a segment between the crossings.
+    const cs = [];
+    const edge = (v0, v1, p0, p1) => { if ((v0 >= level) !== (v1 >= level)) { const t = (level - v0) / (v1 - v0); cs.push([p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])]); } };
+    edge(a, b, P(i, j), P(i + 1, j)); edge(b, c, P(i + 1, j), P(i + 1, j + 1)); edge(c, d, P(i + 1, j + 1), P(i, j + 1)); edge(d, a, P(i, j + 1), P(i, j));
+    for (let m = 0; m + 1 < cs.length; m += 2) line += `M${cs[m][0].toFixed(1)},${cs[m][1].toFixed(1)}L${cs[m + 1][0].toFixed(1)},${cs[m + 1][1].toFixed(1)}`;
+  }
+  return `<path d="${fill}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
+}
+
+/** Each object's direction towards each structure, as the polarity figure reads it. */
+async function axesOf(R) {
+  const out = {};
+  const w = R.has('instance_volume') ? 'instance_volume' : 'instance_area';
+  const nz = R.has('instance_polar_nz') ? 'coalesce(instance_polar_nz, 0)' : '0';
+  const rows = await query(`SELECT object_id, instance_entity AS s, sum(${w} * instance_polar_dist * instance_polar_nx) / sum(${w}) AS x,
+    sum(${w} * instance_polar_dist * instance_polar_ny) / sum(${w}) AS y, sum(${w} * instance_polar_dist * ${nz}) / sum(${w}) AS z
+    FROM ${R.src} WHERE row_type = 'instance' AND isfinite(instance_polar_nx) AND ${w} > 0 GROUP BY 1, 2`);
+  for (const r of rows) { const d = Math.hypot(r.x, r.y, r.z); if (d > 0) (out[r.s] ??= {})[r.object_id] = { u: [r.x / d, r.y / d, r.z / d], d }; }
+  const z = R.has('polar_nz') ? 'coalesce(polar_nz, 0)' : '0';
+  if (R.has('polar_dist')) {
+    const ent = await query(`SELECT object_id, entity_name AS s, polar_dist AS d, polar_nx AS x, polar_ny AS y, ${z} AS z
+      FROM ${R.src} WHERE row_type = 'entity' AND polar_dist > 0 AND isfinite(polar_nx)`);
+    for (const r of ent) if (!out[r.s]?.[r.object_id]) (out[r.s] ??= {})[r.object_id] = { u: [r.x, r.y, r.z], d: r.d, whole: true };
+  }
+  return out;
 }
