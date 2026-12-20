@@ -116,11 +116,11 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    Below: the measurements on which the groups differ most, a row per group of one value per ${unit}${R.units().length / G > 40 ? ' (a box: the middle half, whiskers to the 5th and 95th percentiles, the median a stroke)' : ''},
-    ${rows.some(d => d.test) ? `ordered by how much of the spread of their ranks the groups explain (ε² of the Kruskal–Wallis test).`
-      : `ordered by how far apart the groups' medians lie against their size; with fewer than two ${unit}s in a group there is no test.`}
-    ${tested ? `Under each bar, that test's p, adjusted over every measurement tested (Holm).` : ''} Click a row to show its structure alone.`);
+  fig.setCaption(`<b>${esc(number)} | What differs between groups.</b> Top, the ${esc(R.noun)} closest to the median of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    Bottom, the measurements on which the groups differ most, a row per group with one value per ${unit}${R.units().length / G > 40 ? ' (boxes: interquartile range; whiskers: 5th–95th percentiles; stroke: median)' : ''},
+    ${rows.some(d => d.test) ? `ranked by the share of the variation in ranks explained by group (ε², Kruskal–Wallis test).`
+      : `ranked by the distance between the group medians relative to their spread; with fewer than two ${unit}s in a group, no test is made.`}
+    ${tested ? `p values under each bar are adjusted for every measurement tested (Holm).` : ''} Click a row to colour its structure by that measurement.`);
   return fig;
 }
 
@@ -169,8 +169,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)}.</b> A measurement per row and a group per column: each square is how far the group's median lies from the median of every ${unit},
-    in steps of the middle half of them all, blue below and red above. Rows are ordered by ${rows.some(d => d.test) ? `how much of the spread of the ranks the groups explain (ε² of the Kruskal–Wallis test, the bar)${tested ? `; under it, that test's p, adjusted over every measurement tested (Holm)` : ''}` : `how far apart the groups' medians lie against their size; with fewer than two in a group there is no test`}.`);
+  fig.setCaption(`<b>${esc(number)} | What differs between groups.</b> A measurement per row, a group per column. Each square shows how far the group's median lies from the median of all ${unit}s, in units of their interquartile range (blue, lower; red, higher). Rows are ranked by ${rows.some(d => d.test) ? `the share of the variation in ranks explained by group (ε², Kruskal–Wallis test; bar)${tested ? `, with the p value, adjusted for every measurement tested (Holm), beneath` : ''}` : `the distance between group medians relative to their spread; with fewer than two per group, no test is made`}.`);
   await fig.drawAll?.();
   return fig;
 }

@@ -6,6 +6,7 @@ import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
 import { groupsAll, groupsMatrix, MATRIX_FROM } from './groupsmany.js';
+import { colourBy } from '../kit/values.js';
 
 const W = 720, LEFT = 372, ROW0 = 31, NROWS = 9;
 
@@ -56,27 +57,32 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   // Many dots to a group: each group's row is taller, so dots that would overlap can step aside.
   const dense = Math.max(...[gA, gB].map(g => R.units().filter(u => u.group === g).length)) > 12;
   const RH = dense ? 9 : 6, ROW = ROW0 + (dense ? 6 : 0);
-  const H = Math.max(300, 34 + rows.length * ROW + 30);
+  const H = Math.max(300, 34 + rows.length * ROW + 30) + 16;
   const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
   const shapes = await Promise.all(ids.map(id => shapesOf(R, id)));
 
   // One scale for both: the larger object sets it.
-  const pw = (LEFT - 10) / 2, ph = Math.min(H - 34, 330);
+  const pw = (LEFT - 10) / 2, ph = Math.min(H - 50, 330);
   const views = shapes.map(s => viewOf(s, R.mask, pw / ph, { dims: R.dims, margin: 1.03 }));
   const span = Math.max(...views.map(v => v.span));
-  // Every structure at first; a row clicked brings one forward.
-  let focus = null;
+  // Every structure at first; a row clicked brings its structure forward, coloured by that measurement.
+  let focus = null, row = null, painted = null;
   const landmark = R.structures.find(x => x.kind !== 'label' && x.name !== R.mask)?.name;
   const panels = ids.map((id, i) => fig.panel3d({ x: i * (pw + 10), y: 30, w: pw, h: ph }, { view: { ...views[i], span }, cut: R.dims === 3, slab: span * .16, bar: i === 0 }));
   // Lights survive a redraw: keep them aside.
   for (const p of panels) p.lights = p.scene.children.slice();
-  const redraw = () => {
+  const redraw = async () => {
+    painted = row ? await colourBy(R, row.m.key, ids, shapes, colours) : null;
     panels.forEach((p, i) => {
       p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
-      // The structure in focus in its colour; the largest other single structure stays as a grey landmark; the rest are left out.
-      drawShapes(p, shapes[i], { mask: R.mask, colours, dims: R.dims,
-        style: n => !focus || n === focus || n === R.mask ? {} : n === landmark ? { colour: '#d8d3c9' } : { show: false } });
+      const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
+      // The structure in focus, shaded by the measurement; the largest other single structure stays as a grey landmark; the rest are left out.
+      const sh = painted ? painted.panels[i].shapes : shapes[i], cols = painted ? painted.panels[i].colours : colours;
+      const own = n => n === focus || n.startsWith(focus + '\u0000');
+      drawShapes(p, sh, { mask: R.mask, colours: cols, dims: R.dims,
+        style: n => !focus || own(n) || n === R.mask ? {} : n === landmark ? { colour: '#d8d3c9' } : { show: false } });
+      if (turned) p.setTurned(true);
       p.draw();
     });
     fig.layers.static = inkAll();
@@ -86,7 +92,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const x0 = LEFT + 14, labW = 132, sx = x0 + labW, sw = W - sx - 76;
   const boxed = [gA, gB].some(g => R.units().filter(u => u.group === g).length > 60);
   const inkAll = () => {
-    let s = '';
+    let s = painted ? painted.key(0, 30 + ph + 6) : '';
     [gA, gB].forEach((g, i) => {
       const m = GROUP_MARK[i];
       s += `<circle cx="${i * (pw + 10) + 4}" cy="${10}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
@@ -95,7 +101,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     s += `<text class="axis" x="${sx}" y="14">${boxed ? `a box per group, the drawn ${esc(R.noun)}s ringed` : R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
       + (few ? '' : `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`);
     rows.forEach((d, k) => {
-      const y = 30 + k * ROW, st = d.m.structure, on = st === focus;
+      const y = 30 + k * ROW, st = d.m.structure, on = d === row;
       const vals = R.units().filter(u => (u.group === gA || u.group === gB) && R.unitValue(d.m, u) != null)
         .map(u => ({ v: R.unitValue(d.m, u) * (d.m.word === 'share' ? 100 : 1), g: u.group === gA ? 0 : 1, me: u.objects.some(i => ids.includes(i)) }));
       if (on) s += `<rect x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="#efece5"/>`;
@@ -107,7 +113,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       if (!few) s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + 9}" y2="${y + 9}" stroke="${RULE}"/><line x1="${mid}" x2="${mid}" y1="${y + 4}" y2="${y + 14}" stroke="${MUTED}" stroke-width=".6"/>`
         + `<rect x="${Math.min(mid, bx(d.delta))}" y="${y + 6}" width="${Math.abs(bx(d.delta) - mid)}" height="6" fill="${INK}"/>`;
       if (pText(d.test)) s += `<text class="tick" x="${W - 4}" y="${y + 23}" text-anchor="end">${pText(d.test)}</text>`;
-      s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
+      s += `<rect class="hit" data-k="${k}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
     if (few) return s;
     const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 64, W - 4);
@@ -116,16 +122,19 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       + `<text class="tick" x="${bx(1)}" y="${by + 15}" text-anchor="end">${esc(gA)} →</text><text class="tick" x="${bx(-1)}" y="${by + 24}" text-anchor="start">← ${esc(gB)}</text>`;
     return s;
   };
-  fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
+  fig.svg.addEventListener('click', e => {
+    const k = e.target.dataset?.k; if (k == null) return;
+    row = row === rows[+k] ? null : rows[+k]; focus = row ? row.m.structure : null; redraw();
+  });
   redraw();
   fig.gA = gA; fig.gB = gB;
   const tested = rows.some(d => pText(d.test));
   const unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with every structure drawn.
-    Right: the measurements on which the groups differ most, ${boxed ? `a box per group (the middle half of its ${unit}s, whiskers to the 5th and 95th percentiles, the median a stroke)` : `a dot per ${unit} in a row per group`}, ${few
-      ? `ordered by how far apart the groups' medians lie against their size; with fewer than two ${unit}s in a group there is no test and no measure of overlap.`
-      : `ordered by the bar: how often a ${unit} of one group lies above one of the other, less the reverse (Cliff's delta).`}
-    ${tested ? `Under each bar, the two-sided Mann–Whitney U test on one value per ${unit}, adjusted over every measurement tested (Holm).` : ''}
-    Click a row to show its structure alone.`);
+  fig.setCaption(`<b>${esc(number)} | What differs between ${esc(gA)} and ${esc(gB)}.</b> Left, the ${esc(R.noun)} closest to the median of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    Right, the measurements on which the groups differ most, ${boxed ? `a box per group (interquartile range; whiskers, 5th–95th percentiles; stroke, median)` : `one dot per ${unit}, a row per group (filled, ${esc(gA)}; open, ${esc(gB)}), the drawn ${esc(R.noun)}s ringed`}, ${few
+      ? `ranked by the distance between the group medians relative to their spread; with fewer than two ${unit}s in a group, no test or effect size is computed.`
+      : `ranked by Cliff's delta (bar): the probability that a ${unit} of ${esc(gA)} exceeds one of ${esc(gB)}, minus the reverse.`}
+    ${tested ? `Beneath each bar, the two-sided Mann–Whitney U test on one value per ${unit}, adjusted for every measurement tested (Holm).` : ''}
+    Click a row to colour its structure by that measurement in both ${esc(R.noun)}s (key below the ${esc(R.noun)}s).`);
   return fig;
 }
