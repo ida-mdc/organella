@@ -13,7 +13,12 @@ const chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--remote-debu
 const ws = await new Promise(res => chrome.stderr.on('data', d => { const m = /ws:\/\/\S+/.exec(d.toString()); if (m) res(m[0]); }));
 const sock = new WebSocket(ws); await new Promise(r => sock.onopen = r);
 let id = 0; const pending = {};
-sock.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending[m.id]) { pending[m.id](m); delete pending[m.id]; } };
+sock.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.id && pending[m.id]) { pending[m.id](m); delete pending[m.id]; }
+  // An exception the page throws, as the page's console would show it.
+  if (m.method === 'Runtime.exceptionThrown') { const d = m.params.exceptionDetails; console.error('page:', d.exception?.description || d.text, d.url || '', d.lineNumber ?? ''); }
+};
 const send = (method, params = {}, sessionId) => new Promise(r => { const i = ++id; pending[i] = r; sock.send(JSON.stringify({ id: i, method, params, sessionId })); });
 try {
   for (let a = 0; a < args.length; a += 2) {
