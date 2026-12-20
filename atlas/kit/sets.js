@@ -11,7 +11,7 @@ export const SETS = [
   { key: 'jrc_choroid-plexus-2', title: 'Choroid plexus', sub: 'epithelium', source: 'FIB-SEM, OpenOrganelle' },
   { key: 'cardiomyocyte', title: 'Cardiomyocyte', sub: 'sections', source: 'EM' },
   { key: 'axon', title: 'Axons', sub: 'myelinated, sections', source: 'EM, corpus callosum' },
-  { key: 'ovule', title: 'Ovule', sub: 'plant tissue', source: 'light-sheet' },
+  { key: 'ovule', title: 'Ovule cells', sub: 'plant tissue, cell by cell', source: 'confocal' },
   { key: 'platelet', title: 'Platelets', sub: 'sections', source: 'EM' },
   { key: 'cryoet', title: 'Cryo-ET', sub: 'tomograms', source: 'cryo-electron tomography' },
   { key: 'empiar', title: 'EMPIAR-12017', sub: '', source: 'EMPIAR' },

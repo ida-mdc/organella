@@ -51,7 +51,8 @@ function references(R, off) {
 export async function polarityFigure(host, R, { number, colours, id, reference = null }) {
   const off = await offsets(R);
   const refs = references(R, off);
-  if (!refs.length) throw new Error('no structure sits off the centre');
+  // A lean needs an axis and something else to lean along it: two structures besides the object's own.
+  if (!refs.length || Object.keys(off).filter(s => s !== R.mask).length < 2) return null;
   let ref = refs.find(r => r.s === reference)?.s || refs[0].s;
   const shapes = await shapesOf(R, id);
   const wrap = document.createElement('div');
