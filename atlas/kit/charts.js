@@ -65,12 +65,13 @@ function extent(vals, log, trim = true) {
  * One dot per object along an axis, a row per group. values: [{ v, g, me, id }].
  * The object the figure is about is ringed.
  */
-const BOXED = 60;
+// Up to BOXED values a group is drawn as dots; past it as a box, with the dots faint behind it up to FAINT_DOTS.
+const BOXED = 40, FAINT_DOTS = 300;
 
 export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
   const rows = Math.max(1, groups);
-  // A group of more than BOXED dots is drawn as a box instead (its middle half, whiskers to the 5th and 95th percentiles, the
-  // median a stroke): so many dots would merge into a bar. Its axis then spans the whiskers, so one far value does not squeeze the rest.
+  // A box: its middle half, whiskers to the 5th and 95th percentiles, the median a stroke; so many dots alone would merge into a bar.
+  // Its axis then spans the whiskers, so one far value does not squeeze the rest.
   const byG = Array.from({ length: rows }, (_, g) => values.filter(d => (d.g || 0) === g && Number.isFinite(d.v)).map(d => d.v).sort((a, b) => a - b));
   const boxed = byG.map(v => v.length > BOXED);
   const at = (v, q) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
@@ -86,9 +87,27 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
       + `<rect x="${q1}" y="${gy - bh / 2}" width="${Math.max(1, q3 - q1)}" height="${bh}" fill="${rows > 1 ? (m.fill === INK ? "#8d949c" : PAPER_FILL) : colour}" fill-opacity="${rows > 1 ? 1 : .45}" stroke="${INK}" stroke-width=".8"/>`
       + `<line x1="${md}" x2="${md}" y1="${gy - bh / 2 - 1}" y2="${gy + bh / 2 + 1}" stroke="${INK}" stroke-width="1.6"/>`;
   });
+  // Dots that would sit on one another step a little up or down within their row, the nearest free place first.
+  const step = Math.min(2.4, rowH * .2), placed = byG.map(() => []);
+  const lane = (g, cx) => {
+    for (const k of [0, -1, 1, -2, 2]) {
+      if (Math.abs(k * step) > rowH * .45) continue;
+      if (!placed[g].some(p => p.k === k && Math.abs(p.cx - cx) < 3.6)) { placed[g].push({ k, cx }); return k * step; }
+    }
+    return 0;
+  };
   values.forEach(d => {
-    if (!Number.isFinite(d.v) || (boxed[d.g || 0] && !d.me)) return;
-    const gy = r.y + 4 + (d.g || 0) * rowH, m = GROUP_MARK[(d.g || 0) % GROUP_MARK.length];
+    if (!Number.isFinite(d.v)) return;
+    const g = d.g || 0;
+    if (boxed[g] && !d.me) {
+      if (byG[g].length <= FAINT_DOTS && d.v >= x.lo && d.v <= x.hi) {
+        // A little jitter across the row so the faint dots do not sit on one line.
+        const j = ((Math.sin(d.v * 12.9898 + g * 78.233) * 43758.5453) % 1) * (rowH * .35);
+        s = `<circle cx="${x(d.v)}" cy="${r.y + 4 + g * rowH + j}" r="1.2" fill="${MUTED}" fill-opacity=".45"/>` + s;
+      }
+      return;
+    }
+    const m = GROUP_MARK[(d.g || 0) % GROUP_MARK.length], gy = r.y + 4 + (d.g || 0) * rowH + lane(g, x(d.v));
     s += `<circle cx="${x(d.v)}" cy="${gy}" r="2.3" fill="${rows > 1 ? m.fill : colour}" stroke="${rows > 1 ? m.stroke : colour}" stroke-width=".8" fill-opacity="${rows > 1 ? 1 : .55}"/>`;
     if (d.me) s += `<circle cx="${x(d.v)}" cy="${gy}" r="4.6" fill="none" stroke="${INK}" stroke-width="1"/>`;
   });
