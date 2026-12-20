@@ -4,7 +4,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { shapesOf, coarseShapesOf, viewOf, drawShapes, pooled as inParallel } from '../kit/cell.js';
-import { INK, MUTED, RULE, pretty, prose } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, prose, fitName } from '../kit/style.js';
 
 // Up to MAXN objects all are shown, past COMPACT in a gallery of small tiles; more than MAXN are sampled by size.
 const W = 720, MAXN = 72, COMPACT = 24, NOTED = 8;
@@ -55,7 +55,7 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
     const o = R.byId[id], g = R.groups.indexOf(o.group), m = GROUP_MARK[g % GROUP_MARK.length];
     let yy = y + th + 10;
     ink += (R.groups.length > 1 && !headed ? `<circle cx="${x + 3}" cy="${yy - 3}" r="2.6" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>` : '')
-      + `<text class="lab" x="${x + (R.groups.length > 1 && !headed ? 9 : 0)}" y="${yy}" style="font-size:9.5px">${esc(R.byId[id].name)}</text>`
+      + `<text class="lab" x="${x + (R.groups.length > 1 && !headed ? 9 : 0)}" y="${yy}" style="font-size:9.5px">${esc(fitName(R.byId[id].name, tw - (R.groups.length > 1 && !headed ? 9 : 0) - (id === typical && !compact ? 34 : 0), 5.4))}</text>`
       + (id === typical ? (compact ? `<text class="sub" x="${x}" y="${yy + 16}">typical</text>` : `<text class="sub" x="${x + tw}" y="${yy}" text-anchor="end">typical</text>`) : '')
       + (sampled ? `<text class="sub" x="${x}" y="${yy + 20}">${esc(place[id])}${i % cols === 0 && o.group ? ` in ${esc(o.group)}` : ''}</text>` : '');
     // What the structures take up, as parts of the whole object.

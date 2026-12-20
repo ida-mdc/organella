@@ -1,6 +1,6 @@
 // A report, read with DuckDB in the browser: the file is read by byte range, so only the columns and rows asked for travel.
 import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
-import { pretty, prose } from './style.js';
+import { pretty, prose, commonEnd } from './style.js';
 import { screen } from './figure.js';
 
 let dbPromise = null;
@@ -124,6 +124,11 @@ export class Report {
       const g = f.group && f.key.startsWith(f.group + '-') ? f.key.slice(f.group.length + 1) : f.key;
       f.name = g || f.key;
     }
+    // What every name ends in says nothing about which one it is ("_segmentations"): it is left out of the names drawn.
+    const oEnd = commonEnd(this.objects.map(o => o.name));
+    if (oEnd) for (const o of this.objects) o.name = o.name.slice(0, -oEnd.length);
+    const fEnd = commonEnd(this.files.map(f => f.name));
+    if (fEnd) for (const f of this.files) f.name = f.name.slice(0, -fEnd.length);
     this.manyPerFile = this.files.some(f => f.objects.length > 1);
     // File against file needs at least two files in a group; with one file a group, its objects are what is compared.
     const filesPer = {};

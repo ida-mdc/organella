@@ -14,7 +14,7 @@ import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { query } from '../kit/data.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
-import { INK, MUTED, RULE, PAPER, pretty, prose, fmt } from '../kit/style.js';
+import { INK, MUTED, RULE, PAPER, pretty, prose, fmt, fitName } from '../kit/style.js';
 
 const W = 720, BINS = 12, BUDGET = 500000, DENSE = 150;
 
@@ -134,7 +134,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
       if (c0) p.extra = () => { const [x0, y0] = p.project(c0), [x1, y1] = p.project(c0.map((x, k) => x + d.u[k] * d.d)); return arrow(x0, y0, x1, y1); };
       const gm = GROUP_MARK[groups.indexOf(o.group) % GROUP_MARK.length];
       ink += (groups.length > 1 && !tHead ? `<circle cx="${rect.x + 2.5}" cy="${rect.y + rect.h + 7}" r="2.2" fill="${gm.fill}" stroke="${gm.stroke}" stroke-width=".8"/>` : '')
-        + `<text class="sub" x="${rect.x + (groups.length > 1 && !tHead ? 7 : 0)}" y="${rect.y + rect.h + 10}" style="fill:${INK}">${esc(o.name)}</text>`;
+        + `<text class="sub" x="${rect.x + (groups.length > 1 && !tHead ? 7 : 0)}" y="${rect.y + rect.h + 10}" style="fill:${INK}">${esc(fitName(o.name, tw - (groups.length > 1 && !tHead ? 7 : 0), 5))}</text>`;
     }
   } else {
     fig.heading(0, yb - 14, 'b', `Where they point, in place`);

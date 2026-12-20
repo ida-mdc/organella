@@ -72,3 +72,25 @@ export function length(v, unit = 'µm') {
   if (nm == null) return `${+v.toPrecision(2)} ${unit}`;
   return nm < 1000 ? `${Math.round(nm)} nm` : `${+(nm / 1000).toPrecision(2)} µm`;
 }
+
+/** A name cut to fit `width` px at `charW` px a character, the middle left out so its start and end both show. */
+export function fitName(t, width, charW = 5) {
+  t = String(t);
+  const n = Math.floor(width / charW);
+  if (t.length <= n) return t;
+  const keep = Math.max(2, n - 1), head = Math.ceil(keep / 2);
+  return t.slice(0, head) + '…' + t.slice(t.length - (keep - head));
+}
+
+/** The words a set of names have in common at their end, by whole parts between _ - . or space; '' if nothing or if dropping it leaves any name empty or two the same. */
+export function commonEnd(names) {
+  if (names.length < 2) return '';
+  const parts = names.map(n => String(n).split(/(?=[_\-. ])/));
+  let k = 0;
+  // Only words: a shared number (cell _1 of each file) is still part of what names it.
+  while (parts.every(p => p.length > k + 1 && p[p.length - 1 - k] === parts[0][parts[0].length - 1 - k]) && !/\d/.test(parts[0][parts[0].length - 1 - k])) k++;
+  if (!k) return '';
+  const end = parts[0].slice(-k).join('');
+  const left = names.map(n => String(n).slice(0, -end.length));
+  return left.every(Boolean) && new Set(left).size === left.length ? end : '';
+}

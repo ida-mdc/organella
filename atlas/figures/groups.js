@@ -3,7 +3,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
-import { INK, MUTED, RULE, pretty } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
 import { groupsAll, groupsMatrix, MATRIX_FROM } from './groupsmany.js';
 
@@ -90,7 +90,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     [gA, gB].forEach((g, i) => {
       const m = GROUP_MARK[i];
       s += `<circle cx="${i * (pw + 10) + 4}" cy="${10}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
-        + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(R.byId[ids[i]].name)}</text>`;
+        + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(fitName(R.byId[ids[i]].name, pw - 14, 5))}</text>`;
     });
     s += `<text class="axis" x="${sx}" y="14">${boxed ? `a box per group, the drawn ${esc(R.noun)}s ringed` : R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
       + (few ? '' : `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`);

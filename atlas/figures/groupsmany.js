@@ -7,7 +7,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
-import { INK, MUTED, RULE, PAPER, pretty, fmt } from '../kit/style.js';
+import { INK, MUTED, RULE, PAPER, pretty, fmt, fitName } from '../kit/style.js';
 import { kruskal, holm, pText, quantile } from '../kit/stats.js';
 
 const W = 720, NROWS = 8;
@@ -84,7 +84,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
     R.groups.forEach((g, i) => {
       const m = GROUP_MARK[i % GROUP_MARK.length], x = i * pw;
       s += `<circle cx="${x + 4}" cy="10" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
-        + `<text class="ptitle" x="${x + 12}" y="14">${esc(g)}</text><text class="sub" x="${x + 12}" y="25">${esc(R.byId[ids[i]].name)}</text>`;
+        + `<text class="ptitle" x="${x + 12}" y="14">${esc(g)}</text><text class="sub" x="${x + 12}" y="25">${esc(fitName(R.byId[ids[i]].name, pw - 14, 5))}</text>`;
     });
     const many = R.units().filter(u => u.group === R.groups[0]).length > 40;
     s += `<text class="axis" x="${sx}" y="${y0 - 14}">${R.by === 'file' ? `a ${many ? 'box' : 'dot'} per file, its ${esc(R.noun)}s' median` : many ? `a box per group, the drawn ${esc(R.noun)}s ringed` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`

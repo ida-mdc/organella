@@ -5,7 +5,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { coarseShapesOf, pointsOf, viewOfPoints, pooled as inParallel } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
-import { INK, MUTED, RULE, pretty, fmt } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, fmt, fitName } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 
 const W = 720, GAP = 10;
@@ -115,7 +115,7 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
       const more = left[d.f.group] ? `${left[d.f.group].toLocaleString('en')} more files not drawn` : '';
       ink += groupHeading(slots, slots[k], x, y - 6, tw, GAP, more);
     }
-    const fitText = t => t.length * 5 <= tw ? t : t.slice(0, Math.max(4, Math.floor(tw / 5) - 1)) + '…';
+    const fitText = t => fitName(t, tw, 5);
     const label = R.manyPerFile ? d.f.name : d.f.objects[0].name;
     ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(fitText(label))}</text>`;
     if (R.manyPerFile) {
