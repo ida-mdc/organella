@@ -84,7 +84,7 @@ export class Report {
   async load() {
     const objCols = this.pick(['object_id', 'imported_path_short', 'object_volume', 'object_area', 'spatial_dims', 'mesh_geometry_file',
       'object_center_x', 'object_center_y', 'object_center_z', 'pixel_size_x', 'pixel_size_y', 'pixel_size_z', 'object_mask_name',
-      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge']);
+      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge', 'file_geometry_file']);
     const all = await query(`SELECT ${objCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'object' ORDER BY object_id`);
     // An object the run could not process has a row saying why, and nothing else.
     this.failed = all.filter(o => o.object_error != null);
@@ -106,6 +106,21 @@ export class Report {
       const id = String(o.object_id);
       if (f && filesIn[o.group].size === 1 && id.startsWith(f + '_')) o.name = `${this.noun} ${id.slice(f.length + 1)}`;
     }
+    // The files read, in group order: each with its objects. A file of one object is that object.
+    this.files = [];
+    const fileOf = {};
+    for (const o of this.objects) {
+      o.file = o.object_file != null ? String(o.object_file) : String(o.object_id);
+      const f = fileOf[o.group + '|' + o.file] ??= { key: o.file, group: o.group, objects: [], geometry: null };
+      if (!f.objects.length) this.files.push(f);
+      f.objects.push(o);
+      f.geometry ??= o.file_geometry_file ?? null;
+    }
+    for (const f of this.files) {
+      const g = f.group && f.key.startsWith(f.group + '-') ? f.key.slice(f.group.length + 1) : f.key;
+      f.name = g === f.group || !g ? f.key : g;
+    }
+    this.manyPerFile = this.files.some(f => f.objects.length > 1);
     this.dims = this.objects[0]?.spatial_dims ?? 3;
     this.sizeWord = this.dims === 2 ? 'area' : 'volume';
     this.groups = [...new Set(this.objects.map(o => o.group))];
@@ -267,6 +282,28 @@ export class Report {
     const o = this.byId[id], base = this.url.replace(/[^/]*$/, '');
     if (o?.mesh_geometry_file) return base + o.mesh_geometry_file;
     return this.url.replace(/\.parquet$/, '') + '_meshes/' + encodeURIComponent(id) + '/geometry.parquet';
+  }
+
+  /**
+   * A file of several objects drawn whole: its geometry file names, per object, where its surface lies in the structure's tileset
+   * (3D) or holds its outline (2D). { tileset: URL, objectOf: id -> object id } or { outlines: [{ object, d }] }; null without one.
+   */
+  async fileGeometry(f) {
+    if (!f.geometry) return null;
+    const base = this.url.replace(/[^/]*$/, '') + f.geometry, dir = base.replace(/[^/]*$/, '');
+    const name = await register(base);
+    const cols = (await query(`DESCRIBE SELECT * FROM read_parquet(${q(name)})`)).map(x => x.column_name);
+    const rows = await query(`SELECT label_id, ${cols.includes('multires') ? 'multires' : 'NULL AS multires'}, ${cols.includes('outline') ? 'outline' : 'NULL AS outline'}
+      FROM read_parquet(${q(name)}) WHERE row_type = 'instance'`);
+    const objectOf = new Map(), outlines = [];
+    let tileset = null;
+    const dec = v => typeof v === 'string' ? v : new TextDecoder().decode(v);
+    for (const r of rows) {
+      const object = `${f.key}_${r.label_id}`;
+      if (r.multires) { const m = JSON.parse(dec(r.multires)); tileset ??= dir + m.tileset; objectOf.set(m.id, object); }
+      else if (r.outline) outlines.push({ object, bytes: r.outline });
+    }
+    return tileset ? { tileset, objectOf } : outlines.length ? { outlines } : null;
   }
 
   async geometry(id, { structures = null, rowTypes = ['file', 'instance'], labels = null } = {}) {

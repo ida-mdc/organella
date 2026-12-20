@@ -8,6 +8,7 @@ import { CSS, palette, pretty } from './kit/style.js';
 import { esc, screen } from './kit/figure.js';
 import { SETS, BASE as DEFAULT_BASE, setOf, setTitle } from './kit/sets.js';
 import { plate } from './figures/plate.js';
+import { dataset } from './figures/dataset.js';
 import { measured } from './figures/measured.js';
 import { groupsFigure } from './figures/groups.js';
 import { every } from './figures/every.js';
@@ -52,7 +53,7 @@ const slot = (key, title) => {
   const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
 };
 let tocPart = null;
-const PARTS = { cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', polarity: 'Relations',
+const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', polarity: 'Relations',
   near: 'Relations', touch: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
@@ -86,7 +87,7 @@ async function build() {
   const typicalId = R.typical();
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
   cellPicker(R, typical, typicalId);
-  const plan = [['cell', `The ${R.noun}`], ['measured', 'How it was measured']];
+  const plan = [['dataset', 'The dataset'], ['cell', `The ${R.noun}`], ['measured', 'How it was measured']];
   if (R.groups.length > 1) plan.push(['groups', 'What differs between groups']);
   plan.push(['every', `Every ${R.noun}`]);
   if (canShowWhere(R)) plan.push(['where', 'Where things lie']);
@@ -127,7 +128,8 @@ async function build() {
     const number = numberOf[k];
     let result;
     try {
-      if (k === 'cell') await plate(host, R, { id: typical, number, colours, onPick: jump });
+      if (k === 'dataset') await dataset(host, R, { number, colours });
+      else if (k === 'cell') await plate(host, R, { id: typical, number, colours, onPick: jump });
       else if (k === 'measured') await measured(host, R, { id: typical, number, colours });
       else if (k === 'groups') await groupsFigure(host, R, { number, colours, a: P.get('a'), b: P.get('b') });
       else if (k === 'every') await every(host, R, { number, colours, typical });
