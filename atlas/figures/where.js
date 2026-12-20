@@ -93,9 +93,9 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   structures.forEach((s, k) => {
     const x0 = (k % cols) * (cw + gap), y0 = 30 + Math.floor(k / cols) * (ch + 46) + 20;
     ink += `<text class="name" x="${x0}" y="${y0 - 12}" style="fill:${colours[s]}">${esc(pretty(s))}</text>`;
-    const X = scale(0, 1, x0 + 34, x0 + cw), Y = v => y0 + ch - y(Math.min(hi, Math.max(lo, v))) * ch;
+    const X = scale(0, 1, x0 + 34, x0 + cw - 22), Y = v => y0 + ch - y(Math.min(hi, Math.max(lo, v))) * ch;
     // The even spread, and the frame.
-    ink += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y(1)}" y2="${Y(1)}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`
+    ink += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y(1)}" y2="${Y(1)}" stroke="#c9c4ba" stroke-width="2.2"/><text class="tick" x="${X(1) + 2}" y="${Y(1) + 3}">even</text>`
       + `<line x1="${X(0)}" x2="${X(1)}" y1="${y0 + ch}" y2="${y0 + ch}" stroke="${RULE}" stroke-width=".8"/>`;
     const ticks = [];
     for (let t = lo; t <= hi * 1.001; t *= 2) if (t === lo || t === hi || t === 1 || (Math.log2(hi / lo) <= 4)) ticks.push(t);
@@ -123,9 +123,16 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     const yb = aH + 12;
     fig.heading(0, yb - 12, 'b', `Territories: where each structure gathers, every ${R.noun} turned so its axis points up`);
     terr.forEach((g, gi) => {
-      const cx = 16 + (gi % perRow) * (disc + 40) + disc / 2, cy = yb + 14 + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
-      ink += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
-        + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`;
+      const cx = 16 + (gi % perRow) * (disc + 40) + (dims === 3 ? disc * .2 : disc / 2), cy = yb + 14 + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
+      // In a volume only the distance from the axis is defined, not a side: the territories are drawn on one side of it, a half disc.
+      const half = dims === 3, clip = `half${gi}`;
+      ink += half
+        ? `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/><defs><clipPath id="${clip}"><rect x="${cx}" y="${cy - r - 2}" width="${r + 2}" height="${2 * r + 4}"/></clipPath></defs>`
+          + `<line x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`
+          + `<text class="tick" x="${cx + r / 2}" y="${cy + r + 10}" text-anchor="middle">distance from the axis →</text>`
+        : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
+          + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`;
+      if (half) ink += `<g clip-path="url(#${clip})">`;
       for (const s of placed) {
         const pts = [];
         for (const o of rows) {
@@ -141,8 +148,9 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
         if (pts.length < 8) continue;
         ink += territory(pts, cx, cy, r, colours[s]);
       }
+      if (half) ink += '</g>';
       ink += `<circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>`;
-      ink += `<text class="lab" x="${cx}" y="${cy + r + 22}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
+      ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
       if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards ${esc(prose(ref))}</text>`;
     });
     // Which colour is which, beside the discs.
@@ -153,9 +161,9 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.ink(ink);
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
-  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Radial profiles. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so that every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). For each structure, the ${unitOf} of its instances at each of eight depths is divided by what an even spread through the ${esc(R.noun)} would place there; 1 (dashed) is an even spread, above 1 the structure is enriched at that depth, below 1 depleted (log scale, doubling at each step).
+  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Radial profiles. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so that every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). For each structure, the ${unitOf} of its instances at each of eight depths is divided by what an even spread through the ${esc(R.noun)} would place there; 1 (thick grey line) is an even spread, above 1 the structure is enriched at that depth, below 1 depleted (log scale, doubling at each step).
     ${R.groups.length > 4 ? `Grey lines, one per group; coloured, every ${esc(R.noun)} together.` : R.groups.length > 1 ? 'A line per group.' : ''}
-    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is turned so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up and scaled to a circle of radius 1; the instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are then laid over each other, and each structure is drawn as the smallest region holding the densest half of its instances${dims === 3 ? `, its distance from the axis mirrored to both sides` : ''}. A territory that sits off-centre shows a structure placed consistently with respect to the axis.` : ''}`);
+    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is turned so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up and scaled to a circle of radius 1; the instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are then laid over each other, and each structure is drawn as the smallest region holding the densest half of its instances${dims === 3 ? `. In a volume an instance has a position along the axis (up) and a distance from it (right), but no side, so the territories fill a half disc` : ''}. A territory that sits off-centre shows a structure placed consistently with respect to the axis.` : ''}`);
 }
 
 /** Observed share at each depth over an even spread's, by size; null with too few instances. */
