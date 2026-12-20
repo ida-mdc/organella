@@ -36,7 +36,8 @@ from organella.geometry.fit import surface_fits
 from organella.geometry.payloads import decode_quantised, payload_counts
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
-LETTERS = "abcdefghijklmnopqrstuvwxyz"
+# Object names: a to z, then aa, ab and on, so a group can hold more than 26.
+LETTERS = [*"abcdefghijklmnopqrstuvwxyz"] + [a + b for a in "abcdefghijklmnopqrstuvwxyz" for b in "abcdefghijklmnopqrstuvwxyz"]
 # Files that hold a patch of tissue: several cells that touch, the ones at the volume's edge cut by it.
 FIELDS = ("field_1", "field_2", "field_3")
 MIN_CELL_VOXELS = {3: 15000, 2: 1500}
