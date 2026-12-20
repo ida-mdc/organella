@@ -57,7 +57,14 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   // Many dots to a group: each group's row is taller, so dots that would overlap can step aside.
   const dense = Math.max(...[gA, gB].map(g => R.units().filter(u => u.group === g).length)) > 12;
   const RH = dense ? 9 : 6, ROW = ROW0 + (dense ? 6 : 0);
-  const H = Math.max(300, 34 + rows.length * ROW + 30) + 16;
+  // Rows in sections by what they measure, ranked within each: the object itself, structures as a whole, instances, distances.
+  const SECTIONS = [['own', `The ${R.noun} itself`], ['whole', 'Structures as a whole'], ['inst', 'Instances, the median per ' + R.noun], ['dist', 'Distances, the median per ' + R.noun]];
+  const kindOf = d => { const k = d.m.key.split(':')[0]; return k === 'own' ? 'own' : k === 'inst' ? 'inst' : k === 'dist' ? 'dist' : 'whole'; };
+  rows.sort((a, b) => SECTIONS.findIndex(x => x[0] === kindOf(a)) - SECTIONS.findIndex(x => x[0] === kindOf(b)));
+  const HEAD = 16, rowY = [];
+  { let y = 30, last = null; for (const d of rows) { if (kindOf(d) !== last) { y += HEAD; last = kindOf(d); } rowY.push(y); y += ROW; } }
+  const bottom = rows.length ? rowY.at(-1) + ROW : 30;
+  const H = Math.max(300, bottom + 34) + 16;
   const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
   const shapes = await Promise.all(ids.map(id => shapesOf(R, id)));
@@ -73,7 +80,8 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   // Lights survive a redraw: keep them aside.
   for (const p of panels) p.lights = p.scene.children.slice();
   const redraw = async () => {
-    painted = row ? await colourBy(R, row.m.key, ids, shapes, colours) : null;
+    // Only a measurement of instances is shaded: a value per object reads from the dots, and the structure stays in its own colour.
+    painted = row && /^(inst|dist):/.test(row.m.key) ? await colourBy(R, row.m.key, ids, shapes, colours) : null;
     panels.forEach((p, i) => {
       p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
       const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
@@ -101,7 +109,8 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     s += `<text class="axis" x="${sx}" y="14">${boxed ? `a box per group, the drawn ${esc(R.noun)}s ringed` : R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
       + (few ? '' : `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`);
     rows.forEach((d, k) => {
-      const y = 30 + k * ROW, st = d.m.structure, on = d === row;
+      const y = rowY[k], st = d.m.structure, on = d === row;
+      if (!k || kindOf(rows[k - 1]) !== kindOf(d)) s += `<text class="axis" x="${x0 - 6}" y="${y - 5}" style="font-style:italic">${esc(SECTIONS.find(x => x[0] === kindOf(d))[1])}</text><line x1="${x0 - 6}" x2="${W}" y1="${y - 2}" y2="${y - 2}" stroke="${RULE}" stroke-width=".6"/>`;
       const vals = R.units().filter(u => (u.group === gA || u.group === gB) && R.unitValue(d.m, u) != null)
         .map(u => ({ v: R.unitValue(d.m, u) * (d.m.word === 'share' ? 100 : 1), g: u.group === gA ? 0 : 1, me: u.objects.some(i => ids.includes(i)) }));
       if (on) s += `<rect x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="#efece5"/>`;
@@ -116,7 +125,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       s += `<rect class="hit" data-k="${k}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
     if (few) return s;
-    const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 64, W - 4);
+    const by = bottom + 4, bx = scale(-1, 1, W - 64, W - 4);
     // Which way the bar points, a line each so long group names do not run into each other.
     s += `<text class="tick" x="${bx(0)}" y="${by + 6}" text-anchor="middle">higher in</text>`
       + `<text class="tick" x="${bx(1)}" y="${by + 15}" text-anchor="end">${esc(gA)} →</text><text class="tick" x="${bx(-1)}" y="${by + 24}" text-anchor="start">← ${esc(gB)}</text>`;

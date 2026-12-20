@@ -46,18 +46,24 @@ export async function valuesOf(R, key, ids, s = null) {
 export function classesOf(values, n = 5, { integer = false } = {}) {
   const v = values.filter(Number.isFinite).sort((x, y) => x - y);
   if (!v.length) return [];
-  const at = f => v[Math.min(v.length - 1, Math.floor(f * v.length))];
-  const cuts = [...new Set(Array.from({ length: n - 1 }, (_, i) => at((i + 1) / n)))];
-  const edges = [v[0], ...cuts.filter(c => c > v[0] && c < v.at(-1)), v.at(-1)];
   const out = [];
+  // Where many values share the lowest (distances of 0, touching), that value is a class of its own and the rest are split by quantile.
+  let rest = v;
+  if (v.length > n && v[Math.floor(v.length / n)] === v[0] && v.at(-1) > v[0]) {
+    out.push({ lo: v[0], hi: v[0], only: true });
+    rest = v.filter(x => x > v[0]); n -= 1;
+  }
+  const at = f => rest[Math.min(rest.length - 1, Math.floor(f * rest.length))];
+  const cuts = [...new Set(Array.from({ length: n - 1 }, (_, i) => at((i + 1) / n)))];
+  const edges = [rest[0], ...cuts.filter(c => c > rest[0] && c < rest.at(-1)), rest.at(-1)];
   for (let i = 0; i < edges.length - 1; i++) out.push({ lo: edges[i], hi: edges[i + 1] });
+  if (edges.length === 1 && !out.length) out.push({ lo: rest[0], hi: rest[0] });
   if (!out.length) out.push({ lo: v[0], hi: v[0] });
   const f = integer ? x => String(Math.round(x)) : fmt;
-  out.forEach((c, i) => c.label = i === 0 ? `below ${f(c.hi)}` : i === out.length - 1 ? `${f(c.lo)} and above` : `${f(c.lo)}–${f(c.hi)}`);
-  if (out.length === 1) out[0].label = f(out[0].lo);
+  out.forEach((c, i) => c.label = c.only ? f(c.lo) : out.length === 1 ? `${f(c.lo)}–${f(c.hi)}` : i === 0 || (i === 1 && out[0].only) ? `up to ${f(c.hi)}` : i === out.length - 1 ? `${f(c.lo)} and above` : `${f(c.lo)}–${f(c.hi)}`);
   return out;
 }
-export const classOf = (classes, v) => { const i = classes.findIndex(c => v < c.hi); return i < 0 ? classes.length - 1 : i; };
+export const classOf = (classes, v) => { const i = classes.findIndex(c => c.only ? v === c.lo : v < c.hi); return i < 0 ? classes.length - 1 : i; };
 
 /**
  * One structure of an object's shapes split into a shape per class, so drawShapes colours each in its shade.
@@ -102,7 +108,7 @@ export async function colourBy(R, key, ids, shapesList, colours, title = '') {
     const all = ids.flatMap(id => [...(V.per[id]?.values() || [])]);
     const integer = all.every(Number.isInteger);
     const classes = classesOf(all, 5, { integer });
-    if (!classes.length) return null;
+    if (classes.length < 2) return null;
     const panels = shapesList.map((sh, i) => {
       const { shapes, colours: c } = splitByValue(sh, s, l => V.per[ids[i]]?.get(l), classes, hex);
       return { shapes, colours: { ...colours, ...c } };
