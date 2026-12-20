@@ -35,7 +35,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   for (const r of all) counts[r.object_id] = (counts[r.object_id] || 0) + 1;
   if ((counts[id] || 0) < 5) id = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] ?? id;
   const mine = all.filter(r => r.object_id === id).sort((a, b) => a[mcol] - b[mcol]);
-  const log = !/tortuosity|aspect|sphericity|circularity|branches/.test(mcol) && all.every(r => r[mcol] > 0);
+  const log = !/sphericity|circularity|branches/.test(mcol) && all.every(r => r[mcol] > 0);
   // Five instances of this object at fixed places along its own distribution.
   const picks = Q.map(q => mine[Math.round(q * (mine.length - 1))]).filter((r, i, a) => r && a.indexOf(r) === i);
 
@@ -60,7 +60,8 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const x0 = LW + 22, rw = W - x0;
   const series = R.groups.map((g, i) => ({ values: all.filter(r => R.byId[r.object_id]?.group === g).map(r => r[mcol]), line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 }));
   series.unshift({ values: mine.map(r => r[mcol]), fill: colours[structure], opacity: .6 });
-  const h = hist({ x: x0, y: 28, w: rw, h: 118 }, { series, log, bins: 36,
+  // A ratio of a length to a shorter one is never below 1: its axis starts there.
+  const h = hist({ x: x0, y: 28, w: rw, h: 118 }, { series, log, bins: 36, lo: /tortuosity|aspect/.test(mcol) ? 1 : undefined,
     label: unitLabel(R, mcol, word),
     marks: picks.map((r, i) => ({ v: r[mcol], t: LETTERS[i] })) });
   let ink = h.svg + `<text class="ptitle" x="${x0}" y="11">${esc(pretty(word))} of each instance</text>`;

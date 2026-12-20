@@ -90,8 +90,9 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
     } else {
       for (const m of s.meshes) {
         // A single instance is kept whole or left out, by where its middle is; a whole structure is cut with the section.
-        if (m.rt === 'instance' && !shown(centreOf(m.pos))) continue;
+        const outside = m.rt === 'instance' && !shown(centreOf(m.pos));
         const g = meshGeometry(m);
+        if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
           const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
           const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
@@ -99,14 +100,16 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
-      const ells = s.ellipsoids.filter(e => shown(e.c));
-      if (ells.length) panel.add(ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
+      for (const inside of [true, false]) {
+        const ells = s.ellipsoids.filter(e => shown(e.c) === inside);
+        if (ells.length) (inside ? panel.add : panel.addOutside).call(panel, ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
+      }
       if (s.tubes.length) {
-        const seg = [], rad = [], caps = [];
+        const sets = { true: { seg: [], rad: [], caps: [] }, false: { seg: [], rad: [], caps: [] } };
         for (const t0 of s.tubes) {
           const t = smoothed(t0), ts = tubeSegments(t);
           // A tube, like a mesh, is kept whole or left out, by the point halfway along it.
-          if (ts.length && !shown(ts.subarray(6 * Math.floor(ts.length / 12), 6 * Math.floor(ts.length / 12) + 3))) continue;
+          const { seg, rad, caps } = sets[!ts.length || shown(ts.subarray(6 * Math.floor(ts.length / 12), 6 * Math.floor(ts.length / 12) + 3))];
           const r = tubeRadius ?? t.radii.reduce((a, b) => a + b, 0) / Math.max(1, t.radii.length);
           for (let i = 0; i < ts.length; i += 6) {
             seg.push(...ts.subarray(i, i + 6)); rad.push(Math.max(r, panel.view.span * .0035));
@@ -114,8 +117,11 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
           // A round cap on each tip, as the tube is measured.
           for (const v of t.tips) caps.push({ c: v, r: [Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035), Math.max(r, panel.view.span * .0035)], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
         }
-        if (seg.length) panel.add(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
-        if (caps.length) panel.add(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), 1));
+        for (const [inside, { seg, rad, caps }] of Object.entries(sets)) {
+          const put = o => inside === 'true' ? panel.add(o) : panel.addOutside(o);
+          if (seg.length) put(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
+          if (caps.length) put(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), 1));
+        }
       }
     }
     // Points a label for this structure may lead to: what is visible of it, thinned to a few hundred.

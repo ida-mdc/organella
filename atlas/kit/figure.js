@@ -103,6 +103,8 @@ export class Panel3D {
     this.fig = fig; this.r = rect; this.scene = new THREE.Scene(); this.labels = []; this.overlay = '';
     // slab: how deep the section behind the cut is, in µm; 0 keeps everything behind it.
     this.cut = cut; this.slab = slab; this.bar = bar;
+    // What lies outside the section: built with the rest, shown once the reader turns the panel.
+    this.outside = []; this.loose = []; this.turned = false;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'p3d';
     Object.assign(this.canvas.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
@@ -136,6 +138,8 @@ export class Panel3D {
   material(colour, { opacity = 1, clip = this.cut, slab = true, flat = false, side = THREE.FrontSide } = {}) {
     const m = new (flat ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ color: colour, roughness: .75, metalness: 0, side,
       clippingPlanes: clip ? (slab && this.slab ? [this.clip, this.back] : [this.clip]) : [] });
+    // Kept whole in the drawn view, cut by the plane facing the reader once the panel is turned.
+    if (!clip && this.cut) this.loose.push(m);
     if (opacity < 1) Object.assign(m, { transparent: true, opacity, depthWrite: false });
     return m;
   }
@@ -185,11 +189,23 @@ export class Panel3D {
     return s + (this.extra ? this.extra() : '') + leaders.join('') + texts.join('');
   }
 
+  /** Turned, a panel shows all it holds, cut only by the plane facing the reader; back home, the section it was drawn with. */
+  setTurned(on) {
+    if (on === this.turned) return;
+    this.turned = on;
+    for (const o of this.outside) o.visible = on;
+    for (const m of this.loose) { m.clippingPlanes = on ? [this.clip] : []; m.needsUpdate = true; }
+    if (on) { this.homeSlab = this.slab; this.slab = 0; } else this.slab = this.homeSlab;
+  }
+
+  /** Something outside the section: in the scene, hidden until the panel is turned. */
+  addOutside(o) { o.visible = this.turned; this.outside.push(o); return this.add(o); }
+
   listen() {
     let drag = null;
     this.canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: JSON.parse(JSON.stringify(this.view)) }; this.canvas.setPointerCapture(e.pointerId); });
     this.canvas.addEventListener('pointerup', () => drag = null);
-    this.canvas.addEventListener('dblclick', () => { this.setView(JSON.parse(JSON.stringify(this.home))); this.draw(); this.fig.paint(); });
+    this.canvas.addEventListener('dblclick', () => { this.setTurned(false); this.setView(JSON.parse(JSON.stringify(this.home))); this.draw(); this.fig.paint(); });
     this.canvas.addEventListener('pointermove', e => {
       if (!drag) return;
       const dx = (e.clientX - drag.x) / 120, dy = (e.clientY - drag.y) / 120;
@@ -197,6 +213,7 @@ export class Panel3D {
       const right = new THREE.Vector3().crossVectors(u, d).normalize();
       const q = new THREE.Quaternion().setFromAxisAngle(u, -dx).multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy));
       d.applyQuaternion(q); u.applyQuaternion(q);
+      this.setTurned(true);
       this.setView({ ...drag.v, dir: d.toArray(), up: u.toArray() });
       this.draw(); this.fig.paint();
     });

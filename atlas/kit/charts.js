@@ -45,13 +45,18 @@ export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
   return s;
 }
 
-function extent(vals, log) {
+// A few values far out would squeeze the rest into one bar: the axis then ends at the 99th percentile, and what lies beyond is counted in the
+// last bar. Returns [lo, hi, whether it was cut short].
+function extent(vals, log, trim = true) {
   const v = vals.filter(x => Number.isFinite(x) && (!log || x > 0)).sort((a, b) => a - b);
-  if (!v.length) return [0, 1];
+  if (!v.length) return [0, 1, false];
   let lo = v[0], hi = v[v.length - 1];
+  const f = log ? Math.log : x => x, p1 = v[Math.floor(.01 * (v.length - 1))], p99 = v[Math.ceil(.99 * (v.length - 1))];
+  const short = trim && f(hi) - f(p99) > f(p99) - f(p1) && p99 > p1;
+  if (short) hi = p99;
   if (!log) { const pad = (hi - lo) * .06 || Math.abs(hi) * .1 || 1; lo = lo >= 0 && lo - pad < 0 ? 0 : lo - pad; hi += pad; }
-  else { lo /= 1.3; hi *= 1.3; }
-  return [lo, hi];
+  else { lo /= 1.3; hi *= short ? 1 : 1.3; }
+  return [lo, hi, short];
 }
 
 /**
@@ -59,7 +64,7 @@ function extent(vals, log) {
  * The object the figure is about is ringed.
  */
 export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
-  const [l, h] = extent(values.map(d => d.v), log);
+  const [l, h] = extent(values.map(d => d.v), log, false);
   const x = scale(lo ?? l, hi ?? h, r.x + 3, r.x + r.w - 3, log);
   let s = '';
   const rows = Math.max(1, groups);
@@ -80,7 +85,7 @@ export function bin(values, x, n) {
   for (const v of values) {
     if (!Number.isFinite(v) || (x.log && v <= 0)) continue;
     const t = x.log ? (Math.log(v) - Math.log(x.lo)) / (Math.log(x.hi) - Math.log(x.lo)) : (v - x.lo) / (x.hi - x.lo);
-    if (t < 0 || t > 1) continue;
+    if (t < 0 || (t > 1 && !x.short)) continue;
     c[Math.min(n - 1, Math.floor(t * n))]++;
   }
   return c;
@@ -93,8 +98,9 @@ export function bin(values, x, n) {
  */
 export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null }) {
   const pool = allValues || series.flatMap(s => s.values || []);
-  const [l, h] = extent(pool, log);
+  const [l, h, short] = extent(pool, log);
   const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
+  x.short = short && hi == null;
   const H = r.h - 22, base = r.y + H;
   const shares = series.map(s => { const c = s.counts || bin(s.values, x, bins), n = c.reduce((a, b) => a + b, 0) || 1; return c.map(v => v / n); });
   const top = Math.max(1e-9, ...shares.flat());
@@ -111,11 +117,12 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
     }
   });
   for (const m of marks) {
-    const mx = x(m.v);
+    const mx = Math.min(x(m.v), r.x + r.w - 2);
     svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
       + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
   }
   svg += axis(x, base, label, { y: base });
+  if (x.short) svg += `<text class="tick" x="${r.x + r.w - 2}" y="${base - 3}" text-anchor="end">and above →</text>`;
   return { svg, x };
 }
 
