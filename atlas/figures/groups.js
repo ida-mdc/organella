@@ -70,12 +70,12 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       s += `<circle cx="${i * (pw + 10) + 4}" cy="${10}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
         + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(R.byId[ids[i]].name)}</text>`;
     });
-    s += `<text class="axis" x="${sx}" y="14">a dot per ${esc(R.noun)}, the drawn ones ringed</text>`
+    s += `<text class="axis" x="${sx}" y="14">${R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
       + `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`;
     rows.forEach((d, k) => {
       const y = 30 + k * ROW, st = d.m.structure, on = st === focus;
-      const vals = R.objects.filter(o => (o.group === gA || o.group === gB) && d.m.values[o.object_id] != null)
-        .map(o => ({ v: d.m.values[o.object_id] * (d.m.word === 'share' ? 100 : 1), g: o.group === gA ? 0 : 1, me: ids.includes(o.object_id) }));
+      const vals = R.units().filter(u => (u.group === gA || u.group === gB) && R.unitValue(d.m, u) != null)
+        .map(u => ({ v: R.unitValue(d.m, u) * (d.m.word === 'share' ? 100 : 1), g: u.group === gA ? 0 : 1, me: u.objects.some(i => ids.includes(i)) }));
       if (on) s += `<rect x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="#efece5"/>`;
       s += chip(x0, y + 9, colours[st], pretty(st), { cls: 'name' });
       s += `<text class="sub" x="${x0 + 11}" y="${y + 20}">${esc(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label)}</text>`;
@@ -88,17 +88,19 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
     const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 64, W - 4);
-    s += `<text class="tick" x="${bx(-1)}" y="${by + 15}" text-anchor="start">← ${esc(gB)}</text><text class="tick" x="${bx(1)}" y="${by + 15}" text-anchor="end">${esc(gA)} →</text>`
-      + `<text class="tick" x="${bx(0)}" y="${by + 6}" text-anchor="middle">higher in</text>`;
+    // Which way the bar points, a line each so long group names do not run into each other.
+    s += `<text class="tick" x="${bx(0)}" y="${by + 6}" text-anchor="middle">higher in</text>`
+      + `<text class="tick" x="${bx(1)}" y="${by + 15}" text-anchor="end">${esc(gA)} →</text><text class="tick" x="${bx(-1)}" y="${by + 24}" text-anchor="start">← ${esc(gB)}</text>`;
     return s;
   };
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
   fig.gA = gA; fig.gB = gB;
   const tested = rows.some(d => pText(d.test));
+  const unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
   fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with every structure drawn.
-    Right: the measurements on which the groups differ most, a dot per ${esc(R.noun)} in a row per group, ordered by the bar: how often a ${esc(R.noun)} of one group lies above one of the other, less the reverse (Cliff's delta).
-    ${tested ? `Under each bar, the two-sided Mann–Whitney U test on one value per ${esc(R.noun)}, adjusted over every measurement tested (Holm).` : ''}
+    Right: the measurements on which the groups differ most, a dot per ${unit} in a row per group, ordered by the bar: how often a ${unit} of one group lies above one of the other, less the reverse (Cliff's delta).
+    ${tested ? `Under each bar, the two-sided Mann–Whitney U test on one value per ${unit}, adjusted over every measurement tested (Holm).` : ''}
     Click a row to show its structure alone.`);
   return fig;
 }

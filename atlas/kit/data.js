@@ -121,6 +121,7 @@ export class Report {
       f.name = g === f.group || !g ? f.key : g;
     }
     this.manyPerFile = this.files.some(f => f.objects.length > 1);
+    this.by = this.manyPerFile ? 'file' : 'object';
     this.dims = this.objects[0]?.spatial_dims ?? 3;
     this.sizeWord = this.dims === 2 ? 'area' : 'volume';
     this.groups = [...new Set(this.objects.map(o => o.group))];
@@ -233,12 +234,27 @@ export class Report {
     }).sort((a, b) => b.score - a.score);
   }
 
-  /** Cliff's delta between two groups for every measurement, largest first. */
+  /**
+   * What groups are compared by: each object, or each file with the median of its objects (by default when files hold many objects,
+   * so that the objects of one file do not count as if they were independent).
+   */
+  units() {
+    if (this.by === 'file') return this.files.map(f => ({ id: f.group + '|' + f.key, group: f.group, name: f.name, objects: f.objects.map(o => o.object_id) }));
+    return this.objects.map(o => ({ id: o.object_id, group: o.group, name: o.name, objects: [o.object_id] }));
+  }
+
+  /** A unit's value on a measurement: its object's, or the median of its objects'. */
+  unitValue(m, u) {
+    const v = u.objects.map(i => m.values[i]).filter(Number.isFinite).sort((a, b) => a - b);
+    return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : null;
+  }
+
+  /** Cliff's delta between two groups for every measurement, largest first, one value per unit. */
   differences(gA, gB) {
-    const inG = g => this.objects.filter(o => o.group === g).map(o => o.object_id);
+    const inG = g => this.units().filter(u => u.group === g);
     const A = inG(gA), B = inG(gB);
     return this.metrics.map(m => {
-      const a = A.map(id => m.values[id]).filter(v => v != null), b = B.map(id => m.values[id]).filter(v => v != null);
+      const a = A.map(u => this.unitValue(m, u)).filter(v => v != null), b = B.map(u => this.unitValue(m, u)).filter(v => v != null);
       if (a.length < 2 || b.length < 2) return null;
       let gt = 0, lt = 0;
       for (const x of a) for (const y of b) { if (x > y) gt++; else if (x < y) lt++; }

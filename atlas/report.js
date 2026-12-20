@@ -85,6 +85,14 @@ async function build() {
     + (R.meta.organella_description ? `<p>${esc(R.meta.organella_description)}</p>` : '')
     + `<div class="chips">${R.structures.map(s => `<span><i style="background:${colours[s.name]}"></i>${pretty(s.name)}</span>`).join('')}</div>`;
 
+  // What groups are compared by, when files hold many objects: the files, or the objects.
+  if (P.get('by') === 'object' || P.get('by') === 'file') R.by = P.get('by');
+  if (R.manyPerFile && R.groups.length > 1) {
+    const box = document.getElementById('by-box'), sel = document.getElementById('by');
+    box.hidden = false;
+    sel.innerHTML = `<option value="file" ${R.by === 'file' ? 'selected' : ''}>file against file</option><option value="object" ${R.by === 'object' ? 'selected' : ''}>${esc(R.noun)} against ${esc(R.noun)}</option>`;
+    sel.onchange = () => { const p = new URLSearchParams(location.search); p.set('by', sel.value); location.search = p; };
+  }
   const typicalId = R.typical();
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
   cellPicker(R, typical, typicalId);
