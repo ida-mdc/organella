@@ -88,9 +88,11 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         line.renderOrder = isMask ? -9 : 2 * layer + 1; panel.add(line);
       }
     } else {
+      const few = !all && s.meshes.filter(m => m.rt === 'instance').length <= 3;
       for (const m of s.meshes) {
         // A single instance is kept whole or left out, by where its middle is; a whole structure is cut with the section.
-        const c = m.rt === 'instance' && centreOf(m.pos);
+        // A structure of only a few instances here (a cell's one nucleus) is drawn as a whole structure is: present, and cut with the section.
+        const c = m.rt === 'instance' && !few && centreOf(m.pos);
         if (c && !kept(c)) continue;
         const outside = c && !shown(c);
         const g = meshGeometry(m);
@@ -98,7 +100,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         if (isMask) {
           const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
           const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
-        } else if (m.rt === 'instance') panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
+        } else if (m.rt === 'instance' && !few) panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
         else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
