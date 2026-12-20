@@ -2,7 +2,7 @@
 // sets. Left, the drawn object with its largest groups each in their own colour; right, how large the groups are in
 // every object, and how much of each object's instances sit in one.
 import { Figure, esc } from '../kit/figure.js';
-import { boxes, boxScale, axis, strip, chip, groupKey } from '../kit/charts.js';
+import { boxes, boxScale, axis, strip, chip, groupKey, hist, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query } from '../kit/data.js';
 import { INK, MUTED, pretty, prose, fmt, fitName } from '../kit/style.js';
@@ -78,13 +78,13 @@ function layout(R) {
     const rowH = 12, top = R.groups.length > 1 ? 34 : 22;
     const rows = R.groups.map((g, k) => ({ o: { group: g, name: g || 'all', object_id: null }, os: objs.filter(o => o.group === g).map(o => o.object_id), dy: k * rowH + rowH / 2 }));
     const yy = R.groups.length * rowH;
-    return { rows, yy, top, many: false, pooled: true, rowH, H: Math.max(300, top + yy + 120) };
+    return { rows, yy, top, many: false, pooled: true, rowH, H: Math.max(380, top + yy + 220) };
   }
   const many = objs.length > 24, rowH = objs.length <= 12 ? 10 : many ? 4 : 7;
   const top = R.groups.length > 1 ? 34 : 22;
   let yy = 0;
   const rows = objs.map((o, k) => { if (k && o.group !== objs[k - 1].group) yy += 5; const r = { o, dy: yy + rowH / 2 }; yy += rowH; return r; });
-  return { rows, yy, top, many, rowH, H: Math.max(300, top + yy + 120) };
+  return { rows, yy, top, many, rowH, H: Math.max(380, top + yy + 220) };
 }
 
 function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many, pooled, rowH, H }, number) {
@@ -115,6 +115,7 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   }
   const p = fig.p;
   p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
+  const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
   drawShapes(p, { ...(R.mask ? { [R.mask]: view.shapes[R.mask] } : {}), ...split }, { mask: R.mask, colours: cols, dims: R.dims });
 
   // Right: members per group, a row per object; and the share of instances in a group.
@@ -139,9 +140,21 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   roots.forEach((r, i) => { ink += `<rect x="${kx}" y="${5}" width="7" height="7" rx="1.5" fill="${DISTINCT[i]}"/>`; kx += 10; });
   ink += `<text class="sub" x="${kx + 2}" y="${11}">${roots.length ? 'the largest groups' : ''}</text>`
     + `<rect x="${kx + (roots.length ? 84 : 2)}" y="5" width="7" height="7" rx="1.5" fill="#ddd9d0"/><text class="sub" x="${kx + (roots.length ? 94 : 12)}" y="11">alone</text>`;
+  // Neighbours: how many other instances lie within the gap of each instance, this object's as bars, each group's as a line.
+  const ny = sy + 58;
+  const degrees = o => { const obj = data.by[o]; if (!obj) return []; const d = new Map(obj.labels.map(l => [l, 0]));
+    for (const e of obj.edges) if (e.g <= gap) { if (d.has(e.a)) d.set(e.a, d.get(e.a) + 1); if (d.has(e.b)) d.set(e.b, d.get(e.b) + 1); } return [...d.values()]; };
+  const all = Object.keys(data.by).map(o => ({ o, d: degrees(o) }));
+  const top99 = Math.max(4, quantile(all.flatMap(x => x.d).sort((a, b) => a - b), .99) || 4);
+  ink += `<text class="ptitle" x="${bx}" y="${ny}">Neighbours of each instance within the gap</text>`;
+  ink += hist({ x: bx, y: ny + 8, w: bw, h: H - ny - 14 }, { bins: Math.min(30, Math.round(top99) + 1), lo: -.5, hi: Math.round(top99) + .5, label: 'other instances within the gap', ylabel: '% of instances',
+    series: [{ values: all.find(x => x.o === id)?.d || [], fill: colours[s], opacity: .6 },
+      ...(R.groups.length > 1 ? R.groups.map((g, i) => ({ values: all.filter(x => R.byId[x.o]?.group === g).flatMap(x => x.d), line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 })) : [])] }).svg;
   fig.layers.static = ink;
   fig.paint();
+  if (turned) p.setTurned(true);
   p.draw();
-  fig.setCaption(`<b>${esc(number)} | Contact groups of ${esc(prose(s))}.</b> Instances linked in chains, each within the set gap of the next (slider), in ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}: the largest groups each in their own colour, the remaining grouped instances in the structure's colour, instances without a neighbour pale.
-    Right, top, the number of instances per group of two or more, ${pooled ? 'a row per group of ' + esc(R.noun) + 's' : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}; bottom, the fraction of each ${esc(R.noun)}'s instances in its largest group. Both follow the slider.`);
+  fig.setCaption(`<b>${esc(number)} | Contacts and contact groups of ${esc(prose(s))}.</b> Two instances of one structure are in contact when the gap between their surfaces, counted in whole voxel steps, is at most the gap set with the slider; the run recorded every pair up to its contact distance${data.top ? ` (${esc(fmt(data.top))} ${esc(R.unit)}, the end of the slider)` : ''}. A contact group is a chain of instances, each in contact with the next.
+    Left, ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}: the largest groups each in their own colour, the other grouped instances in the structure's colour, instances without a contact pale.
+    Right, from top: the number of instances per group of two or more, ${pooled ? 'a row per group of ' + esc(R.noun) + 's' : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}; the fraction of each ${esc(R.noun)}'s instances in its largest group; and the number of other instances in contact with each instance (bars, ${esc(R.byId[id].name)}${R.groups.length > 1 ? '; lines, each group' : ''}). All follow the slider.`);
 }
