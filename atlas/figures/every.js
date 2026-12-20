@@ -83,9 +83,9 @@ export async function every(host, R, { number = 'Figure 4', colours, typical }) 
   fig.ink(ink);
   await fig.drawAll();
   fig.setCaption(sampled
-    ? `<b>${esc(number)}.</b> Five ${esc(R.noun)}s of each group, from small to large: each at a fixed place along its group's ${esc(R.sizeWord)}s, drawn at one scale${R.dims === 3 ? ', cut open' : ''}.
-    The bar under each is the ${esc(R.noun)} as a whole and what each structure takes up of it.`
-    : `<b>${esc(number)}.</b> Every ${esc(R.noun)}, drawn at one scale${R.dims === 3 ? ', cut open' : ''}, in group order.
-    The bar under each is the ${esc(R.noun)} as a whole and what each structure takes up of it; below it${compact ? `, for the ${NOTED} ${esc(R.noun)}s furthest from the others,` : ','} the measurement on which that ${esc(R.noun)} lies furthest from the others, and at which end.`);
+    ? `<b>${esc(number)} | ${esc(R.noun.charAt(0).toUpperCase() + R.noun.slice(1))}s across the range of sizes.</b> Five ${esc(R.noun)}s per group, at the 5th, 25th, 50th, 75th and 95th percentiles of the group's ${esc(R.sizeWord)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    The bar under each ${esc(R.noun)} shows its ${esc(R.sizeWord)} and the fraction taken up by each structure.`
+    : `<b>${esc(number)} | Every ${esc(R.noun)}.</b> All ${esc(R.noun)}s, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, by group.
+    The bar under each shows its ${esc(R.sizeWord)} and the fraction taken up by each structure; below it${compact ? `, for the ${NOTED} ${esc(R.noun)}s that differ most from the rest,` : ','} the measurement on which the ${esc(R.noun)} lies farthest from the others, and in which direction.`);
   return fig;
 }

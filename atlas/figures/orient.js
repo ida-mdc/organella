@@ -151,11 +151,11 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   fig.ink(ink);
   await fig.drawAll();
   const dense = many && R.files.some(f => f.objects.length > DENSE);
-  fig.setCaption(`<b>${esc(number)}.</b> Each ${esc(R.noun)}'s direction is the way from its centre to the centre of its ${esc(prose(s))}${R.dims === 3 ? '; the roses and the map see it from above, in the plane of the image' : ''}.
-    <b>a</b> How many ${esc(R.noun)}s point each way, a wedge per ${360 / BINS}° in the colour of that direction, its area in proportion; the arrow is the mean direction, as long as R, the mean resultant length (1 when all point one way, the circle's edge).
-    <b>b</b> ${!many ? `Each ${esc(R.noun)} seen from above in the colour of its direction, with an arrow from its centre to the centre of its ${esc(prose(s))}.` : ''}${many ? `${dense ? `The file in boxes: a bar in each along the mean direction of its ${esc(R.noun)}s, as long as they agree, in the colour of that direction` : `Each ${esc(R.noun)} in the colour of its direction, with an arrow from its centre to its ${esc(prose(s))}`}; one file per group, the one with the most ${esc(R.noun)}s.` : ''}
-    <b>c</b> The angle between each ${esc(R.noun)}'s direction and the mean direction of them all${groups.length > 1 ? ', a line per group' : ''}; the grey shape is what directions at random give${R.dims === 3 ? ' in space' : ''}.
-    ${many ? `Right, how alike two ${esc(R.noun)}s of one file point, the mean cosine of the angle between them, by the distance between their centres; at random it is zero.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Which way each ${esc(R.noun)} points.</b> The direction of a ${esc(R.noun)} runs from its centre to the centre of its ${esc(prose(s))}${R.dims === 3 ? `; roses and map show it projected onto the image plane` : ''}.
+    <b>a</b>, Rose diagrams: the number of ${esc(R.noun)}s pointing each way, one wedge per ${360 / BINS}°, wedge area proportional to the count and coloured by direction; the arrow is the mean direction, its length the mean resultant length R (1, all ${esc(R.noun)}s point the same way; 0, directions cancel).
+    <b>b</b>, ${many ? `${dense ? `The file divided into boxes, each with a bar along the mean direction of its ${esc(R.noun)}s, its length showing how well they agree, coloured by direction` : `Each ${esc(R.noun)} coloured by its direction, with an arrow from its centre to its ${esc(prose(s))}`}; for each group, the file with the most ${esc(R.noun)}s.` : `Each ${esc(R.noun)} seen from above, coloured by its direction, with an arrow from its centre to the centre of its ${esc(prose(s))}.`}
+    <b>c</b>, The angle between each ${esc(R.noun)}'s direction and the overall mean direction${groups.length > 1 ? ', a line per group' : ''}, against the distribution expected for random directions${R.dims === 3 ? ' in three dimensions' : ''} (grey).
+    ${many ? `<b>d</b>, Alignment of neighbours: the mean cosine of the angle between the directions of two ${esc(R.noun)}s of the same file, against the distance between their centres; 0 is expected at random.` : ''}`);
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

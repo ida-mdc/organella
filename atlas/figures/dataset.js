@@ -192,11 +192,11 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)} among all of them${R.objects.some(o => o.cut) ? `, and those the volume's edge cuts are left pale` : ''}.`;
   const some = Object.keys(left).length ? `An even sample of the files of each group (each says how many more it holds)` : '';
-  fig.setCaption(`<b>${esc(number)}.</b> <b>a</b> ${!R.mask && !many ? `${some || 'Every file that was read'}, each the object as a whole, drawn at one scale with each structure in its colour.`
-    : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', under the name of its group' : ''}; each ${esc(R.noun)} in it ${shading}`
-    : `${some ? `${some}, each one ${esc(R.noun)}` : `Every ${esc(R.noun)}, one to a file`}, drawn whole and at one scale${R.groups.length > 1 ? ' under the name of its group' : ''}, from small to large; each ${shading}`}
-    <b>b</b> How many files and ${esc(R.noun)}s each group holds, and how many instances of each structure; each bar is the number's size within its column.
-    ${shares.length && R.mask ? `<b>c</b> The median share of the ${esc(R.noun)} that each structure takes up, in each structure's colour.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${!R.mask && !many ? `${some || 'Every file that was read'}, each as one object, drawn at one scale with every structure in its colour.`
+    : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''}; each ${esc(R.noun)} in it ${shading}`
+    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest; each ${shading}`}
+    <b>b</b>, The number of files and ${esc(R.noun)}s in each group, and of instances of each structure; bar lengths are relative within each column.
+    ${shares.length && R.mask ? `<b>c</b>, The median fraction of the ${esc(R.noun)} occupied by each structure, per group.` : ''}`);
   return fig;
 }
 

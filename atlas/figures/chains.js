@@ -142,7 +142,6 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   fig.layers.static = ink;
   fig.paint();
   p.draw();
-  fig.setCaption(`<b>${esc(number)}.</b> Instances of ${esc(prose(s))} that chain together, each within the set gap of the next, in ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}:
-    its largest groups each in a colour, the other grouped instances in the structure's own, lone ones pale.
-    Right: how many instances each group of two or more holds, ${pooled ? 'a row per group' : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ' by group' : ''}`}, and how many of each ${esc(R.noun)}'s instances are in its largest group. Both follow the slider.`);
+  fig.setCaption(`<b>${esc(number)} | Contact groups of ${esc(prose(s))}.</b> Instances linked in chains, each within the set gap of the next (slider), in ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}: the largest groups each in their own colour, the remaining grouped instances in the structure's colour, instances without a neighbour pale.
+    Right, top, the number of instances per group of two or more, ${pooled ? 'a row per group of ' + esc(R.noun) + 's' : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}; bottom, the fraction of each ${esc(R.noun)}'s instances in its largest group. Both follow the slider.`);
 }

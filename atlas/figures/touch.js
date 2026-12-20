@@ -87,9 +87,8 @@ export async function touch(host, R, { id, number, colours }) {
       lo: 0, hi: gapTop, bins: NB, label: `gap, ${R.unit}` }).svg;
   }
   fig.ink(ink);
-  fig.setCaption(`<b>${esc(number)}.</b> Instances of one structure that lie within the contact distance of each other, in ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}.
-    Left: each instance shaded by how many others it touches. Right: how many others each instance touches, and the gap between touching instances,
-    this ${esc(R.noun)}'s filled${R.groups.length > 1 ? ', each group\'s as a line' : `, every ${esc(R.noun)}'s as a line`}.`);
+  fig.setCaption(`<b>${esc(number)} | Neighbours within the contact distance.</b> For each structure, the instances that lie within the run's contact distance of one another, in ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}.
+    Left, each instance shaded by the number of other instances within the contact distance (classes by this ${esc(R.noun)}'s quartiles). Right, top, the distribution of that number; bottom, the gap between neighbouring instances. Bars, this ${esc(R.noun)}; ${R.groups.length > 1 ? 'lines, each group' : `line, every ${esc(R.noun)}`}.`);
   await fig.drawAll();
   return fig;
 }

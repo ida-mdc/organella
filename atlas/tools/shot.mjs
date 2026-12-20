@@ -48,6 +48,19 @@ try {
       const b = JSON.parse(r.result?.result?.value || 'null');
       if (b && b.width > 0 && b.height > 0) clip = { x: b.x, y: b.y, width: b.width, height: b.height, scale: 1 };
     }
+    // FIGS=1: every figure of the page as its own picture, <out>-NN.png, instead of the window.
+    if (process.env.FIGS) {
+      const r = await send('Runtime.evaluate', { expression: `JSON.stringify([...document.querySelectorAll('.fig')].map(e => { const b = e.getBoundingClientRect(); return { x: b.x + scrollX, y: b.y + scrollY, width: b.width, height: b.height }; }))`, returnByValue: true }, sessionId);
+      const boxes = JSON.parse(r.result.result.value);
+      for (const [i, b] of boxes.entries()) {
+        if (!(b.width > 0 && b.height > 0)) continue;
+        const s = await send('Page.captureScreenshot', { format: 'png', clip: { ...b, scale: 1 }, captureBeyondViewport: true }, sessionId);
+        (await import('node:fs')).writeFileSync(args[a].replace(/\.png$/, '') + '-' + String(i + 1).padStart(2, '0') + '.png', Buffer.from(s.result.data, 'base64'));
+      }
+      console.log('wrote', boxes.length, 'figures', ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+      await send('Target.closeTarget', { targetId });
+      continue;
+    }
     const shot = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip, captureBeyondViewport: true } : {}) }, sessionId);
     (await import('node:fs')).writeFileSync(args[a], Buffer.from(shot.result.data, 'base64'));
     console.log('wrote', args[a], ((Date.now() - t0) / 1000).toFixed(1) + ' s');

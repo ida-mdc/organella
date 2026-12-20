@@ -99,8 +99,8 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   if (file && file.objects.length > 1) await inset(fig, { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
-  fig.setCaption(`<b>${esc(number)}.</b> One ${esc(R.noun)}, ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the one nearest the middle of them all on every measurement${R.dims === 3 ? ', cut open through its centre; instances are drawn in a slab behind the cut' : ''}.
-    Each callout places it among the others: a dot per ${esc(R.noun)}${splitGroups(R) ? ', a row per group' : ''}, this one ringed; below, single instances, this ${esc(R.noun)}'s filled${splitGroups(R) ? ' and each group\'s as a line' : ' and all of them as a line'}.`);
+  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s across every measurement${R.dims === 3 ? `, cut open through its centre, with the instances lying in a slab behind the cut` : ''}.
+    Each callout places this ${esc(R.noun)} among the others: above, one value per ${esc(R.noun)} as a dot${splitGroups(R) ? ', a row per group' : ''}, this ${esc(R.noun)} ringed; below, the distribution over single instances, this ${esc(R.noun)}'s as bars${splitGroups(R) ? ' and each group\'s as a line' : ' and all ' + esc(R.noun) + 's\' as a line'}.`);
   return fig;
 }
 

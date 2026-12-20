@@ -167,9 +167,8 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
     + axis(scale(-1, 1, vx + 3, vx + vw - 3), null, '', { y: by }) + axis(scale(0, 1, rx + 3, rx + vw - 3), null, '', { y: by });
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)}.</b> The axis runs from the centre of each ${esc(R.noun)} (ring) to ${esc(prose(ref))} (arrow, drawn in ${esc(R.byId[id].name)}).
-    For each structure: where its ${R.dims === 3 ? 'volume' : 'area'} lies from straight away to straight towards ${esc(prose(ref))}, ${R.dims === 3 ? 'binned by the cosine of the angle, so directions spread evenly over a sphere fill the bins evenly' : 'binned by angle'}; ${esc(R.byId[id].name)} filled${R.groups.length > 1 ? ', each group\'s ' + esc(R.noun) + 's averaged as a line' : ''}.
-    <b>V</b>, the size-weighted mean cosine to the axis: +1 every instance towards, −1 every one away. <b>R</b>, the length of the mean direction: 1 when the directions agree, 0 when they cancel.
-    After Polarity-JaM (Giese et al., <i>Nat Commun</i> 2025).`);
+  fig.setCaption(`<b>${esc(number)} | Which way things lean, towards ${esc(prose(ref))}.</b> The axis of each ${esc(R.noun)} runs from its centre (ring) to its ${esc(prose(ref))} (arrow; shown in ${esc(R.byId[id].name)}).
+    For each structure, the distribution of its ${R.dims === 3 ? 'volume' : 'area'} by the angle θ between the axis and the direction from the centre to each instance, from directly away (left) to directly towards (right); ${R.dims === 3 ? 'bins are equal steps in cos θ, so that an even spread over all directions fills every bin equally' : 'bins are equal steps in angle'}. Bars, ${esc(R.byId[id].name)}${R.groups.length > 1 ? `; lines, the mean over the ${esc(R.noun)}s of each group` : ''}.
+    <b>V</b>, the mean of cos θ weighted by size, one dot per ${esc(R.noun)}: +1 when all of the structure lies towards ${esc(prose(ref))}, −1 when all lies away. <b>R</b>, the length of the mean direction: 1 when the directions agree, 0 when they cancel. After Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025).`);
   return fig;
 }
