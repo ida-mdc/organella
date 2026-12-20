@@ -100,3 +100,56 @@ export function polarity(units, axis, weights) {
   });
   return { V: cos / total, R: Math.hypot(...sum) / total, n: units.length };
 }
+
+/** The upper tail of the chi-square distribution with k degrees of freedom: Q(k/2, x/2), the regularized upper incomplete gamma. */
+export function chiSquareTail(x, k) {
+  if (!(x > 0)) return 1;
+  const a = k / 2, z = x / 2;
+  const lnGamma = v => { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, .1208650973866179e-2, -.5395239384953e-5];
+    let y = v, t = v + 5.5; t -= (v + .5) * Math.log(t); let s = 1.000000000190015; for (const ci of c) s += ci / ++y; return -t + Math.log(2.5066282746310005 * s / v); };
+  const front = Math.exp(-z + a * Math.log(z) - lnGamma(a));
+  if (z < a + 1) {             // the series for the lower part, then its complement
+    let sum = 1 / a, term = sum;
+    for (let n = 1; n < 500; n++) { term *= z / (a + n); sum += term; if (Math.abs(term) < Math.abs(sum) * 1e-14) break; }
+    return Math.max(0, 1 - sum * front);
+  }
+  // Lentz's continued fraction for the upper part.
+  let b = z + 1 - a, c = 1e300, d = 1 / b, h = d;
+  for (let i = 1; i < 500; i++) {
+    const an = -i * (i - a); b += 2;
+    d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d; const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 1e-14) break;
+  }
+  return Math.min(1, front * h);
+}
+
+/**
+ * The Kruskal–Wallis test over several groups of values: H with ties corrected, its p from the chi-square with groups − 1 degrees of
+ * freedom, and ε², the share of the ranks' spread the groups explain (0 none, 1 all). pMin is the p the groups would get if fully apart,
+ * so a p this many values cannot reach is not printed.
+ */
+export function kruskal(groups) {
+  const gs = groups.map(g => g.filter(Number.isFinite)).filter(g => g.length > 0);
+  if (gs.length < 2 || gs.some(g => g.length < 2)) return null;
+  const all = gs.flatMap((g, i) => g.map(v => ({ v, i }))).sort((x, y) => x.v - y.v), n = all.length;
+  const ranks = new Float64Array(n);
+  let tie = 0;
+  for (let i = 0; i < n;) {
+    let j = i;
+    while (j + 1 < n && all[j + 1].v === all[i].v) j++;
+    for (let k = i; k <= j; k++) ranks[k] = (i + j) / 2 + 1;
+    const t = j - i + 1; tie += t ** 3 - t; i = j + 1;
+  }
+  const C = 1 - tie / (n ** 3 - n);
+  if (!(C > 0)) return null;
+  const stat = sums => (12 / (n * (n + 1)) * sums.reduce((s, r, i) => s + r * r / gs[i].length, 0) - 3 * (n + 1));
+  const sums = gs.map(() => 0);
+  all.forEach((e, k) => { sums[e.i] += ranks[k]; });
+  const H = stat(sums) / C, df = gs.length - 1;
+  // Fully apart: the groups' ranks in one block each.
+  let at = 0;
+  const apart = gs.map(g => { const s = g.length * (at + 1 + at + g.length) / 2; at += g.length; return s; });
+  return { p: chiSquareTail(H, df), pMin: chiSquareTail(stat(apart), df), H, eps2: Math.max(0, (H - df) / (n - gs.length)), df, n };
+}

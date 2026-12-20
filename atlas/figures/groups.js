@@ -5,19 +5,34 @@ import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
+import { groupsAll, groupsMatrix, MATRIX_FROM } from './groupsmany.js';
 
-const W = 720, LEFT = 372, ROW = 31, NROWS = 9;
+const W = 720, LEFT = 372, ROW0 = 31, NROWS = 9;
 
 export async function groupsFigure(host, R, opts = {}) {
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   let { a = null, b = null, all = false } = opts;
+  // Three groups or more: all of them at once (a matrix past eight), unless two are picked to set against each other.
+  let together = R.groups.length > 2;
+  const pairs = () => {
+    const sel = document.createElement('select');
+    sel.innerHTML = `<option value="">every group</option>` + R.groups.flatMap((g, i) => R.groups.slice(i + 1).map(h =>
+      `<option value="${esc(g)}\u0000${esc(h)}" ${!together && a === g && b === h ? 'selected' : ''}>${esc(g)} against ${esc(h)}</option>`)).join('');
+    sel.onchange = () => { if (!sel.value) together = true; else { together = false; [a, b] = sel.value.split('\u0000'); } draw(); };
+    return sel;
+  };
   const draw = async () => {
     wrap.innerHTML = '';
+    if (together) {
+      const fig = R.groups.length >= MATRIX_FROM
+        ? await groupsMatrix(wrap, R, { ...opts, all, onAll: v => { all = v; draw(); } })
+        : await groupsAll(wrap, R, { ...opts, all, onAll: v => { all = v; draw(); } });
+      if (R.groups.length <= 12) fig.controls.prepend(pairs(), ' ');
+      return;
+    }
     const fig = await build(wrap, R, { ...opts, a, b, all });
-    const pick = (v, on) => { const sel = document.createElement('select');
-      sel.innerHTML = R.groups.map(g => `<option ${g === v ? 'selected' : ''}>${esc(g)}</option>`).join(''); sel.onchange = () => on(sel.value); return sel; };
-    if (R.groups.length > 2) fig.controls.append(pick(fig.gA, v => { a = v; if (v === fig.gB) b = fig.gA; draw(); }), ' against ', pick(fig.gB, v => { b = v; if (v === fig.gA) a = fig.gB; draw(); }));
+    if (R.groups.length > 2) fig.controls.append(pairs(), ' ');
     const n = document.createElement('select');
     n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
     n.onchange = () => { all = !!n.value; draw(); };
@@ -35,6 +50,9 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const per = {}, rows = [];
   if (all) rows.push(...diffs);
   else for (const d of diffs) { if ((per[d.m.structure] = (per[d.m.structure] || 0) + 1) <= 2) rows.push(d); if (rows.length >= NROWS) break; }
+  // Many dots to a group: each group's row is taller, so dots that would overlap can step aside.
+  const dense = Math.max(...[gA, gB].map(g => R.units().filter(u => u.group === g).length)) > 12;
+  const RH = dense ? 9 : 6, ROW = ROW0 + (dense ? 6 : 0);
   const H = Math.max(300, 34 + rows.length * ROW + 30);
   const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
@@ -80,7 +98,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       if (on) s += `<rect x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="#efece5"/>`;
       s += chip(x0, y + 9, colours[st], pretty(st), { cls: 'name' });
       s += `<text class="sub" x="${x0 + 11}" y="${y + 20}">${esc(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label)}</text>`;
-      s += strip({ x: sx, y: y + 2, w: sw, h: 16 }, { values: vals, groups: 2, rowH: 6 }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
+      s += strip({ x: sx, y: y + 2, w: sw, h: 2 * RH + 4 }, { values: vals, groups: 2, rowH: RH }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
       // Separation as a bar from the middle: how often a cell of one group lies above one of the other, less the reverse.
       const bx = scale(-1, 1, W - 64, W - 4), mid = bx(0);
       s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + 9}" y2="${y + 9}" stroke="${RULE}"/><line x1="${mid}" x2="${mid}" y1="${y + 4}" y2="${y + 14}" stroke="${MUTED}" stroke-width=".6"/>`
