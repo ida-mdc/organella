@@ -71,7 +71,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
   const filled = s => (s.outlines || []).reduce((a, o) => a + outlineArea(o.d), 0);
   const list = dims === 2 ? Object.values(shapes).map(s => [s, filled(s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]) : Object.values(shapes);
   for (const [layer, s] of list.entries()) {
-    const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown;
+    const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown, kept = p => all || panel.behindCut(p);
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
     if (!st.show) continue;
     const isMask = s.name === mask;
@@ -90,7 +90,9 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
     } else {
       for (const m of s.meshes) {
         // A single instance is kept whole or left out, by where its middle is; a whole structure is cut with the section.
-        const outside = m.rt === 'instance' && !shown(centreOf(m.pos));
+        const c = m.rt === 'instance' && centreOf(m.pos);
+        if (c && !kept(c)) continue;
+        const outside = c && !shown(c);
         const g = meshGeometry(m);
         if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
@@ -101,7 +103,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
       for (const inside of [true, false]) {
-        const ells = s.ellipsoids.filter(e => shown(e.c) === inside);
+        const ells = s.ellipsoids.filter(e => shown(e.c) === inside && kept(e.c));
         if (ells.length) (inside ? panel.add : panel.addOutside).call(panel, ellipsoidMesh(ells, panel.material(st.colour, { opacity: st.opacity, clip: false }), ells.length > 3000 ? 1 : 2));
       }
       if (s.tubes.length) {
@@ -109,7 +111,9 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         for (const t0 of s.tubes) {
           const t = smoothed(t0), ts = tubeSegments(t);
           // A tube, like a mesh, is kept whole or left out, by the point halfway along it.
-          const { seg, rad, caps } = sets[!ts.length || shown(ts.subarray(6 * Math.floor(ts.length / 12), 6 * Math.floor(ts.length / 12) + 3))];
+          const mid = ts.length ? ts.subarray(6 * Math.floor(ts.length / 12), 6 * Math.floor(ts.length / 12) + 3) : null;
+          if (mid && !kept(mid)) continue;
+          const { seg, rad, caps } = sets[!mid || shown(mid)];
           const r = tubeRadius ?? t.radii.reduce((a, b) => a + b, 0) / Math.max(1, t.radii.length);
           for (let i = 0; i < ts.length; i += 6) {
             seg.push(...ts.subarray(i, i + 6)); rad.push(Math.max(r, panel.view.span * .0035));

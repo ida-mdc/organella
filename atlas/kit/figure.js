@@ -104,7 +104,7 @@ export class Panel3D {
     // slab: how deep the section behind the cut is, in µm; 0 keeps everything behind it.
     this.cut = cut; this.slab = slab; this.bar = bar;
     // What lies outside the section: built with the rest, shown once the reader turns the panel.
-    this.outside = []; this.loose = []; this.turned = false;
+    this.outside = []; this.turned = false;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'p3d';
     Object.assign(this.canvas.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
@@ -128,18 +128,22 @@ export class Panel3D {
     this.cam.position.copy(this.centre).addScaledVector(dir, 100 * s);
     this.cam.up.copy(up); this.cam.lookAt(this.centre); this.cam.updateMatrixWorld();
     this.sun.position.copy(this.cam.position).addScaledVector(up, 60 * s).addScaledVector(this.right, -40 * s);
-    // The cut plane faces away from the viewer: what is kept lies behind the centre.
-    this.clip.setFromNormalAndCoplanarPoint(dir.clone().negate(), this.centre.clone().addScaledVector(dir, v.cutAt || 0));
-    this.back.setFromNormalAndCoplanarPoint(dir.clone(), this.centre.clone().addScaledVector(dir, (v.cutAt || 0) - (this.slab || 1e6)));
+    // The cut stays where the drawn view put it: turning the panel shows the same cut from another side.
+    if (!this.turned) this.planes(v);
     this.pxPerUm = this.r.h / (2 * s);
+  }
+
+  /** The cut through the centre of view v, facing away from its viewer (what is kept lies behind it), and the back of the section. */
+  planes(v) {
+    const dir = new THREE.Vector3(...v.dir).normalize(), at = new THREE.Vector3(...v.centre);
+    this.clip.setFromNormalAndCoplanarPoint(dir.clone().negate(), at.clone().addScaledVector(dir, v.cutAt || 0));
+    this.back.setFromNormalAndCoplanarPoint(dir.clone(), at.clone().addScaledVector(dir, (v.cutAt || 0) - (this.slab || 1e6)));
   }
 
   /** A material in a structure's colour; cut panels clip it unless told not to. */
   material(colour, { opacity = 1, clip = this.cut, slab = true, flat = false, side = THREE.FrontSide } = {}) {
     const m = new (flat ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ color: colour, roughness: .75, metalness: 0, side,
       clippingPlanes: clip ? (slab && this.slab ? [this.clip, this.back] : [this.clip]) : [] });
-    // Kept whole in the drawn view, cut by the plane facing the reader once the panel is turned.
-    if (!clip && this.cut) this.loose.push(m);
     if (opacity < 1) Object.assign(m, { transparent: true, opacity, depthWrite: false });
     return m;
   }
@@ -148,6 +152,8 @@ export class Panel3D {
 
   /** How far a point lies behind the cut, in µm: 0 on it, positive behind. */
   depth(p) { return -new THREE.Vector3(...p).sub(this.centre).dot(this.dir) + (this.view.cutAt || 0); }
+  /** Whether a point lies behind the cut (anywhere, when the panel has none). */
+  behindCut(p) { return !this.cut || this.depth(p) >= 0; }
   /** Whether a point is in what the panel shows: behind the cut, and within the slab if there is one. */
   inSection(p, pad = 0) { if (!this.cut) return true; const d = this.depth(p); return d >= -pad && (!this.slab || d <= this.slab + pad); }
 
@@ -189,16 +195,16 @@ export class Panel3D {
     return s + (this.extra ? this.extra() : '') + leaders.join('') + texts.join('');
   }
 
-  /** Turned, a panel shows all it holds, cut only by the plane facing the reader; back home, the section it was drawn with. */
+  /** Turned, a panel shows everything behind its cut; back home, the section it was drawn with. */
   setTurned(on) {
     if (on === this.turned) return;
     this.turned = on;
     for (const o of this.outside) o.visible = on;
-    for (const m of this.loose) { m.clippingPlanes = on ? [this.clip] : []; m.needsUpdate = true; }
     if (on) { this.homeSlab = this.slab; this.slab = 0; } else this.slab = this.homeSlab;
+    this.planes(this.home);
   }
 
-  /** Something outside the section: in the scene, hidden until the panel is turned. */
+  /** Something behind the section: in the scene, hidden until the panel is turned. */
   addOutside(o) { o.visible = this.turned; this.outside.push(o); return this.add(o); }
 
   listen() {
