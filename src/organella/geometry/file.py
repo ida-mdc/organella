@@ -48,8 +48,16 @@ def _column(rows: list[dict], name: str, dtype) -> list:
 ROW_GROUP_BYTES = 2**30
 
 
+def _group_key(row: dict) -> tuple[str, str, str]:
+    return row.get("row_type") or "", row.get("entity_name") or "", row.get("surface_kind") or ""
+
+
 def write_parquet(path: Path, rows: list[dict]) -> Path:
-    """Write ``rows`` with an explicit schema, so every object has the same columns even when some are empty."""
+    """Write ``rows`` with an explicit schema, so every object has the same columns even when some are empty.
+
+    Rows are written a row group per row type, structure and kind of surface, so a reader that wants only some of them (a structure's
+    fitted ellipsoids, say) reads only their group's blobs and not every mesh of the file."""
+    rows = sorted(rows, key=_group_key)
     columns = {name: _column(rows, name, dtype) for name, dtype in GEOMETRY_SCHEMA.items()}
     path.parent.mkdir(parents=True, exist_ok=True)
     table = pl.DataFrame(columns, schema=GEOMETRY_SCHEMA).to_arrow()
@@ -57,7 +65,7 @@ def write_parquet(path: Path, rows: list[dict]) -> Path:
     with pq.ParquetWriter(path, table.schema, compression="zstd") as writer:
         start, held = 0, 0
         for i, size in enumerate(sizes):
-            if held and held + size > ROW_GROUP_BYTES:
+            if i > start and (held + size > ROW_GROUP_BYTES or _group_key(rows[i]) != _group_key(rows[i - 1])):
                 writer.write_table(table.slice(start, i - start))
                 start, held = i, 0
             held += size
