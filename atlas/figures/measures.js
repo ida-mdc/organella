@@ -2,7 +2,7 @@
 // (or per group, pooled), each a box over the middle half of its instances. Size and shape first, then how far the
 // structure lies from each other structure, then how far its ends do. A mask has one value per object: a dot.
 import { Figure, esc } from '../kit/figure.js';
-import { boxes, boxScale, axis, GROUP_MARK, groupKey } from '../kit/charts.js';
+import { boxes, boxScale, axis, GROUP_MARK, groupKey, strip } from '../kit/charts.js';
 import { INSTANCE_METRICS, withUnit, query, q, col } from '../kit/data.js';
 import { INK, MUTED, RULE, pretty, prose, fitName } from '../kit/style.js';
 import { fiveOf } from '../kit/stats.js';
@@ -33,8 +33,11 @@ export async function measures(host, R, { structure, number, colours, id, by = n
   host.appendChild(wrap);
   const draw = async () => {
     wrap.innerHTML = '';
-    const fig = build(wrap, R, { structure, number, colours, id, panels, mode, isMask });
-    if (R.groups.length > 1 && !isMask && !many) {
+    // One value per object in every panel (a mask, or a structure each object holds one of): a strip per measurement, as in the
+    // groups figure, a dot per object in a row per group.
+    const single = panels.every(p => p.rows.every(r => r.single || r.q[0] === r.q[4]));
+    const fig = (single ? buildStrips : build)(wrap, R, { structure, number, colours, id, panels, mode, isMask });
+    if (R.groups.length > 1 && !isMask && !many && !single) {
       const sel = document.createElement('select');
       sel.innerHTML = `<option value="object" ${mode === 'object' ? 'selected' : ''}>each ${esc(R.noun)}</option><option value="group" ${mode === 'group' ? 'selected' : ''}>each group, pooled</option>`;
       sel.onchange = () => { mode = sel.value; draw(); };
@@ -116,6 +119,29 @@ function pooledOf(R, rows) {
   return R.groups.map(g => ({ g, q: fiveOf(rows.filter(r => R.byId[r.id]?.group === g).map(r => r.q[2])).q })).filter(x => x.q.every(Number.isFinite));
 }
 
+function buildStrips(host, R, { structure, number, id, panels }) {
+  const G = Math.max(1, R.groups.length), rowH = R.objects.length > 40 ? 9 : 7, cw = (W - GAP * (COLS - 1)) / COLS;
+  const ph = 16 + G * rowH + 26;
+  let y = R.groups.length > 1 ? 20 : 4, c = 0, part = null, ink = R.groups.length > 1 ? groupKey(0, 10, R.groups) : '';
+  const placed = [];
+  for (const p of panels) {
+    if (p.part !== part) { if (c) { y += ph; c = 0; } y += 18; ink += `<text class="ptitle" x="0" y="${y - 6}">${esc(p.part)}</text>`; part = p.part; }
+    if (c === COLS) { y += ph; c = 0; }
+    placed.push({ p, x: c * (cw + GAP), y }); c++;
+  }
+  const fig = new Figure(host, { width: W, height: y + ph + 2, number, title: `${pretty(structure)}, measured` });
+  for (const { p, x, y } of placed) {
+    const values = p.rows.map(r => ({ v: r.q[2], g: Math.max(0, R.groups.indexOf(R.byId[r.id]?.group)), me: r.id === id }));
+    ink += `<text class="lab" x="${x}" y="${y + 9}">${esc(p.title)}</text>`;
+    ink += strip({ x, y: y + 16, w: cw, h: G * rowH }, { values, groups: G, rowH, lo: p.distance ? 0 : undefined }).svg;
+  }
+  fig.ink(ink);
+  const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
+  fig.setCaption(`<b>${esc(number)} | The ${named}, measured whole.</b> Every measurement of the ${named}, one value per ${esc(R.noun)}${panels.some(p => !p.rows.every(r => r.single)) ? ` (the median where a ${esc(R.noun)} holds several pieces)` : ''}: a dot per ${esc(R.noun)}${R.groups.length > 1 ? ', in a row per group (filled and open marks)' : ''}, ${cell} ringed.
+    ${panels.some(p => p.distance) ? `Distances run from the closest point of the ${named} to the closest point of the other structure; 0 where they touch or overlap.` : ''}`);
+  return fig;
+}
+
 function build(host, R, { structure, number, colours, id, panels, mode, isMask }) {
   const colour = colours[structure];
   // The rows every panel shares: objects by group, or the groups pooled with the drawn object under them.
@@ -171,10 +197,10 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   }
   fig.ink(ink + placed.map(pl => pl.hit || '').join(''));
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)}.</b> ${isMask
-    ? `Every measurement of the ${named} as a whole, a dot per ${esc(R.noun)}; ${cell} in the ${named}'s colour.`
-    : `Every measurement of ${named}, a panel each, on rows shared across the panels: ${byGroup ? `each group with its instances pooled, and ${cell} under them` : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}.
-      A box spans the middle half of the instances, the line the 5th to 95th percentile, the tick the median; ${cell}'s box is in the ${named}'s colour.`}
-    ${panels.some(p => p.distance) ? `Distances are from the closest point of one to the closest point of the other; 0 is touching or overlapping.${R.reach != null ? ' The dashed line is the distance cap of the run: a distance on it is that far or further.' : ''}` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, measured.</b> ${isMask
+    ? `Every measurement of the ${named} as a whole, one dot per ${esc(R.noun)}; ${cell} in the ${named}'s colour.`
+    : `Every measurement of ${named}, one panel each, on rows shared by all panels: ${byGroup ? `each group with its instances pooled, and ${cell} beneath` : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}.
+      Boxes, interquartile range of the instances; lines, 5th–95th percentiles; tick, median; ${cell} in the ${named}'s colour.`}
+    ${panels.some(p => p.distance) ? `Distances run from the closest point of one structure to the closest point of the other; 0, touching or overlapping.${R.reach != null ? ' Dashed line, the run\'s distance cap: a distance on it is that far or farther.' : ''}` : ''}${isMask ? '' : ` Click a panel to show that measurement in the ${named}'s figure.`}`);
   return fig;
 }

@@ -18,6 +18,15 @@ export function scale(lo, hi, x0, x1, log = false) {
                 : v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
   f.lo = lo; f.hi = hi; f.log = log;
   f.ticks = (n = 3) => {
+    if (log && hi / lo < 12) {
+      // A narrow range on a log axis: round steps as on a linear one, placed on the log scale.
+      const step0 = (hi - lo) / Math.max(2, n), p = 10 ** Math.floor(Math.log10(step0));
+      const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
+      const out = [];
+      for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+      f.dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+      return out;
+    }
     if (log) {
       const out = [];
       for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
@@ -39,7 +48,7 @@ export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
   let s = `<line x1="${x.lo != null ? x(x.lo) : 0}" x2="${x(x.hi)}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".8"/>`;
   for (const t of x.ticks(ticks)) {
     s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
-      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${x.log || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
+      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${(x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
   }
   if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}</text>`;
   return s;
@@ -134,8 +143,11 @@ export function bin(values, x, n) {
  * Each is drawn as a share of its own total, so groups of different sizes compare.
  * marks: [{ v, t }] letters on the axis.
  */
-export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null }) {
+export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '' }) {
   const pool = allValues || series.flatMap(s => s.values || []);
+  // A y axis on the left, when asked: the share of instances, from 0 to the tallest bar.
+  const YW = ylabel ? 30 : 0;
+  r = { ...r, x: r.x + YW, w: r.w - YW };
   const [l, h, short, shortLo] = extent(pool, log);
   const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
   x.short = short && hi == null; x.shortLo = shortLo && lo == null;
@@ -146,7 +158,9 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   let svg = '';
   series.forEach((s, i) => {
     const sh = shares[i];
-    if (s.fill) sh.forEach((v, k) => { if (v > 0) svg += `<rect x="${r.x + 2 + k * bw + .3}" y="${base - v / top * H}" width="${bw - .6}" height="${v / top * H}" fill="${s.fill}" fill-opacity="${s.opacity ?? .85}"/>`; });
+    // fillAt: a colour for each bar by the value at its middle, as a key to the same colours elsewhere.
+    const mid = k => x.log ? Math.exp(Math.log(x.lo) + (k + .5) / bins * (Math.log(x.hi) - Math.log(x.lo))) : x.lo + (k + .5) / bins * (x.hi - x.lo);
+    if (s.fill) sh.forEach((v, k) => { if (v > 0) svg += `<rect x="${r.x + 2 + k * bw + .3}" y="${base - v / top * H}" width="${bw - .6}" height="${v / top * H}" fill="${s.fillAt ? s.fillAt(mid(k)) : s.fill}" fill-opacity="${s.opacity ?? .85}"/>`; });
     if (s.line) {
       let d = `M${r.x + 2},${base}`;
       sh.forEach((v, k) => { const yy = base - v / top * H; d += `L${r.x + 2 + k * bw},${yy}L${r.x + 2 + (k + 1) * bw},${yy}`; });
@@ -160,6 +174,14 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
       + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
   }
   svg += axis(x, base, label, { y: base });
+  if (ylabel) {
+    // Round percentages up to the tallest bar.
+    const pc = top * 100, st0 = pc / 2, p10 = 10 ** Math.floor(Math.log10(st0)), stp = [1, 2, 2.5, 5, 10].map(k => k * p10).find(v => v >= st0 * .8) || p10 * 10;
+    const yt = Array.from({ length: Math.floor(pc / stp + 1e-9) + 1 }, (_, i) => [i * stp / 100, +(i * stp).toPrecision(3)]);
+    svg += `<line x1="${r.x}" x2="${r.x}" y1="${base}" y2="${base - H}" stroke="${RULE}" stroke-width=".8"/>`
+      + yt.map(([v, t]) => `<line x1="${r.x - 3}" x2="${r.x}" y1="${base - v / top * H}" y2="${base - v / top * H}" stroke="${MUTED}" stroke-width=".6"/><text class="tick" x="${r.x - 5}" y="${base - v / top * H + 3}" text-anchor="end">${t}</text>`).join('')
+      + `<text class="axis" transform="translate(${r.x - YW + 6},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
+  }
   if (x.short) svg += `<text class="tick" x="${r.x + r.w - 2}" y="${base - 3}" text-anchor="end">and above →</text>`;
   if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base + 20}">← and below</text>`;
   return { svg, x };
