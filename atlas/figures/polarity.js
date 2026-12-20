@@ -5,7 +5,8 @@ import { Figure, esc } from '../kit/figure.js';
 import { hist, strip, axis, scale, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { query, q } from '../kit/data.js';
-import { INK, MUTED, PAPER, pretty, prose } from '../kit/style.js';
+import { INK, MUTED, PAPER, RULE, pretty, prose } from '../kit/style.js';
+import { splitByValue, shade } from '../kit/values.js';
 
 const W = 720, LW = 236, BINS = 12;
 const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
@@ -53,13 +54,13 @@ export async function polarityFigure(host, R, { number, colours, id, reference =
   const refs = references(R, off);
   // A lean needs an axis and something else to lean along it: two structures besides the object's own.
   if (!refs.length || Object.keys(off).filter(s => s !== R.mask).length < 2) return null;
-  let ref = refs.find(r => r.s === reference)?.s || refs[0].s;
+  let ref = refs.find(r => r.s === reference)?.s || refs[0].s, pick = null;
   const shapes = await shapesOf(R, id);
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   const draw = async () => {
     wrap.innerHTML = '';
-    const fig = await build(wrap, R, { number, colours, id, ref, off, shapes });
+    const fig = await build(wrap, R, { number, colours, id, ref, off, shapes, pick, onPick: p => { pick = p; draw(); } });
     const sel = document.createElement('select');
     sel.innerHTML = refs.map(r => `<option value="${esc(r.s)}" ${r.s === ref ? 'selected' : ''}>${esc(pretty(r.s))}</option>`).join('');
     sel.onchange = () => { ref = sel.value; draw(); };
@@ -68,7 +69,10 @@ export async function polarityFigure(host, R, { number, colours, id, reference =
   await draw();
 }
 
-async function build(host, R, { number, colours, id, ref, off, shapes }) {
+// How far towards the reference an instance lies, cos θ, in five fixed classes from straight away to straight towards.
+const LEAN = [-1, -.6, -.2, .2, .6].map((lo, i) => ({ lo, hi: [-.6, -.2, .2, .6, 1.0001][i] }));
+
+async function build(host, R, { number, colours, id, ref, off, shapes, pick, onPick }) {
   const axes = off[ref];
   const ids = Object.keys(axes);
   // Every other structure: those with instances get their directions binned; a mask has one direction per object.
@@ -95,6 +99,8 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
   }
   // Structures with instances first, each with its spread; then the whole structures, one centre each, in a shorter row.
   const show = [...others.filter(s => labelled.has(s.name) && per[s.name]), ...others.filter(s => !labelled.has(s.name))].slice(0, 8);
+  // The row shown in the drawing: the one picked, else the first.
+  const sel = show.find(s => s.name === pick) || show[0];
   // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.
   const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
   const SR = dense ? 9 : 6, G1 = Math.max(1, R.groups.length);
@@ -106,11 +112,22 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way things lean, towards ${prose(ref)}` });
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
-  const rect = { x: 0, y: 4, w: LW, h: H - 8 };
+  const rect = { x: 0, y: 4, w: LW, h: H - 24 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
   // The object whole and see-through, only the reference solid inside it: the axis is the point of the drawing.
   const panel = fig.panel3d(rect, { view });
-  drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims, style: n => n === ref ? {} : n === R.mask ? { opacity: .14 } : { show: false } });
+  // The structure of the picked row, each instance shaded by how far towards the reference it lies.
+  let drawn = shapes, cols = colours;
+  if (sel && labelled.has(sel.name)) {
+    const a0 = axes[id];
+    const cs = a0 ? await query(`SELECT instance_label AS l, instance_polar_nx * ${a0.unit[0]} + instance_polar_ny * ${a0.unit[1]} + ${R.has('instance_polar_nz') ? 'coalesce(instance_polar_nz, 0)' : '0'} * ${a0.unit[2]} AS c
+      FROM ${R.src} WHERE row_type = 'instance' AND object_id = ${q(id)} AND instance_entity = ${q(sel.name)} AND isfinite(instance_polar_nx)`) : [];
+    const cOf = new Map(cs.map(r => [r.l, r.c]));
+    const split = splitByValue(shapes, sel.name, l => cOf.get(l), LEAN, colours[sel.name]);
+    drawn = split.shapes; cols = { ...colours, ...split.colours };
+  }
+  const mine = n => sel && (n === sel.name || n.startsWith(sel.name + '\u0000'));
+  drawShapes(panel, drawn, { mask: R.mask, colours: cols, dims: R.dims, style: n => n === ref ? {} : mine(n) ? {} : n === R.mask ? { opacity: .14 } : { show: false } });
   const o = R.byId[id], a = axes[id];
   if (a && o.object_center_x != null) {
     const c = [o.object_center_x, o.object_center_y, o.object_center_z ?? 0];
@@ -135,6 +152,8 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
   const noTicks = svg => svg.replace(/<text class="tick"[^>]*>[^<]*<\/text>/g, '');
   show.forEach((s, k) => {
     const y = ys[k], name = s.name, rowH = rowOf(s);
+    if (s === sel) ink += `<rect x="${x0 - 6}" y="${y}" width="${W - x0 + 6}" height="${rowH - 2}" fill="#efece5"/>`;
+    ink += `<rect class="hit" data-p="${esc(name)}" x="${x0 - 6}" y="${y}" width="${W - x0 + 6}" height="${rowH - 2}" fill="transparent" style="cursor:pointer"/>`;
     ink += `<rect x="${x0}" y="${y + 6}" width="8" height="8" rx="1.5" fill="${colours[name]}"/><text class="name" x="${x0 + 12}" y="${y + 13}">${esc(clip(pretty(name), 15))}</text>`;
     let V, Rv = null;
     if (labelled.has(name) && per[name]) {
@@ -165,10 +184,18 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
   const by = yy + 2;
   ink += `<text class="tick" x="${hx}" y="${by + 8}">away</text><text class="tick" x="${hx + hw}" y="${by + 8}" text-anchor="end">towards</text>`
     + axis(scale(-1, 1, vx + 3, vx + vw - 3), null, '', { y: by }) + axis(scale(0, 1, rx + 3, rx + vw - 3), null, '', { y: by });
+  // The key to the shades, under the drawing.
+  if (sel && labelled.has(sel.name)) {
+    let kx = 0; const ky = H - 14;
+    ink += `<text class="sub" x="${kx}" y="${ky + 7}">${esc(pretty(sel.name))}: away</text>`; kx += (pretty(sel.name).length + 6) * 4.7;
+    LEAN.forEach((c, i) => { ink += `<rect x="${kx}" y="${ky}" width="9" height="8" rx="1.5" fill="${shade(colours[sel.name], i, LEAN.length)}"/>`; kx += 11; });
+    ink += `<text class="sub" x="${kx + 2}" y="${ky + 7}">towards</text>`;
+  }
   fig.ink(ink);
+  fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
   fig.setCaption(`<b>${esc(number)} | Which way things lean, towards ${esc(prose(ref))}.</b> The axis of each ${esc(R.noun)} runs from its centre (ring) to its ${esc(prose(ref))} (arrow; shown in ${esc(R.byId[id].name)}).
     For each structure, the distribution of its ${R.dims === 3 ? 'volume' : 'area'} by the angle θ between the axis and the direction from the centre to each instance, from directly away (left) to directly towards (right); ${R.dims === 3 ? 'bins are equal steps in cos θ, so that an even spread over all directions fills every bin equally' : 'bins are equal steps in angle'}. Bars, ${esc(R.byId[id].name)}${R.groups.length > 1 ? `; lines, the mean over the ${esc(R.noun)}s of each group` : ''}.
-    <b>V</b>, the mean of cos θ weighted by size, one dot per ${esc(R.noun)}: +1 when all of the structure lies towards ${esc(prose(ref))}, −1 when all lies away. <b>R</b>, the length of the mean direction: 1 when the directions agree, 0 when they cancel. After Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025).`);
+    <b>V</b>, the mean of cos θ weighted by size, one dot per ${esc(R.noun)}: +1 when all of the structure lies towards ${esc(prose(ref))}, −1 when all lies away. <b>R</b>, the length of the mean direction: 1 when the directions agree, 0 when they cancel. After Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). The drawing shows the structure of the highlighted row, each instance shaded from away (pale) to towards (dark); click a row to show another.`);
   return fig;
 }
