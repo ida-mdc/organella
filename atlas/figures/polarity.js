@@ -94,7 +94,10 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
   }
   // Structures with instances first, each with its spread; then the whole structures, one centre each, in a shorter row.
   const show = [...others.filter(s => labelled.has(s.name) && per[s.name]), ...others.filter(s => !labelled.has(s.name))].slice(0, 8);
-  const tall = s => labelled.has(s.name), rowOf = s => tall(s) ? 54 : 26;
+  // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.
+  const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
+  const SR = dense ? 9 : 6, G1 = Math.max(1, R.groups.length);
+  const tall = s => labelled.has(s.name), rowOf = s => Math.max(tall(s) ? 54 : 26, G1 * SR + 14);
   const top = R.groups.length > 1 ? 30 : 18;
   let yy = top;
   const ys = show.map(s => { const y = yy; yy += rowOf(s); return y; });
@@ -154,8 +157,8 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
       ink += `<text class="sub" x="${hx}" y="${y + 13}">one centre per ${esc(R.noun)}</text>`;
     }
     const groups = R.groups.length > 1 ? R.groups.length : 1;
-    ink += noTicks(strip({ x: vx, y: y + 4, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: 6 }).svg);
-    if (Rv) ink += noTicks(strip({ x: rx, y: y + 4, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: 6 }).svg);
+    ink += noTicks(strip({ x: vx, y: y + 4, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR }).svg);
+    if (Rv) ink += noTicks(strip({ x: rx, y: y + 4, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR }).svg);
   });
   // One axis under each column for every row.
   const by = yy + 2;
