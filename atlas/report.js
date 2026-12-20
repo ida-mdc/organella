@@ -15,7 +15,6 @@ import { every } from './figures/every.js';
 import { structureFigure } from './figures/structure.js';
 import { where, canShowWhere } from './figures/where.js';
 import { near, canShowNear } from './figures/near.js';
-import { touch, canShowTouch } from './figures/touch.js';
 import { numbers } from './figures/numbers.js';
 import { measures, canShowMeasures } from './figures/measures.js';
 import { polarityFigure, canShowPolarity } from './figures/polarity.js';
@@ -50,12 +49,16 @@ let resizing;
 addEventListener('resize', () => { fit(); clearTimeout(resizing); resizing = setTimeout(() => screen.figures.forEach(f => f.drawAll()), 250); });
 
 const figs = document.getElementById('figs'), toc = document.getElementById('toc'), mast = document.getElementById('mast');
+let pagePart = null;
 const slot = (key, title) => {
+  // The page carries the same part headings as the contents beside it.
+  const part = PARTS[key] || 'Structures';
+  if (part !== pagePart && !P.get('only')) { const h = document.createElement('h2'); h.className = 'parthead'; h.textContent = part; figs.appendChild(h); pagePart = part; }
   const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
 };
 let tocPart = null;
 const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', orient: 'Relations', polarity: 'Relations',
-  near: 'Relations', touch: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
+  near: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
   if (part !== tocPart) { const h = document.createElement('div'); h.className = 'part'; h.textContent = part; toc.appendChild(h); tocPart = part; }
@@ -103,8 +106,7 @@ async function build() {
   if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
   if (canShowPolarity(R)) plan.push(['polarity', 'Which way things lean']);
   if (canShowNear(R)) plan.push(['near', 'Who lies near whom']);
-  if (canShowTouch(R)) plan.push(['touch', 'What touches what']);
-  if (canShowChains(R)) plan.push(['chains', 'Contact groups']);
+  if (canShowChains(R)) plan.push(['chains', 'Contacts and contact groups']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
   // The object itself first: its own size and shape.
@@ -145,7 +147,6 @@ async function build() {
       else if (k === 'every') await every(host, R, { number, colours, typical });
       else if (k === 'where') result = await where(host, R, { number, colours, towards: P.get('axis') });
       else if (k === 'near') await near(host, R, { id: typical, number, colours });
-      else if (k === 'touch') result = await touch(host, R, { id: typical, number, colours });
       else if (k === 'chains') result = await chains(host, R, { id: typical, number, colours });
       else if (k === 'orient') result = await orient(host, R, { number, colours, towards: P.get('points') });
       else if (k === 'polarity') result = await polarityFigure(host, R, { id: typical, number, colours, reference: P.get('towards') });
@@ -197,7 +198,7 @@ function findIndex(R, wanted) {
     [`Looking at a single ${n}`, ['cell', 'measured'], ['3D', 'viewer', 'colour by structure', 'explode']],
     ['Structure by structure', R.structures.filter(s => s.name !== R.mask).flatMap(s => ['s:' + s.name, 'm:' + s.name]), ['inspecting individual instances', 'how big and what shape', 'how far from other structures', 'end', 'tip']],
     ['How much of the body lies near a structure', ['near'], ['every voxel', 'baseline', 'voxel density']],
-    ['Contact groups', ['chains', 'touch'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the groups get']],
+    ['Contact groups', ['chains'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the groups get']],
     ['Polarity', ['polarity', 'where'], ['which way does each structure point', 'how strongly does it lean', 'V', 'R', 'how far out does it sit', 'which space does each structure occupy', 'where does each structure sit']],
     ['List of files', ['run', 'numbers'], ['file', 'extent', 'csv']],
     ['Not processed', ['run'], ['failed', 'error']],
