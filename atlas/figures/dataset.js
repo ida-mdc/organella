@@ -41,7 +41,10 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   }
 
   // One scale for every file: the largest decides it.
-  const n = drawn.length, cols = n <= 8 ? n : n <= 15 ? 5 : 6;
+  // Up to eight files on one row; groups of up to eight files a row each; more, as many to a row as fit.
+  const n = drawn.length, perGroup = Math.max(...R.groups.map(g => drawn.filter(d => d.f.group === g).length), 1);
+  const byGroup = n > 8 && R.groups.length > 1 && perGroup <= 8;
+  const cols = n <= 8 ? n : byGroup ? Math.max(4, perGroup) : n <= 15 ? 5 : 6;
   const tw = (W - (cols - 1) * GAP) / cols;
   const raw = drawn.map(d => viewOfPoints(d.pts, 1, { dims: R.dims, margin: 1.02 }));
   const ratio = Math.min(1.1, Math.max(.45, Math.max(...raw.map(v => v.extent[1] / Math.max(1e-9, v.extent[0])))));
@@ -53,6 +56,7 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   const below = R.manyPerFile ? 30 : 18, head = R.groups.length > 1 ? 16 : 0, rowH = head + th + below;
   const slots = []; let i = 0, prevGroup = null;
   for (const d of drawn) {
+    if (byGroup && prevGroup != null && d.f.group !== prevGroup && i % cols) i += cols - (i % cols);
     // A group's heading starts over its first file, and again at the start of each row it runs on to.
     slots.push({ d, col: i % cols, row: Math.floor(i / cols), first: d.f.group !== prevGroup || i % cols === 0 });
     prevGroup = d.f.group; i++;
@@ -63,7 +67,8 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   const bH = 40 + lower * 18 + 52;
   const H = 18 + aH + 12 + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'The dataset' });
-  fig.heading(0, 0, 'a', R.manyPerFile ? `Every file, each ${R.noun} in it shaded by its ${R.sizeWord}` : `Every ${R.noun}, shaded by its ${R.sizeWord}`);
+  fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Every file, drawn whole, each structure in its colour'
+    : R.manyPerFile ? `Every file, each ${R.noun} in it shaded by its ${R.sizeWord}` : `Every ${R.noun}, shaded by its ${R.sizeWord}`);
   let ink = '';
 
   slots.forEach(({ d, col, row, first }, k) => {
@@ -174,8 +179,10 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
   fig.ink(ink);
   await fig.drawAll();
   const many = R.manyPerFile;
-  fig.setCaption(`<b>${esc(number)}.</b> <b>a</b> ${many ? `Every file that was read, drawn whole and at one scale${R.groups.length > 1 ? ', under the name of its group' : ''}; each ${esc(R.noun)} in it` : `Every ${esc(R.noun)}, one to a file, drawn whole and at one scale${R.groups.length > 1 ? ' under the name of its group' : ''}; each`}
-    is shaded from light to dark by its ${esc(R.sizeWord)} among all of them${R.objects.some(o => o.cut) ? `, and those the volume's edge cuts are left pale` : ''}.
+  const shading = `is shaded from light to dark by its ${esc(R.sizeWord)} among all of them${R.objects.some(o => o.cut) ? `, and those the volume's edge cuts are left pale` : ''}.`;
+  fig.setCaption(`<b>${esc(number)}.</b> <b>a</b> ${!R.mask && !many ? `Every file that was read, each the object as a whole, drawn at one scale with each structure in its colour.`
+    : many ? `Every file that was read, drawn whole and at one scale${R.groups.length > 1 ? ', under the name of its group' : ''}; each ${esc(R.noun)} in it ${shading}`
+    : `Every ${esc(R.noun)}, one to a file, drawn whole and at one scale${R.groups.length > 1 ? ' under the name of its group' : ''}; each ${shading}`}
     <b>b</b> How many files and ${esc(R.noun)}s each group holds, and how many instances of each structure; each bar is the number's size within its column.
     ${shares.length && R.mask ? `<b>c</b> The median share of the ${esc(R.noun)} that each structure takes up, in each structure's colour.` : ''}`);
   return fig;
