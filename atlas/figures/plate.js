@@ -82,7 +82,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
       y += h;
     }
   }
-  if (R.groups.length > 1) ink += groupKey(0, H - 2, R.groups);
+  if (R.groups.length > 1) ink += groupKey(0, H - 2, R.groups, { width: COL });
   fig.ink(ink);
   panel.extra = () => leaders.map(L => {
     const [px, py] = panel.project(L.at);

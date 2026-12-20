@@ -132,10 +132,22 @@ export function chip(x, y, colour, name, { size = 7, cls = 'name' } = {}) {
     + `<text class="${cls}" x="${x + size + 4}" y="${y}" fill="${INK}">${esc(name)}</text>`;
 }
 
-/** Group key: the marks for each group, by name. */
-export function groupKey(x, y, names) {
+/** Group key: the marks for each group, by name. With a width, entries that would pass it start a row above. */
+export function groupKey(x, y, names, { width = Infinity } = {}) {
+  const rows = [[]];
+  let used = 0;
+  for (const [i, n] of names.entries()) {
+    const w = 32 + n.length * 5;
+    if (used && used + w > width) { rows.unshift([]); used = 0; }
+    rows[0].push([i, n]); used += w;
+  }
+  if (rows.length > 1) rows.reverse();
+  return rows.map((r, k) => keyRow(x, y - (rows.length - 1 - k) * 11, r)).join('');
+}
+
+function keyRow(x, y, entries) {
   let s = '', cx = x;
-  names.forEach((n, i) => {
+  entries.forEach(([i, n]) => {
     const m = GROUP_MARK[i % GROUP_MARK.length];
     s += `<circle cx="${cx + 3}" cy="${y - 3}" r="2.6" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
       + `<line x1="${cx + 9}" x2="${cx + 21}" y1="${y - 3}" y2="${y - 3}" stroke="${INK}" stroke-dasharray="${m.dash}"/>`

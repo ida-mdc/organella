@@ -118,7 +118,7 @@ export class Report {
     }
     for (const f of this.files) {
       const g = f.group && f.key.startsWith(f.group + '-') ? f.key.slice(f.group.length + 1) : f.key;
-      f.name = g === f.group || !g ? f.key : g;
+      f.name = g || f.key;
     }
     this.manyPerFile = this.files.some(f => f.objects.length > 1);
     this.by = this.manyPerFile ? 'file' : 'object';
