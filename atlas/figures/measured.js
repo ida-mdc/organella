@@ -70,6 +70,14 @@ async function pick(R, id, s, cols, by, q) {
   return { rows, row: rows[Math.min(rows.length - 1, Math.floor(q * (rows.length - 1)))] };
 }
 
+/** How many connected pieces a skeleton's edges make. */
+function pieces(edges, n) {
+  const up = Array.from({ length: n }, (_, i) => i), find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const used = new Set();
+  for (let k = 0; k < edges.length; k += 2) { up[find(edges[k])] = find(edges[k + 1]); used.add(edges[k]); used.add(edges[k + 1]); }
+  return new Set([...used].map(find)).size;
+}
+
 /** Chains of a skeleton between nodes that are not simple joins: the branches the report counts. */
 function branches(pos, edges) {
   const nb = new Map();
@@ -170,10 +178,15 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
     const med = all[Math.floor(all.length / 2)].instance_length;
     const tries = [...all.filter(r => r.instance_branches >= 3 && r.instance_branches <= 5 && r.instance_length >= med && r.instance_tortuosity < 1.4),
                    ...all.filter(r => r.instance_branches === 1 && r.instance_length >= med && r.instance_tortuosity > 1.05 && r.instance_tortuosity < 1.4)].slice(0, 8);
+    // An instance in one piece first: a label in several pieces counts each as a branch, which reads as a fork that is not there.
+    const lines = [];
     for (const row of tries) {
       const g = await R.geometry(id, { structures: [skelS], labels: [row.label] });
       const line = g[0] && centreLine(g[0]);
-      if (!line) continue;
+      if (line) lines.push({ row, g, line, pieces: pieces(line.edges, line.pos.length / 3) });
+    }
+    lines.sort((a, b) => (a.pieces > 1) - (b.pieces > 1));
+    for (const { row, g, line } of lines) {
       const br = branches(line.pos, line.edges);
       // A drawn skeleton whose branches are the report's: only then is it a fair picture of the count.
       if (!br.length || (row.instance_branches && br.length !== row.instance_branches)) continue;
@@ -181,6 +194,8 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
       let pair = [tips[0], tips[1]], far = -1;
       for (const p of tips) for (const q of tips) { const d = dist2(p, q); if (d > far) { far = d; pair = [p, q]; } }
       const panel = fig.panel3d(rect, { view: viewAcross(pts, sub(pair[1], pair[0]), dims, rect.w / rect.h, 1.2) });
+      // An instance with a surface of its own shows it faintly, so its centre line reads as the middle of a shape.
+      if (g[0].kind !== 'tube') drawShapes(panel, await shapesOf(R, id, { structures: [skelS], labels: [row.label] }), { colours, dims, style: () => ({ opacity: .2 }) });
       panel.add(new THREE.Mesh(segmentTubes(tubeSegments(line), panel.view.span * .022), new THREE.MeshStandardMaterial({ color: colours[skelS], roughness: .7 })));
       for (const b of br) { rod(panel, b[0], b.at(-1), MUTED, .55, true); dotAt(panel, b[0], INK, .4); dotAt(panel, b.at(-1), INK, .4); }
       const longB = br.reduce((a, b) => (b.length > a.length ? b : a), br[0]);
@@ -292,10 +307,12 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
     const base = (await R.baseline(id)).find(b => b.t === bl.t);
     const hs = await R.histograms(id, bl.s, bl.t);
     if (!base || !hs.length) return false;
-    const bc = JSON.parse(base.counts), N = 30, lo = base.lo, hi = base.hi;
+    // A histogram's last bar holds every voxel past the distance cap: it is left out, so it does not flatten the rest.
+    const capped = (c, l, h) => R.reach != null && h >= R.reach * .999 ? [c.slice(0, -1), h - (h - l) / c.length] : [c, h];
+    const [bc, hi] = capped(JSON.parse(base.counts), base.lo, base.hi), N = 30, lo = base.lo;
     // Each instance's histogram has its own range: all are spread onto the baseline's bins before they are added up.
     const mine = new Array(N).fill(0);
-    for (const h of hs) rebin(JSON.parse(h.counts), h.lo, h.hi, lo, hi, N).forEach((v, i) => mine[i] += v);
+    for (const h of hs) { const [c, top] = capped(JSON.parse(h.counts), h.lo, h.hi); rebin(c, h.lo, top, lo, hi, N).forEach((v, i) => mine[i] += v); }
     const r2 = { x: rect.x + 4, y: rect.y + 56, w: rect.w - 8, h: rect.h - 58 };
     const h = hist(r2, { series: [{ counts: rebin(bc, lo, hi, lo, hi, N), fill: '#d3cec4', opacity: 1 }, { counts: mine, line: colours[bl.s], weight: 1.6 }],
       lo, hi, bins: N, label: `distance to ${prose(bl.t)}, ${R.unit}` });
@@ -325,7 +342,7 @@ export async function measured(host, R, { id, number = 'Figure 2', colours }) {
   fig.setHeight(Math.max(1, Math.ceil(k / 4)) * RH - 8);
   await fig.drawAll();
   fig.setCaption(`<b>${esc(number)}.</b> Each measurement the report holds, drawn on instances of ${esc(R.byId[id].name)}. What is measured is in ink, reference lines in grey.
-    The instances are picked by rule: one of middling size, an elongated one, one whose drawn skeleton has as many branches as the report counts, and pairs at a middling distance or gap.`);
+    The instances are picked by rule: one of middling size, an elongated one, one whose drawn skeleton has as many branches as the report counts, and pairs at a middling distance or gap.${bl && R.reach != null ? ' Voxels further than the distance cap are left out of the baseline.' : ''}`);
   return fig;
 }
 

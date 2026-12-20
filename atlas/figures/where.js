@@ -41,7 +41,8 @@ export async function where(host, R, { number, colours, towards = null }) {
     const c = cellOf(r.nz, r.ny, r.nx, dims), reach = dims === 2 ? g[c] : g[c[0]]?.[c[1]];
     r.out = reach > 0 ? Math.min(1, r.d / reach) : null;
   }
-  const structures = R.instanceStructures.map(s => s.s).filter(s => s !== R.mask && rows.some(r => r.s === s && r.out != null)).slice(0, 8);
+  // Depths and territories need many instances an object: a nucleus alone would draw one point a cell.
+  const structures = R.instanceStructures.map(s => s.s).filter(s => s !== R.mask && R.manyInstances(s) && rows.some(r => r.s === s && r.out != null)).slice(0, 8);
   if (!structures.length) return null;
   const groups = R.groups.length ? R.groups : [''];
 

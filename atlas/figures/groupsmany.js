@@ -23,7 +23,16 @@ export function ranked(R) {
     return { m, per, test: kruskal(per) };
   }).filter(d => d && d.test);
   holm(out.map(d => d.test));
-  return out.sort((a, b) => b.test.eps2 - a.test.eps2);
+  if (out.length) return out.sort((a, b) => b.test.eps2 - a.test.eps2);
+  // Fewer than two in some group: no test; ranked by how far apart the groups' medians lie against their size.
+  const med = v => { const t = v.slice().sort((x, y) => x - y); return t[Math.floor((t.length - 1) / 2)]; };
+  return R.metrics.map(m => {
+    const per = R.groups.map(g => units.filter(u => u.group === g).map(u => R.unitValue(m, u)).filter(v => v != null)
+      .map(v => v * (m.word === 'share' ? 100 : 1)));
+    if (per.some(v => !v.length)) return null;
+    const ms = per.map(med), lo = Math.min(...ms), hi = Math.max(...ms), size = Math.abs(lo) + Math.abs(hi);
+    return { m, per, test: null, score: size ? (hi - lo) / size : 0 };
+  }).filter(Boolean).sort((a, b) => b.score - a.score);
 }
 
 /** The short list: the measurements the groups explain most, at most two of one structure; or every one. */
@@ -37,10 +46,11 @@ function shortList(diffs, all) {
 const label = (R, d) => d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label;
 
 /** The end of the ε² bars' scale: the smallest of these that holds the largest value shown. */
-const topOf = rows => [.05, .1, .2, .5, 1].find(t => t >= Math.max(0, ...rows.map(d => d.test.eps2))) ?? 1;
+const topOf = rows => [.05, .1, .2, .5, 1].find(t => t >= Math.max(0, ...rows.map(d => d.test?.eps2 ?? 0))) ?? 1;
 
 /** ε² as a bar from 0 to top, with the test's p under it where this many values can reach 0.05. */
 function effect(x, y, w, d, top = 1) {
+  if (!d.test) return '';
   const bx = scale(0, top, x, x + w);
   return `<line x1="${bx(0)}" x2="${bx(1)}" y1="${y}" y2="${y}" stroke="${RULE}"/>`
     + `<rect x="${bx(0)}" y="${y - 3}" width="${Math.max(.8, bx(Math.min(top, d.test.eps2)) - bx(0))}" height="6" fill="${INK}"/>`
@@ -78,7 +88,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
     });
     const many = R.units().filter(u => u.group === R.groups[0]).length > 40;
     s += `<text class="axis" x="${sx}" y="${y0 - 14}">${R.by === 'file' ? `a ${many ? 'box' : 'dot'} per file, its ${esc(R.noun)}s' median` : many ? `a box per group, the drawn ${esc(R.noun)}s ringed` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
-      + `<text class="axis" x="${W}" y="${y0 - 14}" text-anchor="end">explained by the groups</text>`;
+      + (rows.some(d => d.test) ? `<text class="axis" x="${W}" y="${y0 - 14}" text-anchor="end">explained by the groups</text>` : '');
     rows.forEach((d, k) => {
       const y = y0 + k * rowH, st = d.m.structure, on = st === focus;
       if (on) s += `<rect x="${x0 - 4}" y="${y - 4}" width="${W + 4}" height="${rowH - 2}" fill="#efece5"/>`;
@@ -90,7 +100,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
       s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 4}" y="${y - 4}" width="${W + 4}" height="${rowH - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
     const ky = y0 + rows.length * rowH + 14;
-    s += `<text class="tick" x="${W - ew}" y="${ky}">0</text><text class="tick" x="${W}" y="${ky}" text-anchor="end">ε² ${eTop}</text>`;
+    if (rows.some(d => d.test)) s += `<text class="tick" x="${W - ew}" y="${ky}">0</text><text class="tick" x="${W}" y="${ky}" text-anchor="end">ε² ${eTop}</text>`;
     return s;
   };
   const redraw = () => {
@@ -108,7 +118,8 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
   fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
     Below: the measurements on which the groups differ most, a row per group of one value per ${unit}${R.units().length / G > 40 ? ' (a box: the middle half, whiskers to the 5th and 95th percentiles, the median a stroke)' : ''},
-    ordered by how much of the spread of their ranks the groups explain (ε² of the Kruskal–Wallis test).
+    ${rows.some(d => d.test) ? `ordered by how much of the spread of their ranks the groups explain (ε² of the Kruskal–Wallis test).`
+      : `ordered by how far apart the groups' medians lie against their size; with fewer than two ${unit}s in a group there is no test.`}
     ${tested ? `Under each bar, that test's p, adjusted over every measurement tested (Holm).` : ''} Click a row to show its structure alone.`);
   return fig;
 }
@@ -154,12 +165,12 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
   for (let i = 0; i < 30; i++) s += `<rect x="${mx + i * kw / 30}" y="${ky}" width="${kw / 30 + .5}" height="7" fill="${shiftColour(-1.5 + 3 * (i + .5) / 30)}"/>`;
   s += `<text class="tick" x="${mx}" y="${ky + 17}">lower</text><text class="tick" x="${mx + kw / 2}" y="${ky + 17}" text-anchor="middle">as all</text><text class="tick" x="${mx + kw}" y="${ky + 17}" text-anchor="end">higher</text>`
     + `<text class="sub" x="${mx}" y="${ky + 31}">the group's median against that of all, in steps of the middle half of all</text>`
-    + `<text class="axis" x="${mx + mw + 14}" y="${head - 8}">explained by the groups</text>`
-    + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>`;
+    + (rows.some(d => d.test) ? `<text class="axis" x="${mx + mw + 14}" y="${head - 8}">explained by the groups</text>`
+    + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
   fig.setCaption(`<b>${esc(number)}.</b> A measurement per row and a group per column: each square is how far the group's median lies from the median of every ${unit},
-    in steps of the middle half of them all, blue below and red above. Rows are ordered by how much of the spread of the ranks the groups explain (ε² of the Kruskal–Wallis test, the bar)${tested ? `; under it, that test's p, adjusted over every measurement tested (Holm)` : ''}.`);
+    in steps of the middle half of them all, blue below and red above. Rows are ordered by ${rows.some(d => d.test) ? `how much of the spread of the ranks the groups explain (ε² of the Kruskal–Wallis test, the bar)${tested ? `; under it, that test's p, adjusted over every measurement tested (Holm)` : ''}` : `how far apart the groups' medians lie against their size; with fewer than two in a group there is no test`}.`);
   await fig.drawAll?.();
   return fig;
 }

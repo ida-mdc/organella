@@ -17,9 +17,11 @@ export function calloutSpec(R, s) {
   const lengthy = R.has('instance_length') && R.metrics.some(m => m.key === `inst:${s.name}:instance_length`);
   const sizeCol = lengthy ? 'instance_length' : R.dims === 2 ? 'instance_area' : 'instance_volume';
   const sizeLabel = lengthy ? `length of each, ${R.unit}` : `${R.sizeWord} of each, ${R.unit}${R.dims === 2 ? '²' : '³'}`;
-  const where = s.kind === 'label' ? count : share;
-  const spread = s.kind === 'label' && R.has(sizeCol) && R.metrics.some(m => m.key === `inst:${s.name}:${sizeCol}`);
-  return { where, whereLabel: s.kind === 'label' ? `instances per ${R.noun}` : `share of the ${R.noun}, %`, percent: s.kind !== 'label',
+  // A structure of a few instances an object (a nucleus) is placed by its share of the object, like a whole one.
+  const many = s.kind === 'label' && R.manyInstances(s.name);
+  const where = many ? count : share;
+  const spread = many && R.has(sizeCol) && R.metrics.some(m => m.key === `inst:${s.name}:${sizeCol}`);
+  return { where, whereLabel: many ? `instances per ${R.noun}` : `share of the ${R.noun}, %`, percent: !many,
            sizeCol: spread ? sizeCol : null, sizeLabel };
 }
 

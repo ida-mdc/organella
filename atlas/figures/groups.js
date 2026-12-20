@@ -43,9 +43,12 @@ export async function groupsFigure(host, R, opts = {}) {
 
 async function build(host, R, { number = 'Figure 3', colours, a = null, b = null, all = false } = {}) {
   const [gA, gB] = [a || R.groups[0], b || (R.groups[1] === a ? R.groups[0] : R.groups[1])];
-  const diffs = R.differences(gA, gB);
+  // With fewer than two in a group nothing can be ranked by overlap or tested: the measurements are ranked by how far apart the groups lie.
+  let diffs = R.differences(gA, gB);
+  const few = !diffs.length;
+  if (few) diffs = R.differences(gA, gB, { few: true });
   // Each measurement tested between the groups, one value per object, adjusted over every measurement listed.
-  holm(diffs.map(d => d.test = mannWhitney(d.a, d.b)));
+  else holm(diffs.map(d => d.test = mannWhitney(d.a, d.b)));
   // At most two measurements of one structure, so the short list is not one structure told several ways.
   const per = {}, rows = [];
   if (all) rows.push(...diffs);
@@ -90,7 +93,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
         + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(R.byId[ids[i]].name)}</text>`;
     });
     s += `<text class="axis" x="${sx}" y="14">${boxed ? `a box per group, the drawn ${esc(R.noun)}s ringed` : R.by === 'file' ? `a dot per file, its ${esc(R.noun)}s' median` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
-      + `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`;
+      + (few ? '' : `<text class="axis" x="${W - 4}" y="14" text-anchor="end">separation</text>`);
     rows.forEach((d, k) => {
       const y = 30 + k * ROW, st = d.m.structure, on = st === focus;
       const vals = R.units().filter(u => (u.group === gA || u.group === gB) && R.unitValue(d.m, u) != null)
@@ -101,11 +104,12 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       s += strip({ x: sx, y: y + 2, w: sw, h: 2 * RH + 4 }, { values: vals, groups: 2, rowH: RH }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
       // Separation as a bar from the middle: how often a cell of one group lies above one of the other, less the reverse.
       const bx = scale(-1, 1, W - 64, W - 4), mid = bx(0);
-      s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + 9}" y2="${y + 9}" stroke="${RULE}"/><line x1="${mid}" x2="${mid}" y1="${y + 4}" y2="${y + 14}" stroke="${MUTED}" stroke-width=".6"/>`
+      if (!few) s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + 9}" y2="${y + 9}" stroke="${RULE}"/><line x1="${mid}" x2="${mid}" y1="${y + 4}" y2="${y + 14}" stroke="${MUTED}" stroke-width=".6"/>`
         + `<rect x="${Math.min(mid, bx(d.delta))}" y="${y + 6}" width="${Math.abs(bx(d.delta) - mid)}" height="6" fill="${INK}"/>`;
       if (pText(d.test)) s += `<text class="tick" x="${W - 4}" y="${y + 23}" text-anchor="end">${pText(d.test)}</text>`;
       s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
+    if (few) return s;
     const by = 30 + rows.length * ROW + 4, bx = scale(-1, 1, W - 64, W - 4);
     // Which way the bar points, a line each so long group names do not run into each other.
     s += `<text class="tick" x="${bx(0)}" y="${by + 6}" text-anchor="middle">higher in</text>`
@@ -118,7 +122,9 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const tested = rows.some(d => pText(d.test));
   const unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
   fig.setCaption(`<b>${esc(number)}.</b> The ${esc(R.noun)} nearest the middle of each group, ${esc(gA)} and ${esc(gB)}, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}, with every structure drawn.
-    Right: the measurements on which the groups differ most, ${boxed ? `a box per group (the middle half of its ${unit}s, whiskers to the 5th and 95th percentiles, the median a stroke)` : `a dot per ${unit} in a row per group`}, ordered by the bar: how often a ${unit} of one group lies above one of the other, less the reverse (Cliff's delta).
+    Right: the measurements on which the groups differ most, ${boxed ? `a box per group (the middle half of its ${unit}s, whiskers to the 5th and 95th percentiles, the median a stroke)` : `a dot per ${unit} in a row per group`}, ${few
+      ? `ordered by how far apart the groups' medians lie against their size; with fewer than two ${unit}s in a group there is no test and no measure of overlap.`
+      : `ordered by the bar: how often a ${unit} of one group lies above one of the other, less the reverse (Cliff's delta).`}
     ${tested ? `Under each bar, the two-sided Mann–Whitney U test on one value per ${unit}, adjusted over every measurement tested (Holm).` : ''}
     Click a row to show its structure alone.`);
   return fig;

@@ -265,9 +265,17 @@ export class Report {
   }
 
   /** Cliff's delta between two groups for every measurement, largest first, one value per unit. */
-  differences(gA, gB) {
+  differences(gA, gB, { few = false } = {}) {
     const inG = g => this.units().filter(u => u.group === g);
     const A = inG(gA), B = inG(gB);
+    const median = v => { const s = v.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+    // Too few in a group to rank by how often one lies above the other: ranked by how far apart the medians are, against their size.
+    if (few) return this.metrics.map(m => {
+      const a = A.map(u => this.unitValue(m, u)).filter(v => v != null), b = B.map(u => this.unitValue(m, u)).filter(v => v != null);
+      if (!a.length || !b.length) return null;
+      const ma = median(a), mb = median(b), size = Math.abs(ma) + Math.abs(mb);
+      return { m, delta: null, rel: size ? (ma - mb) / size : 0, a, b };
+    }).filter(Boolean).sort((x, y) => Math.abs(y.rel) - Math.abs(x.rel));
     return this.metrics.map(m => {
       const a = A.map(u => this.unitValue(m, u)).filter(v => v != null), b = B.map(u => this.unitValue(m, u)).filter(v => v != null);
       if (a.length < 2 || b.length < 2) return null;

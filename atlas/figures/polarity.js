@@ -73,7 +73,8 @@ async function build(host, R, { number, colours, id, ref, off, shapes }) {
   const ids = Object.keys(axes);
   // Every other structure: those with instances get their directions binned; a mask has one direction per object.
   const others = R.structures.filter(s => s.name !== ref && s.name !== R.mask && off[s.name]);
-  const labelled = new Set(R.instanceStructures.map(x => x.s));
+  // A structure of a few instances an object (a nucleus) has one direction per object, like a whole one.
+  const labelled = new Set(R.instanceStructures.map(x => x.s).filter(x => R.manyInstances(x)));
   const w = R.has('instance_volume') ? 'instance_volume' : 'instance_area';
   const nz = R.has('instance_polar_nz') ? 'coalesce(i.instance_polar_nz, 0)' : '0';
   const values = ids.map(o => `(${q(o)}, ${axes[o].unit.join(', ')})`).join(', ');
