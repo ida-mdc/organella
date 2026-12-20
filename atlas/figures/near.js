@@ -49,21 +49,41 @@ export async function near(host, R, { id, number, colours }) {
       const tot = b.counts.reduce((a, v) => a + v, 0); let run = 0;
       for (let i = 0; i < b.counts.length; i++) { run += b.counts[i]; if (run >= tot * .99) { hi = Math.min(hi, b.lo + (i + 1) * (b.hi - b.lo) / b.counts.length); break; } }
     }
-    const x = scale(0, hi, x0 + 2, x0 + PW - 2);
+    // A distance past the cap reads as the cap, so the last bar of a histogram that reaches it holds every voxel further away:
+    // that bar is set apart at the right, under "further", and the scale is set by the others.
+    const capped = R.reach != null && hi >= R.reach * .999, CW = capped ? 20 : 0;
+    const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 10 : 0));
     // As fine as the coarsest histogram drawn here, so the grey is not finer than what it is set against.
     const widths = pairs.filter(p => p.t === t).map(p => (p.hi - p.lo) / p.counts.length);
     const n = Math.max(4, Math.min(N, Math.round(hi / Math.max(...widths, hi / N))));
-    const share = (counts, lo, hiR) => { const c = rebin(counts, lo, hiR, 0, hi, n), tot = counts.reduce((a, v) => a + v, 0) || 1; return c.map(v => v / tot); };
+    const atCap = (counts, hiR) => capped && hiR >= R.reach * .999;
+    const share = (counts, lo, hiR) => {
+      const tot = counts.reduce((a, v) => a + v, 0) || 1, cut = atCap(counts, hiR);
+      const c = rebin(cut ? counts.slice(0, -1) : counts, lo, cut ? hiR - (hiR - lo) / counts.length : hiR, 0, hi, n);
+      return { sh: c.map(v => v / tot), far: cut ? counts.at(-1) / tot : 0 };
+    };
     const ref = b ? share(b.counts, b.lo, b.hi) : null;
-    const mine = rowsS.filter(s => s !== t).map(s => ({ s, p: pairs.find(p => p.s === s && p.t === t) })).filter(m => m.p).map(m => ({ s: m.s, sh: share(m.p.counts, m.p.lo, m.p.hi) }));
-    const peak = Math.max(...mine.flatMap(m => m.sh), ...(ref || [0])) || 1, bw = (x(hi) - x(0)) / n;
+    const mine = rowsS.filter(s => s !== t).map(s => ({ s, p: pairs.find(p => p.s === s && p.t === t) })).filter(m => m.p).map(m => ({ s: m.s, ...share(m.p.counts, m.p.lo, m.p.hi) }));
+    const peak = Math.max(...mine.flatMap(m => m.sh), ...(ref?.sh || [0])) || 1, bw = (x(hi) - x(0)) / n;
     const path = (sh, close) => { let d = `M${x(0)},${y + h}`; sh.forEach((v, k) => { const yy = y + h - v / peak * h; d += `L${x(0) + k * bw},${yy}L${x(0) + (k + 1) * bw},${yy}`; }); return d + (close ? `L${x(hi)},${y + h}Z` : ''); };
-    if (ref) ink += `<path d="${path(ref, true)}" fill="${FAINT}"/>`;
+    if (ref) ink += `<path d="${path(ref.sh, true)}" fill="${FAINT}"/>`;
     for (const m of mine) ink += `<path d="${path(m.sh, true)}" fill="${colours[m.s]}" fill-opacity="${mine.length > 1 ? .22 : .4}"/><path d="${path(m.sh, false)}" fill="none" stroke="${colours[m.s]}" stroke-width="1.1"/>`;
     ink += axis(x, null, `${R.unit}`, { y: y + h, ticks: 3 });
+    if (capped) {
+      // Further than the cap: one bar each, on the same scale, cut at the panel's top with a break where it is taller.
+      const cx = x(hi) + 10, top = y;
+      const bar = (v, fill, stroke, op) => {
+        const tall = v / peak * h, hh = Math.min(h, tall);
+        return `<rect x="${cx}" y="${y + h - hh}" width="${CW}" height="${hh}" fill="${fill}" fill-opacity="${op}" stroke="${stroke || 'none'}" stroke-width="1.1"/>`
+          + (tall > h ? `<path d="M${cx - 2},${top + 5}l${CW + 4},-3M${cx - 2},${top + 8}l${CW + 4},-3" stroke="#fbfaf7" stroke-width="1.6"/>` : '');
+      };
+      if (ref?.far) ink += bar(ref.far, FAINT, null, 1);
+      for (const m of mine) if (m.far) ink += bar(m.far, colours[m.s], colours[m.s], mine.length > 1 ? .22 : .4);
+      ink += `<line x1="${cx}" x2="${cx + CW}" y1="${y + h}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/><text class="tick" x="${cx + CW / 2}" y="${y + h + 21}" text-anchor="middle">further</text>`;
+    }
   });
   fig.ink(ink);
   fig.setCaption(`<b>${esc(number)}.</b> How far the voxels of each structure lie from each structure it was measured against, one panel per target, in ${esc(R.byId[id].name)}, each as a share of its own voxels;
-    behind each, in grey, the same for every voxel of the ${esc(R.noun)}${excluded ? ` outside the ${esc(prose(excluded))}` : ''}. Each panel has its own distance axis, out to where nearly every voxel of the ${esc(R.noun)} has fallen.`);
+    behind each, in grey, the same for every voxel of the ${esc(R.noun)}${excluded ? ` outside the ${esc(prose(excluded))}` : ''}. Each panel has its own distance axis, out to where nearly every voxel of the ${esc(R.noun)} has fallen; the bar set apart at the right holds the voxels further than the distance cap, cut short where it is taller than the panel.`);
   return fig;
 }
