@@ -94,7 +94,7 @@ export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) 
 
 /**
  * Put an object's structures into a panel.
- * style(name) -> { colour, opacity, show, tint } decides how each structure is drawn (tint: the mask's colour where the panel does not cut); the mask is a backdrop when the panel cuts.
+ * style(name) -> { colour, opacity, show } decides how each structure is drawn; the mask is a backdrop when the panel cuts.
  * Returns where each structure can be pointed at.
  */
 // whole: the names of structures whose every instance is drawn, wherever it lies; the section applies to the rest.
@@ -131,7 +131,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         const g = meshGeometry(m);
         if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
-          const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material(st.tint || '#c9ced3', { opacity: st.opacity ?? .18, clip: false });
+          const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
           const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
         } else if (m.rt === 'instance' && !few) panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
         else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
