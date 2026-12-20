@@ -101,7 +101,7 @@ async function build() {
   cellPicker(R, typical, typicalId);
   const plan = [['dataset', 'The dataset'], ['cell', `The ${R.noun}`], ['measured', 'How it was measured']];
   if (R.groups.length > 1) plan.push(['groups', 'What differs between groups']);
-  plan.push(['every', R.objects.length > 24 ? `${pretty(R.noun)}s, small to large` : `Every ${R.noun}`]);
+  plan.push(['every', `${pretty(R.noun)}s side by side`]);
   if (canShowWhere(R)) plan.push(['where', 'Where things lie']);
   if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
   if (canShowPolarity(R)) plan.push(['polarity', 'Which way things lean']);
