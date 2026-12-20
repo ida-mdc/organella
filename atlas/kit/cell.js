@@ -36,16 +36,17 @@ export function pointsOf(s, every = 1) {
  * A view that shows the object at its widest: looking along its thinnest axis, its longest across the page.
  * aspect is the panel's width over height. 2D objects are seen from above.
  */
-export function viewOf(shapes, mask, aspect = 1, { margin = 1.06, dims = 3 } = {}) {
+export function viewOf(shapes, mask, aspect = 1, opts = {}) {
   const s = shapes[mask] || Object.values(shapes).sort((a, b) => pointsOf(b, 50).length - pointsOf(a, 50).length)[0];
-  const pts = pointsOf(s, 7);
+  return viewOfPoints(pointsOf(s, 7), aspect, opts);
+}
+
+/** The same for any points: looking along their thinnest axis, the longest across the page. */
+export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) {
   const flat = new Float32Array(pts.flat());
   const pc = principal(flat);
-  let dir = dims === 2 ? [0, 0, 1] : pc.axes[2], up = dims === 2 ? [0, 1, 0] : pc.axes[1];
-  if (dims === 2) {
-    // A plane drawn as it lies, y downwards as in the image.
-    up = [0, -1, 0];
-  }
+  // A plane is drawn as the image shows it: x to the right and y downwards, which is looking at it along -z.
+  const dir = dims === 2 ? [0, 0, -1] : pc.axes[2], up = dims === 2 ? [0, -1, 0] : pc.axes[1];
   const D = new THREE.Vector3(...dir), U = new THREE.Vector3(...up).normalize(), Rt = new THREE.Vector3().crossVectors(U, D);
   let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
   for (const p of pts) {

@@ -21,7 +21,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function viewAcross(points, along, dims, aspect, margin = 1.25) {
   along = unit(dims === 2 ? [along[0], along[1], 0] : along);
   let dir, up;
-  if (dims === 2) { dir = [0, 0, 1]; up = [0, -1, 0]; }
+  if (dims === 2) { dir = [0, 0, -1]; up = [0, -1, 0]; }
   else {
     dir = unit(cross(along, Math.abs(along[2]) < .9 ? [0, 0, 1] : [1, 0, 0]));
     dir = new THREE.Vector3(...dir).applyAxisAngle(new THREE.Vector3(...along), .35).toArray();
