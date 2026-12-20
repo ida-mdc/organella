@@ -37,6 +37,10 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         'mesh_geometry_file': (
             "Where this object's meshes and skeletons were written, relative to the folder the geometry folder is in. Null when the object produced no geometry."
         ),
+        'file_geometry_file': (
+            "Where the surfaces of every object of this object's input were written, each where it lies in the volume, relative to the folder "
+            "the geometry folder is in. Null for an input of one object, whose own geometry file is that, and when no geometry was written."
+        ),
         'object_area': (
             'Area in µm² enclosed by the object mask.'
         ),

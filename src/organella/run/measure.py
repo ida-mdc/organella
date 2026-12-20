@@ -66,6 +66,7 @@ def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geome
         if geometry is not None and written is None:
             written = writing.submit(_geometry, geometry, sample, tables, found, settings)
         where = written.result() if written is not None else None
+        together = geometry.write_objects(sample, settings) if geometry is not None else None
     frames: list[pl.DataFrame] = []
     for cell in cells:
         stamped = {row_type: _stamped(rows, row_type, sample.object_id(cell)) for row_type, rows in tables[cell].items() if rows.width}
@@ -73,6 +74,8 @@ def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geome
             stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(object_file=pl.lit(sample.id), object_at_volume_edge=pl.lit(sample.objects.at_edge[cell]))
             if geometry is not None and where is not None:
                 stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(geometry.reference(sample.object_id(cell))))
+            if geometry is not None and together is not None:
+                stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(file_geometry_file=pl.lit(geometry.reference(sample.id)))
         frames += stamped.values()
     return frames
 

@@ -19,7 +19,7 @@ from organella.core import Kind, RowType, Sample
 from organella.core.settings import Settings
 from organella.geometry import multires
 from organella.geometry.file import write_parquet
-from organella.geometry.rows import ChunkedJob, contact_rows, instance_rows, mask_rows
+from organella.geometry.rows import ChunkedJob, contact_rows, instance_rows, mask_rows, object_rows
 from organella.geometry import fit
 from organella.geometry.meshing.levels import assembled
 from organella.geometry.meshing.stored import stored_surfaces
@@ -77,6 +77,31 @@ class GeometryWriter:
         (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n", encoding="utf-8")
         drawn = sum(1 for r in rows if r.get(field))
         log.info("%s: %d/%d rows drawable -> %s (%.1f MB)", name, drawn, len(rows), path, path.stat().st_size / 1024 ** 2)
+        return path.resolve()
+
+    def write_objects(self, sample: Sample, settings: Settings) -> Path | None:
+        """For a sample of several objects, one geometry file with every object's surface where it lies, beside the objects' own files and
+        named after the sample; None for a sample of one object, whose own file is that."""
+        if len(sample.objects.ids) < 2:
+            return None
+        destination = self.folder / sample.id / FILENAME
+        fingerprint = _fingerprint(sample, settings, f"{self.signature}/objects")
+        if self.reuse and _usable(destination, fingerprint):
+            log.info("%s: reusing the objects' geometry already at %s", sample.id, destination)
+            return destination.resolve()
+        spill = destination.parent / SPILL_DIRNAME
+        shutil.rmtree(spill, ignore_errors=True)
+        spill.mkdir(parents=True)
+        try:
+            rows, jobs = object_rows(sample, settings, spill)
+            for job in jobs:
+                with phase(log, f"geometry: every {sample.object_mask} of {sample.id} by chunks"):
+                    self._chunked(job, destination.parent)
+        finally:
+            shutil.rmtree(spill, ignore_errors=True)
+        path = write_parquet(destination, rows)
+        (path.parent / SETTINGS_FILENAME).write_text(json.dumps({"fingerprint": fingerprint}, indent=2) + "\n", encoding="utf-8")
+        log.info("%s: %d objects in place -> %s (%.1f MB)", sample.id, len(rows), path, path.stat().st_size / 1024 ** 2)
         return path.resolve()
 
     @staticmethod

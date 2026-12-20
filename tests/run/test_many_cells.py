@@ -125,3 +125,29 @@ def test_an_object_cut_to_its_box_is_drawn_where_it_lies_in_the_volume(tmp_path)
         assert cut.keys() == whole.keys() and cut
         for key in cut:
             np.testing.assert_allclose(cut[key], whole[key], atol=max(VOXEL), err_msg=str(key))
+
+
+def test_a_file_of_several_objects_gets_one_geometry_file_with_every_object_where_it_lies(tmp_path):
+    from organella.geometry.writer import GeometryWriter
+    settings = Settings(reach=0.6, chunk_edge=32, contact_max=0.5)
+    rows = pl.concat(measure(prepared(_sample(_three_cells()), settings), metrics(), settings, GeometryWriter(tmp_path / "meshes")),
+                     how="diagonal_relaxed")
+    objects = rows.filter(pl.col("row_type") == "object").sort("object_id")
+    assert objects["file_geometry_file"].to_list() == ["meshes/s/geometry.parquet"] * 3
+    together = _drawn_where(tmp_path / "meshes" / "s" / "geometry.parquet")
+    assert sorted(together) == [("cells", 1), ("cells", 2), ("cells", 3)]
+    file = pl.read_parquet(tmp_path / "meshes" / "s" / "geometry.parquet")
+    assert file.sort("label_id")["object_id"].to_list() == ["s_1", "s_2", "s_3"] and file["multires"].null_count() == 0
+    for cell in (1, 2, 3):
+        own = _drawn_where(tmp_path / "meshes" / f"s_{cell}" / "geometry.parquet")[("cells", None)]
+        np.testing.assert_allclose(together[("cells", cell)], own, atol=2 * max(VOXEL))
+
+
+def test_a_file_of_one_object_has_no_geometry_file_beside_its_own(tmp_path):
+    from organella.geometry.writer import GeometryWriter
+    settings = Settings(reach=0.6, chunk_edge=32, contact_max=0.5)
+    arrays = _three_cells()
+    one = _sample({n: np.where(arrays["cells"] == 1, a, 0).astype(a.dtype) for n, a in arrays.items()})
+    rows = pl.concat(measure(prepared(one, settings), metrics(), settings, GeometryWriter(tmp_path / "meshes")), how="diagonal_relaxed")
+    assert "file_geometry_file" not in rows.columns
+    assert [p.name for p in (tmp_path / "meshes").iterdir()] == ["s"]

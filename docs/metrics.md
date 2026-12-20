@@ -19,6 +19,7 @@ The report table has these columns on every row.
 | Column | Meaning |
 | --- | --- |
 | `contact_count` | Number of instance pairs of one structure within the recorded gap threshold; on the object row. |
+| `file_geometry_file` | Where the surfaces of every object of this object's input were written, each where it lies in the volume, relative to the folder the geometry folder is in. Null for an input of one object, whose own geometry file is that, and when no geometry was written. |
 | `imported_path_short` | The experimental group this object was imported as, from the -p path it was found under. |
 | `mesh_geometry_file` | Where this object's meshes and skeletons were written, relative to the folder the geometry folder is in. Null when the object produced no geometry. |
 | `object_area` | Area in unit² enclosed by the object mask. |

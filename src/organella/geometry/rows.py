@@ -137,6 +137,24 @@ def mask_rows(structure: Structure, sample: Sample, stats: pl.DataFrame, entity:
     return [row], [ChunkedJob([row], levels, tiles, stored_limit=MASK_STORED_VERTICES)]
 
 
+def object_rows(sample: Sample, settings: Settings, spill: Path | None = None) -> tuple[list[dict], list[ChunkedJob]]:
+    """A row per object of a sample that holds several, each with the surface of its object mask where it lies in the volume: drawn from the
+    map of the objects in one pass, chunk by chunk, so a whole file can be shown with every object in place."""
+    voxel = tuple(sample.voxel_size.size)
+    ndim = len(voxel)
+    ids = list(sample.objects.ids)
+    rows = [{"object_id": sample.object_id(cell), "group_id": sample.group or "", "entity_name": sample.object_mask, "entity_kind": "label",
+             "row_type": "instance", "label_id": cell, "spatial_dims": ndim, "surface_kind": "mesh", "surface": b"", "outline": b"", "skeleton": b""}
+            for cell in ids]
+    if ndim == 2:
+        drawn = outlines.outlines_of(sample.objects.map, ids, voxel)
+        for row in rows:
+            row["outline"] = drawn.get(int(row["label_id"]), b"")
+        return rows, []
+    levels, tiles = lazy_levels(sample.objects.map, ids, (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge), settings.mesh_smooth_sigma, spill=spill)
+    return rows, [ChunkedJob(rows, levels, tiles)]
+
+
 def contact_rows(contacts: pl.DataFrame | None) -> list[dict]:
     """The touching pairs, as rows. Both sides are one structure."""
     if contacts is None:
