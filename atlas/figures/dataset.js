@@ -2,7 +2,7 @@
 // what each group holds; and what each structure takes up of an object, group by group.
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
-import { shapesOf, pointsOf, viewOfPoints } from '../kit/cell.js';
+import { coarseShapesOf, pointsOf, viewOfPoints } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { INK, MUTED, RULE, pretty, fmt } from '../kit/style.js';
@@ -49,7 +49,7 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
       drawn.push({ f, kind: 'outlines', outs, pts });
     } else {
       // A file of one object: the object's own outline, or with no mask every structure it holds.
-      const only = f.objects[0], shapes = await shapesOf(R, only.object_id, R.mask ? { structures: [R.mask] } : {});
+      const only = f.objects[0], shapes = await coarseShapesOf(R, only.object_id, { structures: R.mask ? [R.mask] : null, budget: BUDGET / Math.max(1, files.length) });
       const pts = Object.values(shapes).flatMap(s => pointsOf(s, 5));
       drawn.push({ f, kind: 'shapes', shapes, pts });
     }

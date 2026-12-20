@@ -345,6 +345,36 @@ export class Report {
     return tileset ? { tileset, objectOf } : outlines.length ? { outlines } : null;
   }
 
+  /**
+   * What an object is drawn from at a small size, without reading its full meshes: each structure's tileset (from the multires column),
+   * and the instances fitted as ellipsoids or tubes, which have none. null when the file has no tilesets.
+   */
+  async coarseGeometry(id, { structures = null } = {}) {
+    this._coarse ??= {};
+    const key = id + '|' + (structures || []).join(',');
+    if (this._coarse[key]) return this._coarse[key];
+    this._geoFile ??= {};
+    this._geoFile[id] ??= register(this.geometryUrl(id));
+    const f = await this._geoFile[id];
+    const cols = (await query(`DESCRIBE SELECT * FROM read_parquet(${q(f)})`)).map(x => x.column_name);
+    if (!cols.includes('multires')) return this._coarse[key] = null;
+    const only = structures ? ` AND entity_name IN (${structures.map(q).join(', ')})` : '';
+    const dec = v => typeof v === 'string' ? v : new TextDecoder().decode(v);
+    const seen = new Map();
+    for (const r of await query(`SELECT entity_name AS s, row_type AS rt, multires FROM read_parquet(${q(f)})
+        WHERE row_type IN ('file', 'instance') AND multires IS NOT NULL${only}`)) {
+      const tileset = JSON.parse(dec(r.multires)).tileset;
+      if (!seen.has(tileset)) seen.set(tileset, { s: r.s, rt: r.rt, tileset });
+    }
+    const tiled = [...seen.values()];
+    if (!tiled.length) return this._coarse[key] = null;
+    const dir = this.geometryUrl(id).replace(/[^/]*$/, '');
+    // Meshes too small for a tileset of their own are left out: at the size these are drawn they would not show.
+    const small = await query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, surface_kind AS kind, surface, NULL AS outline, skeleton
+      FROM read_parquet(${q(f)}) WHERE row_type = 'instance' AND surface_kind IN ('ellipsoid', 'tube') AND surface IS NOT NULL${only}`);
+    return this._coarse[key] = { tilesets: tiled.map(t => ({ s: t.s, rt: t.rt, url: dir + t.tileset })), small };
+  }
+
   async geometry(id, { structures = null, rowTypes = ['file', 'instance'], labels = null } = {}) {
     const key = id + '|' + (structures || []).join(',') + '|' + rowTypes.join(',') + '|' + (labels ? labels.join(',') : '');
     this._geo ??= {};

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { decode, ellipsoid, tube, meshGeometry, ellipsoidMesh, segmentTubes, tubeSegments, outlineFill, outlineArea, principal } from './geometry.js';
 import { MUTED } from './style.js';
+import { tilesetLevel } from './tiles.js';
 
 /** Decoded shapes of one object, grouped by structure. Cached on the report. */
 export async function shapesOf(report, id, opts = {}) {
@@ -19,6 +20,28 @@ export async function shapesOf(report, id, opts = {}) {
     else { const d = decode(r.surface, 3); if (d) s.meshes.push({ ...d, label: r.label, rt: r.rt }); }
   }
   return report._shapes[key] = by;
+}
+
+/**
+ * Shapes of one object for a small picture: each structure's meshes from the coarsest level of its tileset within `budget` vertices,
+ * read by range, with the ellipsoids and tubes of instances that have no tileset. Falls back to shapesOf where there are no tilesets.
+ */
+export async function coarseShapesOf(report, id, { structures = null, budget = 20000 } = {}) {
+  const g = await report.coarseGeometry(id, { structures });
+  if (!g) return shapesOf(report, id, structures ? { structures } : {});
+  const by = {};
+  const of = s => by[s] ??= { name: s, meshes: [], ellipsoids: [], tubes: [], outlines: [], labels: [] };
+  const each = Math.max(2000, budget / Math.max(1, g.tilesets.length));
+  await Promise.all(g.tilesets.map(async t => {
+    const L = await tilesetLevel(t.url, each);
+    // The whole tileset as one mesh, cut with the section like a structure measured whole.
+    of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file' });
+  }));
+  for (const r of g.small) {
+    if (r.kind === 'ellipsoid') { const e = ellipsoid(r.surface); if (e) of(r.s).ellipsoids.push({ ...e, label: r.label }); }
+    else if (r.kind === 'tube') { const t = tube(r.surface); if (t) of(r.s).tubes.push({ ...t, label: r.label }); }
+  }
+  return by;
 }
 
 /** Every point of a structure that stands for where it is: mesh vertices, ellipsoid centres, tube vertices. */
