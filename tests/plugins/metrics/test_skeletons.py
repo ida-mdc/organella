@@ -69,6 +69,16 @@ def test_short_stub_is_pruned():
     assert len(prune_spurs(Hand(0.5), 0.0).vertices) == 6      # 0 keeps everything
 
 
+def test_a_fork_at_a_blunt_end_is_pruned_against_the_thickness_of_the_whole():
+    """A fat rod's end forks where the radius is down to a voxel; the fork is short next to the rod, though long next to that radius."""
+    class Forked:
+        vertices = np.array([[0, 0, x] for x in range(8)] + [[1, 0, 9], [-1, 0, 9]], dtype=np.float32)
+        edges = np.array([[i, i + 1] for i in range(7)] + [[7, 8], [7, 9]])
+        radii = np.array([3.0] * 7 + [0.6, 0.4, 0.4])
+    pruned = prune_spurs(Forked(), 2.0)
+    assert len(pruned.vertices) == 9 and len(pruned.edges) == 8      # one prong of the fork gone, the other is the rod's end
+
+
 def test_a_speck_has_no_branches():
     speck = np.zeros((16, 16, 16), bool)
     speck[8, 8, 8] = True

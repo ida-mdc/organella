@@ -13,11 +13,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+import dask
 import dask.array as da
 import kimimaro
-import dask
 import numpy as np
 from osteoid import Skeleton
+from scipy import ndimage
 from skimage.morphology import skeletonize
 
 from organella.arrays.aggregation import Aggregation, Read, aggregate
@@ -97,8 +98,8 @@ class _Polyline:
 
     __slots__ = ("vertices", "edges", "radii")
 
-    def __init__(self, vertices: np.ndarray, edges: np.ndarray) -> None:
-        self.vertices, self.edges, self.radii = vertices, edges, None   # a thinning has no radius
+    def __init__(self, vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> None:
+        self.vertices, self.edges, self.radii = vertices, edges, radii   # radii: how far each vertex is from the boundary, µm
 
     def cable_length(self) -> float:
         if len(self.edges) == 0:
@@ -109,7 +110,8 @@ class _Polyline:
 def prune_spurs(skeleton, factor: float):
     """Cut the terminal branches shorter than ``factor`` radii, in place; the skeleton back.
 
-    A terminal branch runs from a tip to its junction; its length is compared with the radius there. Short ones go first.
+    A terminal branch runs from a tip to its junction; its length is compared with the radius there, or with the instance's median radius
+    where that is larger: a fork at a blunt end has its junction near the boundary, where the radius is small. Short ones go first.
     The longest branches at a junction are never cut, and an unbranched path is left alone.
     """
     vertices, edges = np.asarray(skeleton.vertices), np.asarray(skeleton.edges)
@@ -117,6 +119,7 @@ def prune_spurs(skeleton, factor: float):
     if factor <= 0 or len(edges) == 0 or radii is None or len(radii) != len(vertices):
         return skeleton
     pos, radius = vertices.astype(np.float64), np.asarray(radii, dtype=np.float64)
+    radius = np.maximum(radius, float(np.median(radius)))
     neighbours: list[set[int]] = [set() for _ in range(len(vertices))]
     for a, b in edges:
         neighbours[int(a)].add(int(b))
@@ -280,7 +283,7 @@ def _fragments(read: Read, window: np.ndarray, voxel_edge: tuple[float, ...], pa
     if not (present > 0).any():
         return {}
     if window.ndim == 2:
-        return {int(label): [_thinned(window == label, read.origin)] for label in present[present > 0]
+        return {int(label): [_thinned(window == label, read.origin, voxel_edge)] for label in present[present > 0]
                 if np.count_nonzero(window == label) >= DUST_VOXELS}
     labels = window if np.issubdtype(window.dtype, np.unsignedinteger) else window.astype(np.uint64)      # kimimaro takes unsigned ids
     traced = kimimaro.skeletonize(np.asfortranarray(labels), teasar_params=_teasar(params, voxel_edge), anisotropy=voxel_edge,
@@ -301,15 +304,17 @@ def _fragments(read: Read, window: np.ndarray, voxel_edge: tuple[float, ...], pa
     return out
 
 
-def _thinned(region: np.ndarray, origin: np.ndarray) -> Fragment:
+def _thinned(region: np.ndarray, origin: np.ndarray, voxel_edge: tuple[float, ...]) -> Fragment:
     """One label's medial axis in a plane (TEASAR is 3D only), as vertices, and an edge between every 4-connected pair and between a
-    diagonal pair with no skeleton pixel next to both, so a junction is one node and a diagonal step is the square root of two long."""
+    diagonal pair with no skeleton pixel next to both, so a junction is one node and a diagonal step is the square root of two long; and
+    each vertex's distance to the boundary in µm, which spurs are pruned against as in a volume."""
     coords = np.argwhere(skeletonize(region))
+    radii = ndimage.distance_transform_edt(region, sampling=voxel_edge)[tuple(coords.T)]
     index = {(int(y), int(x)): i for i, (y, x) in enumerate(coords)}
     edges = [(i, index[(int(y) + dy, int(x) + dx)]) for i, (y, x) in enumerate(coords)
              for dy, dx in _PLANAR_NEIGHBOURS if (int(y) + dy, int(x) + dx) in index
              and not (dy and dx and ((int(y) + dy, int(x)) in index or (int(y), int(x) + dx) in index))]
-    return coords + origin, np.asarray(edges, dtype=int).reshape(-1, 2), None
+    return coords + origin, np.asarray(edges, dtype=int).reshape(-1, 2), radii
 
 
 def _gathered(reports: list[dict[int, list[Fragment]]]) -> dict[int, list[Fragment]]:
@@ -334,8 +339,8 @@ def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], 
     """The metrics of each label's joined skeleton, spurs pruned; the skeleton itself where it is drawn."""
     out: dict[int, Traced] = {}
     for label, fragments in gathered.items():
-        if fragments[0][2] is None:
-            skeleton = _Polyline(fragments[0][0] * np.asarray(voxel_edge, dtype=float), fragments[0][1])
+        if len(voxel_edge) == 2:      # a plane is thinned whole, so one fragment
+            skeleton = prune_spurs(_Polyline(fragments[0][0] * np.asarray(voxel_edge, dtype=float), fragments[0][1], fragments[0][2]), params.prune)
         else:
             skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
         branches, length, tortuosity = graph_metrics(skeleton)
