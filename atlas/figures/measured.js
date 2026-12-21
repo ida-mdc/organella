@@ -292,7 +292,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     svg += `<g transform="translate(${x},${y + TOP}) scale(${K})">${p.draw(0, 0, FW, FH)}</g>`;
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | How each measurement is made.</b> Sketches of made-up shapes, not data: what is measured is drawn in black and what it is compared with in grey. `
+  fig.setCaption(`<b>${esc(number)} | How the numbers are made.</b> Sketches of made-up shapes, not data: what is measured is drawn in black and what it is compared with in grey. `
     + P.map((p, k) => ({ p, k })).filter(({ p }) => !OBVIOUS.has(p.title)).map(({ p, k }) => `<b>${letters[k]}</b>, ${p.text}`).join(' '));
   return fig;
 }

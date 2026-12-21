@@ -154,7 +154,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       if (half) ink += '</g>';
       ink += `<circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>`;
       ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
-      if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards ${esc(prose(ref))}</text>`;
+      if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards the ${esc(prose(ref))}</text>`;
     });
     // Which colour is which, beside the discs.
     let ly = yb + 24;

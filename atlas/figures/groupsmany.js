@@ -115,7 +115,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   };
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
-  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
+  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
   fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> Top, the ${esc(R.noun)} closest to the median of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
     Bottom, the measurements on which the groups differ most, a row per group with one value per ${unit}${R.groups.some(g => R.units().filter(u => u.group === g).length > BOXED) ? ' (a group of more than ' + BOXED + ' is drawn as a box: middle half; whiskers, 5th to 95th percentile; stroke, median)' : ''},
     ${rows.some(d => d.test) ? `ranked by the share of the variation in ranks explained by group (ε², Kruskal–Wallis test).`
@@ -168,7 +168,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + (rows.some(d => d.test) ? `<text class="axis" x="${mx + mw + 14}" y="${head - 8}">explained by the groups</text>`
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
-  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
+  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
   fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> A measurement per row, a group per column. Each square shows how far the group's median lies from the median of all ${unit}s, in units of their interquartile range (blue, lower; red, higher). Rows are ranked by ${rows.some(d => d.test) ? `the share of the variation in ranks explained by group (ε², Kruskal–Wallis test; bar)${tested ? `, with the p value, adjusted for every measurement tested (Holm), beneath` : ''}` : `the distance between group medians relative to their spread; with fewer than two per group, no test is made`}.`);
   await fig.drawAll?.();
   return fig;

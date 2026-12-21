@@ -17,7 +17,7 @@ export function story(key, R) {
       return `Before comparing anything we should say how the numbers are made. A few operations on voxels produce almost every value in this report: counting them, estimating a surface, tracing a skeleton and measuring a distance. Each is shown once on a small example, so that the figures after this can use the names.`;
     case key === 'groups':
       return `Do the groups differ? On the left is the typical ${n} of each group. On the right, the measurements that separate the groups most are ranked, which tells you where to look first. `
-        + `Many measurements were compared, so a small ${n} count may leave no single difference clear; the rest of the report is for following the leads.`;
+        + `Many measurements are compared at once, so with few ${n}s no single difference may stand out. The ranking is still a fair place to start.`;
     case key === 'every':
       return `One example can mislead, so here are all of them. Each row is one ${n} taken apart into its structures, in the order of one measurement that you can change. `
         + `If the rows look alike down the page the ${n}s are alike. A row that stands out is a ${n} to open up.`;

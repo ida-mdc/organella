@@ -87,7 +87,7 @@ export function stripWords(R, unit = R.noun, items = R.units()) {
   for (const u of items) per[u.group] = (per[u.group] || 0) + 1;
   const counts = Object.values(per), box = `a box (middle half; whiskers, 5th to 95th percentile; stroke, median)`;
   if (Math.max(0, ...counts) <= BOXED) return `a dot per ${unit}`;
-  return Math.min(...counts) > BOXED ? `${box} per group` : `a dot per ${unit}, or ${box} for a group of more than ${BOXED}`;
+  return Math.min(...counts) > BOXED ? box : `a dot per ${unit}, or ${box} for a group of more than ${BOXED}`;
 }
 
 export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
