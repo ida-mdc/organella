@@ -109,7 +109,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
     const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown, kept = p => all || panel.behindCut(p);
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
     if (!st.show) continue;
-    const isMask = s.name === mask;
+    const isMask = s.name === mask, before = new Set(panel.scene.children);
     if (dims === 2) {
       for (const o of s.outlines) {
         const { geos, loops } = outlineFill(o.d);
@@ -165,6 +165,8 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         }
       }
     }
+    // Everything drawn for this structure carries its name, so what is visible of it can be found again (Panel3D.seenAt).
+    for (const o of panel.scene.children) if (!before.has(o)) o.traverse(c => { c.userData.s = s.name; });
     // Points a label for this structure may lead to: what is visible of it, thinned to a few hundred.
     const pts = pointsOf(s, 3).filter(p => behind(p));
     if (pts.length) anchors[s.name] = pts.filter((_, i) => i % Math.ceil(pts.length / 400) === 0);

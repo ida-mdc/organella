@@ -70,6 +70,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   placed.sort((a, b) => a.m[0] - b.m[0]);
   const sides = [['l', placed.slice(0, perSide)], ['r', placed.slice(perSide)]].map(([k, l]) => [k, l.sort((a, b) => a.m[1] - b.m[1])]);
 
+  const seenAt = panel.seenAt();
   let ink = '';
   const leaders = [];
   for (const [side, list] of sides) {
@@ -80,8 +81,9 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
       ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 20, id, colour: colours[c.s.name] });
       const from = [side === 'l' ? COL + 2 : W - COL - 2, y + 7];
       const nameEnd = side === 'l' ? x0 + 13 + pretty(c.s.name).length * 5.9 : x0 - 2;
-      // The leader ends on the visible point of the structure nearest the callout.
-      const cand = anchors[c.s.name] || [];
+      // The leader ends on the point of the structure nearest the callout that the reader can actually see: one that is drawn
+      // and not hidden behind something else. Only if none is seen does it fall back to any point of the structure.
+      const all = anchors[c.s.name] || [], seen = all.filter(p => seenAt(p) === c.s.name), cand = seen.length ? seen : all;
       const at = cand.length ? cand.reduce((b, p) => { const q = panel.project(p), qb = panel.project(b);
         return Math.hypot(q[0] - from[0], (q[1] - from[1]) * 1.6) < Math.hypot(qb[0] - from[0], (qb[1] - from[1]) * 1.6) ? p : b; }, cand[0]) : null;
       if (at) leaders.push({ from, at, nameEnd, side });

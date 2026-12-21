@@ -168,6 +168,38 @@ export class Panel3D {
     return [this.r.x + (p.x + 1) / 2 * this.r.w, this.r.y + (1 - p.y) / 2 * this.r.h];
   }
 
+  /**
+   * What the reader sees at each point of the drawing: the scene drawn once more off screen, every object tagged with a structure
+   * (userData.s) in a flat colour of its own and clipped as it is drawn, see-through ones left out so they hide nothing.
+   * Returns a function from a 3D point to the name of the structure in front there, or null.
+   */
+  seenAt() {
+    const R = renderer(), W = Math.max(1, Math.round(this.r.w)), H = Math.max(1, Math.round(this.r.h));
+    const names = [], swapped = [];
+    this.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const name = o.userData.s, m = o.material;
+      if (name == null || m.transparent) { swapped.push([o, m, o.visible]); o.visible = false; return; }
+      let k = names.indexOf(name); if (k < 0) { names.push(name); k = names.length - 1; }
+      swapped.push([o, m, o.visible]);
+      o.material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((k + 1) / 255, 0, 0, THREE.LinearSRGBColorSpace), clippingPlanes: m.clippingPlanes, side: m.side });
+    });
+    const target = new THREE.WebGLRenderTarget(W, H);
+    R.setRenderTarget(target); R.setClearColor(0x000000, 1); R.clear(); R.render(this.scene, this.cam);
+    const px = new Uint8Array(W * H * 4);
+    R.readRenderTargetPixels(target, 0, 0, W, H, px);
+    R.setRenderTarget(null); R.setClearColor(0x000000, 0); target.dispose();
+    for (const [o, m, v] of swapped) { if (o.material !== m) o.material.dispose(); o.material = m; o.visible = v; }
+    return p => {
+      const q = new THREE.Vector3(...p).project(this.cam);
+      const x = Math.round((q.x + 1) / 2 * (W - 1)), y = Math.round((q.y + 1) / 2 * (H - 1));
+      if (x < 0 || y < 0 || x >= W || y >= H) return null;
+      // The id is written as it is, in linear red, since a render target applies no colour conversion.
+      const k = px[4 * (y * W + x)];
+      return k ? names[k - 1] : null;
+    };
+  }
+
   /** Render; into the panel's own canvas, or (scale given, copy true) into a new canvas for export. */
   draw(scale = (window.devicePixelRatio || 1) * screen.zoom, copy = false) {
     const R = renderer(), W = Math.round(this.r.w * scale), H = Math.round(this.r.h * scale);
