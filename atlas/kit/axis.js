@@ -5,6 +5,7 @@ import { query } from './data.js';
 import { chosen, choose } from './state.js';
 import { INK, MUTED, PAPER, prose } from './style.js';
 import { quantile } from './stats.js';
+import { esc } from './figure.js';
 
 /**
  * Each object's direction towards each structure: { [structure]: { [object]: { u: [x, y, z], d, whole } } }. A structure with
@@ -69,33 +70,42 @@ export function referenceMenu(choices, ref, label = 'axis towards') {
 }
 
 /**
- * The sketch heading both figures: an object turned so that the axis from its centre (ring) to the reference points up.
- * mode 'depth' adds an instance with its depth, from 0 at the centre to 1 at the edge; mode 'angle' adds an instance and the
- * angle θ between its direction and the axis. Returns SVG; r is the object's radius, the labels run to the right.
+ * A small sketch of how a position in a cell is read, with every part labelled by a leader line.
+ *   angle  the axis from the centre to the reference, one instance, and the angle θ between them
+ *   depth  the centre, one instance and the edge in its direction: depth is the distance a over a + b, 0 at the centre, 1 at the edge
  */
 export function axisSketch(cx, cy, r, { refColour = MUTED, refName, instColour = MUTED, mode = 'angle' }) {
-  const top = [cx, cy - r * .74], ia = mode === 'angle' ? .95 : .7, id = mode === 'angle' ? .62 : .58;
+  const ia = mode === 'angle' ? .95 : .9, id = mode === 'angle' ? .62 : .55;
   const inst = [cx + Math.sin(ia) * r * id, cy - Math.cos(ia) * r * id];
   const edge = [cx + Math.sin(ia) * r, cy - Math.cos(ia) * r];
-  let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f1eee8" stroke="#b9b5ad"/>`
-    + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${top[1] + 6}" stroke="${INK}" stroke-width="1.4"/>`
-    + `<path d="M${cx},${top[1] + 1} l-3.2,6 l6.4,0 Z" fill="${INK}"/>`
-    + `<circle cx="${top[0]}" cy="${top[1] - 5}" r="6" fill="${refColour}"/>`;
+  const lx = cx + r + 14;
+  // A label at (x, y), with a thin line from its start to the point it names.
+  const named = (x, y, text, to) => `<line x1="${x - 3}" y1="${y - 3}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}" stroke="${MUTED}" stroke-width=".6"/>`
+    + `<text class="sub" x="${x}" y="${y}">${esc(text)}</text>`;
+  let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f1eee8" stroke="#b9b5ad"/>`;
   if (mode === 'angle') {
-    const a0 = [cx, cy - 17], a1 = [cx + Math.sin(ia) * 17, cy - Math.cos(ia) * 17];
-    s += `<line x1="${cx}" y1="${cy}" x2="${inst[0]}" y2="${inst[1]}" stroke="${INK}" stroke-width=".9" stroke-dasharray="2.5 2"/>`
+    const top = [cx, cy - r * .74], a0 = [cx, cy - 17], a1 = [cx + Math.sin(ia) * 17, cy - Math.cos(ia) * 17];
+    s += `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${top[1] + 6}" stroke="${INK}" stroke-width="1.4"/>`
+      + `<path d="M${cx},${top[1] + 1} l-3.2,6 l6.4,0 Z" fill="${INK}"/>`
+      + `<circle cx="${top[0]}" cy="${top[1] - 5}" r="6" fill="${refColour}"/>`
+      + `<line x1="${cx}" y1="${cy}" x2="${inst[0]}" y2="${inst[1]}" stroke="${INK}" stroke-width=".9" stroke-dasharray="2.5 2"/>`
       + `<path d="M${a0[0]},${a0[1]} A17,17 0 0 1 ${a1[0].toFixed(1)},${a1[1].toFixed(1)}" fill="none" stroke="${INK}" stroke-width=".8"/>`
-      + `<text class="lab" x="${cx + 7}" y="${cy - 21}" style="font-size:10px">θ</text>`;
+      + `<text class="lab" x="${cx + 7}" y="${cy - 21}" style="font-size:10px">θ</text>`
+      + `<ellipse cx="${inst[0]}" cy="${inst[1]}" rx="5" ry="3.5" fill="${instColour}"/>`
+      + named(lx, top[1] - 8, `the ${prose(refName)}`, [top[0] + 6, top[1] - 5])
+      + named(lx, inst[1] + 14, 'an instance', [inst[0] + 5, inst[1]]);
   } else {
-    s += `<line x1="${cx}" y1="${cy}" x2="${inst[0]}" y2="${inst[1]}" stroke="${INK}" stroke-width=".9"/>`
-      + `<line x1="${inst[0]}" y1="${inst[1]}" x2="${edge[0]}" y2="${edge[1]}" stroke="${INK}" stroke-width=".9" stroke-dasharray="2 2"/>`;
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], ma = mid([cx, cy], inst), mb = mid(inst, edge);
+    s += `<line x1="${cx}" y1="${cy}" x2="${inst[0]}" y2="${inst[1]}" stroke="${INK}" stroke-width="1.2"/>`
+      + `<line x1="${inst[0]}" y1="${inst[1]}" x2="${edge[0]}" y2="${edge[1]}" stroke="${INK}" stroke-width="1.2" stroke-dasharray="2.5 2"/>`
+      + `<ellipse cx="${inst[0]}" cy="${inst[1]}" rx="5" ry="3.5" fill="${instColour}"/>`
+      + `<text class="lab" x="${(ma[0] - 7).toFixed(1)}" y="${(ma[1] - 3).toFixed(1)}" text-anchor="end" style="font-size:10px">a</text>`
+      + `<text class="lab" x="${(mb[0] - 6).toFixed(1)}" y="${(mb[1] - 4).toFixed(1)}" text-anchor="end" style="font-size:10px">b</text>`
+      + named(lx, edge[1] - 6, 'the edge', edge)
+      + named(lx, inst[1] + 14, 'an instance', [inst[0] + 5, inst[1]])
+      + `<text class="sub" x="${lx - 3}" y="${cy + r * .5}">depth = a ÷ (a + b)</text><text class="sub" x="${lx - 3}" y="${cy + r * .5 + 11}">0 at the centre, 1 at the edge</text>`;
   }
-  s += `<ellipse cx="${inst[0]}" cy="${inst[1]}" rx="5" ry="3.5" fill="${instColour}"/>`
-    + `<circle cx="${cx}" cy="${cy}" r="2.6" fill="${PAPER}" stroke="${INK}" stroke-width="1"/>`;
-  const lx = cx + r + 8;
-  const labels = [[top[1] - 2, prose(refName)], [inst[1] + 3, 'an instance']];
-  if (mode === 'depth') labels.push([cy + r * .55, 'depth: 0 at the centre,'], [cy + r * .55 + 11, '1 at the edge']);
-  s += labels.map(([y, t]) => `<text class="sub" x="${lx}" y="${y}">${t}</text>`).join('')
+  s += `<circle cx="${cx}" cy="${cy}" r="2.6" fill="${PAPER}" stroke="${INK}" stroke-width="1"/>`
     + `<text class="sub" x="${cx}" y="${cy + 13}" text-anchor="middle">centre</text>`;
   return s;
 }

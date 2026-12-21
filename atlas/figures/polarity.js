@@ -65,6 +65,33 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     const o = ((per[r.s] ??= {})[r.object_id] ??= { h: new Array(BINS).fill(0), w: 0, c: 0, v: [0, 0, 0] });
     o.h[r.b] += r.w; o.w += r.w; o.c += r.wc; o.v[0] += r.wx; o.v[1] += r.wy; o.v[2] += r.wz;
   }
+  // The object's own volume over the same bins: the voxels counted in each direction from its centre (polar_shape_counts),
+  // each direction placed by its angle to the object's axis. The mean over the objects, each counting once.
+  let base = null;
+  if (R.has('polar_shape_counts')) {
+    const sc = await query(`SELECT object_id, polar_shape_counts AS c FROM ${R.src} WHERE row_type = 'object' AND polar_shape_counts IS NOT NULL`);
+    const sum = new Array(BINS).fill(0);
+    let n = 0;
+    for (const r of sc) {
+      const a = axes[r.object_id];
+      if (!a) continue;
+      const counts = JSON.parse(r.c).flat(), h = new Array(BINS).fill(0);
+      const G = 32, plane = counts.length !== G * G;
+      counts.forEach((v, i) => {
+        if (!v) return;
+        // The grid of the pipeline: a plane in equal angles; a volume in equal steps of z by equal steps of azimuth.
+        let d;
+        if (plane) { const ang = (i + .5) / counts.length * 2 * Math.PI - Math.PI; d = [Math.cos(ang), Math.sin(ang), 0]; }
+        else { const z = (Math.floor(i / G) + .5) / G * 2 - 1, ang = (i % G + .5) / G * 2 * Math.PI - Math.PI, rr = Math.sqrt(1 - z * z); d = [rr * Math.cos(ang), rr * Math.sin(ang), z]; }
+        const c = Math.max(-1, Math.min(1, d[0] * a.u[0] + d[1] * a.u[1] + d[2] * a.u[2]));
+        const t = R.dims === 3 ? (c + 1) / 2 : 1 - Math.acos(c) / Math.PI;
+        h[Math.min(BINS - 1, Math.floor(t * BINS))] += v;
+      });
+      const tot = h.reduce((x, y) => x + y, 0);
+      if (tot > 0) { h.forEach((v, b) => { sum[b] += v / tot; }); n++; }
+    }
+    if (n) base = sum.map(v => v / n);
+  }
   // Structures with instances first, each with its spread; then the whole structures, one centre each, in a shorter row.
   const show = [...others.filter(s => labelled.has(s.name) && per[s.name]), ...others.filter(s => !labelled.has(s.name))].slice(0, 8);
   // The row shown in the drawing: the one picked, else the first.
@@ -73,12 +100,11 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
   const SR = dense ? 11 : 6, G1 = Math.max(1, R.groups.length);
   const tall = s => labelled.has(s.name), rowOf = s => 16 + Math.max(tall(s) ? 78 : 40, G1 * SR + 30);
-  const top = R.groups.length > 1 ? 30 : 18;
+  // Above the rows: how θ is taken, then the keys.
+  const GLYPH = 96, top = GLYPH + (R.groups.length > 1 || base ? 34 : 18);
   let yy = top;
   const ys = show.map(s => { const y = yy; yy += rowOf(s); return y; });
-  // Under the rows, a diagram of how the angle is taken.
-  const GLYPH = 120;
-  const H = Math.max(300, yy + 40 + GLYPH);
+  const H = Math.max(320, yy + 10);
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way each structure leans, towards the ${prose(ref)}` });
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
@@ -108,14 +134,26 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
       const head = `M${x1},${y1}L${x1 - hl * Math.cos(ang - .4)},${y1 - hl * Math.sin(ang - .4)}L${x1 - hl * Math.cos(ang + .4)},${y1 - hl * Math.sin(ang + .4)}Z`;
       return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${PAPER}" stroke-width="4"/><line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${INK}" stroke-width="1.6"/>`
         + `<path d="${head}" fill="${INK}"/><circle cx="${x0}" cy="${y0}" r="3.4" fill="${PAPER}" stroke="${INK}" stroke-width="1.2"/>`
-        + `<circle cx="${x1}" cy="${y1}" r="11" fill="none" stroke="${INK}" stroke-width=".8" stroke-dasharray="2 2"/>`;
+        + `<circle cx="${x1}" cy="${y1}" r="11" fill="none" stroke="${INK}" stroke-width=".8" stroke-dasharray="2 2"/>`
+        + label(x1 + 18 * Math.cos(ang), y1 + 18 * Math.sin(ang), `the ${prose(ref)}`, Math.cos(ang))
+        + label(x0 - 12 * Math.cos(ang), y0 - 12 * Math.sin(ang), 'centre', -Math.cos(ang));
+    };
+    // A name with a paper halo, set off on the side the line points to.
+    const label = (x, y, t, dx) => {
+      const anchor = dx > .3 ? 'start' : dx < -.3 ? 'end' : 'middle';
+      return ['lab halo', 'lab'].map(c => `<text class="${c}" x="${x}" y="${y + 3}" text-anchor="${anchor}" style="font-size:10px">${esc(t)}</text>`).join('');
     };
   }
 
   // Right: a row per structure.
   const x0 = LW + 18, hx = x0, hw = 196, vx = hx + hw + 26, vw = (W - vx - 22) / 2, rx = vx + vw + 22, NH = 16;
   let ink = '';
-  if (R.groups.length > 1) ink += groupKey(x0, 12, R.groups);
+  // The keys in one row: the groups, and the object's own volume.
+  {
+    let kx = x0;
+    if (R.groups.length > 1) { ink += groupKey(kx, GLYPH + 12, R.groups); kx += 70 * R.groups.length + 10; }
+    if (base) ink += `<line x1="${kx}" x2="${kx + 14}" y1="${GLYPH + 10}" y2="${GLYPH + 10}" stroke="${MUTED}" stroke-width="2.4"/><text class="sub" x="${kx + 18}" y="${GLYPH + 14}">the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, mean over all ${esc(R.noun)}s</text>`;
+  }
   ink += `<text class="axis" x="${hx}" y="${top - 4}">Where its ${R.dims === 3 ? 'volume' : 'area'} lies</text>`
     + `<text class="axis" x="${vx}" y="${top - 4}">V, one per ${esc(R.noun)}</text><text class="axis" x="${rx}" y="${top - 4}">R, one per ${esc(R.noun)}</text>`;
   const gi = oid => Math.max(0, R.groups.indexOf(R.byId[oid]?.group));
@@ -132,6 +170,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
       // This object filled; each group's objects averaged, each object counting once, as a line.
       const series = [];
       if (P[id]) series.push({ counts: P[id].h, fill: colours[name], opacity: .7 });
+      if (base) series.push({ counts: base, line: MUTED, weight: 2.4 });
       R.groups.forEach((g, i) => {
         const mine = Object.keys(P).filter(oid => R.byId[oid]?.group === g);
         if (!mine.length) return;
@@ -156,18 +195,15 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     ink += strip({ x: vx, y: y0 + 6, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR }).svg;
     if (Rv) ink += strip({ x: rx, y: y0 + 6, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR }).svg;
   });
-  // One axis under each column for every row.
-  const by = yy + 2;
-
   // How θ is taken, in the frame the depth figure draws: the axis to the reference turned up, one instance and the angle between.
   {
-    const r = 40, gx = x0 + r, gy = by + 30 + GLYPH / 2 - 6;
+    const r = 36, gx = x0 + r + 4, gy = r + 12;
     ink += axisSketch(gx, gy, r, { refColour: colours[ref] || MUTED, refName: ref, instColour: sel ? colours[sel.name] : MUTED, mode: 'angle' });
-    const tx = gx + r + 110;
+    const tx = gx + r + 120;
     [['cos θ', '+1 straight towards, 0 to the side, −1 straight away'],
      ['V', `the mean cos θ of a structure in one ${R.noun}, by size`],
      ['R', 'how much its instances share one direction, 0 to 1']].forEach(([a, b], i) => {
-      ink += `<text class="lab" x="${tx}" y="${gy - 18 + i * 16}" style="font-size:10px">${a}</text><text class="sub" x="${tx + 34}" y="${gy - 18 + i * 16}">${esc(b)}</text>`;
+      ink += `<text class="lab" x="${tx}" y="${gy - 14 + i * 16}" style="font-size:10px">${a}</text><text class="sub" x="${tx + 34}" y="${gy - 14 + i * 16}">${esc(b)}</text>`;
     });
   }
   // The key to the shades, under the drawing.
@@ -177,8 +213,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> Each ${esc(R.noun)} has an axis from its centre (ring) to its ${esc(prose(ref))} (arrow), shown here for ${esc(R.byId[id].name)}.
-    For each structure, the histogram shows how its ${R.dims === 3 ? 'volume' : 'area'} is spread over the angle θ between this axis and the direction from the centre to each instance, from directly away (left) to directly towards (right). ${R.dims === 3 ? 'The bins are equal steps in cos θ, so a structure spread evenly over all directions fills every bin equally.' : 'The bins are equal steps in angle.'} Bars show ${esc(R.byId[id].name)}${R.groups.length > 1 ? `, and lines show the mean over the ${esc(R.noun)}s of each group` : ''}.
-    <b>V</b> is the mean of cos θ, weighted by size, with one value per ${esc(R.noun)} shown as ${stripWords(R, R.noun, R.objects)}. It is +1 when the whole structure lies towards the ${esc(prose(ref))}, −1 when it all lies away from it and 0 when neither side is preferred. <b>R</b> is the length of the mean direction, which is 1 when all instances point the same way and 0 when their directions cancel out. Both measures follow Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). The sketch under the rows shows how θ is taken, in the same turned frame as the territories of the previous figure. The drawing shows the structure of the highlighted row, with each instance shaded from away (pale) to towards (dark), and clicking a row shows another structure.`);
+  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> For each structure, the histogram gives the share of its ${R.dims === 3 ? 'volume' : 'area'} over the angle θ between the axis to the ${esc(prose(ref))} and the direction to each instance (sketch above), and the grey line gives the same for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. V is the mean of cos θ and R the length of the mean direction, as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in the drawing by cos θ.`);
   return fig;
 }
