@@ -1,19 +1,20 @@
-// Which way each object points: its direction is the way from its centre to one structure (picked; the one most off-centre by default).
-//   a  a rose per group: how many objects point each way in the image plane, each wedge in the colour of its direction; the mean
+// Which way each object of a file points, where files hold many objects: its direction is the way from its centre to one structure
+// (picked; the one most off-centre by default).
+//   a  a schematic of one object's direction, and the colour each direction has
+//   b  a rose per group: how many objects point each way in the image plane, each wedge in the colour of its direction; the mean
 //      direction as an arrow whose length is R, the mean resultant length (Polarity-JaM, Giese et al. 2025)
-//   b  where they point in place: every object of a file in the colour of its direction with an arrow to the structure; where a file
+//   c  how alike two objects of a file point, by how far apart they are (Le Garrec et al. 2013, Development)
+//   d  where they point in place: every object of a file in the colour of its direction with an arrow to the structure; where a file
 //      holds too many to read, the file in boxes, each with a bar along the mean direction of its objects, as long as they agree
-//      (Le Garrec et al. 2013, Development)
-//   c  for files of many objects, how alike two objects point by how far apart they are (Le Garrec et al. 2013)
+import { chosen, choose } from '../kit/state.js';
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, GROUP_MARK, groupKey } from '../kit/charts.js';
-import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
-import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
+import { viewOfPoints } from '../kit/cell.js';
+import { decode, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { query } from '../kit/data.js';
-import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
-import { INK, MUTED, RULE, PAPER, pretty, prose, fmt, fitName } from '../kit/style.js';
+import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
 
 const W = 720, BINS = 12, BUDGET = 500000, DENSE = 150;
 
@@ -40,7 +41,9 @@ async function directions(R) {
   return out;
 }
 
-export function canShowOrient(R) { return R.has('polar_dist') && R.objects.length >= 3; }
+// Only where files hold many objects: there the objects of one file share the frame they were imaged in, and whether neighbours point
+// alike is a question; objects each imaged on their own have no shared frame, so the way one points on the page says nothing.
+export function canShowOrient(R) { return R.has('polar_dist') && R.manyPerFile && R.objects.length >= 3; }
 
 export async function orient(host, R, { number, colours, towards = null }) {
   const dirs = await directions(R);
@@ -52,7 +55,8 @@ export async function orient(host, R, { number, colours, towards = null }) {
   const whole = s => Object.values(dirs[s]).some(x => x.whole);
   choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
   const wrap = document.createElement('div'); host.appendChild(wrap);
-  const draw = async s => { wrap.innerHTML = ''; await drawFigure(wrap, R, { number, colours, s, dirs: dirs[s], choices, onPick: draw }); };
+  const draw = async s => { choose('orient', 'towards', s, choices[0]); wrap.innerHTML = ''; await drawFigure(wrap, R, { number, colours, s, dirs: dirs[s], choices, onPick: draw }); };
+  towards ??= chosen('orient', 'towards');
   await draw(choices.includes(towards) ? towards : choices[0]);
   return wrap;
 }
@@ -61,22 +65,14 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const groups = R.groups.length ? R.groups : [''];
   const objs = R.objects.filter(o => dirs[o.object_id]);
   const angle = o => { const u = dirs[o.object_id].u; return Math.atan2(u[1], u[0]); };
-  const many = R.manyPerFile;
-  const at = await centres(R);
 
-  // Top row: a, one object worked through; b, a rose per group; with files of many objects, c, how alike neighbours point.
-  const aW = 210, cW = many ? 190 : 0, bX = aW + 20, bW = W - bX - (cW ? cW + 20 : 0);
-  const perRow = Math.min(4, groups.length), roseRows = Math.ceil(groups.length / perRow), rw = bW / perRow;
-  const roseR = Math.min(62, rw / 2 - 14), roseH = 2 * roseR + 48;
-  const topH = Math.max(aW + 10, roseRows * roseH + 20, cW ? 190 : 0);
-  // d: every object one to a file, with its structure and its arrow; files of many objects as maps.
-  const tiles = many ? [] : objs.slice().sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group)).slice(0, 72);
-  const tHead = !many && tiles.length > 8 && groups.length > 1 ? 16 : 0;
-  const tcols = tiles.length <= 8 ? Math.min(8, Math.max(1, tiles.length)) : tHead ? bestCols(tiles, [8, 10, 12], o => o.group) : 10, tw = (W - (tcols - 1) * 8) / tcols;
+  // Top row: a, how a direction is taken; b, a rose per group; c, how alike neighbours point. Below, d, one file of each group in place.
+  const aW = 170, cW = 190, bX = aW + 20, bW = W - bX - cW - 20;
+  const perRow = Math.min(3, groups.length), roseRows = Math.ceil(groups.length / perRow), rw = bW / perRow;
+  const roseR = Math.min(58, rw / 2 - 14), roseH = 2 * roseR + 48;
+  const topH = Math.max(aW, roseRows * roseH + 20, 190);
   const mapN = Math.min(4, groups.length), mapW = (W - (mapN - 1) * 10) / mapN;
-  const tSlots = tHead ? packByGroup(tiles, tcols, o => o.group) : tiles.map((o, k) => ({ item: o, col: k % tcols, row: Math.floor(k / tcols), first: false }));
-  const tTops = rowTops(tSlots, tw + 16, tHead);
-  const bH = many ? Math.min(300, mapW + 30) : tTops.at(-1) + 4;
+  const bH = Math.min(300, mapW + 30);
   const H = 18 + topH + 26 + bH + 8;
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way each ${R.noun} points` });
   const sel = document.createElement('select');
@@ -84,45 +80,18 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   sel.onchange = () => onPick(sel.value);
   fig.controls.appendChild(sel);
   let ink = '';
-  const reference = R.mask ? [R.mask, s] : [s];
-  // Seen from above: the outline see-through, the structure that gives the direction in its colour, an arrow from the centre to it
-  // in the colour of the direction.
-  const drawOne = (rect, o, shapes, { big = false, bar = false } = {}) => {
-    const pts = (shapes[R.mask] ? [shapes[R.mask]] : Object.values(shapes)).flatMap(x => pointsOf(x, 5));
-    if (!pts.length) return null;
-    const v = viewOfPoints(pts, rect.w / rect.h, { dims: 2, margin: 1.06 });
-    const p = fig.panel3d(rect, { view: { ...v, dir: [0, 0, -1], up: [0, -1, 0] }, cut: false, turn: false, bar });
-    drawShapes(p, shapes, { mask: R.mask, colours, dims: R.dims, whole: Object.keys(shapes), small: !big,
-      style: n => n === R.mask ? { opacity: R.dims === 3 ? .22 : 1 } : {} });
-    const d = dirs[o.object_id], c0 = at[o.object_id];
-    if (c0) p.extra = () => {
-      const [x0, y0] = p.project(c0), [x1, y1] = p.project(c0.map((x, k) => x + d.u[k] * d.d));
-      return arrow(x0, y0, x1, y1, css(hueOf(angle(o))), big ? 2.6 : 1.8) + (big ? '' : '');
-    };
-    return { p, c0, d };
-  };
 
-  // a: one object, its centre, the structure and the arrow between them, named.
+  // a: a schematic of one object: its outline, its centre, the structure, and the arrow between them in the colour of its direction.
   fig.heading(0, 0, 'a', `The direction of a ${R.noun}`);
-  const typical = R.typical(objs.map(o => o.object_id));
-  if (typical && !many) {
-    const o = R.byId[typical];
-    const shapes = await coarseShapesOf(R, typical, { structures: reference, budget: 200000 });
-    const one = drawOne({ x: 0, y: 26, w: aW, h: aW - 16 }, o, shapes, { big: true, bar: true });
-    if (one) {
-      one.p.label('centre', one.c0, 'bl');
-      one.p.label(pretty(s), one.c0.map((x, k) => x + one.d.u[k] * one.d.d), 'tr', 'its centre');
-    }
-  } else {
-    // In a file of many objects the worked example is drawn as a schematic: an outline, its centre and the structure.
-    const cx = aW / 2, cy = 26 + aW / 2 - 8, r = aW * .38;
+  {
+    const cx = aW / 2, cy = 26 + 70, r = 62;
     ink += `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r * .8}" fill="#e9e6df" stroke="#a9a59d"/>`
       + `<circle cx="${cx + r * .45}" cy="${cy - r * .3}" r="${r * .18}" fill="${colours[s] || MUTED}"/>`
       + arrow(cx, cy, cx + r * .45, cy - r * .3, css(hueOf(Math.atan2(-.3, .45))), 2.6)
       + `<text class="sub" x="${cx - 4}" y="${cy + 14}" text-anchor="end">centre</text>`
-      + `<text class="sub" x="${cx + r * .45}" y="${cy - r * .3 - r * .24}" text-anchor="middle">${esc(pretty(s))}</text>`;
+      + `<text class="sub" x="${cx + r * .45}" y="${cy - r * .3 - r * .24}" text-anchor="middle">${esc(pretty(s))}</text>`
+      + compass(cx - 50, cy + r + 10, 14) + `<text class="sub" x="${cx - 30}" y="${cy + r + 13}">colour of each direction</text>`;
   }
-  ink += compass(aW - 26, 26 + aW - 30, 16);
 
   // b: a rose per group.
   fig.heading(bX, 0, 'b', `How many point each way`);
@@ -131,48 +100,32 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
     ink += rose(cx, cy, roseR, objs.filter(o => o.group === g).map(angle), g, R.noun);
   });
 
-  // c: with files of many objects, how alike two objects of a file point, by how far apart they are.
-  if (many) {
-    const xc = W - cW;
-    fig.heading(xc, 0, 'c', `Do neighbours point alike?`);
-    ink += agreementChart({ x: xc + 22, y: 34, w: cW - 26, h: 120 }, await agreement(R, objs, dirs), groups, R.unit);
-    if (groups.length > 1) ink += groupKey(xc, 34 + 120 + 40, groups, { width: cW });
-  }
+  // c: how alike two objects of a file point, by how far apart they are.
+  const xc = W - cW;
+  fig.heading(xc, 0, 'c', `Do neighbours point alike?`);
+  ink += agreementChart({ x: xc + 22, y: 34, w: cW - 26, h: 120 }, await agreement(R, objs, dirs), groups, R.unit);
+  if (groups.length > 1) ink += groupKey(xc, 34 + 120 + 40, groups, { width: cW });
 
-  // d: where they point, each object or each file.
+  // d: for each group, its file with the most objects, each object pointing in place.
   const yb = 18 + topH + 18;
-  if (!many) {
-    fig.heading(0, yb - 14, 'c', `Every ${R.noun}, seen from above`);
-    const tileShapes = await inParallel(tiles, 8, o => coarseShapesOf(R, o.object_id, { structures: reference, budget: BUDGET / tiles.length }));
-    for (const [k, o] of tiles.entries()) {
-      const sl = tSlots[k], rect = { x: sl.col * (tw + 8), y: yb + 4 + tTops[sl.row] + (tSlots.some(t => t.row === sl.row && t.first) ? tHead : 0), w: tw, h: tw };
-      if (sl.first) ink += groupHeading(tSlots, sl, rect.x, rect.y - 5, tw, 8);
-      drawOne(rect, o, tileShapes[k], { bar: k === 0 });
-      const gm = GROUP_MARK[groups.indexOf(o.group) % GROUP_MARK.length];
-      ink += (groups.length > 1 && !tHead ? `<circle cx="${rect.x + 2.5}" cy="${rect.y + rect.h + 7}" r="2.2" fill="${gm.fill}" stroke="${gm.stroke}" stroke-width=".8"/>` : '')
-        + `<text class="sub" x="${rect.x + (groups.length > 1 && !tHead ? 7 : 0)}" y="${rect.y + rect.h + 10}" style="fill:${INK}">${esc(fitName(o.name, tw - (groups.length > 1 && !tHead ? 7 : 0), 5))}</text>`;
-    }
-  } else {
-    fig.heading(0, yb - 14, 'd', `Where they point, in place`);
-    const shown = groups.slice(0, 4).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
-    const fw = (W - (shown.length - 1) * 10) / shown.length;
-    for (const [k, f] of shown.entries()) {
-      const geo = await R.fileGeometry(f);
-      const rect = { x: k * (fw + 10), y: yb + 4, w: fw, h: bH - 22 };
-      await placeMap(fig, rect, R, f, geo, dirs, angle);
-      ink += `<text class="sub" x="${rect.x}" y="${rect.y + rect.h + 12}" style="fill:${INK}">${esc(f.group && f.group !== f.name ? `${f.group} · ${f.name}` : f.name)}</text>`;
-    }
+  fig.heading(0, yb - 14, 'd', `Where they point, in place`);
+  const shown = groups.slice(0, 4).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
+  const fw = (W - (shown.length - 1) * 10) / shown.length;
+  for (const [k, f] of shown.entries()) {
+    const geo = await R.fileGeometry(f);
+    const rect = { x: k * (fw + 10), y: yb + 4, w: fw, h: bH - 22 };
+    await placeMap(fig, rect, R, f, geo, dirs, angle);
+    ink += `<text class="sub" x="${rect.x}" y="${rect.y + rect.h + 12}" style="fill:${INK}">${esc(f.group && f.group !== f.name ? `${f.group} · ${f.name}` : f.name)}</text>`;
   }
   fig.ink(ink);
   await fig.drawAll();
-  const dense = many && R.files.some(f => f.objects.length > DENSE);
+  const dense = R.files.some(f => f.objects.length > DENSE);
   const N = esc(R.noun), S = esc(prose(s));
-  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> A ${N} points from its centre to the centre of its ${S}; seen from above${R.dims === 3 ? ', the direction projected onto the image plane' : ''}, every direction has a colour (compass, bottom right of <b>a</b>).
-    <b>a</b>, ${many ? `Schematic of one ${N}` : `The typical ${N}`}: ${R.dims === 3 && R.mask ? `its ${esc(prose(R.mask))} see-through, ` : ''}its ${S}, and the arrow from its centre to the centre of the ${S}.
+  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> A ${N} points from its centre to the centre of its ${S}, seen from above${R.dims === 3 ? ' (the direction projected onto the image plane)' : ''}; each direction has a colour (key in <b>a</b>). The ${N}s of one file share the frame they were imaged in, so their directions can be compared.
+    <b>a</b>, Schematic of one ${N}: its centre, its ${S} and the arrow between them.
     <b>b</b>, Rose diagrams, one per group: the number of ${N}s pointing each way, one wedge per ${360 / BINS}°, wedge area proportional to the count, each tick on the rim one ${N}; the black arrow is the mean direction, its length the mean resultant length R (1, all point the same way; 0, no shared direction).
-    ${many ? `<b>c</b>, How alike two ${N}s of one file point (the mean cosine of the angle between their directions: 1 alike, 0 unrelated, −1 opposite), by the distance between their centres; a line per group.
-    <b>d</b>, ${dense ? `For each group the file with the most ${N}s, divided into boxes, each with a bar along the mean direction of its ${N}s, longer the more they agree` : `For each group the file with the most ${N}s, each ${N} coloured by its direction with an arrow to its ${S}`}.`
-    : `<b>c</b>, Every ${N} as in <b>a</b>, each with its arrow in the colour of its direction.`}`);
+    <b>c</b>, How alike two ${N}s of one file point (the mean cosine of the angle between their directions: 1 alike, 0 unrelated, −1 opposite), by the distance between their centres; a line per group.
+    <b>d</b>, ${dense ? `For each group the file with the most ${N}s, divided into boxes, each with a bar along the mean direction of its ${N}s, longer the more they agree` : `For each group the file with the most ${N}s, each ${N} coloured by its direction with an arrow to its ${S}`}.`);
 }
 
 /** The key to direction colours: a ring of them, as seen from above. */
