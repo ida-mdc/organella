@@ -1,9 +1,9 @@
-// How it was measured: a schematic of each measurement the report holds, one panel each, drawn as a section through idealised shapes,
-// with the measurement's formula under its title. Nothing here is data: the shapes are made up so that what is measured, and against
-// what, can be seen plainly. A panel appears only when the report holds its measurement; the shapes take the hue of the structure the
-// measurement is mostly read on. Each drawing is made in a 168 x 136 frame and drawn smaller, its labels at their full size.
+// How it was measured: a schematic of each measurement the report holds, one card each, drawn on made-up shapes. Under each
+// drawing: the method by its established name and the report columns that hold the measurement. A card appears only when the
+// report holds its measurement; the shapes take the hue of the structure the measurement is mostly read on. Each drawing is
+// made in a 168 x 136 frame and scaled into its card, its labels at their full size.
 import { Figure, esc } from '../kit/figure.js';
-import { INK, MUTED, PAPER, prose } from '../kit/style.js';
+import { INK, MUTED, PAPER, RULE, FAINT, prose } from '../kit/style.js';
 
 const W = 720, COLS = 4, FW = 168, FH = 136, K = .84, PW = FW * K, GAP = (W - COLS * PW) / (COLS - 1), TOP = 52, RH = TOP + FH * K + 22;
 const GREY = '#9aa3ad', CELL = '#eeece6', REF = '#a7a39a';
@@ -92,14 +92,14 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const P = [];   // { title, formula, draw(x, y, w, h) -> svg, text }
 
   // Volume: the voxels inside an instance, counted.
-  if (shapeS && hasM(shapeS, size)) P.push({ title: flat ? 'Area' : 'Volume', sub: [`${vox}s inside, counted,`, `times the ${vox}'s ${vol}`], draw(x, y, w, h) {
+  if (shapeS && hasM(shapeS, size)) P.push({ title: flat ? 'Area' : 'Volume', sub: [`The ${vox}s inside are counted and multiplied by the ${vol} of one ${vox}.`], draw(x, y, w, h) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2;
     return squares(voxels(x, y, w, h, s, b), s, lighter(A, .35)) + shape(b, 'none', { stroke: darker(A), w: 1 })
       + label(x + w - 2, y + 4, `n ${vox}s`, 'inside, counted', { anchor: 'end', to: [x + w * .42 + 6, y + h * .5] });
   }, text: `${flat ? 'Area' : 'Volume'}: the number of ${vox}s of an instance times the ${flat ? 'area' : 'volume'} of one ${vox}.`});
 
   // Surface area: ITK's Crofton estimate, a weight for each block of neighbouring voxels on the boundary, by the pattern it holds.
-  if (shapeS && R.has(flat ? 'instance_perimeter' : 'instance_surface_area')) P.push({ title: flat ? 'Perimeter' : 'Surface area', sub: [`each ${block} block on the boundary`, 'adds a little ' + (flat ? 'length' : 'area')], draw(x, y, w, h) {
+  if (shapeS && R.has(flat ? 'instance_perimeter' : 'instance_surface_area')) P.push({ title: flat ? 'Perimeter' : 'Surface area', sub: [`Each ${block} block on the boundary adds a small ${flat ? 'length' : 'area'}.`], draw(x, y, w, h) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2, cells = voxels(x, y, w, h, s, b);
     const inside = new Set(cells.map(c => c.map(f1).join()));
     const has = (gx, gy) => inside.has([gx, gy].map(f1).join());
@@ -118,7 +118,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `${flat ? 'Perimeter' : 'Surface area'}: every ${block} block of ${vox}s on the boundary (squares) adds a little ${flat ? 'length' : 'area'}, depending on which of its ${flat ? 'four' : 'eight'} ${vox}s lie inside the instance. This is the Crofton estimate as ITK computes it. It follows the smooth boundary the ${vox}s sample (line) and not the staircase of their edges: close on a curve, about 10% short on a flat face.`});
 
   // Roundness: the boundary of the sphere holding the same volume against the instance's own.
-  if (shapeS && hasM(shapeS, round)) P.push({ title: flat ? 'Circularity' : 'Sphericity', sub: [`1 for a ${solid}, less for`, 'any other shape'], draw(x, y, w, h) {
+  if (shapeS && hasM(shapeS, round)) P.push({ title: flat ? 'Circularity' : 'Sphericity', sub: [`It is 1 for a ${solid} and smaller for any other shape.`], draw(x, y, w, h) {
     const cx = x + w * .42, cy = y + h * .54, b = blob(cx, cy, 44), r = Math.sqrt(b.area / Math.PI);
     return shape(b, lighter(A, .35), { stroke: darker(A), w: 1.8 })
       + `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="none" stroke="${INK}" stroke-width="1.1" stroke-dasharray="3 2.5"/>`
@@ -127,7 +127,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `${flat ? 'Circularity' : 'Sphericity'}: the ${surf} of a ${solid} with the instance's ${vol} (dashed) divided by the instance's own ${surf}. It is 1 for a ${solid} and smaller for any other shape.`});
 
   // Aspect ratio: the longest principal axis against the shortest.
-  if (shapeS && hasM(shapeS, 'instance_aspect_ratio_major_minor')) P.push({ title: 'Aspect ratio', sub: ['longest axis over', 'shortest axis'], draw(x, y, w, h) {
+  if (shapeS && hasM(shapeS, 'instance_aspect_ratio_major_minor')) P.push({ title: 'Aspect ratio', sub: ['The longest axis divided by the shortest axis.'], draw(x, y, w, h) {
     const cx = x + w * .46, cy = y + h * .56, a = 58, bb = 27, rot = -.35, c = Math.cos(rot), s = Math.sin(rot);
     const b = blob(cx, cy, 1, { k: [.04, .03, .02], sx: a, sy: bb, rot });
     const L0 = [cx - a * c, cy - a * s], L1 = [cx + a * c, cy + a * s], S0 = [cx + bb * s, cy - bb * c], S1 = [cx - bb * s, cy + bb * c];
@@ -137,7 +137,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `Aspect ratio: the positions of an instance's ${vox}s have a longest and a shortest axis (its principal axes). Their ratio is 1 for a ${solid} and grows the more elongated or flattened the instance is.`});
 
   // Skeleton: the centre line traced through an instance, its length and its branches.
-  if (skelS) P.push({ title: 'Skeleton', sub: ['centre line, smoothed;', 'length is the sum over branches'], draw(x, y, w, h) {
+  if (skelS) P.push({ title: 'Skeleton', sub: ['The smoothed centre line. Its length is the sum over the branches.'], draw(x, y, w, h) {
     const J = [x + w * .44, y + h * .56];
     const arms = [curve(t => [J[0] - t * 56, J[1] + Math.sin(t * 3) * 8 + t * 10]), curve(t => [J[0] + t * 56, J[1] - t * 36 + Math.sin(t * 4) * 5]),
       curve(t => [J[0] + t * 46, J[1] + t * 30 - Math.sin(t * 3) * 4])];
@@ -151,7 +151,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `Skeleton: the centre line of each instance${skelS ? ` of ${prose(skelS)}` : ''}, traced through its ${vox}s. The staircase of the ${vox}s is smoothed out once, and the smoothed line is what is measured, stored and drawn. A branch runs between two tips or forks; a separate piece of the same instance has its own branch (4). Length is the sum of the branch lengths.`});
 
   // Tortuosity: the length along each branch against the straight line between its ends.
-  if (skelS && hasM(skelS, 'instance_tortuosity')) P.push({ title: 'Tortuosity', sub: ['branch length over the straight', 'distance between its ends'], draw(x, y, w, h) {
+  if (skelS && hasM(skelS, 'instance_tortuosity')) P.push({ title: 'Tortuosity', sub: ['The length of a branch divided by the straight distance between its ends.'], draw(x, y, w, h) {
     const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
     const a = pts[0], b = pts[pts.length - 1];
     return tube(pts, S) + polyline(pts, { c: darker(S, .6), w: 1.5 }) + line(a, b, { dash: '3 2.5', w: 1.1 }) + dot(a, 2.2) + dot(b, 2.2)
@@ -160,7 +160,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: 'Tortuosity: the length of a branch divided by the straight distance between its ends, averaged over the branches with the longer ones counting more. 1 is a straight line.'});
 
   // Local tortuosity: the same ratio over a short stretch, slid along the line.
-  if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', sub: ['the same, for each 1 µm', 'piece of a branch'], draw(x, y, w, h) {
+  if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', sub: ['The same ratio, taken for each 1 µm piece of a branch.'], draw(x, y, w, h) {
     const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
     // The line cut into equal pieces from its start, each with its straight line across; what is left at the end is not used.
     const along = pts.reduce((acc, p, i) => (acc.push(i ? acc[i - 1] + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), acc), []);
@@ -179,11 +179,10 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Distance to another structure: closest point to closest point; with skeletons, from each tip as well.
   const tips = R.has('distance_end_min') && skelS && pairs.some(t => t.s === skelS);
-  if (dpair) P.push({ title: 'Distance to a structure', sub: [`from the closest ${vox}`, 'to the target'], draw(x, y, w, h) {
-    const tc = [x + w + 66, y + h * .5], tr = 108, id = `mclip${k0++}`;
+  if (dpair) P.push({ title: 'Distance to a structure', sub: [`The distance from the closest ${vox} to the target.`], draw(x, y, w, h) {
+    const tc = [x + w + 66, y + h * .5], tr = 108;
     const toEdge = p => { const dx = p[0] - tc[0], dy = p[1] - tc[1], n = Math.hypot(dx, dy); return [tc[0] + dx / n * tr, tc[1] + dy / n * tr]; };
-    let s = `<defs><clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath></defs>`
-      + `<g clip-path="url(#${id})"><circle cx="${tc[0]}" cy="${tc[1]}" r="${tr}" fill="${lighter(T, .45)}" stroke="${darker(T)}" stroke-width="1.6"/></g>`;
+    let s = `<circle cx="${tc[0]}" cy="${tc[1]}" r="${tr}" fill="${lighter(T, .45)}" stroke="${darker(T)}" stroke-width="1.6"/>`;
     if (tips) {
       // A curved instance whose middle comes closest: the distance and its two tip distances are then three different lines.
       const pts = curve(t => [x + 22 + Math.sin(t * Math.PI) * 58 + t * 16, y + 30 + t * 84]);
@@ -201,18 +200,11 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     return s + label(x + w - 2, y + h - 10, 'target', '', { anchor: 'end' });
   }, text: `Distance to a structure: from the closest ${vox} of the instance to the closest ${vox} of the target, centre to centre. It is 0 only where they overlap and one ${vox} where they share a face. Distances are exact up to the run's distance cap and read as the cap beyond it${tips ? `. For a structure with a skeleton, the same distance is also taken from each tip of its centre line (dashed): the nearest and the farthest tip` : ''}.` });
 
-  // The same structure: centre to centre, to the nearest other instance.
+  // The structure whose instances the contact panel is drawn in.
   const nS = labelled.find(s => hasM(s, 'instance_distance_to_closest_same_type'));
-  if (nS) P.push({ title: 'Nearest of the same', sub: ['centre to centre, to the', 'nearest other instance'], draw(x, y, w, h) {
-    const H = hue(nS), cs = [[x + 44, y + 74], [x + 98, y + 56], [x + 128, y + 108], [x + 46, y + 120], [x + 146, y + 34]];
-    let s = cs.map((c, i) => shape(blob(c[0], c[1], i ? 14 : 16, { ph: [i, 2 * i, i / 2] }), lighter(H, i ? .55 : .3), { stroke: darker(H), w: i ? 1 : 1.6 })).join('');
-    s += cs.slice(2).map(c => line(cs[0], c, { c: REF, dash: '2 2', w: .8 })).join('');
-    s += measure(cs[0], cs[1]) + cs.map(c => dot(c, 1.8)).join('');
-    return s + label(x + 2, y + 4, 'nearest centroid', 'centroid to centroid', { to: mid(cs[0], cs[1]) });
-  }, text: 'Nearest of the same structure: from the centre of an instance to the centre of the nearest other instance of its structure (dashed: the farther ones).'});
 
   // Contact: two instances within the contact distance, the gap between their closest voxels; a chain of such pairs is a contact group.
-  if (R.has('contact_gap')) P.push({ title: 'Contact', sub: [`between the closest ${vox}s`, 'of two instances'], draw(x, y, w, h) {
+  if (R.has('contact_gap')) P.push({ title: 'Contact', sub: [`The gap between the closest ${vox}s of two instances.`], draw(x, y, w, h) {
     const s0 = 7.2, H = hue(nS || shapeS);
     const b1 = blob(x + 44, y + 50, 25), b2 = blob(x + 116, y + 52, 23, { ph: [2, 0, 1] });
     const cells = voxels(x, y + 14, w - 4, 80, s0, b1, b2);
@@ -233,7 +225,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Position: where a structure lies in its object, from the object's centre and below its boundary.
   const posS = R.structures.find(s => s.name !== R.mask && R.metrics.some(m => m.key === `polar:${s.name}`));
-  if (posS || R.has('instance_polar_dist')) P.push({ title: `Position in the ${noun}`, sub: [`from the ${noun}'s centre`, 'to an instance or structure'], draw(x, y, w, h) {
+  if (posS || R.has('instance_polar_dist')) P.push({ title: `Position in the ${noun}`, sub: [`The distance from the ${noun}'s centre to an instance or a structure.`], draw(x, y, w, h) {
     const C = [x + w * .46, y + h * .56], cell = blob(C[0], C[1], 60, { k: [.06, .05, .03] });
     const H = hue(posS ? posS.name : shapeS), g = [C[0] + 28, C[1] - 20];
     const st = blob(g[0], g[1], 13, { k: [.05, .04, .02] }), bp = nearest(cell.pts, g);
@@ -245,7 +237,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Baseline: the distances of a structure's voxels to a target, read against those of every voxel of the object.
   const bl = R.has('baseline_hist_counts') && R.has('distance_hist_counts') && dpair;
-  if (bl) P.push({ title: 'Baseline', sub: [`the distance of every ${vox}`, 'for comparison'], draw(x, y, w, h) {
+  if (bl) P.push({ title: 'Baseline', sub: [`The distance of every ${vox} to the target, for comparison.`], draw(x, y, w, h) {
     const C = [x + 44, y + h * .56], cell = blob(C[0], C[1], 42, { k: [.06, .05, .03] }), tc = [C[0] + 6, C[1] + 4], cid = `mclip${k0++}`;
     let rings = '';
     for (let r = 16; r < 100; r += 7) rings += `<circle cx="${tc[0]}" cy="${tc[1]}" r="${r}" fill="none" stroke="${REF}" stroke-width=".6"/>`;
@@ -266,7 +258,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `Baseline: the distance to the target from every ${vox} of the ${noun} (grey rings and bars). The distances of a structure's own ${vox}s (line) are read against it: a structure that gathers near the target lies closer than the baseline.`});
 
   // Lean: which way instances lie from the centre, against an axis towards a reference structure.
-  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: ['+1 towards a reference,', '−1 away from it'], draw(x, y, w, h) {
+  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: ['It is +1 towards the reference and −1 away from it.'], draw(x, y, w, h) {
     const C = [x + w * .5, y + h * .6], rc = 52;
     let s = `<circle cx="${C[0]}" cy="${C[1]}" r="${rc}" fill="${CELL}" stroke="${GREY}" stroke-width="1.4"/>`;
     s += `<ellipse cx="${C[0]}" cy="${C[1] - 38}" rx="14" ry="7" fill="${lighter(T, .3)}" stroke="${darker(T)}" stroke-width="1.1"/>`;
@@ -281,21 +273,54 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + label(x + w - 8, y + h - 10, 'angle θ', 'of each instance', { anchor: 'end', to: p });
   }, text: `Lean: the axis runs from the centre of the ${noun} to the centre of a reference structure, and each instance lies at an angle to it, seen from the centre. V is the mean cosine of that angle, larger instances counting more: +1 when all of the structure lies towards the reference and −1 when all lies away. R is how far the instances share one direction: 0 when they cancel out, 1 when they agree.` });
 
-  const rows = Math.ceil(P.length / COLS);
-  const fig = new Figure(host, { width: W, height: rows * RH - 18, number, title: 'How the numbers are made' });
+  // Under each card: the method by its established name, and the report columns the measurement is stored in.
+  const META = {
+    Volume: ['Voxel count', ['instance_volume', 'volume']], Area: ['Pixel count', ['instance_area', 'area']],
+    'Surface area': ['Crofton formula (Lehmann and Legland, 2012), as implemented in ITK', ['instance_surface_area', 'surface_area']],
+    Perimeter: ['Crofton formula (Lehmann and Legland, 2012), as implemented in ITK', ['instance_perimeter', 'perimeter']],
+    Sphericity: ['Wadell sphericity, from the volume and the Crofton surface area', ['instance_sphericity', 'sphericity']],
+    Circularity: ['Circularity, from the area and the Crofton perimeter', ['instance_circularity', 'circularity']],
+    'Aspect ratio': [`Principal component analysis of the ${vox} positions`, ['instance_aspect_ratio_major_minor']],
+    Skeleton: [flat ? 'Zhang–Suen thinning (scikit-image), then Laplacian smoothing' : 'TEASAR (Sato et al., 2000) in kimimaro, then Laplacian smoothing', ['instance_length', 'instance_branches']],
+    Tortuosity: ['Arc–chord ratio per branch, weighted by branch length', ['instance_tortuosity']],
+    'Local tortuosity': ['Arc–chord ratio over 1 µm pieces of each branch', ['instance_tortuosity_local']],
+    'Distance to a structure': ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['distance', ...(tips ? ['distance_end_min', 'distance_end_max'] : [])]],
+    Contact: ['Nearest-neighbour search in a k-d tree (SciPy)', ['contact_gap']],
+    Baseline: ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['baseline_hist_counts', 'distance_hist_counts']],
+    'Lean to a structure': ['Weighted mean cosine and mean resultant length (circular statistics)', ['instance_polar_nx', 'instance_polar_ny', ...(flat ? [] : ['instance_polar_nz'])]],
+  };
+  META[`Position in the ${noun}`] = ['Centroids; depth by nearest-neighbour search in a k-d tree (SciPy)', ['instance_polar_dist', 'polar_dist', 'polar_depth']];
+  // Words cut into lines of about n characters.
+  const wrap = (t, n) => t.split(' ').reduce((ls, w) => { const l = ls[ls.length - 1]; if (l && (l + ' ' + w).length <= n) ls[ls.length - 1] = l + ' ' + w; else ls.push(w); return ls; }, []);
+  P.forEach(p => { const [m, c] = META[p.title] || ['', []]; p.method = m ? wrap(m, 38) : []; p.cols = c.filter(x => R.has(x)); p.sub = wrap(p.sub.join(' '), 29); });
+
+  // Cards in a grid: each its own white card, the drawing clipped to it; the cards of a row share their height.
+  const CG = 10, CW = (W - (COLS - 1) * CG) / COLS, PAD = 9, KC = (CW - 2 * PAD) / FW, DH = FH * KC, LH = 10.5;
+  // The drawing starts below the longest subtitle, with room for the labels at its top.
+  const DTOP = 31 + (Math.max(...P.map(p => p.sub.length)) - 1) * 11 + 24;
+  const nrow = Math.ceil(P.length / COLS), rowH = [];
+  for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => (p.method.length + p.cols.length) * LH)) + 6);
+  const rowTop = rowH.reduce((acc, h, i) => (acc.push(i ? acc[i - 1] + rowH[i - 1] + CG : 0), acc), []);
+  const fig = new Figure(host, { width: W, height: rowTop[nrow - 1] + rowH[nrow - 1] + 2, number, title: 'How the numbers are made' });
   const letters = 'abcdefghijklmnop';
   let svg = '';
   P.forEach((p, k) => {
-    const x = Math.round((k % COLS) * (PW + GAP)), y = Math.floor(k / COLS) * RH;
-    svg += `<text class="pletter" x="${x}" y="${y + 11}">${letters[k]}</text><text class="ptitle" x="${x + 15}" y="${y + 11}">${esc(p.title)}</text>`;
-    svg += p.sub.map((t, i) => `<text class="fsub" x="${x + 15}" y="${y + 25 + i * 11.5}">${esc(t)}</text>`).join('');
-    svg += `<g transform="translate(${x},${y + TOP}) scale(${K})">${p.draw(0, 0, FW, FH)}</g>`;
+    const r = Math.floor(k / COLS), x = (k % COLS) * (CW + CG), y = rowTop[r], h = rowH[r], id = `mcard${k0++}`;
+    svg += `<defs><clipPath id="${id}"><rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6"/></clipPath></defs>`;
+    svg += `<rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6" fill="#ffffff" stroke="${RULE}" stroke-width="1"/>`;
+    svg += `<text class="pletter" x="${f1(x + PAD)}" y="${y + 18}">${letters[k]}</text><text class="ptitle" x="${f1(x + PAD + 14)}" y="${y + 18}">${esc(p.title)}</text>`;
+    svg += p.sub.map((t, i) => `<text class="fsub" x="${f1(x + PAD + 14)}" y="${y + 31 + i * 11}">${esc(t)}</text>`).join('');
+    svg += `<g clip-path="url(#${id})"><g transform="translate(${f1(x + PAD)},${y + DTOP}) scale(${KC.toFixed(4)})">${p.draw(0, 0, FW, FH).replace(/style="font-size:([\d.]+)px/g, (m, v) => `style="font-size:${(v * K / KC).toFixed(2)}px`)}</g></g>`;
+    const fy = y + DTOP + DH + 8;
+    svg += `<line x1="${f1(x + PAD)}" x2="${f1(x + CW - PAD)}" y1="${f1(fy)}" y2="${f1(fy)}" stroke="${FAINT}" stroke-width="1"/>`;
+    svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(fy + 11 + i * LH)}">${esc(t)}</text>`).join('');
+    svg += p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(fy + 11 + (p.method.length + i) * LH)}">${esc(t)}</text>`).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | How the numbers are made.</b> Sketches of made-up shapes, not data: what is measured is drawn in black and what it is compared with in grey. `
+  fig.setCaption(`<b>${esc(number)} | How the numbers are made.</b> The shapes are made up and are not data. What is measured is drawn in black, and what it is compared with is drawn in grey. Under each sketch are the method and the report columns that hold the measurement. `
     + P.map((p, k) => ({ p, k })).filter(({ p }) => !OBVIOUS.has(p.title)).map(({ p, k }) => `<b>${letters[k]}</b>, ${p.text}`).join(' '));
   return fig;
 }
 let k0 = 0;
 /** The panels whose subtitle and drawing say it all: the caption has nothing to add. */
-const OBVIOUS = new Set(['Volume', 'Area', 'Sphericity', 'Circularity', 'Aspect ratio', 'Tortuosity', 'Nearest of the same']);
+const OBVIOUS = new Set(['Volume', 'Area', 'Sphericity', 'Circularity', 'Aspect ratio', 'Tortuosity']);
