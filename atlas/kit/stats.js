@@ -72,11 +72,11 @@ export function mannWhitney(a, b) {
 export function holm(tests) {
   const live = tests.filter(Boolean).sort((x, y) => x.p - y.p);
   let floor = 0;
-  live.forEach((t, i) => { t.pRaw = t.p; floor = Math.max(floor, Math.min(1, t.p * (live.length - i))); t.p = floor; });
+  live.forEach((t, i) => { t.pRaw = t.p; t.pMin = Math.min(1, t.pMin * live.length); floor = Math.max(floor, Math.min(1, t.p * (live.length - i))); t.p = floor; });
   return tests;
 }
 
-/** A p value as the report writes it: the stars and the p behind them. Nothing where this many objects cannot reach 0.05. */
+/** A p value as the report writes it: the stars and the p behind them. Nothing where this many objects cannot reach 0.05, after adjusting for the number of tests. */
 export function pText(t) {
   if (!t || t.pMin > .05) return '';
   const p = t.p, stars = p <= 1e-4 ? '****' : p <= .001 ? '***' : p <= .01 ? '**' : p <= .05 ? '*' : 'ns';
@@ -151,5 +151,5 @@ export function kruskal(groups) {
   // Fully apart: the groups' ranks in one block each.
   let at = 0;
   const apart = gs.map(g => { const s = g.length * (at + 1 + at + g.length) / 2; at += g.length; return s; });
-  return { p: chiSquareTail(H, df), pMin: chiSquareTail(stat(apart), df), H, eps2: Math.max(0, (H - df) / (n - gs.length)), df, n };
+  return { p: chiSquareTail(H, df), pMin: chiSquareTail(stat(apart), df), H, eps2: H / (n - 1), df, n };
 }
