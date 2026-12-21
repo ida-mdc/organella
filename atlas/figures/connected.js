@@ -159,7 +159,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance of the ${S} is within reach when the distance from its closest ${V} to the nearest ${V} of the ${T} is at most the value set with the slider, which the vertical line in <b>a</b> marks.
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance of the ${S} is within reach when the distance from its closest ${V} to the nearest ${V} of the ${T} is at most the value set with the slider, which the vertical line in <b>a</b> marks. Distances are measured between ${V} centres, so an instance that touches the ${T} lies one ${V} away from it, and with the slider at one ${V} the figure counts the instances that touch the ${T}.
     On the left is ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}. The instances of the ${S} within reach are drawn in colour, the others are pale, and the ${T} is drawn in its own colour.
     <b>a</b>, The ${as === 'number' ? 'number' : 'percentage'} of instances of the ${S} within each distance${groups.length > 1 ? ' for each group' : ''}, with the median over the ${N}s as a line and the middle half as a band.
     <b>b</b>, The same value at the distance set with the slider, shown as ${esc(stripWords(R, noun))}.${R.groups.length === 2 ? ` The p value at the top right is from a two-sided Mann–Whitney U test between the groups on one value per ${N}. It is shown only where the number of ${N}s allows a p value below 0.05.` : ''}`);

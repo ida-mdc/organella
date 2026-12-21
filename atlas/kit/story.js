@@ -27,7 +27,7 @@ export function story(key, R) {
     case key === 'near':
       return `Structures that work together often lie close to each other. We ask which structures lie closer to each other than to the rest of the ${n}.`;
     case key === 'connected':
-      return `We then count how many instances lie within a chosen distance of another structure.`;
+      return `We then count how many instances lie within a chosen distance of another structure. At the smallest distance, this shows which structures physically touch.`;
     case key === 'chains':
       return `Instances of one structure can lie apart or touch and form networks. We look at how they connect.`;
     case key.startsWith('s:'):
