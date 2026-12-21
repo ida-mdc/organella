@@ -31,7 +31,7 @@ try {
     for (;;) {
       const r = await send('Runtime.evaluate', { expression: 'window.__ready === true', returnByValue: true }, sessionId);
       if (r.result?.result?.value) break;
-      if (Date.now() - t0 > 240000) { console.error('timeout', args[a + 1]); break; }
+      if (Date.now() - t0 > (Number(process.env.WAIT) || 240) * 1000) { console.error('timeout', args[a + 1]); break; }
       await new Promise(r => setTimeout(r, 1000));
     }
     const dbg = await send('Runtime.evaluate', { expression: 'window.__debug', returnByValue: true }, sessionId);
