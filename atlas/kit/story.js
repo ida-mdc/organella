@@ -1,5 +1,5 @@
-// A short paragraph above each figure: why the figure is there and what question it serves, in plain sentences. It describes
-// neither the drawing nor any number; the caption does that.
+// The story of the report, a sentence or two above each figure: what we look at next and which question it answers. It does
+// not describe the figure; the caption does that.
 import { pretty, prose } from './style.js';
 
 export function story(key, R) {
@@ -9,39 +9,37 @@ export function story(key, R) {
   const vox = R.dims === 2 ? 'pixels' : 'voxels';
   switch (true) {
     case key === 'dataset':
-      return `Every comparison in this report rests on the ${n}s that went into it. Before any measurement is read, it helps to know how many ${n}s there are${two ? ' in each group' : ''}, how large they are and whether some were only partly imaged, because a small or uneven sample limits what the later figures can show.`;
+      return `We start with what was imaged: how many ${n}s there are${two ? ' in each group' : ''} and how they compare in size.`;
     case key === 'cell':
-      return `A single ${n} makes the measurements concrete. The report picks the ${n} that is most typical of the dataset, so that it stands for the rest, and the figures that follow use it whenever they need an example to draw.`;
+      return `Next we look at one ${n} closely, the one most like all the others, and see what it is made of.`;
     case key === 'measured':
-      return `Every number in the report is computed from the segmented ${vox}, and the same name can stand for different calculations in different tools. This figure states how each measurement is made, so that a value can be traced back to its method and to the column of the report file that holds it.`;
+      return `Before reading any numbers, we state how each of them is measured.`;
     case key === 'groups':
-      return two
-        ? `The main question of a study with ${R.groups.length > 2 ? 'several groups' : 'two groups'} is how the groups differ. This figure collects the measurements in which they differ and shows each one in the typical ${n}s, so that a difference in a number can be seen in the structures it comes from.`
-        : '';
+      return two ? `This brings us to the main question of the study, which is how the groups differ.` : '';
     case key === 'every':
-      return `A typical ${n} hides how much the ${n}s vary. This figure shows them all side by side, so that unusual ${n}s stand out and the spread within a group can be judged before the groups are compared.`;
+      return `A typical ${n} hides the variation between ${n}s, so we look at all of them side by side.`;
     case key === 'where':
-      return `Two ${n}s can hold the same amount of a structure in very different places. This figure looks at position within the ${n}: whether a structure keeps to the centre or to the edge, and whether it gathers on one side.`;
+      return `Amounts are only part of the picture. We now ask where each structure sits inside the ${n}: near the centre or near the edge, and on which side.`;
     case key === 'polarity':
-      return `Many ${n}s are organised along an axis, with some structures gathered towards one side. This figure measures that lean for every structure, using the same axis as the previous figure, and gives it in the terms of Polarity-JaM so that it can be compared with other studies.`;
+      return `If structures gather on one side, the ${n} is polarised. We measure how strongly each structure leans towards a chosen reference.`;
     case key === 'orient':
-      return `In a tissue, the ${n}s share one frame, and their axes can be compared with each other. This figure asks whether neighbouring ${n}s point the same way, which would show an order that reaches beyond the single ${n}.`;
+      return `In a tissue, neighbouring ${n}s may share a direction. We ask whether they point the same way.`;
     case key === 'near':
-      return `Structures that work together often lie close to each other. This figure tests for that by comparing the distances between structures with the distances from every point of the ${n} to the same structure.`;
+      return `Structures that work together often lie close to each other. We ask which structures lie closer to each other than to the rest of the ${n}.`;
     case key === 'connected':
-      return `A distance alone does not say which instances are close enough to matter, and the threshold depends on the biology. This figure lets the threshold be chosen and shows how many instances lie within it in each ${n}.`;
+      return `We then count how many instances lie within a chosen distance of another structure.`;
     case key === 'chains':
-      return `Instances of one structure can lie apart or form connected networks, and a segmentation can split one network into many pieces. This figure shows how the instances touch each other and how large the groups they form are.`;
+      return `Instances of one structure can lie apart or touch and form networks. We look at how they connect.`;
     case key.startsWith('s:'):
-      return `A median per ${n} says little about the range of shapes and sizes within the ${S}. This figure goes down to single instances, so that a value can be matched to the instance it was measured on.`;
+      return `We turn to the ${S} and look at its instances one by one.`;
     case key.startsWith('m:') && structure === mask:
-      return `The size and shape of each ${n} are the frame for every other measurement, since many structures scale with the ${n} that holds them.`;
+      return `The size and shape of the ${n} itself set the frame for everything inside it.`;
     case key.startsWith('m:'):
-      return `Some questions concern the ${S} as a whole rather than its single instances. This figure collects the measurements of the whole structure, with one value per ${n}${two ? ' and the groups side by side' : ''}.`;
+      return `Some questions concern the ${S} as a whole rather than its single instances.`;
     case key === 'numbers':
-      return `The figures show a selection of the measurements. The table gives all of them, one row per ${n}, for anyone who wants to run their own analysis.`;
+      return `Every number behind the figures is listed here for further analysis.`;
     case key === 'run':
-      return `A result can only be trusted as far as the run behind it. The last table records what was read for each ${n} and whether anything could not be processed.`;
+      return `Finally, we record what was read and whether anything could not be processed.`;
   }
   return '';
 }
