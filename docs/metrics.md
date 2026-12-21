@@ -125,7 +125,7 @@ The report table has these columns on every row.
 | Column | Meaning |
 | --- | --- |
 | `contact_entity` | Structure both instances of this pair belong to; a pair is always within one structure. |
-| `contact_gap` | Surface-to-surface gap of the pair in unit, measured in whole voxel steps, so instances sharing a face read one voxel step. |
+| `contact_gap` | Gap of the pair in unit: the distance between the centres of their closest voxels, so instances sharing a face read one voxel. |
 | `contact_label_a` | Label id of the first instance of the pair, the lower of the two. |
 | `contact_label_b` | Label id of the second instance of the pair. |
 
