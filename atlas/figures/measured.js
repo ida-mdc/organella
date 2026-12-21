@@ -92,14 +92,14 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const P = [];   // { title, formula, draw(x, y, w, h) -> svg, text }
 
   // Volume: the voxels inside an instance, counted.
-  if (shapeS && hasM(shapeS, size)) P.push({ title: flat ? 'Area' : 'Volume', sub: [`The ${vox}s inside are counted and multiplied by the ${vol} of one ${vox}.`], draw(x, y, w, h) {
+  if (shapeS && hasM(shapeS, size)) P.push({ title: flat ? 'Area' : 'Volume', sub: [`The number of ${vox}s in the instance times the ${vol} of one ${vox}.`], draw(x, y, w, h) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2;
     return squares(voxels(x, y, w, h, s, b), s, lighter(A, .35)) + shape(b, 'none', { stroke: darker(A), w: 1 })
       + label(x + w - 2, y + 4, `n ${vox}s`, 'inside, counted', { anchor: 'end', to: [x + w * .42 + 6, y + h * .5] });
   }});
 
   // Surface area: ITK's Crofton estimate, a weight for each block of neighbouring voxels on the boundary, by the pattern it holds.
-  if (shapeS && R.has(flat ? 'instance_perimeter' : 'instance_surface_area')) P.push({ title: flat ? 'Perimeter' : 'Surface area', sub: [`Each ${block} block on the boundary adds a small ${flat ? 'length' : 'area'}.`], draw(x, y, w, h) {
+  if (shapeS && R.has(flat ? 'instance_perimeter' : 'instance_surface_area')) P.push({ title: flat ? 'Perimeter' : 'Surface area', sub: [`The sum over all ${block} blocks of ${vox}s on the boundary, each adding a weight set by its pattern.`], draw(x, y, w, h) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2, cells = voxels(x, y, w, h, s, b);
     const inside = new Set(cells.map(c => c.map(f1).join()));
     const has = (gx, gy) => inside.has([gx, gy].map(f1).join());
@@ -118,16 +118,17 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Roundness: the boundary of the sphere holding the same volume against the instance's own.
-  if (shapeS && hasM(shapeS, round)) P.push({ title: flat ? 'Circularity' : 'Sphericity', sub: [`It is 1 for a ${solid} and smaller for any other shape.`], draw(x, y, w, h) {
+  if (shapeS && hasM(shapeS, round)) P.push({ title: flat ? 'Circularity' : 'Sphericity', sub: [`The ${surf} of a ${solid} with the same ${vol}, divided by the ${surf} of the instance. A ${solid} gives 1.`], draw(x, y, w, h) {
+    const sl = 'abcdefghijklmnop'[P.findIndex(q => q.title === (flat ? 'Perimeter' : 'Surface area'))];
     const cx = x + w * .42, cy = y + h * .54, b = blob(cx, cy, 44), r = Math.sqrt(b.area / Math.PI);
     return shape(b, lighter(A, .35), { stroke: darker(A), w: 1.8 })
       + `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="none" stroke="${INK}" stroke-width="1.1" stroke-dasharray="3 2.5"/>`
-      + label(x + w - 2, y + 4, solid, `of the same ${vol}`, { anchor: 'end', to: [cx + r * Math.cos(-.75), cy + r * Math.sin(-.75)] })
-      + label(x + w - 2, y + h - 10, surf, 'of the instance', { anchor: 'end', to: b.at(.08) });
+      + label(x + w - 2, y + 4, `${solid}, same ${vol}`, `its ${surf}: numerator`, { anchor: 'end', to: [cx + r * Math.cos(-.75), cy + r * Math.sin(-.75)] })
+      + label(x + w - 2, y + h - 10, 'instance', `its ${surf}${sl ? ` (${sl})` : ''}: denominator`, { anchor: 'end', to: b.at(.08) });
   }});
 
   // Aspect ratio: the longest principal axis against the shortest.
-  if (shapeS && hasM(shapeS, 'instance_aspect_ratio_major_minor')) P.push({ title: 'Aspect ratio', sub: ['The longest axis divided by the shortest axis.'], draw(x, y, w, h) {
+  if (shapeS && hasM(shapeS, 'instance_aspect_ratio_major_minor')) P.push({ title: 'Aspect ratio', sub: ['The longest principal axis of the instance divided by its shortest.'], draw(x, y, w, h) {
     const cx = x + w * .46, cy = y + h * .56, a = 58, bb = 27, rot = -.35, c = Math.cos(rot), s = Math.sin(rot);
     const b = blob(cx, cy, 1, { k: [.04, .03, .02], sx: a, sy: bb, rot });
     const L0 = [cx - a * c, cy - a * s], L1 = [cx + a * c, cy + a * s], S0 = [cx + bb * s, cy - bb * c], S1 = [cx - bb * s, cy + bb * c];
@@ -137,7 +138,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Skeleton: the centre line traced through an instance, its length and its branches.
-  if (skelS) P.push({ title: 'Skeleton', sub: ['The smoothed centre line. Its length is the sum over the branches.'], draw(x, y, w, h) {
+  if (skelS) P.push({ title: 'Skeleton', sub: ['The centre line of the instance, smoothed. Its length is the summed length of its branches.'], draw(x, y, w, h) {
     const J = [x + w * .44, y + h * .56];
     const arms = [curve(t => [J[0] - t * 56, J[1] + Math.sin(t * 3) * 8 + t * 10]), curve(t => [J[0] + t * 56, J[1] - t * 36 + Math.sin(t * 4) * 5]),
       curve(t => [J[0] + t * 46, J[1] + t * 30 - Math.sin(t * 3) * 4])];
@@ -151,7 +152,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Tortuosity: the length along each branch against the straight line between its ends.
-  if (skelS && hasM(skelS, 'instance_tortuosity')) P.push({ title: 'Tortuosity', sub: ['The length of a branch divided by the straight distance between its ends.'], draw(x, y, w, h) {
+  if (skelS && hasM(skelS, 'instance_tortuosity')) P.push({ title: 'Tortuosity', sub: ['The length of each branch divided by the straight distance between its ends, averaged with longer branches counting more.'], draw(x, y, w, h) {
     const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
     const a = pts[0], b = pts[pts.length - 1];
     return tube(pts, S) + polyline(pts, { c: darker(S, .6), w: 1.5 }) + line(a, b, { dash: '3 2.5', w: 1.1 }) + dot(a, 2.2) + dot(b, 2.2)
@@ -160,7 +161,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Local tortuosity: the same ratio over a short stretch, slid along the line.
-  if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', sub: ['The same ratio, taken for each 1 µm piece of a branch.'], draw(x, y, w, h) {
+  if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', sub: ['The same ratio for every 1 µm piece of every branch, averaged over the pieces.'], draw(x, y, w, h) {
     const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
     // The line cut into equal pieces from its start, each with its straight line across; what is left at the end is not used.
     const along = pts.reduce((acc, p, i) => (acc.push(i ? acc[i - 1] + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), acc), []);
@@ -179,7 +180,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Distance to another structure: closest point to closest point; with skeletons, from each tip as well.
   const tips = R.has('distance_end_min') && skelS && pairs.some(t => t.s === skelS);
-  if (dpair) P.push({ title: 'Distance to a structure', sub: [`The distance from the closest ${vox} to the target.`], draw(x, y, w, h) {
+  if (dpair) P.push({ title: 'Distance to a structure', sub: [`The distance from the instance's ${vox} nearest to the target to the target's nearest ${vox}.`], draw(x, y, w, h) {
     const tc = [x + w + 66, y + h * .5], tr = 108;
     const toEdge = p => { const dx = p[0] - tc[0], dy = p[1] - tc[1], n = Math.hypot(dx, dy); return [tc[0] + dx / n * tr, tc[1] + dy / n * tr]; };
     let s = `<circle cx="${tc[0]}" cy="${tc[1]}" r="${tr}" fill="${lighter(T, .45)}" stroke="${darker(T)}" stroke-width="1.6"/>`;
@@ -204,7 +205,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const nS = labelled.find(s => hasM(s, 'instance_distance_to_closest_same_type'));
 
   // Contact: two instances within the contact distance, the gap between their closest voxels; a chain of such pairs is a contact group.
-  if (R.has('contact_gap')) P.push({ title: 'Contact', sub: [`The gap between the closest ${vox}s of two instances.`], draw(x, y, w, h) {
+  if (R.has('contact_gap')) P.push({ title: 'Contact', sub: [`The distance between the centres of the nearest ${vox}s of two instances of one structure.`], draw(x, y, w, h) {
     const s0 = 7.2, H = hue(nS || shapeS);
     const b1 = blob(x + 44, y + 50, 25), b2 = blob(x + 116, y + 52, 23, { ph: [2, 0, 1] });
     const cells = voxels(x, y + 14, w - 4, 80, s0, b1, b2);
@@ -225,7 +226,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Position: where a structure lies in its object, from the object's centre and below its boundary.
   const posS = R.structures.find(s => s.name !== R.mask && R.metrics.some(m => m.key === `polar:${s.name}`));
-  if (posS || R.has('instance_polar_dist')) P.push({ title: `Position in the ${noun}`, sub: [`The distance from the ${noun}'s centre to an instance or a structure.`], draw(x, y, w, h) {
+  if (posS || R.has('instance_polar_dist')) P.push({ title: `Position in the ${noun}`, sub: [`The distance from the centre of the ${noun} to the centre of an instance, and the depth of the instance below the boundary.`], draw(x, y, w, h) {
     const C = [x + w * .46, y + h * .56], cell = blob(C[0], C[1], 60, { k: [.06, .05, .03] });
     const H = hue(posS ? posS.name : shapeS), g = [C[0] + 28, C[1] - 20];
     const st = blob(g[0], g[1], 13, { k: [.05, .04, .02] }), bp = nearest(cell.pts, g);
@@ -237,7 +238,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Baseline: the distances of a structure's voxels to a target, read against those of every voxel of the object.
   const bl = R.has('baseline_hist_counts') && R.has('distance_hist_counts') && dpair;
-  if (bl) P.push({ title: 'Baseline', sub: [`The distance of every ${vox} to the target, for comparison.`], draw(x, y, w, h) {
+  if (bl) P.push({ title: 'Baseline', sub: [`The distance from every ${vox} of the ${noun} to the target, as the reference for the distances of the instances.`], draw(x, y, w, h) {
     const C = [x + 44, y + h * .56], cell = blob(C[0], C[1], 42, { k: [.06, .05, .03] }), tc = [C[0] + 6, C[1] + 4], cid = `mclip${k0++}`;
     let rings = '';
     for (let r = 16; r < 100; r += 7) rings += `<circle cx="${tc[0]}" cy="${tc[1]}" r="${r}" fill="none" stroke="${REF}" stroke-width=".6"/>`;
@@ -258,7 +259,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Lean: which way instances lie from the centre, against an axis towards a reference structure.
-  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: ['Its value is +1 towards the reference and −1 away.'], draw(x, y, w, h) {
+  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: [`The cosine of the angle between two directions from the centre of the ${noun}, one to the reference and one to the instance: +1 towards the reference, −1 away from it.`], draw(x, y, w, h) {
     const C = [x + w * .5, y + h * .6], rc = 52;
     let s = `<circle cx="${C[0]}" cy="${C[1]}" r="${rc}" fill="${CELL}" stroke="${GREY}" stroke-width="1.4"/>`;
     s += `<ellipse cx="${C[0]}" cy="${C[1] - 38}" rx="14" ry="7" fill="${lighter(T, .3)}" stroke="${darker(T)}" stroke-width="1.1"/>`;

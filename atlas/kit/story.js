@@ -15,7 +15,7 @@ export function story(key, R) {
     case key === 'measured':
       return `Before reading any numbers, we state how each of them is measured.`;
     case key === 'groups':
-      return two ? `This brings us to the main question of the study, which is how the groups differ.` : '';
+      return two ? `We now compare the groups, measurement by measurement, and ask where they differ and by how much.` : '';
     case key === 'every':
       return `A typical ${n} hides the variation between ${n}s, so we look at all of them side by side.`;
     case key === 'where':
