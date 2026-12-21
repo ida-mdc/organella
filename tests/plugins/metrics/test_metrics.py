@@ -337,3 +337,41 @@ def test_no_reach_is_refused_when_the_object_cannot_fit(monkeypatch):
     s = blobs_in_a_cell()
     with pytest.raises(ValueError, match="give --reach"):
         measure_all(s, Settings(chunk_edge=48, contacts=False))
+
+
+def _distance_rows(shape, voxel, edge, reach, structures, kinds, mask="cells"):
+    sample = Sample("s", None, VoxelSize(voxel), {n: Structure(n, kinds[n], da.from_array(a, chunks=edge)) for n, a in structures.items()}, mask)
+    settings = Settings(reach=reach, chunk_edge=edge, contact_max=0.4)
+    rows = pl.concat(measure(prepared(sample, settings), metrics(), settings), how="diagonal_relaxed")
+    return rows.filter(pl.col("row_type") == "distance")
+
+
+def test_distance_to_the_object_edge_does_not_depend_on_where_the_last_chunk_ends():
+    # 110 = 12 * 9 + 2: the last chunk is narrower than the 5 voxels of reach, so the window of the one before it reaches past the volume.
+    shape = (90, 110)
+    cells = np.zeros(shape, np.uint8)
+    cells[10:80, 10:110] = 1      # the object reaches the volume edge on the last axis
+    blobs = np.zeros(shape, np.uint16)
+    blobs[40:44, 104:108] = 1
+    kinds = {"cells": Kind.MASK, "blobs": Kind.LABEL}
+    chunked = _distance_rows(shape, (0.12, 0.1), 9, 0.5, {"cells": cells, "blobs": blobs}, kinds)
+    whole = _distance_rows(shape, (0.12, 0.1), 128, 0.5, {"cells": cells, "blobs": blobs}, kinds)
+    key = ["distance_entity", "distance_label", "distance_target"]
+    assert chunked.sort(key).select(key + ["distance"]).equals(whole.sort(key).select(key + ["distance"]))
+
+
+def test_a_structure_missing_from_a_cell_has_no_distance_to_it_without_a_reach():
+    shape = (10, 40, 40)
+    cells = np.zeros(shape, np.uint8)
+    cells[:, 2:18, 2:38] = 1
+    cells[:, 22:38, 2:38] = 2
+    mito = np.zeros(shape, np.uint16)
+    mito[3:6, 5:8, 5:15] = 1
+    mito[3:6, 25:28, 5:15] = 2
+    granules = np.zeros(shape, np.uint16)
+    granules[3:6, 10:12, 20:22] = 1     # in the first cell only
+    kinds = {"cells": Kind.MASK, "mito": Kind.LABEL, "granules": Kind.LABEL}
+    rows = _distance_rows(shape, (0.1, 0.1, 0.1), 20, None, {"cells": cells, "mito": mito, "granules": granules}, kinds)
+    to_granules = rows.filter(pl.col("distance_target") == "granules")
+    assert to_granules["object_id"].n_unique() == 1      # only the cell that holds granules has a distance to them
+    assert to_granules.height == 1 and to_granules["distance"].item() < 3

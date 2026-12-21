@@ -32,12 +32,14 @@ from organella.arrays.chunks import combined, over_windows, tree_merged
 
 @dataclass(frozen=True)
 class Read:
-    """Where a chunk is in its volume: its first voxel, the voxels read round it on each side, and on which axes it is the last."""
+    """Where a chunk is in its volume: its first voxel, the voxels read round it on each side, on which axes it is the last, and the
+    volume's shape (in the frame ``origin`` is in), so that a window knows how far it reaches past the volume's edge."""
 
     origin: np.ndarray
     halo: tuple[int, ...]
     last: tuple[bool, ...]
     index: tuple[int, ...]
+    shape: tuple[int, ...]
 
     @property
     def core(self) -> tuple[slice, ...]:
@@ -77,7 +79,7 @@ class _Run:
         windows, fixed = rest[:self.count], rest[self.count + self.keyed:]
         size = np.array(windows[0].shape) - 2 * np.array(self.halo)
         index = tuple(int(np.searchsorted(s, o)) for s, o in zip(self.starts, origin, strict=True))
-        read = Read(origin + self.offset, self.halo, tuple(bool(v) for v in origin + size == self.shape), index)
+        read = Read(origin + self.offset, self.halo, tuple(bool(v) for v in origin + size == self.shape), index, tuple(int(v) for v in np.array(self.shape) + self.offset))
         if not self.keyed:
             return self.chunk(read, *windows, *fixed)
         cells, reports = rest[self.count], {}
@@ -111,7 +113,7 @@ def partials(aggregation: Aggregation, array: da.Array | Sequence[da.Array], *fi
     shift = np.zeros(first.ndim, np.int64) if offset is None else np.asarray(offset, np.int64)
     run = _Run(aggregation.chunk, starts, pad, shape, len(arrays), cells is not None, shift)
     lazies = over_windows(run, [*arrays, *([cells] if cells is not None else [])], pad, *fixed)
-    where = [Read(origin + shift, pad, tuple(bool(v) for v in origin + np.array([first.chunks[a][i] for a, i in enumerate(index)]) == shape), index)
+    where = [Read(origin + shift, pad, tuple(bool(v) for v in origin + np.array([first.chunks[a][i] for a, i in enumerate(index)]) == shape), index, tuple(int(v) for v in np.array(shape) + shift))
              for origin, index in zip((o for o, _ in lazies), product(*(range(n) for n in first.numblocks)), strict=True)]
     return [(r, lazy) for r, (_, lazy) in zip(where, lazies, strict=True)]
 

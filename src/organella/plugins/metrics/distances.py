@@ -106,10 +106,13 @@ def _field_report(read: Read, target: np.ndarray, inside: np.ndarray, region: np
     if ask.outside:
         target = ~inside.astype(bool)
         for axis in range(target.ndim):
-            if read.origin[axis] == 0:
-                target[(slice(None),) * axis + (slice(0, read.halo[axis]),)] = False
-            if read.last[axis]:
-                target[(slice(None),) * axis + (slice(target.shape[axis] - read.halo[axis], None),)] = False
+            # The window reaches `before` voxels ahead of the volume and `after` voxels past it, a last chunk shorter than the halo included.
+            before = max(0, read.halo[axis] - int(read.origin[axis]))
+            after = max(0, int(read.origin[axis]) + target.shape[axis] - read.halo[axis] - read.shape[axis])
+            if before:
+                target[(slice(None),) * axis + (slice(0, before),)] = False
+            if after:
+                target[(slice(None),) * axis + (slice(target.shape[axis] - after, None),)] = False
     target = target.astype(bool)
     field = np.minimum(distance_to_voxels(target, ask.spacing), ask.cap) if target.any() else np.full(target.shape, ask.cap, np.float32)
     core = read.core
@@ -170,7 +173,7 @@ class ChunkReport:
 
 def _distance_rows(targets: list[_Target], reports: list[ChunkReport | None], settings: Settings) -> pl.DataFrame:
     frames = [_distance_frame(source, t.target, report, settings, report.upper)
-              for t, report in zip(targets, reports, strict=True) if report is not None
+              for t, report in zip(targets, reports, strict=True) if report is not None and (report.exists or settings.reach is not None)   # no target and no reach: no distance to give
               for source in t.sources if report.minima[source.name].height]
     return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
 
