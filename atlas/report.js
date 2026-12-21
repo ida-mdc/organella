@@ -3,6 +3,7 @@
 //   ?report=<name or URL>   a published example by name, or any report URL
 //   &base=<URL>             where the published examples are (default: the public store)
 //   &only=<figure>&print=1  one figure alone, at print size, for export
+import { reloadWith, followFigures } from './kit/state.js';
 import { Report } from './kit/data.js';
 import { CSS, palette, pretty } from './kit/style.js';
 import { esc, screen } from './kit/figure.js';
@@ -21,6 +22,7 @@ import { polarityFigure, canShowPolarity } from './figures/polarity.js';
 import { orient, canShowOrient } from './figures/orient.js';
 import { runTable } from './figures/run.js';
 import { chains, canShowChains } from './figures/chains.js';
+import { connected, canShowConnected } from './figures/connected.js';
 
 document.getElementById('kitcss').textContent = CSS;
 const P = new URLSearchParams(location.search);
@@ -58,7 +60,7 @@ const slot = (key, title) => {
 };
 let tocPart = null;
 const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', orient: 'Relations', polarity: 'Relations',
-  near: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
+  near: 'Relations', connected: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
   if (part !== tocPart) { const h = document.createElement('div'); h.className = 'part'; h.textContent = part; toc.appendChild(h); tocPart = part; }
@@ -71,6 +73,7 @@ const tocEntry = (key, n, title) => {
 };
 
 async function build() {
+  followFigures();
   mast.innerHTML = `<div class="kicker">Opening</div><h1>${esc(reportParam.split('/').pop())}</h1>`;
   const R = await Report.open(url);
   const colours = palette(R.structures.map(s => s.name), R.mask);
@@ -94,7 +97,7 @@ async function build() {
     const box = document.getElementById('by-box'), sel = document.getElementById('by');
     box.hidden = false;
     sel.innerHTML = `<option value="file" ${R.by === 'file' ? 'selected' : ''}>file against file</option><option value="object" ${R.by === 'object' ? 'selected' : ''}>${esc(R.noun)} against ${esc(R.noun)}</option>`;
-    sel.onchange = () => { const p = new URLSearchParams(location.search); p.set('by', sel.value); location.search = p; };
+    sel.onchange = () => reloadWith({ by: sel.value });
   }
   const typicalId = R.typical();
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
@@ -106,6 +109,7 @@ async function build() {
   if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
   if (canShowPolarity(R)) plan.push(['polarity', 'Which way things lean']);
   if (canShowNear(R)) plan.push(['near', 'Who lies near whom']);
+  if (canShowConnected(R)) plan.push(['connected', 'Within reach of a structure']);
   if (canShowChains(R)) plan.push(['chains', 'Contacts and contact groups']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
@@ -143,17 +147,18 @@ async function build() {
       if (k === 'dataset') await dataset(host, R, { number, colours });
       else if (k === 'cell') await plate(host, R, { id: typical, number, colours, onPick: jump });
       else if (k === 'measured') await measured(host, R, { id: typical, number, colours });
-      else if (k === 'groups') await groupsFigure(host, R, { number, colours, a: P.get('a'), b: P.get('b') });
+      else if (k === 'groups') await groupsFigure(host, R, { number, colours });
       else if (k === 'every') await every(host, R, { number, colours, typical });
-      else if (k === 'where') result = await where(host, R, { number, colours, towards: P.get('axis') });
+      else if (k === 'where') result = await where(host, R, { number, colours });
       else if (k === 'near') await near(host, R, { id: typical, number, colours });
+      else if (k === 'connected') result = await connected(host, R, { id: typical, number, colours });
       else if (k === 'chains') result = await chains(host, R, { id: typical, number, colours });
-      else if (k === 'orient') result = await orient(host, R, { number, colours, towards: P.get('points') });
-      else if (k === 'polarity') result = await polarityFigure(host, R, { id: typical, number, colours, reference: P.get('towards') });
+      else if (k === 'orient') result = await orient(host, R, { number, colours });
+      else if (k === 'polarity') result = await polarityFigure(host, R, { id: typical, number, colours });
       else if (k === 'numbers') numbers(host, R, { number, colours, typical });
       else if (k === 'run') runTable(host, R, { number, colours, typical });
       else if (k.startsWith('m:')) result = await measures(host, R, { structure: k.slice(2), number, colours, id: typical, onPick: m => showMetric(k.slice(2), m) });
-      else if (k.startsWith('s:')) result = await structureFigure(host, R, { structure: k.slice(2), number, colours, id: typical, metric: P.get('metric') });
+      else if (k.startsWith('s:')) result = await structureFigure(host, R, { structure: k.slice(2), number, colours, id: typical });
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
       if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; continue; }
       slots[k].replaceWith(host);
@@ -179,7 +184,7 @@ function cellPicker(R, current, typical) {
   document.getElementById('cell-label').textContent = `${R.noun.charAt(0).toUpperCase() + R.noun.slice(1)} drawn`;
   const objs = R.objects.slice().sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
   sel.innerHTML = objs.map(o => `<option value="${esc(o.object_id)}" ${o.object_id === current ? 'selected' : ''}>${esc((R.groups.length > 1 ? o.group + ' · ' : '') + o.name)}${o.object_id === typical ? ' (typical)' : ''}</option>`).join('');
-  sel.onchange = () => { const p = new URLSearchParams(location.search); if (sel.value === typical) p.delete('object'); else p.set('object', sel.value); location.search = p; };
+  sel.onchange = () => reloadWith({ object: sel.value === typical ? null : sel.value });
 }
 
 /**
@@ -198,6 +203,7 @@ function findIndex(R, wanted) {
     [`Looking at a single ${n}`, ['cell', 'measured'], ['3D', 'viewer', 'colour by structure', 'explode']],
     ['Structure by structure', R.structures.filter(s => s.name !== R.mask).flatMap(s => ['s:' + s.name, 'm:' + s.name]), ['inspecting individual instances', 'how big and what shape', 'how far from other structures', 'end', 'tip']],
     ['How much of the body lies near a structure', ['near'], ['every voxel', 'baseline', 'voxel density']],
+    ['Connected to a structure', ['connected'], ['connected', 'not connected', 'within distance', 'how many are close to']],
     ['Contact groups', ['chains'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the groups get']],
     ['Polarity', ['polarity', 'where'], ['which way does each structure point', 'how strongly does it lean', 'V', 'R', 'how far out does it sit', 'which space does each structure occupy', 'where does each structure sit']],
     ['List of files', ['run', 'numbers'], ['file', 'extent', 'csv']],
