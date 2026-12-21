@@ -44,7 +44,10 @@
   .mast .chips { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; margin-top: 10px; }
   .mast .chips span { display: inline-flex; align-items: center; gap: 5px; }
   .mast .chips i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-  figure.fig { width: calc(720px * var(--zoom)); margin: 0 auto 64px; }
+  p.story { width: calc(720px * var(--zoom)); margin: 0 auto 18px; font: 17px/1.6 var(--serif); color: var(--ink); }
+  figure.fig, section.fig.table { background: #fff; border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 1px 2px rgba(29, 35, 43, .04), 0 8px 24px rgba(29, 35, 43, .05);
+                                  padding: 4px 24px 22px; width: calc(720px * var(--zoom) + 48px); margin: 0 auto 72px; }
+  figure.fig { margin: 0 auto 72px; }
   figure.fig header { display: flex; align-items: baseline; gap: 10px; border-top: 1.5px solid var(--ink); padding-top: 6px; margin-bottom: 10px; }
   figure.fig .fnum { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; }
   figure.fig .ftitle { font: 400 19px var(--serif); flex: 1; }
@@ -62,7 +65,6 @@
   figure.fig .page svg.ink .hit:hover { fill: rgba(29, 35, 43, .035); }
   figure.fig figcaption { font: 14px/1.55 var(--serif); color: #3a414b; margin-top: 14px; max-width: 760px; }
   figure.fig figcaption b { font-family: var(--sans); font-size: 11.5px; letter-spacing: .03em; }
-  section.fig.table { width: calc(720px * var(--zoom)); margin: 0 auto 64px; }
   section.fig.table header { display: flex; align-items: baseline; gap: 10px; border-top: 1.5px solid var(--ink); padding-top: 6px; margin-bottom: 10px; }
   section.fig.table .fnum { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; }
   section.fig.table .ftitle { font: 400 19px var(--serif); flex: 1; }
@@ -94,7 +96,7 @@
   .wait { width: calc(720px * var(--zoom)); margin: 0 auto 64px; border-top: 1.5px solid var(--rule); padding-top: 8px; color: var(--muted); font-size: 12px; }
   .error { color: #a33; }
   body.print nav { display: none; } body.print { display: block; } body.print main { padding: 0; }
-  body.print figure.fig header, body.print figure.fig figcaption, body.print .mast { display: none; } body.print figure.fig { margin: 0; }
+  body.print figure.fig header, body.print figure.fig figcaption, body.print .mast, body.print p.story { display: none; } body.print figure.fig { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; width: auto; }
 </style>
 </head>
 <body>
