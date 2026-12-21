@@ -219,8 +219,8 @@ def _smoothed(points: np.ndarray, window: int = 2, passes: int = 2) -> np.ndarra
     return p
 
 
-# The stretch of centre line, in µm, over which the local tortuosity takes arc over chord.
-TORTUOSITY_WINDOW = 1.0
+# A branch is cut into consecutive pieces of this length, in µm, for the local tortuosity.
+TORTUOSITY_PIECE = 1.0
 
 
 def graph_metrics(skeleton) -> tuple[float, float, float, float]:
@@ -228,9 +228,9 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float]:
 
     Branches are chains between tips and junctions. The cable length is the sum of their smoothed arcs, so that it follows the same
     path the tortuosity does: the raw voxel-to-voxel path is a staircase about 10% longer than the line it follows. Tortuosity is the
-    length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity is the same ratio over every stretch of
-    TORTUOSITY_WINDOW along a branch, averaged over the stretches of all branches; a branch shorter than that counts as one stretch,
-    weighted by its length. It sees the bends along the way that a long branch's ends do not.
+    length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity cuts every branch into pieces of
+    TORTUOSITY_PIECE and averages arc over chord over the pieces of all branches, so it sees the bends along a long branch that its
+    ends do not.
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
         return 0, 0.0, np.nan, np.nan
@@ -242,7 +242,7 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float]:
         adjacent[int(b)].append(int(a))
     segments = _branch_segments(adjacent, degree)
     total_arc = weighted = length = 0.0
-    local_sum = local_weight = 0.0
+    pieces: list[np.ndarray] = []
     for path in segments:
         points = _smoothed(vertices[path])
         arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
@@ -251,36 +251,31 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float]:
         if arc > 0 and chord > 0:
             weighted += arc * (arc / chord)
             total_arc += arc
-        ratios, weight = windowed_tortuosity(points, TORTUOSITY_WINDOW)
-        local_sum += float(ratios.sum()) * weight
-        local_weight += len(ratios) * weight
+        pieces.append(piecewise_tortuosity(points, TORTUOSITY_PIECE))
+    ratios = np.concatenate(pieces) if pieces else np.zeros(0)
     return (len(segments), length, weighted / total_arc if total_arc > 0 else np.nan,
-            local_sum / local_weight if local_weight > 0 else np.nan)
+            float(ratios.mean()) if len(ratios) else np.nan)
 
 
-def windowed_tortuosity(points: np.ndarray, window: float) -> tuple[np.ndarray, float]:
-    """Arc over chord of every stretch of ``window`` along a polyline, each starting at a vertex, its end found along the line; and the
-    weight each stretch carries. A line shorter than the window is one stretch, its own arc over chord, weighted by its share of a window.
-    """
+def piecewise_tortuosity(points: np.ndarray, piece: float) -> np.ndarray:
+    """Arc over chord of each consecutive ``piece`` along a polyline, from its start; what is left at the end, shorter than a piece,
+    is not used. A line shorter than ``piece`` is one piece, all of it."""
     if len(points) < 2:
-        return np.zeros(0), 0.0
+        return np.zeros(0)
     steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
     along = np.concatenate([[0.0], np.cumsum(steps)])
     arc = along[-1]
     if arc <= 0:
-        return np.zeros(0), 0.0
-    if arc <= window:
+        return np.zeros(0)
+    count = int(arc // piece)
+    if count == 0:
         chord = float(np.linalg.norm(points[-1] - points[0]))
-        return (np.array([arc / chord]) if chord > 0 else np.zeros(0)), arc / window
-    starts = np.flatnonzero(along <= arc - window)
-    ends = along[starts] + window
-    # Where each stretch ends: on the segment that holds that distance along the line.
-    k = np.clip(np.searchsorted(along, ends, side="right") - 1, 0, len(steps) - 1)
-    t = ((ends - along[k]) / np.where(steps[k] > 0, steps[k], 1.0))[:, None]
-    end_points = points[k] + t * (points[k + 1] - points[k])
-    chords = np.linalg.norm(end_points - points[starts], axis=1)
-    good = chords > 0
-    return window / chords[good], 1.0
+        return np.array([arc / chord]) if chord > 0 else np.zeros(0)
+    cuts = np.arange(count + 1) * piece
+    k = np.clip(np.searchsorted(along, cuts, side="right") - 1, 0, len(steps) - 1)
+    t = ((cuts - along[k]) / np.where(steps[k] > 0, steps[k], 1.0))[:, None]
+    chords = np.linalg.norm(np.diff(points[k] + t * (points[k + 1] - points[k]), axis=0), axis=1)
+    return piece / chords[chords > 0]
 
 
 def tips_phys(skeleton) -> np.ndarray:
