@@ -133,6 +133,8 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
           const mat = panel.cut ? panel.material('#eceae6', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
+          // The outline lit softly: half its colour glows, so its own shading stays faint and the structures inside keep their colour against it.
+          mat.emissive = new THREE.Color(panel.cut ? '#eceae6' : '#c9ced3').multiplyScalar(.5);
           const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
         } else if (m.rt === 'instance' && !few) panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
         else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));

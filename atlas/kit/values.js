@@ -10,8 +10,8 @@ const q = s => `'${String(s).replace(/'/g, "''")}'`;
 /** Shade k of n of a hue: pale paper tone, through the hue, to the hue darkened towards ink. */
 export function shade(hex, k, n) {
   const t = n > 1 ? k / (n - 1) : .5, c = new THREE.Color(hex), pale = new THREE.Color('#ece8df'), ink = new THREE.Color('#1d232b');
-  // The palest shade keeps half of the hue, so the lowest class still stands out against the pale cell.
-  return '#' + (t < .5 ? pale.clone().lerp(c, .5 + t) : c.clone().lerp(ink, (t - .5) * 2 * .55)).getHexString();
+  // The palest shade keeps a third of the hue, so the lowest class still stands out against the pale cell.
+  return '#' + (t < .5 ? pale.clone().lerp(c, .3 + t * 1.4) : c.clone().lerp(ink, (t - .5) * 2 * .35)).getHexString();
 }
 
 /**
