@@ -178,6 +178,25 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + label(x + w - 2, y + h - 10, 'straight line', 'across each piece', { anchor: 'end', to: mid(pts[cuts[1]], pts[cuts[2]]) });
   }});
 
+  // Excess length: over the same pieces, how much longer each is along the line than straight across, added up.
+  if (skelS && hasM(skelS, 'instance_excess_length')) P.push({ title: 'Excess length', sub: ['Over the same 1 µm pieces, the length along the line minus the straight distance across, summed over all pieces.'], draw(x, y, w, h) {
+    const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
+    const along = pts.reduce((acc, p, i) => (acc.push(i ? acc[i - 1] + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), acc), []);
+    const at = d => along.findIndex(v => v >= d);
+    const cuts = [0, 1, 2, 3].map(k => at(k / 3.5 * along[along.length - 1]));
+    // Between each piece and its straight line, the extra length shaded: the bend that a straight piece would not have.
+    let pieces = '';
+    for (let k = 0; k < 3; k++) {
+      const arc = pts.slice(cuts[k], cuts[k + 1] + 1);
+      pieces += `<path d="M${arc.map(p => p.map(v => v.toFixed(1)).join(',')).join('L')}Z" fill="${INK}" fill-opacity=".14"/>`
+        + polyline(arc, { c: INK, w: 2.2 }) + line(pts[cuts[k]], pts[cuts[k + 1]], { dash: '3 2.5', w: 1.2 }) + dot(pts[cuts[k]], 1.8);
+    }
+    pieces += dot(pts[cuts[3]], 1.8);
+    return tube(pts, S) + pieces
+      + label(x + 2, y + 4, 'along the line', 'each 1 µm piece', { to: pts[Math.round((cuts[0] + cuts[1]) / 2)] })
+      + label(x + w - 2, y + h - 10, 'minus straight across', 'summed over the pieces', { anchor: 'end', to: mid(pts[cuts[1]], pts[cuts[2]]) });
+  }});
+
   // Distance to another structure: closest point to closest point; with skeletons, from each tip as well.
   const tips = R.has('distance_end_min') && skelS && pairs.some(t => t.s === skelS);
   if (dpair) P.push({ title: 'Distance to a structure', sub: [`The distance from the instance's ${vox} nearest to the target to the target's nearest ${vox}.`], draw(x, y, w, h) {
@@ -285,6 +304,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     Skeleton: [flat ? 'Zhang–Suen thinning (scikit-image), then Laplacian smoothing' : 'TEASAR (Sato et al., 2000) in kimimaro, then Laplacian smoothing', ['instance_length', 'instance_branches']],
     Tortuosity: ['Arc–chord ratio per branch, weighted by branch length', ['instance_tortuosity']],
     'Local tortuosity': ['Arc–chord ratio over 1 µm pieces of each branch', ['instance_tortuosity_local']],
+    'Excess length': ['Arc length minus chord length, summed over 1 µm pieces of each branch', ['instance_excess_length']],
     'Distance to a structure': ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['distance', ...(tips ? ['distance_end_min', 'distance_end_max'] : [])]],
     Contact: ['Nearest-neighbour search in a k-d tree (SciPy)', ['contact_gap']],
     Baseline: ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['baseline_hist_counts', 'distance_hist_counts']],
