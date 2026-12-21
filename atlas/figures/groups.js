@@ -265,6 +265,6 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   await redraw();
   fig.gA = gA; fig.gB = gB;
   const inst = row && /^(inst|dist):/.test(row.m.key);
-  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> At the top left is the ${esc(R.noun)} closest to the median of each group. At the top right is the chosen measurement as a raincloud plot (dots, one per ${esc(unit)}; curve, density; line, median). ${few ? `The list shows the measurements of each kind on which the group medians lie furthest apart.` : `The list shows ${sig.length && !all ? 'every measurement with an adjusted p value below 0.05' : all ? 'every measurement' : 'the three largest differences of each kind'}, with Cliff's delta and the p value of a two-sided Mann–Whitney U test, adjusted with the Holm method.`} Clicking a row shows that measurement at the top.`);
+  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> The drawings show the ${esc(R.noun)} closest to the median of each group. In the raincloud plot, each dot is one ${esc(unit)}, the curve is the density and the line the median. ${few ? `The list shows the measurements of each kind on which the group medians lie furthest apart.` : `Each row gives Cliff's delta and the p value of a two-sided Mann–Whitney U test, adjusted with the Holm method.`} Clicking a row shows that measurement at the top.`);
   return fig;
 }

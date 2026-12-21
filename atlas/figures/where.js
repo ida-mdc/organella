@@ -208,7 +208,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
   const ring = dims === 3 ? 'shell' : 'ring';
-  fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> <b>a</b>, The share of each structure's ${unitOf} at each depth, from the centre (0) to the edge (1) of the ${esc(R.noun)}, against the share of the ${esc(R.noun)} itself (grey bars). ${terr.length ? `<b>b</b>, The region that holds the densest half of each structure's instances, with every ${esc(R.noun)} turned so that its ${esc(prose(ref))} points up, and the same region for an even spread in grey dashes.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> In <b>a</b>, depth runs from the centre (0) to the edge (1) of the ${esc(R.noun)}, and the grey bars give the share of the ${esc(R.noun)} itself at each depth. ${terr.length ? `In <b>b</b>, every ${esc(R.noun)} is turned so that its ${esc(prose(ref))} points up, and each region holds the densest half of a structure's instances. The grey dashes give the same region for an even spread.` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */

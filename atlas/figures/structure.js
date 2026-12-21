@@ -142,7 +142,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   const withSkel = R.metrics.some(x => x.key === `inst:${structure}:instance_length`);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> On the left, each instance in ${esc(R.byId[id].name)} is shaded by its ${esc(word)}. At the top right is the distribution of ${esc(word)} over its instances${R.groups.length > 1 ? ' and over each group (lines)' : ''}${zeros ? `, without the instances of ${esc(word)} zero` : ''}. The instances at the 5th, 25th, 50th, 75th and 95th percentiles are lettered a to e and shown alone at the bottom right.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> In the drawing, each instance in ${esc(R.byId[id].name)} is shaded by its ${esc(word)}.${R.groups.length > 1 ? ' In the distribution, the lines give the groups.' : ''}${zeros ? ` Instances of ${esc(word)} zero are left out of it.` : ''} The instances at the 5th, 25th, 50th, 75th and 95th percentiles are lettered a to e.`);
   return fig;
 }
 
@@ -187,7 +187,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `The lettered ${esc(R.noun)}s' ${esc(prose(structure))}` : `Each ${esc(R.noun)}'s ${esc(prose(structure))}`}, at one scale, lowest to highest</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> At the top is the ${esc(word)} of the ${esc(prose(structure))} in each ${esc(R.noun)}, with ${esc(R.byId[id].name)} ringed. At the bottom is the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip` : `every ${esc(R.noun)}`}, at one scale.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is ringed.${lettered ? ` The ${esc(R.noun)}s drawn are eight at even steps along the strip.` : ''}`);
   return fig;
 }
 

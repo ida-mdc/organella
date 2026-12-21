@@ -27,7 +27,7 @@ export class Figure {
     this.el = document.createElement('figure');
     this.el.className = 'fig';
     this.el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">${esc(title)}</span>
-      <span class="fcontrols"></span><span class="fexport"><button data-x="png">PNG</button><button data-x="svg">SVG</button></span></header>
+      <span class="fcontrols"></span><span class="fexport"><button data-x="png">PNG</button><button data-x="svg">SVG</button><button data-x="cap" title="Copy the caption as it goes into a paper, with the figure's number and title">Caption</button></span></header>
       <div class="page" style="width:${width}px;height:${height}px"><svg class="ink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"></svg></div>
       <figcaption></figcaption>`;
     host.appendChild(this.el);
@@ -38,11 +38,25 @@ export class Figure {
     this.setCaption(caption);
     this.el.querySelector('.fexport').addEventListener('click', e => {
       const x = e.target.dataset.x; if (!x) return;
+      if (x === 'cap') { navigator.clipboard?.writeText(this.paperCaption()); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Caption'; }, 1200); return; }
       (x === 'png' ? this.downloadPNG() : this.downloadSVG());
     });
   }
 
-  setCaption(html) { this.el.querySelector('figcaption').innerHTML = html; }
+  /**
+   * The caption under the figure says how to read it. The figure's title is in the header above it, so a caption that starts with
+   * the journal form "<b>Figure n | Title.</b>" is shown without that part; paperCaption() puts it back for a paper.
+   */
+  setCaption(html) {
+    const m = /^\s*<b>[^<|]*\|\s*([^<]*?)\.?<\/b>\s*/.exec(html || '');
+    this.title = m ? m[1] : this.el.querySelector('.ftitle').textContent;
+    this.el.querySelector('figcaption').innerHTML = m ? html.slice(m[0].length) : html;
+  }
+  /** The caption as it goes into a paper: the figure's current number and its title in bold, then the caption, as plain text. */
+  paperCaption() {
+    const num = this.el.querySelector('.fnum').textContent, body = this.el.querySelector('figcaption').textContent.trim();
+    return `${num} | ${this.title || this.el.querySelector('.ftitle').textContent}. ${body}`;
+  }
   setHeight(h) { this.h = h; this.page.style.height = h + 'px'; this.svg.setAttribute('height', h); this.svg.setAttribute('viewBox', `0 0 ${this.w} ${h}`); }
 
   /** Anything drawn in ink that does not move: charts, titles, rules. */

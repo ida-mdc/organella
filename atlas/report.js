@@ -261,7 +261,7 @@ function factsLine(R) {
   return `<p class="facts">${parts.map(esc).join(' · ')} · <a href="#fig-run">the run</a></p>`;
 }
 
-/** Figures and tables numbered in order again once the ones with nothing to draw are gone: header, caption and contents. */
+/** Figures and tables numbered in order again once the ones with nothing to draw are gone: header and contents. */
 function renumber(keys, numberOf) {
   let f = 0, t = 0;
   for (const k of keys) {
@@ -269,7 +269,6 @@ function renumber(keys, numberOf) {
     if (was === now) continue;
     const el = document.getElementById('fig-' + k);
     el?.querySelectorAll('.fnum').forEach(x => { x.textContent = now; });
-    el?.querySelectorAll('figcaption b').forEach(x => { if (x.textContent === was + '.') x.textContent = now + '.'; });
     const a = [...toc.querySelectorAll('a')].find(x => x.dataset.k === k);
     if (a) a.querySelector('.n').textContent = now.replace(/^\D+/, '');
     numberOf[k] = now;

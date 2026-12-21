@@ -122,7 +122,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   await fig.drawAll();
   const dense = R.files.some(f => f.objects.length > DENSE);
   const N = esc(R.noun), S = esc(prose(s));
-  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> <b>a</b>, One ${N} with the arrow from its centre to its ${S}. <b>b</b>, The directions of the ${N}s of each group as a rose diagram (arrow, mean direction; its length, the mean resultant length R). <b>c</b>, How alike two ${N}s of one file point, against the distance between them. <b>d</b>, The largest file of each group, ${dense ? `with the mean direction of the ${N}s in each box` : `with each ${N} coloured by its direction`}.`);
+  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> In <b>a</b>, the arrow runs from the ${N}'s centre to its ${S}. In <b>b</b>, the arrow of each rose gives the mean direction and its length the mean resultant length R. In <b>c</b>, two ${N}s of one file are compared by how alike they point, against the distance between them. In <b>d</b>, ${dense ? `each box shows the mean direction of the ${N}s in it` : `each ${N} is coloured by its direction`}.`);
 }
 
 /** The key to direction colours: a ring of them, as seen from above. */

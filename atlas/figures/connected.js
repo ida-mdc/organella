@@ -171,5 +171,5 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance is within reach when its closest ${V} lies at most the set distance from the ${T}. The figure opens at the longest side of one ${V}, the distance at which two ${V}s share a face, so it first counts the instances that touch the ${T}. <b>a</b>, The ${as === 'number' ? 'number' : 'percentage'} of instances within each distance (line, median; band, interquartile range). <b>b</b>, The same value at the set distance${R.groups.length === 2 ? ', with the p value of a two-sided Mann–Whitney U test' : ''}.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance is within reach when its closest ${V} lies at most the set distance from the ${T}. The figure opens at the longest side of one ${V}, where two ${V}s share a face, so it first counts the instances that touch the ${T}. In <b>a</b>, the line is the median over the ${esc(R.noun)}s of a group and the band the interquartile range.${R.groups.length === 2 ? ' In <b>b</b>, the p value is from a two-sided Mann–Whitney U test.' : ''}`);
 }

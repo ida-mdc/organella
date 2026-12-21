@@ -223,6 +223,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> <b>a</b>, The typical ${esc(R.noun)}, the structure of the picked row shaded by cos θ. <b>b</b>, How θ is taken. <b>c</b>, For each structure, the share of its ${R.dims === 3 ? 'volume' : 'area'} over θ, a line per group, over grey bars for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. <b>d</b>, V, the mean of cos θ, and <b>e</b>, R, the length of the mean direction, one value per ${esc(R.noun)}, as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in the drawing by cos θ.`);
+  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> In <b>a</b>, the structure of the picked row is shaded by cos θ. In <b>c</b>, each group is a line over grey bars for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. V and R in <b>d</b> and <b>e</b> are as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in <b>a</b>.`);
   return fig;
 }
