@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from organella.core.settings import Settings
-from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, graph_metrics, prune_spurs, traced_labels, piecewise
+from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, graph_metrics, prune_spurs, traced_labels, piecewise, turning
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -177,14 +177,40 @@ def test_piecewise_sees_bends_a_wide_arc_hides():
     assert (w[:, 0] / w[:, 1]).mean() > 1.3
 
 
-def test_excess_length_is_arc_less_chord_per_branch():
-    """A half circle of radius 5 µm is one branch, 5π long and 10 µm end to end: it is 5π − 10 µm longer than straight."""
-    angle = np.linspace(0, np.pi, 2000)
-    vertices = np.stack([5 * np.cos(angle), 5 * np.sin(angle), np.zeros_like(angle)], axis=1)
-    edges = np.stack([np.arange(len(angle) - 1), np.arange(1, len(angle))], axis=1)
-    branches, length, _, _, excess = graph_metrics(SimpleNamespace(vertices=vertices, edges=edges))
+def _polyline(points):
+    edges = np.stack([np.arange(len(points) - 1), np.arange(1, len(points))], axis=1)
+    return SimpleNamespace(vertices=points, edges=edges)
+
+
+def test_soam_of_a_half_circle_is_one_over_its_radius():
+    """A half circle of radius 5 µm turns by π over 5π µm: 1/5 rad/µm. Resampled at 0.3 µm, the chords miss half a step at each end."""
+    angle = np.linspace(0, np.pi, 4000)
+    points = np.stack([5 * np.cos(angle), 5 * np.sin(angle), np.zeros_like(angle)], axis=1)
+    branches, length, _, _, soam = graph_metrics(_polyline(points), 0.3)
     assert branches == 1 and length == pytest.approx(5 * np.pi, rel=1e-5)
-    assert excess == pytest.approx(5 * np.pi - 10, rel=1e-5)
+    assert soam == pytest.approx(0.2, rel=0.03)
+
+
+def test_soam_of_a_straight_line_is_zero():
+    points = np.stack([np.linspace(0, 10, 500), np.zeros(500), np.zeros(500)], axis=1)
+    assert graph_metrics(_polyline(points), 0.3)[4] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_soam_sees_a_wiggle_that_tortuosity_barely_sees():
+    """A line wiggling a little every 2 µm is almost as long as it is wide, but it turns at every wiggle; a U of the same length
+    turns once. The U is the more tortuous, the wiggle the one that turns more."""
+    x = np.linspace(0, 20, 8001)
+    wiggle = np.stack([x, 0.15 * np.sin(2 * np.pi * x / 2), np.zeros_like(x)], axis=1)
+    angle = np.linspace(0, np.pi, 8001)
+    u = np.stack([20 / np.pi * np.cos(angle), 20 / np.pi * np.sin(angle), np.zeros_like(angle)], axis=1)
+    _, _, tw, _, sw = graph_metrics(_polyline(wiggle), 0.1)
+    _, _, tu, _, su = graph_metrics(_polyline(u), 0.1)
+    assert tu > tw and sw > su
+
+
+def test_turning_counts_the_angle_between_steps():
+    corner = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0]], dtype=float)
+    assert turning(corner, 1.0) == pytest.approx(np.pi / 2)
 
 
 def test_piecewise_of_a_short_line_is_its_own():
@@ -201,7 +227,7 @@ def test_piecewise_cuts_at_whole_pieces():
 def test_traced_tube_has_a_local_tortuosity():
     straight = traced(tube((30, 30, 60), [(15, 15, 5), (15, 15, 55)], 3.5))
     assert 1.0 <= straight.tortuosity_local < 1.05
-    assert 0.0 <= straight.excess_length < 0.05 * straight.length_phys
+    assert 0.0 <= straight.soam < 0.1
 
 
 def test_the_length_is_that_of_the_stored_skeleton():

@@ -83,7 +83,6 @@ The report table has these columns on every row.
 | `instance_circularity` | How round the outline is. 1 is a perfect circle; a little above 1 comes from very small instances. |
 | `instance_distance_to_closest_same_type` | Centre-to-centre distance in unit to the nearest other instance of the same structure - how crowded this one's neighbourhood is. Past the run's reach it reads as the reach. |
 | `instance_entity` | Structure the instance on this row belongs to. |
-| `instance_excess_length` | How much longer the skeleton is than straight lines would be, in unit: for every branch, its length along the line minus the straight distance between its ends, added up over the branches. 0 is straight. Unlike the tortuosity it grows with the length of the skeleton, so it gives the total amount of bending rather than its rate. |
 | `instance_label` | Label id of this instance within its structure. |
 | `instance_length` | Length in unit of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line. An instance too small for a skeleton reads 0. |
 | `instance_perimeter` | Perimeter of this instance in unit, estimated by ITK. Close on a curved outline, short on a straight edge. |
@@ -95,6 +94,7 @@ The report table has these columns on every row.
 | `instance_polar_ny` | Y component of the unit vector from the object centre to the instance centroid. |
 | `instance_polar_nz` | Z component of the unit vector from the object centre to this instance's centroid. |
 | `instance_polar_spread_deg` | Angular spread in degrees of the instance's voxels as seen from the object centre: how much of a direction range it covers. Null unless polarity spread is enabled. |
+| `instance_soam` | How much the skeleton turns, in radians per unit: the sum of angles metric of Bullitt et al. (IEEE Trans. Med. Imaging 2003). Every branch is resampled every three voxels, the angles between each step and the next are added up over all branches, and the sum is divided by the length of the skeleton. 0 is straight; a half circle of radius r gives 1/r. Only the change in direction is counted, not the twist of the plane it turns in. |
 | `instance_sphericity` | How round it is. 1 is a perfect sphere; a little above 1 comes from very small instances. |
 | `instance_surface_area` | Surface area of this instance in unit², estimated by ITK. Close on a curved surface, about 10% short on a flat face. |
 | `instance_tortuosity` | How winding the skeleton is: the length of each branch over the straight distance between its ends, averaged over branches, longer ones counting more. 1 is straight. A skeleton that is a closed loop has no branch with two ends, and reads empty. |

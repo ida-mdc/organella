@@ -244,10 +244,11 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'How winding the skeleton is up close: every branch is cut into 1 µm pieces, and each piece\'s length is taken over '
             'its straight distance, averaged over all pieces, each piece counting the same. What is left at the end of a branch, under 1 µm, is not used, and a branch shorter than 1 µm is one piece. 1 is straight.'
         ),
-        'instance_excess_length': (
-            'How much longer the skeleton is than straight lines would be, in µm: for every branch, its length along the line minus '
-            'the straight distance between its ends, added up over the branches. 0 is straight. Unlike the tortuosity it grows with '
-            'the length of the skeleton, so it gives the total amount of bending rather than its rate.'),
+        'instance_soam': (
+            'How much the skeleton turns, in radians per µm: the sum of angles metric of Bullitt et al. (IEEE Trans. Med. Imaging 2003). '
+            'Every branch is resampled every three voxels, the angles between each step and the next are added up over all branches, '
+            'and the sum is divided by the length of the skeleton. 0 is straight; a half circle of radius r gives 1/r. Only the change '
+            'in direction is counted, not the twist of the plane it turns in.'),
         'instance_volume': (
             'Volume of this instance in µm³.'
         ),

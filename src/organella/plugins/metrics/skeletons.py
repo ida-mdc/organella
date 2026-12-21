@@ -5,7 +5,7 @@ Traced chunk by chunk, every label of a chunk at once: kimimaro's TEASAR in a vo
 the chunk's own voxels and joined where they meet at a face), a thinning in a plane (read as one chunk). The result is not the trace of
 the whole instance: where a path crosses a face it can differ by a voxel or two. Reach is relative to each instance's own width.
 
-    instance rows  instance_branches, instance_length, instance_tortuosity, instance_tortuosity_local, instance_excess_length: for every labelled structure
+    instance rows  instance_branches, instance_length, instance_tortuosity, instance_tortuosity_local, instance_soam: for every labelled structure
                    once any is traced,
                    NaN where it is not
 """
@@ -55,7 +55,7 @@ class Skeletons:
 
 
 def _untraced(ndim: int) -> Traced:
-    return Traced(*graph_metrics(None), np.zeros((0, ndim)))
+    return Traced(*graph_metrics(None, 1.0), np.zeros((0, ndim)))
 
 
 def _traced_by_cell(data: da.Array, cells: da.Array, edge: tuple[float, ...], settings: Settings) -> dict[int, dict[int, Traced]]:
@@ -72,7 +72,7 @@ def _columns(traced: list[Traced] | None, n: int) -> dict[str, np.ndarray]:
     return {f"instance_{column}": (np.array([getattr(t, attribute) for t in traced], dtype=np.float64) if traced is not None
                                    else np.full(n, np.nan))
             for column, attribute in (("branches", "branches"), ("length", "length_phys"), ("tortuosity", "tortuosity"),
-                                      ("tortuosity_local", "tortuosity_local"), ("excess_length", "excess_length"))}
+                                      ("tortuosity_local", "tortuosity_local"), ("soam", "soam"))}
 
 
 # Below this many voxels there is nothing to trace.
@@ -89,7 +89,7 @@ class Traced:
     length_phys: float
     tortuosity: float
     tortuosity_local: float
-    excess_length: float
+    soam: float
     tips: np.ndarray
     # The whole skeleton, kept only when it is drawn.
     vertices: np.ndarray | None = None
@@ -211,16 +211,24 @@ def _branch_segments(adjacent: list[list[int]], degree: np.ndarray) -> list[list
 TORTUOSITY_PIECE = 1.0
 
 
-def graph_metrics(skeleton) -> tuple[float, float, float, float, float]:
-    """``(branches, cable length in µm, tortuosity, local tortuosity, excess length in µm)`` of a skeleton.
+# The sum of angles metric resamples every branch at this many of the largest voxel side, so that the voxel lattice is not read as bending.
+SOAM_STEP_VOXELS = 3
+# Near a tip the trace runs into the rounded end of the instance, towards whichever boundary voxel lies farthest, and bends where the
+# instance does not; the turning within this many median radii of a tip is not counted.
+SOAM_TIP_RADII = 2.0
+
+
+def graph_metrics(skeleton, step: float) -> tuple[float, float, float, float, float]:
+    """``(branches, cable length in µm, tortuosity, local tortuosity, sum of angles metric in rad/µm)`` of a skeleton.
 
     Branches are chains between tips and junctions. The skeleton is measured as it is: it has been smoothed once, in ``_traced``, and
-    is stored and drawn as measured. Tortuosity is the
-    length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity cuts every branch into pieces of
-    TORTUOSITY_PIECE and averages arc over chord over the pieces of all branches, so it sees the bends along a long branch that its
-    ends do not. The excess length adds up arc minus chord over the branches: how much longer the skeleton is than if each branch
-    ran straight between its ends (a closed loop, with no ends, counts whole). It needs no length scale, and it grows with length
-    where the tortuosities do not.
+    is stored and drawn as measured. Tortuosity is the length-weighted mean of arc over chord per branch (1 is straight): the distance
+    metric of Bullitt et al. (IEEE Trans. Med. Imaging 2003). The local tortuosity cuts every branch into pieces of TORTUOSITY_PIECE
+    and averages arc over chord over the pieces of all branches. The sum of angles metric (SOAM, Bullitt et al. 2003) resamples every
+    branch at ``step`` µm, adds up the angle between each step and the next over all branches, and divides by the length of those
+    branches: how much the skeleton turns per µm, 0 for straight lines. The turning within SOAM_TIP_RADII median radii of a tip is
+    left out, where the trace runs into the end of the instance. Bullitt's torsion term is left out: only the change in direction is
+    counted, not the twist of the plane it turns in.
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
         return 0, 0.0, np.nan, np.nan, np.nan
@@ -231,22 +239,52 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float, float]:
         adjacent[int(a)].append(int(b))
         adjacent[int(b)].append(int(a))
     segments = _branch_segments(adjacent, degree)
-    total_arc = weighted = length = excess = 0.0
+    radii = getattr(skeleton, "radii", None)
+    trim = SOAM_TIP_RADII * float(np.median(radii)) if radii is not None and len(radii) else 0.0
+    total_arc = weighted = length = turned = 0.0
     pieces: list[np.ndarray] = []
     for path in segments:
         points = vertices[path]
         arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
         length += arc      # a closed loop has no chord but has a length
         chord = float(np.linalg.norm(points[-1] - points[0]))
-        excess += arc - chord
         if arc > 0 and chord > 0:
             weighted += arc * (arc / chord)
             total_arc += arc
         pieces.append(piecewise(points, TORTUOSITY_PIECE))
+        turned += turning(points, step, trim if degree[path[0]] == 1 else 0.0, trim if degree[path[-1]] == 1 else 0.0)
     both = np.concatenate(pieces) if pieces else np.zeros((0, 2))
     return (len(segments), length, weighted / total_arc if total_arc > 0 else np.nan,
             float((both[:, 0] / both[:, 1]).mean()) if len(both) else np.nan,
-            excess if segments else np.nan)
+            turned / length if length > 0 else np.nan)
+
+
+def resampled(points: np.ndarray, step: float) -> np.ndarray:
+    """A polyline's points every ``step`` along it from its start, and its end: the last step is the shorter one that is left."""
+    steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    along = np.concatenate([[0.0], np.cumsum(steps)])
+    if along[-1] <= 0:
+        return points[:1]
+    cuts = np.append(np.arange(0.0, along[-1], step), along[-1])
+    return np.stack([np.interp(cuts, along, points[:, k]) for k in range(points.shape[1])], axis=1)
+
+
+def turning(points: np.ndarray, step: float, skip_start: float = 0.0, skip_end: float = 0.0) -> float:
+    """The angles, in radians, between each step and the next of a polyline resampled every ``step``, added up; those at points
+    closer than ``skip_start`` to its start or ``skip_end`` to its end, along it, left out."""
+    if len(points) < 3:
+        return 0.0
+    p = resampled(points, step)
+    d = np.diff(p, axis=0)
+    steps = np.linalg.norm(d, axis=1)
+    keep = steps > 0
+    d, along = d[keep], np.concatenate([[0.0], np.cumsum(steps[keep])])
+    if len(d) < 2:
+        return 0.0
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    angles = np.arccos(np.clip((d[:-1] * d[1:]).sum(axis=1), -1.0, 1.0))
+    at = along[1:-1]                    # where each angle is, along the line
+    return float(angles[(at >= skip_start) & (at <= along[-1] - skip_end)].sum())
 
 
 def piecewise(points: np.ndarray, piece: float) -> np.ndarray:
@@ -407,7 +445,7 @@ def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], 
         else:
             skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
         skeleton = _smoothed(skeleton)
-        metrics = graph_metrics(skeleton)
+        metrics = graph_metrics(skeleton, SOAM_STEP_VOXELS * float(np.max(voxel_edge)))
         whole = (np.asarray(skeleton.vertices), np.asarray(skeleton.edges), skeleton.radii) if keep else (None,) * 3
         out[label] = Traced(*metrics, tips_phys(skeleton), *whole)
     return out

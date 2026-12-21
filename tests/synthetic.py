@@ -34,6 +34,7 @@ import polars as pl
 
 from organella.geometry.fit import surface_fits
 from organella.geometry.payloads import decode_quantised, payload_counts
+from organella.plugins.metrics.skeletons import SOAM_STEP_VOXELS, SOAM_TIP_RADII, turning
 
 OBJECTS = {"control": ("object_a", "object_b"), "treated": ("object_c", "object_d")}
 # Object names: a to z, then aa, ab and on, so a group can hold more than 26.
@@ -393,10 +394,10 @@ def _pieces(points: np.ndarray, piece: float) -> list[tuple[float, float]]:
     return out
 
 
-def _skeleton_facts(blob: bytes, ndim: int) -> dict:
+def _skeleton_facts(blob: bytes, ndim: int, resample: float, trim: float) -> dict:
     """What the drawn skeleton is, read from its segments: its vertices (µm, array order), cable length, branches (chains between
-    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc), its excess length (arc less chord, summed over
-    the chains) and the arc and chord of each 1 µm piece of a chain."""
+    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc), its sum of angles metric (the turning of each chain
+    resampled every ``resample`` µm, without the turning within ``trim`` of a tip, over the length) and the arc and chord of each 1 µm piece of a chain."""
     vertices, edges = decode_quantised(blob, 2)
     vertices = vertices[:, ::-1] if ndim == 3 else vertices[:, [1, 0]]       # drawn as x, y, z; the plane's z is 0
     degree = np.bincount(edges.ravel(), minlength=len(vertices))
@@ -417,7 +418,9 @@ def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     chords = np.array([np.linalg.norm(vertices[c[-1]] - vertices[c[0]]) for c in chains])
     return {"vertices": vertices, "length": float(np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1).sum()),
             "pieces": [p for c in chains for p in _pieces(vertices[list(c)], 1.0)],
-            "branches": len(chains), "tips": vertices[degree == 1], "excess": float((arcs - chords).sum()),
+            "branches": len(chains), "tips": vertices[degree == 1],
+            "soam": sum(turning(vertices[list(c)], resample, trim if degree[c[0]] == 1 else 0.0, trim if degree[c[-1]] == 1 else 0.0)
+                        for c in chains) / arcs.sum() if len(chains) and arcs.sum() > 0 else float("nan"),
             "tortuosity": float((arcs * arcs / np.maximum(chords, 1e-12)).sum() / arcs.sum()) if len(chains) else float("nan")}
 
 
@@ -557,8 +560,8 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             assert all(not b for b in geometry.filter(pl.col("entity_name") == structure)["skeleton"]), f"{at}: a skeleton drawn, none traced"
             assert rows["instance_length"].is_nan().all() and rows["instance_tortuosity"].is_nan().all() \
                 and rows["instance_tortuosity_local"].is_nan().all() \
-                and rows["instance_excess_length"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
-            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local", "instance_excess_length")
+                and rows["instance_soam"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
+            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local", "instance_soam")
             continue
         tips_of = {}
         for row in rows.iter_rows(named=True):
@@ -567,7 +570,12 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             if not blob:
                 assert not row["instance_branches"] and not row["instance_length"], f"{at} {label}: skeleton numbers in the report, none drawn"
                 continue
-            drawn = _skeleton_facts(blob, ndim)
+            # The trace's radius is not drawn, so the tips' trim is bracketed: none at all, and that of the radius the rod was painted
+            # with, which the trace's median radius, measured inside the rod, does not exceed.
+            resample = SOAM_STEP_VOXELS * float(voxel.max())
+            trim = SOAM_TIP_RADII * lines[label][1] * float(voxel.max()) if structure == "mito" and label in lines else 0.0
+            drawn = _skeleton_facts(blob, ndim, resample, 0.0)
+            trimmed = _skeleton_facts(blob, ndim, resample, trim)["soam"]
             tips_of[label] = drawn["tips"]
             assert row["instance_branches"] == drawn["branches"], f"{at} {label}: {row['instance_branches']} branches in the report, {drawn['branches']} drawn"
             # The skeleton is stored as it is measured, so what the report says is read off the drawn one (stored quantised, hence the tolerance).
@@ -575,8 +583,8 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                 f"{at} {label}: length {row['instance_length']} in the report, {drawn['length']} along the drawn skeleton"
             assert abs(row["instance_tortuosity"] - drawn["tortuosity"]) <= 2e-3 * drawn["tortuosity"] + 1e-6, \
                 f"{at} {label}: tortuosity {row['instance_tortuosity']} in the report, {drawn['tortuosity']} on the drawn skeleton"
-            assert abs(row["instance_excess_length"] - drawn["excess"]) <= 2e-3 + 5e-3 * drawn["excess"], \
-                f"{at} {label}: excess length {row['instance_excess_length']} in the report, {drawn['excess']} over the branches of the drawn skeleton"
+            assert trimmed - 1e-2 <= row["instance_soam"] <= drawn["soam"] + 1e-2, \
+                f"{at} {label}: sum of angles metric {row['instance_soam']} in the report, {trimmed} to {drawn['soam']} on the drawn skeleton"
             if drawn["pieces"]:
                 ratio = np.mean([a / c for a, c in drawn["pieces"]])
                 assert abs(row["instance_tortuosity_local"] - ratio) <= 5e-3 * ratio, \
@@ -593,7 +601,7 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                     assert row["instance_branches"] == 1, f"{at} {label}: {row['instance_branches']} branches in a bent rod"
                     assert 0.8 * path / chord <= row["instance_tortuosity"] <= 1.1 * path / chord, \
                         f"{at} {label}: tortuosity {row['instance_tortuosity']:.3f} for a path of {path / chord:.3f}"
-        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local", "instance_excess_length")
+        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local", "instance_soam")
         # The distance from a skeleton's tips to a target: the nearest of the target's voxels to the tip's voxel, up to the reach.
         for target in ("pm", "nucleus", "golgi", *(t for t in LABELLED if t != structure)):
             found = mine(of("distance")).filter((pl.col("distance_entity") == structure) & (pl.col("distance_target") == target)).sort("distance_label")
