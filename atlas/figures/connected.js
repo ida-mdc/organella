@@ -30,7 +30,8 @@ export async function connected(host, R, { id, number, colours }) {
   const draw = async () => {
     wrap.innerHTML = '';
     const data = await load(R, s, t);
-    let within = Math.min(data.top, +chosen('connected', 'within', 0) || data.top / 5);
+    // The figure opens at the touching distance, one voxel, when the report gives the voxel size.
+    let within = Math.min(data.top, +chosen('connected', 'within', 0) || (data.voxel ? data.voxel * 1.001 : data.top / 5));
     const shapes = await shapesOf(R, id, { structures: [R.mask, s, t].filter(Boolean) });
     const fig = new Figure(wrap, { width: W, height: H, number, title: 'Within reach of a structure' });
     const redraw = () => paint(fig, R, { s, t, data, within, as, shapes, colours, id, number });
@@ -170,7 +171,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance of the ${S} is within reach when the distance from its closest ${V} to the nearest ${V} of the ${T} is at most the value set with the slider, which the vertical line in <b>a</b> marks. Distances are measured between ${V} centres, so an instance that touches the ${T} lies one ${V} away from it, and the button “touching” sets the slider to the longest side of one ${V}. Two ${V}s that share a face have their centres one side length apart, and the longest side covers a shared face in every direction, so at this distance the figure counts the instances that touch the ${T}.
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance of the ${S} is within reach when the distance from its closest ${V} to the nearest ${V} of the ${T} is at most the value set with the slider, which the vertical line in <b>a</b> marks. Distances are measured between ${V} centres, so an instance that touches the ${T} lies one ${V} away from it, and the figure opens at the longest side of one ${V}, to which the button “touching” also sets the slider. Two ${V}s that share a face have their centres one side length apart, and the longest side covers a shared face in every direction, so at this distance the figure counts the instances that touch the ${T}.
     On the left is ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}. The instances of the ${S} within reach are drawn in colour, the others are pale, and the ${T} is drawn in its own colour.
     <b>a</b>, The ${as === 'number' ? 'number' : 'percentage'} of instances of the ${S} within each distance${groups.length > 1 ? ' for each group' : ''}, with the median over the ${N}s as a line and the middle half as a band.
     <b>b</b>, The same value at the distance set with the slider, shown as ${esc(stripWords(R, noun))}.${R.groups.length === 2 ? ` The p value at the top right is from a two-sided Mann–Whitney U test between the groups on one value per ${N}. It is shown only where the number of ${N}s allows a p value below 0.05.` : ''}`);
