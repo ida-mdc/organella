@@ -160,23 +160,25 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + label(x + w - 2, y + h - 10, 'straight line', 'end to end', { anchor: 'end', to: mid(a, b) });
   }});
 
-  // Excess length: over 1 µm pieces of each branch, how much longer each is along the line than straight across, added up.
-  if (skelS && hasM(skelS, 'instance_excess_length')) P.push({ title: 'Excess length', sub: ['For every 1 µm piece of every branch, the length along the line minus the straight distance across, summed over all pieces.'], draw(x, y, w, h) {
-    const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
-    const along = pts.reduce((acc, p, i) => (acc.push(i ? acc[i - 1] + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), acc), []);
-    const at = d => along.findIndex(v => v >= d);
-    const cuts = [0, 1, 2, 3].map(k => at(k / 3.5 * along[along.length - 1]));
-    // Between each piece and its straight line, the extra length shaded: the bend that a straight piece would not have.
-    let pieces = '';
-    for (let k = 0; k < 3; k++) {
-      const arc = pts.slice(cuts[k], cuts[k + 1] + 1);
-      pieces += `<path d="M${arc.map(p => p.map(v => v.toFixed(1)).join(',')).join('L')}Z" fill="${INK}" fill-opacity=".14"/>`
-        + polyline(arc, { c: INK, w: 2.2 }) + line(pts[cuts[k]], pts[cuts[k + 1]], { dash: '3 2.5', w: 1.2 }) + dot(pts[cuts[k]], 1.8);
+  // Excess length: for each branch, its length along the line minus the straight distance between its ends, added up over the branches.
+  if (skelS && hasM(skelS, 'instance_excess_length')) P.push({ title: 'Excess length', sub: ['For every branch, the length along the branch minus the straight distance between its ends, summed over all branches.'], draw(x, y, w, h) {
+    // A forked instance: three branches meet at one junction, each bent by a different amount.
+    const j = [x + w * .5, y + h * .55];
+    const br = [
+      curve(t => [x + 12 + t * (j[0] - x - 12), y + h * .62 + Math.sin(t * Math.PI * 2) * 16 - t * h * .07]),
+      curve(t => [j[0] + t * (w * .44), j[1] - t * h * .36 + Math.sin(t * Math.PI) * 14]),
+      curve(t => [j[0] + t * (w * .42), j[1] + t * h * .2 - Math.sin(t * Math.PI * 1.6) * 9]),
+    ];
+    let s = br.map(pts => tube(pts, S)).join('');
+    // Between each branch and its straight line, the extra length shaded.
+    for (const pts of br) {
+      const a = pts[0], b = pts[pts.length - 1];
+      s += `<path d="M${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join('L')}Z" fill="${INK}" fill-opacity=".08"/>`
+        + polyline(pts, { c: darker(S, .6), w: 1.5 }) + line(a, b, { dash: '3 2.5', w: 1.1 }) + dot(a, 2) + dot(b, 2);
     }
-    pieces += dot(pts[cuts[3]], 1.8);
-    return tube(pts, S) + pieces
-      + label(x + 2, y + 4, 'along the line', 'each 1 µm piece', { to: pts[Math.round((cuts[0] + cuts[1]) / 2)] })
-      + label(x + w - 2, y + h - 10, 'minus straight across', 'summed over the pieces', { anchor: 'end', to: mid(pts[cuts[1]], pts[cuts[2]]) });
+    return s
+      + label(x + 2, y + 4, 'length', 'along each branch', { to: br[0][9] })
+      + label(x + w - 2, y + h - 10, 'minus straight line', 'end to end, summed', { anchor: 'end', to: mid(br[2][0], br[2][br[2].length - 1]) });
   }});
 
   // Distance to another structure: closest point to closest point; with skeletons, from each tip as well.
@@ -285,7 +287,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     'Aspect ratio': [`Principal component analysis of the ${vox} positions`, ['instance_aspect_ratio_major_minor']],
     Skeleton: [flat ? 'Zhang–Suen thinning (scikit-image), then Laplacian smoothing' : 'TEASAR (Sato et al., 2000) in kimimaro, then Laplacian smoothing', ['instance_length', 'instance_branches']],
     Tortuosity: ['Arc–chord ratio per branch, weighted by branch length', ['instance_tortuosity']],
-    'Excess length': ['Arc length minus chord length, summed over 1 µm pieces of each branch', ['instance_excess_length']],
+    'Excess length': ['Arc length minus chord length of each skeleton branch, summed over branches', ['instance_excess_length']],
     'Distance to a structure': ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['distance', ...(tips ? ['distance_end_min', 'distance_end_max'] : [])]],
     Contact: ['Nearest-neighbour search in a k-d tree (SciPy)', ['contact_gap']],
     Baseline: ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['baseline_hist_counts', 'distance_hist_counts']],
