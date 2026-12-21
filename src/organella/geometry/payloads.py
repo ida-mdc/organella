@@ -20,10 +20,6 @@ QUANTISED_MAX = 65535
 # Across 47,414 real ellipsoids the legitimate ones reached 1.95 and the collapsed ones 338 to 1182.
 MAX_ELLIPSOID_STRETCH = 100.0
 
-# Laplacian passes over a centre line, and how far each moves a node toward its neighbours' average.
-CENTRE_LINE_PASSES = 10
-CENTRE_LINE_STRENGTH = 0.5
-
 # A short run of numbers: a tuple, a list or an array.
 Floats = Sequence[float] | np.ndarray
 
@@ -89,28 +85,6 @@ def ellipsoid_payload(centre_xyz: Floats, diameters: Floats, axes: Floats) -> by
     if max(radii) / (radii[0] * radii[1] * radii[2]) ** (1.0 / 3.0) > MAX_ELLIPSOID_STRETCH:
         return b""
     return struct.pack("<15f", *values)
-
-
-def smooth_centre_line(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Take the voxel lattice out of a skeleton. Only nodes with two neighbours move; junctions and tips stay."""
-    if len(vertices) < 3 or len(edges) == 0:
-        return vertices, radii
-    left, right = edges[:, 0].astype(np.intp), edges[:, 1].astype(np.intp)
-    degree = np.bincount(left, minlength=len(vertices)) + np.bincount(right, minlength=len(vertices))
-    moving = degree == 2
-    if not moving.any():
-        return vertices, radii
-    points, widths = vertices.astype(np.float64, copy=True), radii.astype(np.float64, copy=True)
-    share = np.maximum(degree, 1)
-    for _ in range(CENTRE_LINE_PASSES):
-        neighbour_points, neighbour_widths = np.zeros_like(points), np.zeros_like(widths)
-        np.add.at(neighbour_points, left, points[right])
-        np.add.at(neighbour_points, right, points[left])
-        np.add.at(neighbour_widths, left, widths[right])
-        np.add.at(neighbour_widths, right, widths[left])
-        points[moving] += CENTRE_LINE_STRENGTH * (neighbour_points / share[:, None] - points)[moving]
-        widths[moving] += CENTRE_LINE_STRENGTH * (neighbour_widths / share - widths)[moving]
-    return points.astype(np.float32), widths.astype(np.float32)
 
 
 def tube_payload(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> bytes:

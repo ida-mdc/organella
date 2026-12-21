@@ -188,3 +188,11 @@ def test_piecewise_tortuosity_cuts_at_whole_pieces():
 def test_traced_tube_has_a_local_tortuosity():
     straight = traced(tube((30, 30, 60), [(15, 15, 5), (15, 15, 55)], 3.5))
     assert 1.0 <= straight.tortuosity_local < 1.05
+
+
+def test_the_length_is_that_of_the_stored_skeleton():
+    """The skeleton is smoothed once and measured as it is stored: its cable length is the sum of the lengths of its edges."""
+    mask = tube((30, 30, 70), [(15, 8, 6), (15, 15, 30), (8, 22, 58), (22, 22, 62)], 3.5)
+    result = traced_labels(da.from_array(mask.astype(np.uint16), chunks=mask.shape), VOXEL, SkeletonParams(), True, 0)[1]
+    stored = np.linalg.norm(result.vertices[result.edges[:, 0]] - result.vertices[result.edges[:, 1]], axis=1).sum()
+    assert result.length_phys == pytest.approx(stored, rel=1e-9)

@@ -3,7 +3,7 @@ import struct
 import numpy as np
 
 from organella.geometry.payloads import (
-    NARROW_INDEX_LIMIT, ellipsoid_payload, payload_counts, quantised_payload, skeleton_payload, smooth_centre_line,
+    NARROW_INDEX_LIMIT, ellipsoid_payload, payload_counts, quantised_payload, skeleton_payload,
     tube_payload,
 )
 
@@ -57,6 +57,7 @@ def test_ellipsoid_is_sixty_bytes():
 def test_smoothing_moves_only_nodes_with_two_neighbours():
     vertices = np.array([[0, 0, 0], [1, 1, 0], [2, 0, 0], [3, 1, 0], [4, 0, 0]], np.float32)
     edges = np.array([[0, 1], [1, 2], [2, 3], [3, 4]])
+    from organella.plugins.metrics.skeletons import smooth_centre_line
     smoothed, _ = smooth_centre_line(vertices, edges, np.ones(5, np.float32))
     np.testing.assert_array_equal(smoothed[[0, 4]], vertices[[0, 4]])          # the tips stay
     assert np.ptp(smoothed[:, 1]) < np.ptp(vertices[:, 1])                      # the zig-zag is flatter

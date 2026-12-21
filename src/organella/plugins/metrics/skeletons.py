@@ -206,19 +206,6 @@ def _branch_segments(adjacent: list[list[int]], degree: np.ndarray) -> list[list
     return segments
 
 
-def _smoothed(points: np.ndarray, window: int = 2, passes: int = 2) -> np.ndarray:
-    """A moving average along a polyline, ends fixed: it removes the voxel staircase that would inflate tortuosity."""
-    if len(points) <= 2:
-        return points
-    p = points.astype(np.float64, copy=True)
-    for _ in range(passes):
-        q = p.copy()
-        for i in range(1, len(p) - 1):
-            q[i] = p[max(0, i - window):min(len(p), i + window + 1)].mean(axis=0)
-        p = q
-    return p
-
-
 # A branch is cut into consecutive pieces of this length, in µm, for the local tortuosity.
 TORTUOSITY_PIECE = 1.0
 
@@ -226,8 +213,8 @@ TORTUOSITY_PIECE = 1.0
 def graph_metrics(skeleton) -> tuple[float, float, float, float]:
     """``(branches, cable length in µm, tortuosity, local tortuosity)`` of a skeleton.
 
-    Branches are chains between tips and junctions. The cable length is the sum of their smoothed arcs, so that it follows the same
-    path the tortuosity does: the raw voxel-to-voxel path is a staircase about 10% longer than the line it follows. Tortuosity is the
+    Branches are chains between tips and junctions. The skeleton is measured as it is: it has been smoothed once, in ``_traced``, and
+    is stored and drawn as measured. Tortuosity is the
     length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity cuts every branch into pieces of
     TORTUOSITY_PIECE and averages arc over chord over the pieces of all branches, so it sees the bends along a long branch that its
     ends do not.
@@ -244,7 +231,7 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float]:
     total_arc = weighted = length = 0.0
     pieces: list[np.ndarray] = []
     for path in segments:
-        points = _smoothed(vertices[path])
+        points = vertices[path]
         arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
         length += arc      # a closed loop has no chord but has a length
         chord = float(np.linalg.norm(points[-1] - points[0]))
@@ -276,6 +263,42 @@ def piecewise_tortuosity(points: np.ndarray, piece: float) -> np.ndarray:
     t = ((cuts - along[k]) / np.where(steps[k] > 0, steps[k], 1.0))[:, None]
     chords = np.linalg.norm(np.diff(points[k] + t * (points[k + 1] - points[k]), axis=0), axis=1)
     return piece / chords[chords > 0]
+
+
+# Laplacian passes over a centre line, and how far each moves a node toward its neighbours' average.
+CENTRE_LINE_PASSES = 10
+CENTRE_LINE_STRENGTH = 0.5
+
+
+def smooth_centre_line(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Take the voxel lattice out of a skeleton. Only nodes with two neighbours move; junctions and tips stay."""
+    if len(vertices) < 3 or len(edges) == 0:
+        return vertices, radii
+    left, right = edges[:, 0].astype(np.intp), edges[:, 1].astype(np.intp)
+    degree = np.bincount(left, minlength=len(vertices)) + np.bincount(right, minlength=len(vertices))
+    moving = degree == 2
+    if not moving.any():
+        return vertices, radii
+    points, widths = vertices.astype(np.float64, copy=True), radii.astype(np.float64, copy=True)
+    share = np.maximum(degree, 1)
+    for _ in range(CENTRE_LINE_PASSES):
+        neighbour_points, neighbour_widths = np.zeros_like(points), np.zeros_like(widths)
+        np.add.at(neighbour_points, left, points[right])
+        np.add.at(neighbour_points, right, points[left])
+        np.add.at(neighbour_widths, left, widths[right])
+        np.add.at(neighbour_widths, right, widths[left])
+        points[moving] += CENTRE_LINE_STRENGTH * (neighbour_points / share[:, None] - points)[moving]
+        widths[moving] += CENTRE_LINE_STRENGTH * (neighbour_widths / share - widths)[moving]
+    return points.astype(np.float32), widths.astype(np.float32)
+
+
+def _smoothed(skeleton):
+    """The skeleton with the voxel staircase taken out of its line: the one smoothing, so what is measured is what is stored and drawn.
+    The raw path from voxel to voxel is a staircase about 10% longer than the line it follows. Tips and junctions stay where they are."""
+    if len(skeleton.vertices) < 3 or len(skeleton.edges) == 0:
+        return skeleton
+    vertices, radii = smooth_centre_line(np.asarray(skeleton.vertices, dtype=np.float64), np.asarray(skeleton.edges), np.asarray(skeleton.radii, dtype=np.float64))
+    return _Polyline(np.asarray(vertices, dtype=np.float64), np.asarray(skeleton.edges), np.asarray(radii, dtype=np.float64))
 
 
 def tips_phys(skeleton) -> np.ndarray:
@@ -377,6 +400,7 @@ def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], 
             skeleton = prune_spurs(_Polyline(fragments[0][0] * np.asarray(voxel_edge, dtype=float), fragments[0][1], fragments[0][2]), params.prune)
         else:
             skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
+        skeleton = _smoothed(skeleton)
         metrics = graph_metrics(skeleton)
         whole = (np.asarray(skeleton.vertices), np.asarray(skeleton.edges), skeleton.radii) if keep else (None,) * 3
         out[label] = Traced(*metrics, tips_phys(skeleton), *whole)

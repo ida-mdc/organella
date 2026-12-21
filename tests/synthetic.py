@@ -373,19 +373,29 @@ def _histogram_within_rounding(got: np.ndarray, values: np.ndarray, upper: float
         f"{what}: histogram {got.tolist()}, which the arrays put between {np.diff(fewest, prepend=0).tolist()} and {np.diff(most, prepend=0).tolist()}"
 
 
-def _smooth_arc(points: np.ndarray) -> float:
-    """Length of a chain after the voxel staircase is taken out (docs/metrics.md): two passes of a moving average over the two vertices on
-    each side (fewer at the ends), the ends fixed."""
-    p = points.astype(np.float64)
-    for _ in range(2):
-        if len(p) > 2:
-            p = np.array([p[0], *(p[max(0, i - 2):i + 3].mean(axis=0) for i in range(1, len(p) - 1)), p[-1]])
-    return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+def _piece_ratios(points: np.ndarray, piece: float) -> list[float]:
+    """Arc over chord of each consecutive ``piece`` of a chain, from its start, walked along the segments; the remainder under a piece
+    is left out, and a chain shorter than one piece is one piece."""
+    arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
+    if arc <= 0:
+        return []
+    if arc < piece:
+        chord = float(np.linalg.norm(points[-1] - points[0]))
+        return [arc / chord] if chord > 0 else []
+    out, start, walked, target = [], points[0], 0.0, piece
+    for a, b in zip(points[:-1], points[1:]):
+        step = float(np.linalg.norm(b - a))
+        while step > 0 and walked + step >= target - 1e-12:
+            end = a + (b - a) * ((target - walked) / step)
+            out.append(piece / float(np.linalg.norm(end - start)))
+            start, target = end, target + piece
+        walked += step
+    return out
 
 
 def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     """What the drawn skeleton is, read from its segments: its vertices (µm, array order), cable length, branches (chains between
-    tips and junctions), tips, and the tortuosity it has before any smoothing (arc over chord of each chain, weighted by arc)."""
+    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc) and the arc over chord of each 1 µm piece of a chain."""
     vertices, edges = decode_quantised(blob, 2)
     vertices = vertices[:, ::-1] if ndim == 3 else vertices[:, [1, 0]]       # drawn as x, y, z; the plane's z is 0
     degree = np.bincount(edges.ravel(), minlength=len(vertices))
@@ -405,7 +415,7 @@ def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     arcs = np.array([np.linalg.norm(np.diff(vertices[list(c)], axis=0), axis=1).sum() for c in chains])
     chords = np.array([np.linalg.norm(vertices[c[-1]] - vertices[c[0]]) for c in chains])
     return {"vertices": vertices, "length": float(np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1).sum()),
-            "smooth_length": sum(_smooth_arc(vertices[list(c)]) for c in chains),
+            "pieces": [r for c in chains for r in _piece_ratios(vertices[list(c)], 1.0)],
             "branches": len(chains), "tips": vertices[degree == 1],
             "tortuosity": float((arcs * arcs / np.maximum(chords, 1e-12)).sum() / arcs.sum()) if len(chains) else float("nan")}
 
@@ -558,15 +568,14 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             drawn = _skeleton_facts(blob, ndim)
             tips_of[label] = drawn["tips"]
             assert row["instance_branches"] == drawn["branches"], f"{at} {label}: {row['instance_branches']} branches in the report, {drawn['branches']} drawn"
-            assert abs(row["instance_length"] - drawn["smooth_length"]) <= 2e-3 + 1e-3 * drawn["smooth_length"], \
-                f"{at} {label}: length {row['instance_length']} in the report, {drawn['smooth_length']} along the drawn skeleton once smoothed"
-            # the drawn path is stored quantised, so a one-step skeleton may read a hair shorter than the report's exact length
-            assert row["instance_length"] <= drawn["length"] * (1 + 1e-6) + 1e-5, f"{at} {label}: smoothed length above the raw path"
-            assert 1 - 1e-6 <= row["instance_tortuosity"] <= drawn["tortuosity"] + 1e-6, \
-                f"{at} {label}: tortuosity {row['instance_tortuosity']}, between 1 and {drawn['tortuosity']} (the drawn skeleton's, unsmoothed)"
-            # Every stretch of the line is at least as long along it as straight across, so the local tortuosity is no less than 1.
-            assert row["instance_tortuosity_local"] >= 1 - 1e-6 and np.isfinite(row["instance_tortuosity_local"]) == np.isfinite(row["instance_tortuosity"]), \
-                f"{at} {label}: local tortuosity {row['instance_tortuosity_local']}"
+            # The skeleton is stored as it is measured, so what the report says is read off the drawn one (stored quantised, hence the tolerance).
+            assert abs(row["instance_length"] - drawn["length"]) <= 2e-3 + 1e-3 * drawn["length"], \
+                f"{at} {label}: length {row['instance_length']} in the report, {drawn['length']} along the drawn skeleton"
+            assert abs(row["instance_tortuosity"] - drawn["tortuosity"]) <= 2e-3 * drawn["tortuosity"] + 1e-6, \
+                f"{at} {label}: tortuosity {row['instance_tortuosity']} in the report, {drawn['tortuosity']} on the drawn skeleton"
+            if drawn["pieces"]:
+                assert abs(row["instance_tortuosity_local"] - np.mean(drawn["pieces"])) <= 5e-3 * np.mean(drawn["pieces"]), \
+                    f"{at} {label}: local tortuosity {row['instance_tortuosity_local']} in the report, {np.mean(drawn['pieces'])} over 1 µm pieces of the drawn skeleton"
             if structure == "mito":
                 points, radius, untouched = lines[label]
                 painted = int((arrays["mito"] == label).sum())

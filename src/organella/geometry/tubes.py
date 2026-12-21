@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from organella.geometry.payloads import smooth_centre_line, Floats
+from organella.geometry.payloads import Floats
+from organella.plugins.metrics.skeletons import smooth_centre_line
 
 # Directions sampled around a node, in the plane across the centre line.
 SECTION_RAYS = 16
@@ -113,10 +114,11 @@ def round_ends(vertices: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tu
 
 
 def smoothed_line(vertices: np.ndarray, edges: np.ndarray, inscribed: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """An instance's centre line (µm, z, y, x) taken out of the voxel lattice: its nodes, edges and an inscribed width per node."""
+    """An instance's centre line (µm, z, y, x): its nodes as stored, which are smoothed already, its edges and an inscribed width per
+    node, smoothed along the line in the way the line was."""
     edges = np.asarray(edges, dtype=np.int64)
-    points, widths = smooth_centre_line(np.asarray(vertices, float), edges, np.asarray(inscribed, float))
-    return np.asarray(points, float), edges, np.asarray(widths, float)
+    _, widths = smooth_centre_line(np.asarray(vertices, float), edges, np.asarray(inscribed, float))
+    return np.asarray(vertices, float), edges, np.asarray(widths, float)
 
 
 def finished_tube(points: np.ndarray, edges: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
