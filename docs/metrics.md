@@ -47,13 +47,13 @@ The report table has these columns on every row.
 | Column | Meaning |
 | --- | --- |
 | `area` | Area of the whole structure in unit². |
-| `aspect_ratio_major_minor` | Longest principal axis ÷ shortest, for the whole structure. |
-| `circularity` | Perimeter of the equal-area disc divided by the measured perimeter. 1 is perfectly circular. Anything above is an artefact from very small instances. |
+| `aspect_ratio_major_minor` | How elongated the whole structure is: its longest axis over its shortest. 1 is round. |
+| `circularity` | How round the outline is. 1 is a perfect circle; a little above 1 comes from very small instances. |
 | `entity_colour` | Colour this structure is drawn in, as #rrggbb, from the settings file given to --colours (or `organella edit` afterwards). Null where the file did not name it, and the report falls back to its own palette. |
 | `entity_kind` | 'mask' where the structure was segmented as one whole thing, 'label' where it was segmented into separate instances. |
 | `entity_name` | Name of the structure this row measures, as the segmentation called it. |
 | `instance_count` | How many separate instances of this structure the object holds. Null for a whole-structure mask, which is one thing. |
-| `perimeter` | Perimeter of the whole structure in unit, by ITK's Crofton estimator: right on a smooth outline, and short on a straight axis-aligned edge. |
+| `perimeter` | Perimeter of the whole structure in unit, estimated by ITK. Close on a curved outline, short on a straight edge. |
 | `polar_angle_deg` | Which way this structure lies from the object centre, in degrees. A plane has one angle where a volume has an azimuth and an elevation. |
 | `polar_az_deg` | Which way this structure lies from the object centre, around the Z axis, in degrees. |
 | `polar_depth` | How deep inside the object mask this structure's centre sits, in unit: the distance from its centroid to the boundary. The comparable way to say where a structure sits, since objects differ in size - where polar_dist says how far from the centre it is, which is only readable against that object's own extent. 0 where the centroid falls outside the mask, which a horseshoe-shaped structure's can; null without a bounding mask. |
@@ -62,8 +62,8 @@ The report table has these columns on every row.
 | `polar_nx` | X component of the unit vector from the object centre to this structure's centroid. |
 | `polar_ny` | Y component of the unit vector from the object centre to this structure's centroid. |
 | `polar_nz` | Z component of the unit vector from the object centre to this structure's centroid. |
-| `sphericity` | Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it does on instances a handful of voxels across. |
-| `surface_area` | Surface area of the whole structure in unit², by ITK's Crofton estimator: right on a smooth surface, and about 10% short on a flat axis-aligned face. |
+| `sphericity` | How round it is. 1 is a perfect sphere; a little above 1 comes from very small instances. |
+| `surface_area` | Surface area of the whole structure in unit², estimated by ITK. Close on a curved surface, about 10% short on a flat face. |
 | `total_area` | How much of this structure there is altogether, in unit²: every instance added together, or the whole thing where it was segmented as one. |
 | `total_volume` | How much of this structure there is altogether, in unit³: every instance added together, or the whole thing where it was segmented as one. |
 | `volume` | Volume of the whole structure in unit³, where it was segmented as one thing. |
@@ -75,17 +75,17 @@ The report table has these columns on every row.
 | Column | Meaning |
 | --- | --- |
 | `instance_area` | Area of this instance in unit². |
-| `instance_aspect_ratio_major_minor` | Longest principal axis ÷ shortest. 1 is a sphere, or a disc in a plane; higher is more elongated, flatter, or both. |
+| `instance_aspect_ratio_major_minor` | How elongated it is: its longest axis over its shortest. 1 is round, higher is longer or flatter. |
 | `instance_branches` | Branches in this instance's curve skeleton. Only measured for the structures a run named with --skeletons. |
 | `instance_centroid_x` | Position of this instance's centroid along X in unit, from the origin of the volume that was measured. |
 | `instance_centroid_y` | Position of this instance's centroid along Y in unit, from the origin of the volume that was measured. |
 | `instance_centroid_z` | Position of this instance's centroid along Z in unit, from the origin of the volume that was measured. |
-| `instance_circularity` | Perimeter of the equal-area disc divided by the measured perimeter. 1 is perfectly circular. Anything above is an artefact from very small instances. |
+| `instance_circularity` | How round the outline is. 1 is a perfect circle; a little above 1 comes from very small instances. |
 | `instance_distance_to_closest_same_type` | Centre-to-centre distance in unit to the nearest other instance of the same structure - how crowded this one's neighbourhood is. Past the run's reach it reads as the reach. |
 | `instance_entity` | Structure the instance on this row belongs to. |
 | `instance_label` | Label id of this instance within its structure. |
 | `instance_length` | Total length of this instance's curve skeleton in unit - the length along it, not end to end, on the line with the voxel staircase smoothed out. |
-| `instance_perimeter` | Perimeter of this instance in unit, by ITK's Crofton estimator: right on a smooth outline, and short on a straight axis-aligned edge. |
+| `instance_perimeter` | Perimeter of this instance in unit, estimated by ITK. Close on a curved outline, short on a straight edge. |
 | `instance_polar_angle_deg` | Which way this instance lies from the object centre, in degrees. |
 | `instance_polar_az_deg` | Which way this instance lies from the object centre, around the Z axis, in degrees. |
 | `instance_polar_dist` | Distance in unit from the object centre to the instance centroid. |
@@ -94,10 +94,10 @@ The report table has these columns on every row.
 | `instance_polar_ny` | Y component of the unit vector from the object centre to the instance centroid. |
 | `instance_polar_nz` | Z component of the unit vector from the object centre to this instance's centroid. |
 | `instance_polar_spread_deg` | Angular spread in degrees of the instance's voxels as seen from the object centre: how much of a direction range it covers. Null unless polarity spread is enabled. |
-| `instance_sphericity` | Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it does on instances a handful of voxels across. |
-| `instance_surface_area` | Surface area of this instance in unit², by ITK's Crofton estimator: right on a smooth surface, and about 10% short on a flat axis-aligned face. |
-| `instance_tortuosity` | How far from straight the skeleton runs: length along it ÷ the straight line between its ends, weighted by branch length. 1 is straight. |
-| `instance_tortuosity_local` | How far from straight the skeleton runs along the way: length along it ÷ the straight line, over every 1 unit stretch of every branch, averaged. A branch shorter than 1 unit counts as one stretch. 1 is straight. |
+| `instance_sphericity` | How round it is. 1 is a perfect sphere; a little above 1 comes from very small instances. |
+| `instance_surface_area` | Surface area of this instance in unit², estimated by ITK. Close on a curved surface, about 10% short on a flat face. |
+| `instance_tortuosity` | How winding the skeleton is: the length of each branch over the straight distance between its ends, averaged over branches, longer ones counting more. 1 is straight. |
+| `instance_tortuosity_local` | How winding the skeleton is up close: every branch is cut into 1 unit pieces, and each piece's length is taken over its straight distance, averaged over all pieces. 1 is straight. |
 | `instance_volume` | Volume of this instance in unit³. |
 
 ## Distance rows

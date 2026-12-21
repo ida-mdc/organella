@@ -96,11 +96,10 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'Area of the whole structure in µm².'
         ),
         'aspect_ratio_major_minor': (
-            'Longest principal axis ÷ shortest, for the whole structure.'
+            'How elongated the whole structure is: its longest axis over its shortest. 1 is round.'
         ),
         'circularity': (
-            'Perimeter of the equal-area disc divided by the measured perimeter. 1 is perfectly circular. Anything '
-            'above is an artefact from very small instances.'
+            'How round the outline is. 1 is a perfect circle; a little above 1 comes from very small instances.'
         ),
         'entity_colour': (
             'Colour this structure is drawn in, as #rrggbb, from the settings file given to --colours (or `organella '
@@ -118,8 +117,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'is one thing.'
         ),
         'perimeter': (
-            "Perimeter of the whole structure in µm, by ITK's Crofton estimator: right on a smooth outline, and "
-            'short on a straight axis-aligned edge.'
+            "Perimeter of the whole structure in µm, estimated by ITK. Close on a curved outline, short on a straight edge."
         ),
         'polar_angle_deg': (
             'Which way this structure lies from the object centre, in degrees. A plane has one angle where a volume '
@@ -151,13 +149,10 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             "Z component of the unit vector from the object centre to this structure's centroid."
         ),
         'sphericity': (
-            'Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and '
-            'nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it '
-            'does on instances a handful of voxels across.'
+            'How round it is. 1 is a perfect sphere; a little above 1 comes from very small instances.'
         ),
         'surface_area': (
-            "Surface area of the whole structure in µm², by ITK's Crofton estimator: right on a smooth surface, and "
-            'about 10% short on a flat axis-aligned face.'
+            "Surface area of the whole structure in µm², estimated by ITK. Close on a curved surface, about 10% short on a flat face."
         ),
         'total_area': (
             'How much of this structure there is altogether, in µm²: every instance added together, or the whole '
@@ -176,8 +171,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'Area of this instance in µm².'
         ),
         'instance_aspect_ratio_major_minor': (
-            'Longest principal axis ÷ shortest. 1 is a sphere, or a disc in a plane; higher is more elongated, '
-            'flatter, or both.'
+            'How elongated it is: its longest axis over its shortest. 1 is round, higher is longer or flatter.'
         ),
         'instance_branches': (
             "Branches in this instance's curve skeleton. Only measured for the structures a run named with "
@@ -193,8 +187,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             "Position of this instance's centroid along Z in µm, from the origin of the volume that was measured."
         ),
         'instance_circularity': (
-            'Perimeter of the equal-area disc divided by the measured perimeter. 1 is perfectly circular. Anything '
-            'above is an artefact from very small instances.'
+            'How round the outline is. 1 is a perfect circle; a little above 1 comes from very small instances.'
         ),
         'instance_distance_to_closest_same_type': (
             'Centre-to-centre distance in µm to the nearest other instance of the same structure - how crowded this '
@@ -210,8 +203,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             "Total length of this instance's curve skeleton in µm - the length along it, not end to end, on the line with the voxel staircase smoothed out."
         ),
         'instance_perimeter': (
-            "Perimeter of this instance in µm, by ITK's Crofton estimator: right on a smooth outline, and short on a "
-            'straight axis-aligned edge.'
+            "Perimeter of this instance in µm, estimated by ITK. Close on a curved outline, short on a straight edge."
         ),
         'instance_polar_angle_deg': (
             'Which way this instance lies from the object centre, in degrees.'
@@ -239,21 +231,18 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'direction range it covers. Null unless polarity spread is enabled.'
         ),
         'instance_sphericity': (
-            'Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and '
-            'nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it '
-            'does on instances a handful of voxels across.'
+            'How round it is. 1 is a perfect sphere; a little above 1 comes from very small instances.'
         ),
         'instance_surface_area': (
-            "Surface area of this instance in µm², by ITK's Crofton estimator: right on a smooth surface, and about "
-            '10% short on a flat axis-aligned face.'
+            "Surface area of this instance in µm², estimated by ITK. Close on a curved surface, about 10% short on a flat face."
         ),
         'instance_tortuosity': (
-            'How far from straight the skeleton runs: length along it ÷ the straight line between its ends, weighted '
-            'by branch length. 1 is straight.'
+            'How winding the skeleton is: the length of each branch over the straight distance between its ends, averaged '
+            'over branches, longer ones counting more. 1 is straight.'
         ),
         'instance_tortuosity_local': (
-            'How far from straight the skeleton runs along the way: length along it ÷ the straight line, over every 1 µm stretch of '
-            'every branch, averaged. A branch shorter than 1 µm counts as one stretch. 1 is straight.'
+            'How winding the skeleton is up close: every branch is cut into 1 µm pieces, and each piece\'s length is taken over '
+            'its straight distance, averaged over all pieces. 1 is straight.'
         ),
         'instance_volume': (
             'Volume of this instance in µm³.'
