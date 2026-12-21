@@ -4,7 +4,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, rebin, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { query } from '../kit/data.js';
-import { RULE, FAINT, pretty, prose } from '../kit/style.js';
+import { RULE, FAINT, pretty, prose, fmt } from '../kit/style.js';
 
 const W = 720, LAB = 74;
 
@@ -48,11 +48,13 @@ export async function near(host, R, { number, colours }) {
     const capped = R.reach != null && (pairs.some(p => p.t === t && p.hi >= R.reach * .999) || bs.some(b => b.hi >= R.reach * .999));
     axisOf[t] = { hi: capped ? Math.min(hi, R.reach) : hi, capped, n };
   }
-  // Counts onto the panel's bins as shares of their total; what lies past the cap (a histogram's last bin, when it reaches the cap) apart.
+  // Counts onto the panel's bins as shares of their total; what lies past the panel's axis, the cap's bin with it, apart.
   const share = (counts, lo, hiR, t) => {
     const { hi, n } = axisOf[t], tot = counts.reduce((a, v) => a + v, 0) || 1, cut = R.reach != null && hiR >= R.reach * .999;
     const c = rebin(cut ? counts.slice(0, -1) : counts, lo, cut ? hiR - (hiR - lo) / counts.length : hiR, 0, hi, n);
-    return { sh: c.map(v => v / tot), far: cut ? counts.at(-1) / tot : 0 };
+    const sh = c.map(v => v / tot);
+    // What the panel does not show: past its axis, and past the cap.
+    return { sh, far: Math.max(0, 1 - sh.reduce((a, v) => a + v, 0)) };
   };
   // Pooled per group: every object's counts added before they are made shares, so an object counts by its voxels.
   const pooledShare = (rows, t) => {
@@ -79,7 +81,7 @@ export async function near(host, R, { number, colours }) {
     colsT.forEach((t, j) => {
       const x0 = LAB + j * (PW + GAP), mine = pairs.filter(p => p.s === s && p.t === t);
       if (!mine.length) return;
-      const { hi, capped } = axisOf[t], CW = capped ? 12 : 0;
+      const { hi, capped } = axisOf[t], CW = capped ? 30 : 0;
       const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 6 : 0));
       const ref = pooledShare(base.filter(b => b.t === t), t);
       const lines = groups.map((g, k) => pooledShare(mine.filter(r => groupOf(r.object_id) === k), t));
@@ -89,18 +91,27 @@ export async function near(host, R, { number, colours }) {
       lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
       ink += axis(x, null, '', { y: y + h, ticks: 2 });
       if (capped) {
-        // Past the cap: one bar for the grey, a short stroke per group at its height, on the panel's scale and cut at its top.
-        const cx = x(hi) + 6, hy = v => y + h - Math.min(h, v / peak * h);
-        if (ref?.far) ink += `<rect x="${cx}" y="${hy(ref.far)}" width="${CW}" height="${y + h - hy(ref.far)}" fill="${FAINT}"/>`;
-        lines.forEach((l, k) => { if (l?.far) ink += `<line x1="${cx}" x2="${cx + CW}" y1="${hy(l.far)}" y2="${hy(l.far)}" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
-        ink += `<line x1="${cx}" x2="${cx + CW}" y1="${y + h}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/><text class="tick" x="${cx + CW / 2}" y="${y + h + 11}" text-anchor="middle">far</text>`;
+        // Past the cap the distances are not known, only that they are farther: the share of voxels there, as numbers, the grey's first
+        // and then each group's, each with its group's mark.
+        const cx = x(hi) + 9, pct = v => `${v >= .095 ? Math.round(100 * v) : (100 * v).toPrecision(1)}%`;
+        let ty = y + 8;
+        if (ref) { ink += `<rect x="${cx}" y="${ty - 6}" width="6" height="6" fill="${FAINT}"/><text class="tick" x="${cx + 9}" y="${ty}">${pct(ref.far)}</text>`; ty += 11; }
+        lines.forEach((l, k) => {
+          if (!l) return;
+          const m = GROUP_MARK[k % GROUP_MARK.length];
+          ink += (groups.length > 1 ? `<circle cx="${cx + 3}" cy="${ty - 3}" r="2.3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>` : `<rect x="${cx}" y="${ty - 4}" width="6" height="2" fill="${colours[s]}"/>`)
+            + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${colours[s]}">${pct(l.far)}</text>`;
+          ty += 11;
+        });
+        ink += `<line x1="${cx}" x2="${cx + CW}" y1="${y + h}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/><text class="tick" x="${cx}" y="${y + h + 11}">&gt;${esc(fmt(hi))}</text>`;
       }
     });
   });
-  ink += `<text class="axis" x="${W}" y="${H - 2}" text-anchor="end">distance to the target, ${esc(R.unit)}</text>`;
+  ink += `<text class="axis" x="${W}" y="${H - 2}" text-anchor="end">distance to the target, ${esc(R.unit)}</text>`
+    + `<text class="axis" x="0" y="${H - 2}">height: share of the voxels at each distance, each panel to its own highest bar</text>`;
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   fig.setCaption(`<b>${esc(number)} | Who lies near whom.</b> A row per structure, a column per structure it was measured against. Each line is the distribution of distances from the structure's own voxels to the target, pooled over every ${esc(R.noun)}${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}; the grey behind it is the same for every voxel of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, the distances any place in a ${esc(R.noun)} would have.
-    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, out to where nearly every voxel of the ${esc(R.noun)}s has fallen${capped ? `; set apart on the right ("far"), the voxels farther than the run's distance cap` : ''}.`);
+    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, out to where nearly every voxel of the ${esc(R.noun)}s has fallen${capped ? `; on the right of a panel, the share of voxels farther than its axis reaches (the run's distance cap at most), for every voxel (grey) and the structure${groups.length > 1 ? ' in each group' : ''}` : ''}.`);
   return fig;
 }
