@@ -9,7 +9,7 @@ import { mannWhitney, holm, pText } from '../kit/stats.js';
 import { groupsAll, groupsMatrix, MATRIX_FROM } from './groupsmany.js';
 import { colourBy } from '../kit/values.js';
 
-const W = 720, LEFT = 372, ROW0 = 31, NROWS = 9;
+const W = 720, LEFT = 372, ROW0 = 34, NROWS = 9;
 
 export async function groupsFigure(host, R, opts = {}) {
   const wrap = document.createElement('div');
@@ -60,7 +60,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   else for (const d of diffs) { if ((per[d.m.structure] = (per[d.m.structure] || 0) + 1) <= 2) rows.push(d); if (rows.length >= NROWS) break; }
   // Many dots to a group: each group's row is taller, so dots that would overlap can step aside.
   const dense = Math.max(...[gA, gB].map(g => R.units().filter(u => u.group === g).length)) > 12;
-  const RH = dense ? 9 : 6, ROW = ROW0 + (dense ? 6 : 0);
+  const RH = dense ? 9 : 6, ROW = ROW0 + (dense ? 12 : 0);
   // Rows in sections by what they measure, ranked within each: the object itself, structures as a whole, instances, distances.
   const SECTIONS = [['own', `The ${R.noun} itself`], ['whole', 'Structures as a whole'], ['inst', 'Instances, the median per ' + R.noun], ['dist', 'Distances, the median per ' + R.noun]];
   const kindOf = d => { const k = d.m.key.split(':')[0]; return k === 'own' ? 'own' : k === 'inst' ? 'inst' : k === 'dist' ? 'dist' : 'whole'; };

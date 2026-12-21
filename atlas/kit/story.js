@@ -7,9 +7,9 @@ export function story(key, R) {
   const structure = key.slice(2), S = prose(structure);
   switch (true) {
     case key === 'dataset':
-      return `This is everything that went into the report. Every file is drawn at the same scale, so a large ${n} looks large. `
-        + `${R.objects.some(o => o.cut) ? `A ${n} that the edge of the volume cuts off is pale, because we only see part of it. ` : ''}`
-        + `${two ? `Underneath, the counts show how much each group has to say: a comparison can be no better than the number of ${n}s behind it.` : `Underneath, the counts show how many ${n}s the numbers will rest on.`}`;
+      return `All files in the report, drawn at the same scale. `
+        + `${R.objects.some(o => o.cut) ? `${n[0].toUpperCase() + n.slice(1)}s cut off by the edge of the volume are drawn pale. ` : ''}`
+        + `${two ? `Below: the number of ${n}s in each group.` : `Below: the number of ${n}s.`}`;
     case key === 'cell':
       return `Now one ${n} on its own${R.dims === 3 ? ', cut open' : ''}. We took the one closest to the median over all measurements, so that it stands for the rest and is not simply the best looking one. `
         + `The next figures use it as the example. A click on a structure jumps to the figure for it.`;
