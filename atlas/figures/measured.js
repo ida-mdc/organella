@@ -282,7 +282,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `Lean: the axis runs from the centre of the ${noun} to the centre of a reference structure, and each instance lies at an angle to it, seen from the centre. V is the mean cosine of that angle, larger instances counting more: +1 when all of the structure lies towards the reference and −1 when all lies away. R is how far the instances share one direction: 0 when they cancel out, 1 when they agree.` });
 
   const rows = Math.ceil(P.length / COLS);
-  const fig = new Figure(host, { width: W, height: rows * RH - 18, number, title: 'How it was measured' });
+  const fig = new Figure(host, { width: W, height: rows * RH - 18, number, title: 'How the numbers are made' });
   const letters = 'abcdefghijklmnop';
   let svg = '';
   P.forEach((p, k) => {

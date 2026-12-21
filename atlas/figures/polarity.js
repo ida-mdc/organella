@@ -8,6 +8,7 @@ import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { query, q } from '../kit/data.js';
 import { INK, MUTED, PAPER, RULE, pretty, prose } from '../kit/style.js';
 import { splitByValue, shade } from '../kit/values.js';
+import { quantile } from '../kit/stats.js';
 
 const W = 720, LW = 236, BINS = 12;
 const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
@@ -43,7 +44,7 @@ async function offsets(R) {
 
 /** The structures that can be the reference, as the report offers them: those most objects have, most off-centre first. */
 function references(R, off) {
-  const med = v => { v = v.slice().sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const med = v => { v = v.slice().sort((a, b) => a - b); return quantile(v, .5); };
   return Object.keys(off).filter(s => s !== R.mask).map(s => {
     const d = Object.values(off[s]).map(o => o.dist);
     return { s, n: d.length, dist: med(d) };
@@ -112,7 +113,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   // Under the rows, a diagram of how the angle is taken.
   const GLYPH = 120;
   const H = Math.max(300, yy + 40 + GLYPH);
-  const fig = new Figure(host, { width: W, height: H, number, title: `Which way things lean, towards ${prose(ref)}` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `Which way each structure leans, towards ${prose(ref)}` });
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
   const rect = { x: 0, y: 4, w: LW, h: H - 24 };
@@ -221,6 +222,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   await fig.drawAll();
   fig.setCaption(`<b>${esc(number)} | Which way things lean, towards ${esc(prose(ref))}.</b> The axis of each ${esc(R.noun)} runs from its centre (ring) to its ${esc(prose(ref))} (arrow; shown in ${esc(R.byId[id].name)}).
     For each structure, the distribution of its ${R.dims === 3 ? 'volume' : 'area'} by the angle θ between the axis and the direction from the centre to each instance, from directly away (left) to directly towards (right); ${R.dims === 3 ? 'bins are equal steps in cos θ, so that an even spread over all directions fills every bin equally' : 'bins are equal steps in angle'}. Bars, ${esc(R.byId[id].name)}${R.groups.length > 1 ? `; lines, the mean over the ${esc(R.noun)}s of each group` : ''}.
-    <b>V</b>, the mean of cos θ weighted by size, one value per ${esc(R.noun)} (${stripWords(R)}): +1 when all of the structure lies towards ${esc(prose(ref))}, −1 when all lies away. <b>R</b>, the length of the mean direction: 1 when the directions agree, 0 when they cancel. After Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). The drawing shows the structure of the highlighted row, each instance shaded from away (pale) to towards (dark); click a row to show another.`);
+    <b>V</b>, the mean of cos θ weighted by size, one value per ${esc(R.noun)} (${stripWords(R, R.noun, R.objects)}): +1 when all of the structure lies towards ${esc(prose(ref))}, −1 when all lies away. <b>R</b>, the length of the mean direction: 1 when the directions agree, 0 when they cancel. After Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). The drawing shows the structure of the highlighted row, each instance shaded from away (pale) to towards (dark); click a row to show another.`);
   return fig;
 }

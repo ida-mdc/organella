@@ -8,6 +8,7 @@ import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { INK, MUTED, RULE, pretty, fmt, fitName } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
+import { quantile } from '../kit/stats.js';
 
 const W = 720, GAP = 10;
 // Objects are shaded from light to dark by their size among all of them; those the volume's edge cuts are left pale.
@@ -188,7 +189,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   if (shares.length && R.mask) {
     const xc = 400, wc = W - xc;
     fig.heading(xc, yb - 14, 'c', `What each structure takes up of a ${R.noun}`);
-    const med = (g, m) => { const v = R.objects.filter(o => o.group === g).map(o => m.values[o.object_id]).filter(Number.isFinite).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+    const med = (g, m) => { const v = R.objects.filter(o => o.group === g).map(o => m.values[o.object_id]).filter(Number.isFinite).sort((a, b) => a - b); return v.length ? quantile(v, .5) : 0; };
     const totals = by.map(g => shares.reduce((a, x) => a + med(g, x.m), 0));
     const full = Math.max(...totals, 1e-9);
     by.forEach((g, r) => {

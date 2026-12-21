@@ -130,7 +130,7 @@ function buildStrips(host, R, { structure, number, id, panels }) {
     if (c === COLS) { y += ph; c = 0; }
     placed.push({ p, x: c * (cw + GAP), y }); c++;
   }
-  const fig = new Figure(host, { width: W, height: y + ph + 2, number, title: `${pretty(structure)}, measured` });
+  const fig = new Figure(host, { width: W, height: y + ph + 2, number, title: `${pretty(structure)} per ${R.noun}` });
   for (const { p, x, y } of placed) {
     const values = p.rows.map(r => ({ v: r.q[2], g: Math.max(0, R.groups.indexOf(R.byId[r.id]?.group)), me: r.id === id }));
     ink += `<text class="lab" x="${x}" y="${y + 9}">${esc(p.title)}</text>`;
@@ -138,8 +138,8 @@ function buildStrips(host, R, { structure, number, id, panels }) {
   }
   fig.ink(ink);
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)} | The ${named}, measured whole.</b> Every measurement of the ${named}, one value per ${esc(R.noun)}${panels.some(p => !p.rows.every(r => r.single)) ? ` (the median where a ${esc(R.noun)} holds several pieces)` : ''}: ${stripWords(R)}${R.groups.length > 1 ? ', in a row per group (filled and open marks)' : ''}, ${cell} ringed.
-    ${panels.some(p => p.distance) ? `Distances run from the closest point of the ${named} to the closest point of the other structure; 0 where they touch or overlap.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | The ${named}, measured whole.</b> Every measurement of the ${named}, one value per ${esc(R.noun)}${panels.some(p => !p.rows.every(r => r.single)) ? ` (the median where a ${esc(R.noun)} holds several pieces)` : ''}: ${stripWords(R, R.noun, R.objects)}${R.groups.length > 1 ? ', in a row per group (filled and open marks)' : ''}, ${cell} ringed.
+    ${panels.some(p => p.distance) ? `Distances run from the closest point of the ${named} to the closest point of the other structure; 0 where they touch or overlap.` : ''}${R.cutNote}`);
   return fig;
 }
 
@@ -169,7 +169,7 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
     c++;
   }
   const H = y + panelH + 4;
-  const fig = new Figure(host, { width: W, height: H, number, title: `${pretty(structure)}, measured` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `${pretty(structure)} per ${R.noun}` });
   if (R.groups.length > 1) ink += groupKey(LAB, 10, R.groups);
 
   const lineStarts = [...new Set(placed.map(pl => pl.y))];
@@ -199,7 +199,7 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   fig.ink(ink + placed.map(pl => pl.hit || '').join(''));
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
   fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, measured.</b> ${isMask
-    ? `Every measurement of the ${named} as a whole, ${stripWords(R)}; ${cell} in the ${named}'s colour.`
+    ? `Every measurement of the ${named} as a whole, ${stripWords(R, R.noun, R.objects)}; ${cell} in the ${named}'s colour.`
     : `Every measurement of ${named}, one panel each, on rows shared by all panels: ${byGroup ? `each group with its instances pooled, and ${cell} beneath` : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}.
       Boxes, interquartile range of the instances; lines, 5th–95th percentiles; tick, median; ${cell} in the ${named}'s colour.`}
     ${panels.some(p => p.distance) ? `Distances run from the closest point of one structure to the closest point of the other; 0, touching or overlapping.${R.reach != null ? ' Dashed line, the run\'s distance cap: a distance on it is that far or farther.' : ''}` : ''}${isMask ? '' : ` Click a panel to show that measurement in the ${named}'s figure.`}`);

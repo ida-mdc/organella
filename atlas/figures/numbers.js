@@ -47,7 +47,7 @@ export function numbers(host, R, { number, colours, typical }) {
     <figcaption><b>${esc(number)}.</b> ${many
       ? `Each measurement of the ${esc(R.noun)}s, by structure: per ${groups ? 'group' : 'report'}, the median over its ${esc(R.noun)}s and, small, the middle half of them; the number under each heading is how many ${esc(R.noun)}s it holds. Medians of a structure's instances are taken in each ${esc(R.noun)} first. The CSV has every ${esc(R.noun)} as a column of its own.`
       : `Each measurement of each ${esc(R.noun)}, by structure; medians are over the structure's instances in that ${esc(R.noun)}. The ${esc(R.noun)} the figures are drawn on is shaded.`}
-    The report links to the file every figure is read from: one row per ${esc(R.noun)}, structure, instance, distance and contact.</figcaption>`;
+    The report links to the file every figure is read from: one row per ${esc(R.noun)}, structure, instance, distance and contact.${esc(R.cutNote)}</figcaption>`;
   el.querySelector('[data-x=csv]').onclick = () => {
     const rows = [['structure', 'measurement', ...objs.map(o => o.object_id)], ...metrics.map(m => [m.structure, label(m), ...objs.map(o => val(m, o.object_id) ?? '')])];
     const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\n');

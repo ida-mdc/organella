@@ -15,6 +15,7 @@ import { decode, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
+import { quantile } from '../kit/stats.js';
 
 const W = 720, BINS = 12, BUDGET = 500000, DENSE = 150;
 
@@ -51,7 +52,7 @@ export async function orient(host, R, { number, colours, towards = null }) {
   if (!choices.length) return null;
   // By default a structure measured whole, the one that sits furthest off the centre in most objects: it gives each object the clearest
   // direction. Structures of many instances follow, each pointing the way of its instances' mean.
-  const med = s => { const v = Object.values(dirs[s]).map(x => x.d).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const med = s => { const v = Object.values(dirs[s]).map(x => x.d).sort((a, b) => a - b); return quantile(v, .5); };
   const whole = s => Object.values(dirs[s]).some(x => x.whole);
   choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
   const wrap = document.createElement('div'); host.appendChild(wrap);

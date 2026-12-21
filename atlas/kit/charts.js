@@ -2,6 +2,7 @@
 // groups are told apart by filled and open marks and by solid and dashed lines.
 import { INK, MUTED, RULE, FAINT, fmt } from './style.js';
 import { esc } from './figure.js';
+import { quantile } from './stats.js';
 
 export const GROUP_MARK = [
   { fill: INK, stroke: INK, dash: '' },
@@ -80,13 +81,13 @@ function extent(vals, log, trim = true) {
 // Up to BOXED values a group is drawn as dots; past it as a box.
 export const BOXED = 12;
 
-/** How a strip of one value per unit is drawn, said in words: dots, or past BOXED units in a group, boxes over faint dots. */
-export function stripWords(R, unit = R.noun) {
+/** How a strip of one value per unit is drawn, said in words: a dot each, and in a group of more than BOXED a box (a group is boxed on its own). `items` are what the strip plots. */
+export function stripWords(R, unit = R.noun, items = R.units()) {
   const per = {};
-  for (const u of R.units()) per[u.group] = (per[u.group] || 0) + 1;
-  return Math.max(0, ...Object.values(per)) > BOXED
-    ? `a box per group (middle half; whiskers, 5th to 95th percentile; stroke, median)`
-    : `a dot per ${unit}`;
+  for (const u of items) per[u.group] = (per[u.group] || 0) + 1;
+  const counts = Object.values(per), box = `a box (middle half; whiskers, 5th to 95th percentile; stroke, median)`;
+  if (Math.max(0, ...counts) <= BOXED) return `a dot per ${unit}`;
+  return Math.min(...counts) > BOXED ? `${box} per group` : `a dot per ${unit}, or ${box} for a group of more than ${BOXED}`;
 }
 
 export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
@@ -95,7 +96,7 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   // Its axis then spans the whiskers, so one far value does not squeeze the rest.
   const byG = Array.from({ length: rows }, (_, g) => values.filter(d => (d.g || 0) === g && Number.isFinite(d.v)).map(d => d.v).sort((a, b) => a - b));
   const boxed = byG.map(v => v.length > BOXED);
-  const at = (v, q) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
+  const at = quantile;
   const span = boxed.some(Boolean) ? byG.flatMap((v, g) => boxed[g] ? [at(v, .05), at(v, .95)] : v).concat(values.filter(d => d.me).map(d => d.v)) : values.map(d => d.v);
   const [l, h] = extent(span, log, false);
   const x = scale(lo ?? l, hi ?? h, r.x + 3, r.x + r.w - 3, log);

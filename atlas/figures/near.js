@@ -68,7 +68,7 @@ export async function near(host, R, { number, colours }) {
 
   const COLS = colsT.length, GAP = 14, PW = Math.min(170, (W - LAB - (COLS - 1) * GAP) / COLS), PH = 64, RH = PH + 22, top = groups.length > 1 ? 48 : 34;
   const H = top + rowsS.length * RH + 12;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Who lies near whom' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Which structures lie near which' });
   const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
   let ink = `<rect x="0" y="4" width="14" height="7" fill="${FAINT}"/><text class="sub" x="18" y="11">${esc(greyText)}</text>`
     + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own voxels</text>`;

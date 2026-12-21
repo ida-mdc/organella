@@ -49,7 +49,7 @@ async function build(host, R, { number, colours, typical, by }) {
   const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, RH = tile + BELOW;
   const colX = c => LEFT + c * (tile + GAP);
   const H = HEAD + rows.reduce((s, r) => s + GH + r.ids.length * RH, 0);
-  const fig = new Figure(host, { width: W, height: H, number, title: `${pretty(R.noun)}s, taken apart` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `Every ${R.noun}` });
 
   const ids = rows.flatMap(r => r.ids);
   const shapes = await inParallel(ids, 6, id => coarseShapesOf(R, id, { budget: 60000 }));

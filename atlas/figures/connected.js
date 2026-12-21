@@ -8,7 +8,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, strip, stripWords, chip, groupKey, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query } from '../kit/data.js';
-import { mannWhitney, pText } from '../kit/stats.js';
+import { mannWhitney, pText, quantile } from '../kit/stats.js';
 import { INK, MUTED, pretty, prose, fmt } from '../kit/style.js';
 
 const W = 720, H = 400, LW = 270, STEPS = 60, PALE = '#ddd9d0';
@@ -121,7 +121,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   const curves = groups.map((_, k) => {
     const mine = units.filter(u => u.g === k);
     return xs.map(d => { const v = mine.map(u => value(u.d, d)).sort((a, b) => a - b);
-      const at = f => v[Math.round(f * (v.length - 1))]; return v.length ? [at(.25), at(.5), at(.75)] : null; });
+      return v.length ? [quantile(v, .25), quantile(v, .5), quantile(v, .75)] : null; });
   });
   const ymax = as === 'number' ? Math.max(1, ...curves.flat().filter(Boolean).map(c => c[2])) : 100;
   const X = scale(0, data.top, x0 + 4, x1), Y = scale(0, ymax, ay + ah, ay);
