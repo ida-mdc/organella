@@ -115,6 +115,7 @@ def _field_report(read: Read, target: np.ndarray, inside: np.ndarray, region: np
                 target[(slice(None),) * axis + (slice(target.shape[axis] - after, None),)] = False
     target = target.astype(bool)
     field = np.minimum(distance_to_voxels(target, ask.spacing), ask.cap) if target.any() else np.full(target.shape, ask.cap, np.float32)
+    field = np.round(field, 5)     # the same lattice distance read in two windows differs in the last bits of a float32, and must land in one bin
     core = read.core
     upper = max(float(field.max()), min(ask.spacing)) if ask.to_farthest and target.any() else float(ask.cap)
     return ChunkReport.of_chunk(read.origin, field[core], region[core].astype(bool), dict(zip(ask.names, (s[core] for s in sources), strict=True)),

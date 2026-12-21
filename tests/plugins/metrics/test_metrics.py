@@ -375,3 +375,22 @@ def test_a_structure_missing_from_a_cell_has_no_distance_to_it_without_a_reach()
     to_granules = rows.filter(pl.col("distance_target") == "granules")
     assert to_granules["object_id"].n_unique() == 1      # only the cell that holds granules has a distance to them
     assert to_granules.height == 1 and to_granules["distance"].item() < 3
+
+
+def test_distance_histograms_and_the_reach_flag_do_not_depend_on_the_chunk_edge():
+    shape, voxel = (20, 30, 30), (0.2, 0.1, 0.15)
+    smooth = lambda seed: ndimage.gaussian_filter(np.random.default_rng(seed).random(shape), 1.2)
+    cells = np.ones(shape, np.uint8)
+    blobs, others = ndimage.label(smooth(1) > 0.53)[0].astype(np.uint16), ndimage.label(smooth(2) > 0.55)[0].astype(np.uint16)
+    structures, kinds = {"cells": cells, "a": blobs, "b": others}, {"cells": Kind.MASK, "a": Kind.LABEL, "b": Kind.LABEL}
+
+    def run(edge):
+        sample = Sample("s", None, VoxelSize(voxel), {n: Structure(n, kinds[n], da.from_array(x, chunks=edge)) for n, x in structures.items()}, "cells")
+        settings = Settings(reach=0.5, chunk_edge=edge, contact_max=0.3, distance_histograms=True)
+        rows = pl.concat(measure(prepared(sample, settings), metrics(), settings), how="diagonal_relaxed")
+        key = ["distance_entity", "distance_label", "distance_target"]
+        return rows.filter(pl.col("row_type") == "distance").sort(key).select(key + ["distance", "distance_beyond_reach", "distance_hist_counts"])
+
+    small, whole = run(9), run(32)
+    assert small.drop("distance").equals(whole.drop("distance"))
+    assert np.allclose(small["distance"].to_numpy(), whole["distance"].to_numpy(), atol=2e-5)     # the field is kept to 1e-5 µm
