@@ -131,6 +131,16 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + label(x + w - 2, y + h - 10, 'chord', 'straight, end to end', { anchor: 'end', to: mid(a, b) });
   }, text: 'Tortuosity: the length along the centre line divided by the straight line between its ends, each branch weighted by its length; 1 for a straight line.' });
 
+  // Local tortuosity: the same ratio over a short stretch, slid along the line.
+  if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', draw(x, y, w, h) {
+    const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
+    const n = pts.length, i0 = Math.round(n * .3), i1 = Math.round(n * .52), j0 = Math.round(n * .58), j1 = Math.round(n * .8);
+    const win = (i, j, c) => polyline(pts.slice(i, j + 1), { c, w: 3 }) + line(pts[i], pts[j], { dash: '3 2.5', w: 1.1 }) + dot(pts[i], 1.8) + dot(pts[j], 1.8);
+    return tube(pts, S) + polyline(pts, { c: darker(S, .6), w: 1 }) + win(i0, i1, INK) + win(j0, j1, MUTED)
+      + label(x + 2, y + 4, '1 µm along', 'over its chord', { to: pts[Math.round((i0 + i1) / 2)] })
+      + label(x + w - 2, y + h - 10, 'the next stretch', 'and so on, averaged', { anchor: 'end', to: pts[Math.round((j0 + j1) / 2)] });
+  }, text: 'Local tortuosity: the same ratio over every 1 µm stretch of every branch, averaged; a bend along a long branch counts even where the ends lie far apart.' });
+
   // Distance to another structure: closest point to closest point; with skeletons, from each tip as well.
   const tips = R.has('distance_end_min') && skelS && pairs.some(t => t.s === skelS);
   if (dpair) P.push({ title: 'Distance to another structure', draw(x, y, w, h) {
