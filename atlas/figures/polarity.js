@@ -11,7 +11,7 @@ import { INK, MUTED, PAPER, RULE, pretty, prose } from '../kit/style.js';
 import { splitByValue, gradientKey } from '../kit/values.js';
 
 // The figure: the drawing and the explanation in a band on top, then a full-width row per structure.
-const W = 720, LW = 300, TOPH = 250, BINS = 12;
+const W = 720, LW = 300, TOPH = 268, BINS = 12;
 const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
 
 /** A reference needs a centre off the object's centre in most objects. */
@@ -102,14 +102,14 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   const SR = dense ? 11 : 6, G1 = Math.max(1, R.groups.length);
   // A structure with instances: a tall histogram; a whole structure: its V alone, in a short row.
   const HH = 96, tall = s => labelled.has(s.name), rowOf = s => 22 + (tall(s) ? Math.max(HH + 26, G1 * SR + 40) : Math.max(34, G1 * SR + 30));
-  const top = TOPH + 22;
+  const top = TOPH + 48;
   let yy = top;
   const ys = show.map(s => { const y = yy; yy += rowOf(s) + 8; return y; });
   const H = yy + 4;
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way each structure leans, towards the ${prose(ref)}` });
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
-  const rect = { x: 0, y: 4, w: LW, h: TOPH - 52 };
+  const rect = { x: 0, y: 20, w: LW, h: TOPH - 70 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
   // The object whole and see-through, only the reference solid inside it: the axis is the point of the drawing.
   const panel = fig.panel3d(rect, { view });
@@ -152,13 +152,18 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   let ink = '';
   // The keys in one row: the groups, and the object's own volume.
   {
-    const kx = ex;
-    if (R.groups.length > 1) ink += groupKey(kx, 188, R.groups);
-    if (base) ink += `<line x1="${kx}" x2="${kx + 21}" y1="${202}" y2="${202}" stroke="${MUTED}" stroke-width="2.4"/><text class="sub" x="${kx + 25}" y="${205}">the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, mean over all ${esc(R.noun)}s</text>`;
+    // Under the headings of c to e, the key to their marks: the groups, and the grey bars of the object's own volume.
+    const ky = TOPH + 34;
+    let kx = hx + 10;
+    if (base) { ink += `<rect x="${kx}" y="${ky - 7}" width="10" height="9" fill="${MUTED}" fill-opacity=".3"/><text class="sub" x="${kx + 14}" y="${ky + 1}">the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, mean over all ${esc(R.noun)}s</text>`; kx += 250; }
+    if (R.groups.length > 1) ink += groupKey(kx, ky, R.groups);
   }
-  ink += `<line x1="0" x2="${W}" y1="${TOPH}" y2="${TOPH}" stroke="${RULE}" stroke-width=".6"/>`
-    + `<text class="axis" x="${hx}" y="${top - 4}">Where its ${R.dims === 3 ? 'volume' : 'area'} lies</text>`
-    + `<text class="axis" x="${vx}" y="${top - 4}">V, one per ${esc(R.noun)}</text><text class="axis" x="${rx}" y="${top - 4}">R, one per ${esc(R.noun)}</text>`;
+  ink += `<line x1="0" x2="${W}" y1="${TOPH}" y2="${TOPH}" stroke="${RULE}" stroke-width=".6"/>`;
+  fig.heading(0, 0, 'a', `The typical ${R.noun}, shaded by cos θ`);
+  fig.heading(ex, 0, 'b', 'How θ, V and R are taken');
+  fig.heading(0, TOPH + 6, 'c', `Where its ${R.dims === 3 ? 'volume' : 'area'} lies, by θ`);
+  fig.heading(vx - 12, TOPH + 6, 'd', `V, one per ${R.noun}`);
+  fig.heading(rx - 12, TOPH + 6, 'e', `R, one per ${R.noun}`);
   const gi = oid => Math.max(0, R.groups.indexOf(R.byId[oid]?.group));
   const noTicks = svg => svg.replace(/<text class="tick"[^>]*>[^<]*<\/text>/g, '');
   show.forEach((s, k) => {
@@ -171,15 +176,15 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     if (labelled.has(name) && per[name]) {
       const P = per[name];
       // This object filled; each group's objects averaged, each object counting once, as a line.
+      // The object's own volume as grey bars behind, which an even spread would follow; each group as a line over them.
       const series = [];
-      if (P[id]) series.push({ counts: P[id].h, fill: colours[name], opacity: .7 });
-      if (base) series.push({ counts: base, line: MUTED, weight: 2.4 });
+      if (base) series.push({ counts: base, fill: MUTED, opacity: .3 });
       R.groups.forEach((g, i) => {
         const mine = Object.keys(P).filter(oid => R.byId[oid]?.group === g);
         if (!mine.length) return;
         const avg = new Array(BINS).fill(0);
         for (const oid of mine) P[oid].h.forEach((v, b) => { avg[b] += v / P[oid].w / mine.length; });
-        series.push({ counts: avg, line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 });
+        series.push({ counts: avg, line: INK, dash: GROUP_MARK[i % 4].dash, weight: 1.3 });
       });
       // The bars over a row's height, with a y axis; under them, which end is which.
       const hh = HH;
@@ -195,13 +200,14 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
       ink += `<text class="sub" x="${hx + 10}" y="${y0 + 13}">one centre per ${esc(R.noun)}</text>`;
     }
     const groups = R.groups.length > 1 ? R.groups.length : 1;
-    const sy = y0 + (tall(s) ? Math.max(6, HH / 2 - G1 * SR / 2) : 6);
+    // Centred on the histogram's height, so the three charts of a row read side by side.
+    const sy = y0 + (tall(s) ? Math.max(6, 4 + (HH - (G1 * SR + 23)) / 2) : 6);
     ink += strip({ x: vx, y: sy, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR }).svg;
     if (Rv) ink += strip({ x: rx, y: sy, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR }).svg;
   });
   // How θ is taken, in the frame the depth figure draws: the axis to the reference turned up, one instance and the angle between.
   {
-    const r = 40, gx = ex + r + 4, gy = r + 22;
+    const r = 40, gx = ex + r + 4, gy = r + 30;
     ink += axisSketch(gx, gy, r, { refColour: colours[ref] || MUTED, refName: ref, instColour: sel ? colours[sel.name] : MUTED, mode: 'angle' });
     const tx = ex;
     [['cos θ', '+1 straight towards, 0 to the side, −1 straight away'],
@@ -212,11 +218,11 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   }
   // The key to the shades, under the drawing.
   if (sel && labelled.has(sel.name)) {
-    ink += gradientKey(8, TOPH - 44, { lo: -1, hi: 1, log: false }, `${pretty(sel.name)}, each instance: cos θ, −1 away, +1 towards`, 160);
+    ink += gradientKey(8, TOPH - 40, { lo: -1, hi: 1, log: false }, `${pretty(sel.name)}, each instance: cos θ, −1 away, +1 towards`, 160);
   }
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> For each structure, the histogram gives the share of its ${R.dims === 3 ? 'volume' : 'area'} over the angle θ between the axis to the ${esc(prose(ref))} and the direction to each instance (sketch above), and the grey line gives the same for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. V is the mean of cos θ and R the length of the mean direction, as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in the drawing by cos θ.`);
+  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> <b>a</b>, The typical ${esc(R.noun)}, the structure of the picked row shaded by cos θ. <b>b</b>, How θ is taken. <b>c</b>, For each structure, the share of its ${R.dims === 3 ? 'volume' : 'area'} over θ, a line per group, over grey bars for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. <b>d</b>, V, the mean of cos θ, and <b>e</b>, R, the length of the mean direction, one value per ${esc(R.noun)}, as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in the drawing by cos θ.`);
   return fig;
 }
