@@ -7,6 +7,7 @@ import { reloadWith, followFigures } from './kit/state.js';
 import { Report } from './kit/data.js';
 import { CSS, palette, pretty } from './kit/style.js';
 import { esc, screen } from './kit/figure.js';
+import { story } from './kit/story.js';
 import { SETS, BASE as DEFAULT_BASE, setOf, setTitle } from './kit/sets.js';
 import { plate } from './figures/plate.js';
 import { dataset } from './figures/dataset.js';
@@ -43,7 +44,7 @@ if (home && P.get('base')) home.href = 'index.html?base=' + encodeURIComponent(P
 // Figures are laid out at print size and shown as large as the column allows.
 const main = document.querySelector('main');
 const fit = () => {
-  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.9, (main.clientWidth - 96) / 720));
+  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.9, (main.clientWidth - 96 - 48) / 720));
   screen.zoom = z; document.documentElement.style.setProperty('--zoom', z);
 };
 fit();
@@ -162,6 +163,8 @@ async function build() {
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
       if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; continue; }
       slots[k].replaceWith(host);
+      const text = story(k, R);
+      if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
       if (decodeURIComponent(location.hash) === '#fig-' + k) host.scrollIntoView();
     } catch (err) {
