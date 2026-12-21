@@ -13,7 +13,7 @@ import { col, query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose, textHue } from '../kit/style.js';
 import { axesOf, referencesOf, chosenReference, referenceMenu, follow, axisSketch } from '../kit/axis.js';
 
-const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9', SK = 36;
+const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9';
 
 /** Which cell of the direction grid a unit vector falls in: the grid the report counts the object's reach on. */
 function cellOf(nz, ny, nx, dims) {
@@ -70,8 +70,8 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const terr = !ref || !placed.length ? [] : groups.length <= 8 ? groups : [''];
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
   const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30);
-  // Beside the discs, the sketch of the turned frame and the key under it.
-  const bH = !terr.length ? 0 : Math.max(tRows * (disc + 60), 44 + 2 * SK + 40 + placed.length * 14);
+  // A row of four steps that explain the territories, then the discs with the key beside them.
+  const bH = !terr.length ? 0 : 26 + 2 * 46 + 92 + Math.max(tRows * (disc + 60), placed.length * 14 + 20);
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where each structure lies' });
   if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
@@ -114,49 +114,96 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     });
   });
 
-  // b: the territories, a disc per group.
+  // b: the territories. A row of four small steps first explains how they are made, then a disc per group.
   if (terr.length) {
-    const yb = aH + 12;
-    fig.heading(0, yb - 12, 'b', `Territories: where each structure gathers, every ${R.noun} turned so its axis points up`);
-    terr.forEach((g, gi) => {
-      const cx = 16 + (gi % perRow) * (disc + 40) + (dims === 3 ? disc * .2 : disc / 2), cy = yb + 14 + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
-      // In a volume only the distance from the axis is defined, not a side: the territories are drawn on one side of it, a half disc.
-      const half = dims === 3, clip = `half${gi}`;
-      ink += half
-        ? `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/><defs><clipPath id="${clip}"><rect x="${cx}" y="${cy - r - 2}" width="${r + 2}" height="${2 * r + 4}"/></clipPath></defs>`
-          + `<line x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`
-          + `<text class="tick" x="${cx + r / 2}" y="${cy + r + 10}" text-anchor="middle">distance from the axis →</text>`
-          + (gi % perRow === 0 ? `<text class="axis" transform="translate(${cx - 6},${cy}) rotate(-90)" text-anchor="middle">along the axis, towards the ${esc(prose(ref))} →</text>` : '')
-        : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
-          + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`
-          + (gi % perRow === 0 ? `<text class="axis" transform="translate(${cx - r - 6},${cy}) rotate(-90)" text-anchor="middle">towards the ${esc(prose(ref))} →</text>` : '');
-      if (half) ink += `<g clip-path="url(#${clip})">`;
-      for (const s of placed) {
-        const pts = [];
-        for (const o of rows) {
-          if (o.s !== s || o.out == null || (g !== '' && R.byId[o.object_id]?.group !== g)) continue;
-          const a = axes[ref]?.[o.object_id]; if (!a) continue;
-          // Along the axis, and the distance from it, both as shares of the way to the edge.
-          const u = [o.nx, o.ny, o.nz], along = u[0] * a.u[0] + u[1] * a.u[1] + u[2] * a.u[2];
-          const side = dims === 2 ? Math.sign(a.u[0] * u[1] - a.u[1] * u[0]) || 1 : 1;
-          const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
-          pts.push([o.out * across, o.out * along]);
-          if (dims === 3) pts.push([-o.out * across, o.out * along]);
-        }
-        if (pts.length < 8) continue;
-        ink += territory(pts, cx, cy, r, colours[s]);
+    const yb = aH + 12, half = dims === 3;
+    fig.heading(0, yb - 12, 'b', 'Territories: where each structure gathers around the axis');
+    // The instances of a structure in the turned frame: along the axis (up) and across it, both as shares of the way to the edge.
+    // In a volume an instance has no side, so for a density each point is also mirrored to the other side of the axis.
+    const ptsOf = (s, keep, mirror = true) => {
+      const pts = [];
+      for (const o of rows) {
+        if (o.s !== s || o.out == null || !keep(o.object_id)) continue;
+        const a = axes[ref]?.[o.object_id]; if (!a) continue;
+        const u = [o.nx, o.ny, o.nz], along = u[0] * a.u[0] + u[1] * a.u[1] + u[2] * a.u[2];
+        const side = dims === 2 ? Math.sign(a.u[0] * u[1] - a.u[1] * u[0]) || 1 : 1;
+        const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
+        pts.push([o.out * across, o.out * along]);
+        if (dims === 3 && mirror) pts.push([-o.out * across, o.out * along]);
       }
-      if (half) ink += '</g>';
-      ink += `<circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>`;
+      return pts;
+    };
+    const even = evenPoints(dims);
+    // The densest half of an even spread. In a volume, the density in this frame grows with the distance from the axis, and the half
+    // of the points farthest from it lie beyond 0.61 of the radius, since (1 − c²)^(3/2) = ½ there. In a plane the density is the same
+    // everywhere, so no region is preferred and none is drawn.
+    const C = Math.sqrt(1 - .5 ** (2 / 3));
+    const evenRegion = (cx, cy, r) => {
+      if (!half) return '';
+      const p0 = Math.acos(C), pts = [];
+      for (let k = 0; k <= 40; k++) { const f = -p0 + 2 * p0 * k / 40; pts.push(`${(cx + Math.cos(f) * r).toFixed(1)},${(cy - Math.sin(f) * r).toFixed(1)}`); }
+      return `<path d="M${pts.join('L')}Z" fill="none" stroke="${MUTED}" stroke-width="1.3" stroke-dasharray="3 2"/>`;
+    };
+    // The frame of one disc: a half disc in a volume (right of the axis), a full disc in a plane, the axis arrow up.
+    let clipN = 0;
+    const frame = (cx, cy, r) => {
+      const id = `terr${clipN++}`;
+      const open = half
+        ? `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/><defs><clipPath id="${id}"><rect x="${cx}" y="${cy - r - 2}" width="${r + 2}" height="${2 * r + 4}"/></clipPath></defs>`
+          + `<line x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/><g clip-path="url(#${id})">`
+        : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
+          + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/><g>`;
+      return { open, close: `</g><circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>` };
+    };
+    const dot = (p, cx, cy, r, colour, o = 1) => `<circle cx="${(cx + p[0] * r).toFixed(1)}" cy="${(cy - p[1] * r).toFixed(1)}" r="1.5" fill="${colour}" fill-opacity="${o}"/>`;
+
+    // The four steps.
+    const SR = 46, sw = W / 4, sy = yb + 26, stepH = 2 * SR + 92;
+    const one = R.typical(R.objects.filter(o => axes[ref]?.[o.object_id]).map(o => o.object_id));
+    const firstG = groups[0], inG = id => firstG === '' || R.byId[id]?.group === firstG, s0 = placed[0];
+    const words = [
+      `Each ${R.noun} is turned so that the axis from its centre to its ${prose(ref)} points up, and its size is scaled to 1.`,
+      `Each instance is placed by its depth and its angle to the axis. These are the instances of one ${R.noun}.`,
+      `The instances of all ${R.noun}s ${firstG ? 'of a group ' : ''}are laid over each other. The line encloses the densest half of them.`,
+      half ? `For instances spread evenly through the ${R.noun}, the densest half lies in this region, away from the axis. It is drawn in grey dashes in every disc below.`
+        : `Instances spread evenly through the ${R.noun} would cover the whole disc with the same density, so a territory that leaves part of the disc empty shows a preference.`,
+    ];
+    words.forEach((t, i) => {
+      const x = i * sw, cx = x + (half ? 14 : SR + 8), cy = sy + SR + 4;
+      ink += `<text class="lab" x="${x}" y="${sy - 6}" style="font-size:10px">${i + 1}</text>`;
+      if (i === 0) ink += axisSketch(cx + (half ? SR * .55 : 0), cy, SR * .72, { refColour: colours[ref], refName: ref, instColour: colours[s0], mode: 'depth' });
+      else {
+        const f = frame(cx, cy, SR);
+        ink += f.open;
+        // At most a few hundred dots in a small disc, taken at even steps, so a large structure does not cover it.
+        const thin = (pts, n) => { const k = Math.max(1, Math.ceil(pts.length / n)); return pts.filter((_, j) => j % k === 0); };
+        if (i === 1) for (const st of placed) for (const p of thin(ptsOf(st, id => id === one, false), 300 / placed.length)) ink += dot(p, cx, cy, SR, colours[st], .8);
+        if (i === 2) { const pts = ptsOf(s0, inG); for (const p of thin(pts, 500)) ink += dot(p, cx, cy, SR, colours[s0], .25); if (pts.length >= 8) ink += territory(pts, cx, cy, SR, colours[s0]); }
+        if (i === 3) { for (const p of thin(even, 500)) ink += dot(p, cx, cy, SR, MUTED, .18); ink += evenRegion(cx, cy, SR); }
+        ink += f.close;
+      }
+      wrapText(t, sw - 16).forEach((l, k) => { ink += `<text class="sub" x="${x}" y="${sy + 2 * SR + 26 + k * 10}">${esc(l)}</text>`; });
+    });
+
+    // A disc per group, each with the even spread for comparison.
+    const yd = sy + stepH;
+    terr.forEach((g, gi) => {
+      const cx = 16 + (gi % perRow) * (disc + 40) + (half ? disc * .2 : disc / 2), cy = yd + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
+      const f = frame(cx, cy, r);
+      ink += f.open + evenRegion(cx, cy, r);
+      for (const st of placed) { const pts = ptsOf(st, id => g === '' || R.byId[id]?.group === g); if (pts.length >= 8) ink += territory(pts, cx, cy, r, colours[st]); }
+      ink += f.close;
+      if (gi % perRow === 0) ink += half
+        ? `<text class="axis" transform="translate(${cx - 6},${cy}) rotate(-90)" text-anchor="middle">along the axis, towards the ${esc(prose(ref))} →</text>`
+        : `<text class="axis" transform="translate(${cx - r - 6},${cy}) rotate(-90)" text-anchor="middle">towards the ${esc(prose(ref))} →</text>`;
+      if (half) ink += `<text class="tick" x="${cx + r / 2}" y="${cy + r + 10}" text-anchor="middle">distance from the axis →</text>`;
       ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
     });
-    // The frame every disc is drawn in, as the lean figure draws it, then which colour is which.
+    // Which colour is which, beside the discs.
     const lx = W - 150;
-    ink += `<text class="sub" x="${lx}" y="${yb + 20}" style="font-weight:600">How each ${esc(R.noun)} is placed</text>`
-      + `<text class="sub" x="${lx}" y="${yb + 30}">turned so that its ${esc(prose(ref))} is at the top</text>`
-      + axisSketch(lx + SK, yb + 44 + SK, SK, { refColour: colours[ref], refName: ref, instColour: colours[placed[0]], mode: 'depth' });
-    let ly = yb + 44 + 2 * SK + 30;
-    for (const s of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
+    let ly = yd + 4;
+    for (const st of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[st]}" fill-opacity=".35" stroke="${colours[st]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(st))}</text>`; ly += 14; }
+    if (half) ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="tick" x="${lx + 14}" y="${ly + 1}">an even spread</text>`;
   }
   fig.ink(ink);
   fig.drawAll();
@@ -164,7 +211,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const ring = dims === 3 ? 'shell' : 'ring';
   fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> <b>a</b>, Depth. Each instance has a depth between 0 at the centre of the ${esc(R.noun)} and 1 at its edge, which is its distance from the centre divided by the distance from the centre to the edge in the same direction. The depth range is divided into eight equal ${ring}s, and each instance is counted in the ${ring} that holds its centre, weighted by its ${unitOf}. The lines give the share of each structure's ${unitOf} in each ${ring}, and the grey bars give the share of the ${esc(R.noun)}'s own ${unitOf}. An even spread would follow the bars, except in the outermost ${ring}, which fills less because the centre of an instance never reaches the edge. A line is drawn only where a group has at least five instances of the structure.
     ${R.groups.length > 4 ? `Grey lines show single groups, and coloured lines show all ${esc(R.noun)}s together.` : R.groups.length > 1 ? 'There is one line for each group.' : ''}
-    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is rotated so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up, and it is scaled to a circle of radius 1. The sketch beside the discs shows this frame, which the next figure uses as well. The instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are overlaid, and each structure is drawn as the smallest region that holds the densest half of its instances.${dims === 3 ? ' In a volume, an instance has a position along the axis (up) and a distance from it (right) but no side, so the territories fill a half disc. Evenly spread points in a volume lie mostly far from the axis, so a territory sits away from the axis even without any preference, and the structures are best compared with each other.' : ' A territory away from the middle means that the structure sits on one side of the axis in most cells.'}` : ''}`);
+    ${terr.length ? `<b>b</b>, Territories. The four steps at the top show how the discs are made. Every ${esc(R.noun)} is rotated so that the direction from its centre to its ${esc(prose(ref))} points up, and it is scaled to a circle of radius 1 (step 1). Each instance is then placed by its depth and by its angle to this axis (step 2, one ${esc(R.noun)}). The instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are laid over each other, and each structure is drawn as the smallest region that holds the densest half of its instances (step 3). ${dims === 3 ? `In a volume, an instance has a position along the axis (up) and a distance from it (right) but no side, so the territories fill a half disc. Most of the volume of a ball lies far from its axis, so even for points spread evenly through the ${esc(R.noun)} the densest half lies away from the axis, beyond 0.61 of the radius. This region is drawn in grey dashes (step 4), and a territory that differs from it shows a preference.` : `Points spread evenly through the ${esc(R.noun)} would cover the disc with the same density everywhere (step 4), so a territory that leaves part of the disc empty shows a preference.`}` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */
@@ -195,15 +242,36 @@ function territory(pts, cx, cy, r, colour) {
   let acc = 0, level = sorted[0];
   for (const v of sorted) { acc += v; level = v; if (acc >= total / 2) break; }
   const P = (i, j) => [cx + (lo + i * step) * r, cy - (lo + j * step) * r];
-  let fill = '', line = '';
+  let area = '', line = '';
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = grid[j * (N + 1) + i], b = grid[j * (N + 1) + i + 1], c = grid[(j + 1) * (N + 1) + i + 1], d = grid[(j + 1) * (N + 1) + i];
-    if ((a + b + c + d) / 4 >= level) { const [x, y] = P(i, j + 1), s = (step * r + .3).toFixed(2); fill += `M${x.toFixed(1)},${y.toFixed(1)}h${s}v${s}h-${s}Z`; }
+    if ((a + b + c + d) / 4 >= level) { const [x, y] = P(i, j + 1), s = (step * r + .3).toFixed(2); area += `M${x.toFixed(1)},${y.toFixed(1)}h${s}v${s}h-${s}Z`; }
     // Marching squares: where the level crosses an edge of this square, a segment between the crossings.
     const cs = [];
     const edge = (v0, v1, p0, p1) => { if ((v0 >= level) !== (v1 >= level)) { const t = (level - v0) / (v1 - v0); cs.push([p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])]); } };
     edge(a, b, P(i, j), P(i + 1, j)); edge(b, c, P(i + 1, j), P(i + 1, j + 1)); edge(c, d, P(i + 1, j + 1), P(i, j + 1)); edge(d, a, P(i, j + 1), P(i, j));
     for (let m = 0; m + 1 < cs.length; m += 2) line += `M${cs[m][0].toFixed(1)},${cs[m][1].toFixed(1)}L${cs[m + 1][0].toFixed(1)},${cs[m + 1][1].toFixed(1)}`;
   }
-  return `<path d="${fill}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
+  return `<path d="${area}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
+}
+
+/** Points spread evenly through a unit ball (a disc in a plane), in the territories' frame: across the axis and along it, a fixed draw. */
+function evenPoints(dims) {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const out = [];
+  while (out.length < 3000) {
+    const x = rnd() * 2 - 1, y = rnd() * 2 - 1, z = dims === 3 ? rnd() * 2 - 1 : 0, d = Math.hypot(x, y, z);
+    if (d > 1 || d === 0) continue;
+    if (dims === 3) { const across = Math.hypot(x, y); out.push([across, z], [-across, z]); }
+    else out.push([x, y]);
+  }
+  return out;
+}
+
+/** Words in lines of at most w pixels at the small text size. */
+function wrapText(text, w) {
+  const lines = [''];
+  for (const t of text.split(' ')) { const l = lines.at(-1); if (l && (l + ' ' + t).length * 4.75 > w) lines.push(t); else lines[lines.length - 1] = l ? l + ' ' + t : t; }
+  return lines;
 }
