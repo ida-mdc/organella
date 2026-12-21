@@ -150,7 +150,31 @@ export function bin(values, x, n) {
  * Each is drawn as a share of its own total, so groups of different sizes compare.
  * marks: [{ v, t }] letters on the axis.
  */
-export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '' }) {
+/**
+ * A smooth density of values on the axis x, at n points across it: the values counted into fine bins, then smoothed with a
+ * Gaussian whose width follows Silverman's rule in the axis's own terms (log or linear). Values off the axis are left out.
+ * Returns densities that sum to 1 over the n points, or null.
+ */
+function smoothDensity(values, x, n = 160) {
+  const F = 400, c = new Float64Array(F);
+  const tOf = v => x.log ? (Math.log(v) - Math.log(x.lo)) / (Math.log(x.hi) - Math.log(x.lo)) : (v - x.lo) / (x.hi - x.lo);
+  let m = 0, s1 = 0, s2 = 0;
+  for (const v of values) {
+    if (!Number.isFinite(v) || (x.log && v <= 0)) continue;
+    const t = tOf(v); if (t < 0 || t > 1) continue;
+    c[Math.min(F - 1, Math.floor(t * F))]++; m++; s1 += t; s2 += t * t;
+  }
+  if (m < 2) return null;
+  const sd = Math.sqrt(Math.max(0, s2 / m - (s1 / m) ** 2)) || .1;
+  const h = Math.max(1 / 90, 1.06 * sd * m ** -.2);
+  const out = Array.from({ length: n }, (_, k) => { const g = k / (n - 1); let d = 0;
+    for (let i = 0; i < F; i++) if (c[i]) d += c[i] * Math.exp(-(((g - (i + .5) / F) / h) ** 2) / 2); return d; });
+  const sum = out.reduce((a, b) => a + b, 0);
+  return sum > 0 ? out.map(d => d / sum) : null;
+}
+
+// smooth: each series drawn as a smooth density instead of bars; a filled one is filled with fillAt as a gradient along the axis.
+export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '', smooth = false }) {
   const pool = allValues || series.flatMap(s => s.values || []);
   // A y axis on the left, when asked: the share of instances, from 0 to the tallest bar.
   const YW = ylabel ? 30 : 0;
@@ -159,6 +183,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
   x.short = short && hi == null; x.shortLo = shortLo && lo == null;
   const H = r.h - 22, base = r.y + H;
+  if (smooth) return smoothHist(r, { series, x, H, base, marks, label, ylabel, YW });
   const shares = series.map(s => { const c = s.counts || bin(s.values, x, bins), n = c.reduce((a, b) => a + b, 0) || 1; return c.map(v => v / n); });
   const top = Math.max(1e-9, ...shares.flat());
   const bw = (r.w - 4) / bins;
@@ -191,6 +216,35 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   }
   if (x.short) svg += `<text class="tick" x="${r.x + r.w - 2}" y="${base - 3}" text-anchor="end">and above →</text>`;
   if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base + 20}">← and below</text>`;
+  return { svg, x };
+}
+
+/** The smooth form of hist: a density curve per series, filled ones with a gradient, on the same axis and marks. */
+function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW }) {
+  const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n));
+  const top = Math.max(1e-12, ...dens.filter(Boolean).flat());
+  const px = k => r.x + 2 + k / (n - 1) * (r.w - 4), py = d => base - d / top * H;
+  const at = k => x.log ? Math.exp(Math.log(x.lo) + k / (n - 1) * (Math.log(x.hi) - Math.log(x.lo))) : x.lo + k / (n - 1) * (x.hi - x.lo);
+  let svg = '';
+  series.forEach((s, i) => {
+    const d = dens[i]; if (!d) return;
+    const pts = d.map((v, k) => `${px(k).toFixed(1)},${py(v).toFixed(1)}`).join('L');
+    if (s.fill) {
+      const id = `sh${Math.round(r.x)}${Math.round(r.y)}${i}`;
+      const stops = s.fillAt ? Array.from({ length: 17 }, (_, j) => `<stop offset="${j / 16}" stop-color="${s.fillAt(at(j / 16 * (n - 1)))}"/>`).join('') : `<stop offset="0" stop-color="${s.fill}"/>`;
+      svg += `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${px(0)}" x2="${px(n - 1)}" y1="0" y2="0">${stops}</linearGradient></defs>`
+        + `<path d="M${px(0)},${base}L${pts}L${px(n - 1)},${base}Z" fill="url(#${id})" fill-opacity="${s.opacity ?? .85}"/>`;
+    }
+    if (s.line) svg += `<path d="M${pts}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
+  });
+  for (const m of marks) {
+    const mx = Math.max(r.x + 2, Math.min(x(m.v), r.x + r.w - 2));
+    svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
+      + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
+  }
+  svg += axis(x, base, label, { y: base });
+  if (ylabel) svg += `<line x1="${r.x}" x2="${r.x}" y1="${base}" y2="${base - H}" stroke="${RULE}" stroke-width=".8"/>`
+    + `<text class="axis" transform="translate(${r.x - YW + 10},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
   return { svg, x };
 }
 
