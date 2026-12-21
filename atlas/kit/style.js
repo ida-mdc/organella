@@ -55,6 +55,7 @@ svg .name { font-size: 10px; font-weight: 600; }
 svg .halo { stroke: ${PAPER}; stroke-width: 3px; stroke-linejoin: round; }
 svg .ptitle { font-size: 11px; font-weight: 600; fill: ${INK}; }
 svg .pletter { font-size: 12px; font-weight: 700; fill: ${INK}; }
+svg .fx { font-family: 'STIX Two Text', 'Times New Roman', Times, serif; font-style: italic; font-size: 10.5px; fill: ${INK}; white-space: pre; }
 `;
 
 /** A tidy number for a tick: few digits, no trailing zeros. */
