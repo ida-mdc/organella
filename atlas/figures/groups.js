@@ -226,7 +226,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       s += `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="5" fill="${on ? '#efece5' : '#fff'}" stroke="${on ? INK : RULE}" stroke-width="${on ? 1.1 : .8}"/>`;
       s += chip(x + 8, y + 12, colours[st], pretty(st), { cls: 'name' });
       wrap(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label, CW - 24).forEach((l, i) => { s += `<text class="sub" x="${x + 19}" y="${y + 24 + i * 9.5}">${esc(l)}</text>`; });
-      const per = vals(d), RH = per.length > 24 ? 7 : 5;
+      const per = vals(d), RH = per.length > 24 ? 10 : 9;
       s += strip({ x: x + 6, y: y + 44, w: CW - 12, h: 2 * RH + 4 }, { values: per, groups: 2, rowH: RH }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
       if (!few) {
         const bx = scale(-1, 1, x + 8, x + 58), m0 = bx(0);

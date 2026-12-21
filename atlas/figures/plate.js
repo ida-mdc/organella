@@ -53,7 +53,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const shown = R.structures.filter(s => s.name !== R.mask).map(s => ({ s, spec: calloutSpec(R, s) }))
     .filter(c => c.spec.where || c.spec.sizeCol).slice(0, 8);
   const perSide = Math.ceil(shown.length / 2);
-  const heightOf = c => 30 + (c.spec.where ? 34 : 0) + (c.spec.sizeCol ? 58 : 0);
+  const heightOf = c => 30 + (c.spec.where ? 28 + 9 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 58 : 0);
   const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
   const fig = new Figure(host, { width: W, height: H, number, title: `One typical ${R.noun}` });
   const shapes = await shapesOf(R, id);

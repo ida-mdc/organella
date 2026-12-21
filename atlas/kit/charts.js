@@ -90,7 +90,7 @@ export function stripWords(R, unit = R.noun, items = R.units()) {
   return Math.min(...counts) > BOXED ? box : `one dot for each ${unit}, or ${box} for a group of more than ${BOXED}`;
 }
 
-export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
+export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 9, mark = null }) {
   const rows = Math.max(1, groups);
   // A box: its middle half, whiskers to the 5th and 95th percentiles, the median a stroke; so many dots alone would merge into a bar.
   // Its axis then spans the whiskers, so one far value does not squeeze the rest.
@@ -103,8 +103,8 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   let s = '';
   byG.forEach((v, g) => {
     if (!boxed[g]) return;
-    // A box fills about 60% of its row, so the boxes of neighbouring groups keep a gap between them.
-    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, Math.round(rowH * .6));
+    // A box leaves at least four pixels of its row free, so the boxes of neighbouring groups never touch.
+    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, Math.min(Math.round(rowH * .55), rowH - 4));
     const [w0, q1, md, q3, w1] = [.05, .25, .5, .75, .95].map(q => x(at(v, q)));
     s += `<line x1="${w0}" x2="${w1}" y1="${gy}" y2="${gy}" stroke="${INK}" stroke-width=".8" stroke-dasharray="${m.dash}"/>`
       + `<rect x="${q1}" y="${gy - bh / 2}" width="${Math.max(1, q3 - q1)}" height="${bh}" fill="${rows > 1 ? (m.fill === INK ? "#8d949c" : PAPER_FILL) : colour}" fill-opacity="${rows > 1 ? 1 : .45}" stroke="${INK}" stroke-width=".8"/>`
