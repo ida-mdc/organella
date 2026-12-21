@@ -2,7 +2,7 @@
 // measurement in full, and under them a list of the measurements that differ, in two aligned columns. A row picked becomes the chosen measurement.
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
-import { strip, chip, axis, GROUP_MARK, scale, stripWords } from '../kit/charts.js';
+import { niceRange, strip, chip, axis, GROUP_MARK, scale, stripWords } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
@@ -167,18 +167,13 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     } else if ([0, 1].every(g => per.filter(p => p.g === g).length >= 5)) {
       curves = [0, 1].map(g => { const v = per.filter(p => p.g === g).map(p => p.v); return { v, w: v.map(() => 1) }; });
     }
-    // One axis for curves and dots: the 0.5th to the 99.5th percentile of everything drawn, every object included, with a margin
-    // so the curves come down before the axis ends.
+    // One axis for curves and dots over every value drawn, its ends rounded outwards to tick values.
     const all = [...(curves ? curves.flatMap(c => c.v) : []), ...per.map(p => p.v)].filter(Number.isFinite).sort((p, q) => p - q);
     if (!all.length) return s;
-    const qq = f => all[Math.min(all.length - 1, Math.floor(f * all.length))];
-    let lo = qq(.005), hi = qq(.995);
-    for (const p of per) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+    let lo = all[0], hi = all.at(-1);
     if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1);
     const log = lo > 0 && hi / lo > 8;
-    const f = curves && !inst ? .2 : curves ? .1 : .06;
-    if (log) { const r = (hi / lo) ** f; lo /= r; hi *= r; }
-    else { const m = (hi - lo) * f; lo = all[0] >= 0 ? Math.max(0, lo - m) : lo - m; hi += m; }
+    ({ lo, hi } = niceRange(lo, hi, log));
     const X = scale(lo, hi, x0 + 4, x0 + DW - 4, log);
 
     // Two rows: the curve above a base line, the dots in a band under it.
@@ -266,12 +261,6 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   await redraw();
   fig.gA = gA; fig.gB = gB;
   const inst = row && /^(inst|dist):/.test(row.m.key);
-  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> At the top left is the ${esc(R.noun)} of each group that lies closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}. They show the structure of the chosen measurement${inst ? ', with each instance shaded by the measurement as in the key under them' : ''}, and the largest other structure in grey.
-    At the top right is the chosen measurement as a raincloud plot, with a row for each group. Each ${esc(unit)} is a dot (filled for ${esc(gA)}, open for ${esc(gB)}), and the drawn ${esc(R.noun)}s are ringed. Where a group has enough values, the curve above the dots is a kernel density estimate of its distribution, and the thick stroke on its base line spans the middle half of the values. For a measurement of instances, the curve holds every instance of the group with every ${esc(R.noun)} counting equally, and each dot is the median of one ${esc(unit)}. The vertical line marks the median of the group. In the list below, each measurement has the two groups as a row each, with ${stripWords(R, unit)}.
-    ${few
-      ? `The list shows the measurements of each kind on which the group medians lie furthest apart, relative to the size of the values. With fewer than two ${esc(unit)}s in a group, no test or effect size can be computed.`
-      : `Under the plot and in the list, as a bar on one scale for every row, is Cliff's delta, which is the probability that a ${esc(unit)} of ${esc(gA)} has the larger value, minus the probability that a ${esc(unit)} of ${esc(gB)} has. It is 1 when every ${esc(unit)} of ${esc(gA)} is larger and −1 when every one is smaller.
-        The p value is that of a two-sided Mann–Whitney U test on one value per ${esc(unit)}, adjusted with the Holm method for the number of measurements tested. ${all ? 'The list shows every measurement.' : sig.length ? 'The list shows every measurement with an adjusted p value below 0.05, sorted by kind and ranked by Cliff\'s delta.' : `No measurement reaches an adjusted p value below 0.05${tested ? '' : ` with this number of ${esc(unit)}s`}, so the list shows the best three of each kind, ranked by Cliff's delta.`}`}
-    Clicking a row shows that measurement at the top.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
+  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> At the top left is the ${esc(R.noun)} closest to the median of each group. At the top right is the chosen measurement as a raincloud plot (dots, one per ${esc(unit)}; curve, density; line, median). ${few ? `The list shows the measurements of each kind on which the group medians lie furthest apart.` : `The list shows ${sig.length && !all ? 'every measurement with an adjusted p value below 0.05' : all ? 'every measurement' : 'the three largest differences of each kind'}, with Cliff's delta and the p value of a two-sided Mann–Whitney U test, adjusted with the Holm method.`} Clicking a row shows that measurement at the top.`);
   return fig;
 }

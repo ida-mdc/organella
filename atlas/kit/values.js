@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { query } from './data.js';
 import { esc } from './figure.js';
 import { fmt, MUTED } from './style.js';
-import { scale } from './charts.js';
+import { scale, tickText } from './charts.js';
 
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
@@ -132,7 +132,7 @@ export function gradientKey(x, y, { lo, hi, log }, title = '', w = 150) {
     + `<rect x="${x}" y="${y}" width="${w}" height="8" fill="url(#${id})"/>`;
   for (const v of X.ticks(4)) {
     if (v < lo || v > hi) continue;
-    s += `<line x1="${X(v)}" x2="${X(v)}" y1="${y + 8}" y2="${y + 11}" stroke="${MUTED}" stroke-width=".7"/><text class="sub" x="${X(v)}" y="${y + 19}" text-anchor="middle">${esc(fmt(v))}</text>`;
+    s += `<line x1="${X(v)}" x2="${X(v)}" y1="${y + 8}" y2="${y + 11}" stroke="${MUTED}" stroke-width=".7"/><text class="sub" x="${X(v)}" y="${y + 19}" text-anchor="middle">${esc(tickText(X, v))}</text>`;
   }
   return s + (log ? `<text class="sub" x="${x + w + 4}" y="${y + 7}">log scale</text>` : '');
 }

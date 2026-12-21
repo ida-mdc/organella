@@ -22,7 +22,7 @@ export function scale(lo, hi, x0, x1, log = false) {
                 : v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
   f.lo = lo; f.hi = hi; f.log = log;
   f.ticks = (n = 3) => {
-    if (log && hi / lo < 12) {
+    if (log && hi / lo < 3) {
       // A narrow range on a log axis: round steps as on a linear one, placed on the log scale.
       const step0 = (hi - lo) / Math.max(2, n), p = 10 ** Math.floor(Math.log10(step0));
       const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
@@ -32,9 +32,11 @@ export function scale(lo, hi, x0, x1, log = false) {
       return out;
     }
     if (log) {
+      // 1, 2 and 5 in each decade; only the powers of ten over a wide range.
       const out = [];
       for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
-        for (const m of [1, 10 ** .5 > 3 ? 3 : 2].slice(0, hi / lo > 300 ? 1 : 2)) { const v = m * 10 ** e; if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+        for (const m of hi / lo > 300 ? [1] : [1, 2, 5]) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+      f.dec = Math.max(0, ...out.map(v => decimals(v)));
       return out.length ? out : [lo, hi];
     }
     const step0 = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(step0));
@@ -48,11 +50,28 @@ export function scale(lo, hi, x0, x1, log = false) {
   return f;
 }
 
+/** lo and hi widened to the nearest tick values outside them: 1, 2 or 5 times a power of ten on a log axis, a multiple of a round step on a linear one. */
+export function niceRange(lo, hi, log = false) {
+  if (log && lo > 0) {
+    const down = v => { const p = 10 ** Math.floor(Math.log10(v)); return [5, 2, 1].map(m => m * p).find(t => t <= v * (1 + 1e-9)); };
+    const up = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(m => m * p).find(t => t >= v * (1 - 1e-9)); };
+    return { lo: +down(lo).toPrecision(6), hi: +up(hi).toPrecision(6) };
+  }
+  const step0 = (hi - lo) / 4, p = 10 ** Math.floor(Math.log10(step0 || 1));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(t => t >= step0) || p * 10;
+  return { lo: +(Math.floor(lo / step + 1e-9) * step).toPrecision(12), hi: +(Math.ceil(hi / step - 1e-9) * step).toPrecision(12) };
+}
+
+/** A tick written with as many decimals as the scale's step needs, so that neighbouring ticks never read the same. Call after x.ticks(). */
+export function tickText(x, t) {
+  return (x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0);
+}
+
 export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
   let s = `<line x1="${x.lo != null ? x(x.lo) : 0}" x2="${x(x.hi)}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".8"/>`;
   for (const t of x.ticks(ticks)) {
     s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
-      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${(x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
+      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${tickText(x, t)}</text>`;
   }
   if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}${x.log ? ', log scale' : ''}</text>`;
   return s;
@@ -224,7 +243,9 @@ let smoothIds = 0;
 function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW }) {
   const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n));
   const top = Math.max(1e-12, ...dens.filter(Boolean).flat());
-  const px = k => r.x + 2 + k / (n - 1) * (r.w - 4), py = d => base - d / top * H;
+  // Room above the highest curve for the letters of the marks.
+  const room = marks.length ? 14 : 0;
+  const px = k => r.x + 2 + k / (n - 1) * (r.w - 4), py = d => base - d / top * (H - room);
   const at = k => x.log ? Math.exp(Math.log(x.lo) + k / (n - 1) * (Math.log(x.hi) - Math.log(x.lo))) : x.lo + k / (n - 1) * (x.hi - x.lo);
   let svg = '';
   series.forEach((s, i) => {

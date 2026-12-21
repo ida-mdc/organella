@@ -66,7 +66,9 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const all = (await R.instances(structure, [mcol])).filter(r => Number.isFinite(r[mcol]));
   const mine = all.filter(r => r.object_id === id).sort((a, b) => a[mcol] - b[mcol]), from = mine;
   // Sizes are drawn on a log axis. Zero values (an instance of one voxel has no length) cannot sit on it and are left out of the chart.
-  const log = !/sphericity|circularity|branches/.test(mcol) && all.some(r => r[mcol] > 0);
+  // A log axis only where the values are positive and spread over more than a factor of four, as the colour scale.
+  const pos = all.map(r => r[mcol]).filter(v => v > 0);
+  const log = !/sphericity|circularity|branches/.test(mcol) && pos.length > 1 && pos.reduce((a, b) => Math.max(a, b)) / pos.reduce((a, b) => Math.min(a, b)) > 4;
   const zeros = log && all.some(r => r[mcol] <= 0);
   const onAxis = v => !log || v > 0;
   // Five instances of this object at fixed places along its own distribution.
@@ -139,8 +141,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   const withSkel = R.metrics.some(x => x.key === `inst:${structure}:instance_length`);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> On the left is ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}. Every instance of the ${esc(prose(structure))} is shaded by its ${esc(word)}, on the colour scale of the key above, and ${landmark ? `the ${esc(prose(landmark))} is drawn in grey` : 'the outline is drawn'} for orientation.${withSkel ? ` The centre lines of the skeletons are drawn in black, with dots at tips and forks, over the see-through instances ${skeletal ? 'on the left and ' : ''}in the lettered instances. Choosing length, branches or tortuosity in the menu shows every skeleton on the left.` : ''}
-    ${classes.scale ? `The chart at the top right gives the distribution of ${esc(word)} over the instances of this ${esc(R.noun)} as a smoothed curve, filled with the same shades as the instances on the left${R.groups.length > 1 ? `, and over all instances of each group as lines` : ''}. Each curve encloses the same area, so groups of different sizes compare.` : `The histogram at the top right gives the distribution of ${esc(word)} over the instances of this ${esc(R.noun)} (bars, shaded as on the left)${R.groups.length > 1 ? ` and over all instances of each group (lines)` : ''}, as a percentage of the instances.`}${zeros ? ` Instances with a ${esc(word)} of zero cannot be placed on the log axis and are left out of the histogram.` : ''} The five instances at the 5th, 25th, 50th, 75th and 95th percentiles of this ${esc(R.noun)} are lettered a to e on the histogram and in the drawing, and the bottom right shows the same five on their own at one scale.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> On the left, each instance in ${esc(R.byId[id].name)} is shaded by its ${esc(word)}. At the top right is the distribution of ${esc(word)} over its instances${R.groups.length > 1 ? ' and over each group (lines)' : ''}${zeros ? `, without the instances of ${esc(word)} zero` : ''}. The instances at the 5th, 25th, 50th, 75th and 95th percentiles are lettered a to e and shown alone at the bottom right.`);
   return fig;
 }
 
@@ -185,8 +186,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `The lettered ${esc(R.noun)}s' ${esc(prose(structure))}` : `Each ${esc(R.noun)}'s ${esc(prose(structure))}`}, at one scale, lowest to highest</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> The strip at the top gives the ${esc(word)} of the ${esc(prose(structure))} in each ${esc(R.noun)} (the median where a ${esc(R.noun)} holds several pieces), shown as ${stripWords(R, R.noun, R.objects)}${R.groups.length > 1 ? ', with a row per group (filled and open marks)' : ''}. ${esc(R.byId[id].name)} is ringed.
-    The drawings at the bottom show the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip (lettered on it)` : `every ${esc(R.noun)}`}, whole and at one scale, ordered and coloured from the lowest to the highest (dark) ${esc(word)}.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> At the top is the ${esc(word)} of the ${esc(prose(structure))} in each ${esc(R.noun)}, with ${esc(R.byId[id].name)} ringed. At the bottom is the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip` : `every ${esc(R.noun)}`}, at one scale.`);
   return fig;
 }
 
