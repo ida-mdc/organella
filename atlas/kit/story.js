@@ -30,12 +30,8 @@ export function story(key, R) {
       return `We then count how many instances lie within a chosen distance of another structure. At the smallest distance, this shows which structures physically touch.`;
     case key === 'chains':
       return `Instances of one structure can lie apart or touch and form networks. We look at how they connect.`;
-    case key.startsWith('s:'):
-      return `We turn to the ${S} and look at its instances one by one.`;
-    case key.startsWith('m:') && structure === mask:
-      return `The size and shape of the ${n} itself set the frame for everything inside it.`;
-    case key.startsWith('m:'):
-      return `Some questions concern the ${S} as a whole rather than its single instances.`;
+    case key === 'structures':
+      return `The rest of the report goes through the structures one at a time, first the ${n} as a whole and then each structure inside it, down to its single instances.`;
     case key === 'numbers':
       return `Every number behind the figures is listed here for further analysis.`;
     case key === 'run':

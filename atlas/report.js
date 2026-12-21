@@ -141,6 +141,7 @@ async function build() {
     await structureFigure(host, R, { structure: s, number: numberOf['s:' + s], colours, id: typical, metric });
     host.scrollIntoView({ behavior: 'smooth' });
   };
+  let storyOfStructures = false;
   for (const [k] of wanted) {
     const host = document.createElement('div'); host.id = 'fig-' + k;
     const number = numberOf[k];
@@ -164,7 +165,10 @@ async function build() {
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
       if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; continue; }
       slots[k].replaceWith(host);
-      const text = story(k, R);
+      // The structures share one paragraph, above the first of their figures.
+      const perStructure = /^[sm]:/.test(k);
+      const text = perStructure ? (storyOfStructures ? '' : story('structures', R)) : story(k, R);
+      if (perStructure) storyOfStructures = true;
       if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
       if (decodeURIComponent(location.hash) === '#fig-' + k) host.scrollIntoView();
