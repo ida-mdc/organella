@@ -172,9 +172,12 @@ export function bin(values, x, n) {
 /**
  * A smooth density of values on the axis x, at n points across it: the values counted into fine bins, then smoothed with a
  * Gaussian whose width follows Silverman's rule in the axis's own terms (log or linear). Values off the axis are left out.
+ * floor: the axis starts at a value no measurement can go below (1 for a ratio of a length to a shorter one, 0 for a distance).
+ * The smoothing would spread the values piled up against it below the axis and lose them, so they are reflected back at it
+ * (the reflection method for a bounded density), and the curve meets the floor at its true height.
  * Returns densities that sum to 1 over the n points, or null.
  */
-function smoothDensity(values, x, n = 160) {
+function smoothDensity(values, x, n = 160, floor = false) {
   const F = 400, c = new Float64Array(F);
   const tOf = v => x.log ? (Math.log(v) - Math.log(x.lo)) / (Math.log(x.hi) - Math.log(x.lo)) : (v - x.lo) / (x.hi - x.lo);
   let m = 0, s1 = 0, s2 = 0;
@@ -187,13 +190,16 @@ function smoothDensity(values, x, n = 160) {
   const sd = Math.sqrt(Math.max(0, s2 / m - (s1 / m) ** 2)) || .1;
   const h = Math.max(1 / 90, 1.06 * sd * m ** -.2);
   const out = Array.from({ length: n }, (_, k) => { const g = k / (n - 1); let d = 0;
-    for (let i = 0; i < F; i++) if (c[i]) d += c[i] * Math.exp(-(((g - (i + .5) / F) / h) ** 2) / 2); return d; });
+    for (let i = 0; i < F; i++) if (c[i]) { const t = (i + .5) / F;
+      d += c[i] * (Math.exp(-(((g - t) / h) ** 2) / 2) + (floor ? Math.exp(-(((g + t) / h) ** 2) / 2) : 0)); }
+    return d; });
   const sum = out.reduce((a, b) => a + b, 0);
   return sum > 0 ? out.map(d => d / sum) : null;
 }
 
 // smooth: each series drawn as a smooth density instead of bars; a filled one is filled with fillAt as a gradient along the axis.
-export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '', smooth = false }) {
+// floor: lo is a bound no value can go below, so a smooth curve is reflected there instead of running off the axis.
+export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '', smooth = false, floor = false }) {
   const pool = allValues || series.flatMap(s => s.values || []);
   // A y axis on the left, when asked: the share of instances, from 0 to the tallest bar.
   const YW = ylabel ? 30 : 0;
@@ -202,7 +208,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
   x.short = short && hi == null; x.shortLo = shortLo && lo == null;
   const H = r.h - 22, base = r.y + H;
-  if (smooth) return smoothHist(r, { series, x, H, base, marks, label, ylabel, YW });
+  if (smooth) return smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor: floor || (!log && x.lo === 0 && pool.every(v => !(v < 0))) });
   const shares = series.map(s => { const c = s.counts || bin(s.values, x, bins), n = c.reduce((a, b) => a + b, 0) || 1; return c.map(v => v / n); });
   const top = Math.max(1e-9, ...shares.flat());
   const bw = (r.w - 4) / bins;
@@ -224,7 +230,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
     svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
       + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
   }
-  svg += axis(x, base, label, { y: base });
+  svg += axis(x, base, label, { y: base, ticks: Math.max(3, Math.round(r.w / 75)) });
   if (ylabel) {
     // Round percentages up to the tallest bar.
     const pc = top * 100, st0 = pc / 2, p10 = 10 ** Math.floor(Math.log10(st0)), stp = [1, 2, 2.5, 5, 10].map(k => k * p10).find(v => v >= st0 * .8) || p10 * 10;
@@ -240,8 +246,8 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
 
 let smoothIds = 0;
 /** The smooth form of hist: a density curve per series, filled ones with a gradient, on the same axis and marks. */
-function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW }) {
-  const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n));
+function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor }) {
+  const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n, floor));
   const top = Math.max(1e-12, ...dens.filter(Boolean).flat());
   // Room above the highest curve for the letters of the marks.
   const room = marks.length ? 14 : 0;
@@ -264,7 +270,7 @@ function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW }) {
     svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
       + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
   }
-  svg += axis(x, base, label, { y: base });
+  svg += axis(x, base, label, { y: base, ticks: Math.max(3, Math.round(r.w / 75)) });
   if (ylabel) svg += `<line x1="${r.x}" x2="${r.x}" y1="${base}" y2="${base - H}" stroke="${RULE}" stroke-width=".8"/>`
     + `<text class="axis" transform="translate(${r.x - YW + 10},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
   return { svg, x };

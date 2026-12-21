@@ -108,7 +108,8 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   // This object's own instances filled, each bar in the shade of its value.
   series.unshift({ values: mine.map(r => r[mcol]).filter(onAxis), fill: hue, fillAt: v => shade(classOf(classes, v), classes.length), opacity: 1 });
   // A ratio of a length to a shorter one is never below 1: its axis starts there.
-  const h = hist({ x: x0, y: 36, w: rw, h: 112 }, { series, log, bins: 36, lo: /tortuosity|aspect/.test(mcol) ? 1 : undefined,
+  const ratio = /tortuosity|aspect/.test(mcol);
+  const h = hist({ x: x0, y: 36, w: rw, h: 112 }, { series, log, bins: 36, lo: ratio ? 1 : undefined, floor: ratio,
     label: unitLabel(R, mcol, word), ylabel: classes.scale ? 'share of instances' : '% of instances', smooth: !!classes.scale,
     marks: picks.map((r, i) => ({ v: r[mcol], t: LETTERS[i] })).filter(m => onAxis(m.v)) });
   let ink = h.svg + `<text class="ptitle" x="${x0}" y="11">${esc(pretty(word))} of each instance</text>` 
