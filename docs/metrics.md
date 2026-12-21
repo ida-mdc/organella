@@ -84,7 +84,7 @@ The report table has these columns on every row.
 | `instance_distance_to_closest_same_type` | Centre-to-centre distance in unit to the nearest other instance of the same structure - how crowded this one's neighbourhood is. Past the run's reach it reads as the reach. |
 | `instance_entity` | Structure the instance on this row belongs to. |
 | `instance_label` | Label id of this instance within its structure. |
-| `instance_length` | Total length of this instance's curve skeleton in unit - the length along it, not end to end, on the line with the voxel staircase smoothed out. |
+| `instance_length` | Length in unit of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line. |
 | `instance_perimeter` | Perimeter of this instance in unit, estimated by ITK. Close on a curved outline, short on a straight edge. |
 | `instance_polar_angle_deg` | Which way this instance lies from the object centre, in degrees. |
 | `instance_polar_az_deg` | Which way this instance lies from the object centre, around the Z axis, in degrees. |
