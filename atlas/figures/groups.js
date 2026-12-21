@@ -2,7 +2,7 @@
 // measurement in full, and under them a card for each measurement that differs. A card picked becomes the chosen measurement.
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
-import { strip, chip, GROUP_MARK, scale, stripWords } from '../kit/charts.js';
+import { strip, chip, axis, GROUP_MARK, scale, stripWords } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
@@ -133,72 +133,81 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     fig.paint();
   };
 
-  // The chosen measurement beside the objects: for a measurement of instances, the values of every instance in each group
-  // as a density, the upper half for one group and the lower half for the other, each object counting equally; under it, one value
-  // per object. For any other measurement, the values per object alone.
+  // The chosen measurement beside the objects, as one raincloud plot: a row per group, each with the distribution of its values
+  // as a curve, its objects as dots under the curve and its median as a line through both. For a measurement of instances the
+  // curve holds every instance of the group, each object counting equally, and the dots are the objects' medians.
   async function detailOf(d) {
-    const x0 = DX, top = 30, st = d.m.structure;
-    let s = chip(x0, top + 6, colours[st], pretty(st), { cls: 'name' });
-    wrap(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label, DW - 14).forEach((l, i) => { s += `<text class="sub" x="${x0 + 11}" y="${top + 18 + i * 9.5}">${esc(l)}</text>`; });
+    const x0 = DX, top = 30, st = d.m.structure, hue = colours[st] || MUTED;
+    let s = chip(x0, top + 6, hue, pretty(st), { cls: 'name' });
+    const title = d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label;
+    wrap(title, DW - 14).forEach((l, i) => { s += `<text class="sub" x="${x0 + 11}" y="${top + 18 + i * 9.5}">${esc(l)}</text>`; });
     const per = vals(d), inst = /^(inst|dist):/.test(d.m.key);
-    let pooled = null;
+    let curves = null;
     if (inst) {
       if (!instCache.has(d.m.key)) {
         const objs = R.objects.filter(o => o.group === gA || o.group === gB).map(o => o.object_id);
         instCache.set(d.m.key, await valuesOf(R, d.m.key, objs));
       }
       const V = instCache.get(d.m.key);
-      pooled = [gA, gB].map(g => {
+      curves = [gA, gB].map(g => {
         const v = [], w = [];
         for (const o of R.objects.filter(o => o.group === g)) { const m = V?.per[o.object_id]; if (!m?.size) continue; for (const x of m.values()) if (Number.isFinite(x)) { v.push(x); w.push(1 / m.size); } }
         return { v, w };
       });
     } else if ([0, 1].every(g => per.filter(p => p.g === g).length >= 5)) {
-      // Enough values per group: the curves are drawn from the values per object.
-      pooled = [0, 1].map(g => { const v = per.filter(p => p.g === g).map(p => p.v); return { v, w: v.map(() => 1) }; });
+      curves = [0, 1].map(g => { const v = per.filter(p => p.g === g).map(p => p.v); return { v, w: v.map(() => 1) }; });
     }
-    // One axis for the density and the values per object: the 2nd to the 98th percentile of all the values drawn.
-    const all = [...(pooled ? pooled.flatMap(p => p.v) : []), ...per.map(p => p.v)].filter(Number.isFinite).sort((p, q) => p - q);
+    // One axis for curves and dots: the 0.5th to the 99.5th percentile of everything drawn, every object included, with a margin
+    // so the curves come down before the axis ends.
+    const all = [...(curves ? curves.flatMap(c => c.v) : []), ...per.map(p => p.v)].filter(Number.isFinite).sort((p, q) => p - q);
     if (!all.length) return s;
     const qq = f => all[Math.min(all.length - 1, Math.floor(f * all.length))];
-    let lo = qq(.01), hi = qq(.99);
+    let lo = qq(.005), hi = qq(.995);
     for (const p of per) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
-    if (!(hi > lo)) { hi = lo + (Math.abs(lo) || 1); }
+    if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1);
     const log = lo > 0 && hi / lo > 8;
-    // A margin on both sides, so the curves come down to the line before the axis ends.
-    if (pooled) {
-      // Few values make wide curves: a curve from one value per object needs the wider margin.
-      const f = inst ? .08 : .25;
-      if (log) { const r = (hi / lo) ** f; lo /= r; hi *= r; }
-      else { const m = (hi - lo) * f; lo = all[0] >= 0 ? Math.max(0, lo - m) : lo - m; hi += m; }
-    }
-    const X = scale(lo, hi, x0 + 6, x0 + DW - 6, log);
-    const mid = top + 104, amp = 52;
-    if (pooled) {
-      pooled.forEach((p, gi) => {
-        const dd = density(p.v, p.w, X.lo, X.hi, log);
-        if (!dd) return;
-        const sign = gi ? 1 : -1, n = dd.length;
-        const pts = dd.map((v, k) => { const t = log ? Math.exp(Math.log(X.lo) + k / (n - 1) * (Math.log(X.hi) - Math.log(X.lo))) : X.lo + k / (n - 1) * (X.hi - X.lo); return `${X(t).toFixed(1)},${(mid + sign * v * amp).toFixed(1)}`; });
-        s += `<path d="M${X(X.lo).toFixed(1)},${mid}L${pts.join('L')}L${X(X.hi).toFixed(1)},${mid}Z" fill="${colours[st]}" fill-opacity="${gi ? .14 : .45}" stroke="${INK}" stroke-width="${gi ? 1 : .8}" stroke-dasharray="${GROUP_MARK[gi].dash}"/>`;
+    const f = curves && !inst ? .2 : curves ? .1 : .06;
+    if (log) { const r = (hi / lo) ** f; lo /= r; hi *= r; }
+    else { const m = (hi - lo) * f; lo = all[0] >= 0 ? Math.max(0, lo - m) : lo - m; hi += m; }
+    const X = scale(lo, hi, x0 + 4, x0 + DW - 4, log);
+
+    // Two rows: the curve above a base line, the dots in a band under it.
+    const y0 = top + 46, ROWH = curves ? 96 : 64, CURVE = curves ? 50 : 0, BAND = curves ? 26 : 40;
+    const med = v => { const q = v.slice().sort((a, b) => a - b); return q.length ? (q[(q.length - 1) >> 1] + q[q.length >> 1]) / 2 : null; };
+    const shades = [.6, .25];
+    [gA, gB].forEach((g, gi) => {
+      const ry = y0 + gi * ROWH, base = ry + 14 + CURVE;
+      const mark = GROUP_MARK[gi];
+      s += `<circle cx="${x0 + 3}" cy="${ry + 4}" r="3" fill="${mark.fill}" stroke="${INK}" stroke-width=".9"/><text class="name" x="${x0 + 10}" y="${ry + 8}">${esc(g)}</text>`;
+      const mine = per.filter(p => p.g === gi);
+      if (curves) {
+        const c = curves[gi], dd = density(c.v, c.w, X.lo, X.hi, log);
+        if (dd) {
+          const n = dd.length, at = k => log ? Math.exp(Math.log(X.lo) + k / (n - 1) * (Math.log(X.hi) - Math.log(X.lo))) : X.lo + k / (n - 1) * (X.hi - X.lo);
+          const pts = dd.map((v, k) => `${X(at(k)).toFixed(1)},${(base - v * CURVE).toFixed(1)}`);
+          s += `<path d="M${X(X.lo).toFixed(1)},${base}L${pts.join('L')}L${X(X.hi).toFixed(1)},${base}Z" fill="${hue}" fill-opacity="${shades[gi]}" stroke="${INK}" stroke-width=".9"/>`;
+        }
+        // The middle half of the curve's values as a thick stroke on its base line.
+        const sorted = c.v.map((v, i) => [v, c.w[i]]).sort((a, b) => a[0] - b[0]), W0 = sorted.reduce((t, p) => t + p[1], 0);
+        const wq = q => { let acc = 0; for (const [v, w] of sorted) { acc += w; if (acc >= q * W0) return v; } return sorted.at(-1)?.[0]; };
+        if (sorted.length) s += `<line x1="${X(wq(.25))}" x2="${X(wq(.75))}" y1="${base}" y2="${base}" stroke="${INK}" stroke-width="3"/>`;
+      }
+      s += `<line x1="${X(X.lo)}" x2="${X(X.hi)}" y1="${base}" y2="${base}" stroke="${RULE}" stroke-width=".8"/>`;
+      // The objects as dots, spread over the band in a fixed order so the picture does not change between draws.
+      const r = mine.length > 40 ? 2.2 : mine.length > 12 ? 2.8 : 3.6;
+      mine.forEach((p, i) => {
+        const jy = base + 6 + ((i * 0.618034) % 1) * (BAND - 10);
+        s += `<circle cx="${X(p.v).toFixed(1)}" cy="${jy.toFixed(1)}" r="${r}" fill="${gi ? '#fff' : INK}" fill-opacity="${gi ? 1 : .75}" stroke="${INK}" stroke-width=".8"/>`;
+        if (p.me) s += `<circle cx="${X(p.v).toFixed(1)}" cy="${jy.toFixed(1)}" r="${r + 2.6}" fill="none" stroke="${INK}" stroke-width=".9"/>`;
       });
-      s += `<line x1="${X(X.lo)}" x2="${X(X.hi)}" y1="${mid}" y2="${mid}" stroke="${INK}" stroke-width=".6"/>`
-        + `<text class="tick" x="${x0}" y="${top + 42}">${inst ? 'every instance' : `every ${esc(unit)}`}, as a density: ${esc(gA)} above the line, ${esc(gB)} below</text>`;
-    }
-    // The values per object, a row per group, on the same axis.
-    const sy = pooled ? mid + amp + 14 : top + 50;
-    // Without curves the values per object are the whole plot, drawn larger.
-    const RH = !pooled ? 16 : per.length > 24 ? 10 : 7;
-    s += `<text class="tick" x="${x0}" y="${sy - 3}">${inst ? `the median of each ${esc(unit)}` : `one value per ${esc(unit)}`}</text>`;
-    s += strip({ x: x0, y: sy, w: DW, h: 2 * RH + 4 }, { values: per, groups: 2, rowH: RH, lo: X.lo, hi: X.hi, log }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
-    // How far the groups separate, under it.
-    if (!few) {
-      const by = sy + 2 * RH + 34, bx = scale(-1, 1, x0 + 40, x0 + DW - 40), m0 = bx(0);
-      s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${by}" y2="${by}" stroke="${RULE}"/><line x1="${m0}" x2="${m0}" y1="${by - 6}" y2="${by + 6}" stroke="${MUTED}" stroke-width=".6"/>`
-        + `<rect x="${Math.min(m0, bx(d.delta))}" y="${by - 4}" width="${Math.abs(bx(d.delta) - m0)}" height="8" fill="${INK}"/>`
-        + `<text class="tick" x="${bx(-1)}" y="${by + 16}">← higher in ${esc(gB)}</text><text class="tick" x="${bx(1)}" y="${by + 16}" text-anchor="end">higher in ${esc(gA)} →</text>`
-        + `<text class="tick" x="${m0}" y="${by - 9}" text-anchor="middle">Cliff's delta${pText(d.test) ? ` · ${pText(d.test)}` : ''}</text>`;
-    }
+      // The median of the curve (or of the objects) as a line through the row.
+      const m = curves ? (() => { const c = curves[gi], sorted = c.v.map((v, i) => [v, c.w[i]]).sort((a, b) => a[0] - b[0]), W0 = sorted.reduce((t, p) => t + p[1], 0); let acc = 0; for (const [v, w] of sorted) { acc += w; if (acc >= W0 / 2) return v; } return null; })() : med(mine.map(p => p.v));
+      if (m != null) s += `<line x1="${X(m)}" x2="${X(m)}" y1="${base - CURVE - 2}" y2="${base + BAND - 2}" stroke="${INK}" stroke-width="1.4"/>`;
+    });
+    const ay = y0 + 2 * ROWH - 4;
+    const [word, unitLabel] = title.replace(/^median /, '').split(/, (?=[^,]*$)/);
+    s += axis(X, null, '', { y: ay, ticks: 4 }) + `<text class="axis" x="${x0 + DW}" y="${ay + 22}" text-anchor="end">${esc(inst ? `${word} of each instance` : word)}${unitLabel ? `, ${esc(unitLabel)}` : ''}${log ? ', log scale' : ''}</text>`;
+    if (!few) s += `<text class="tick" x="${x0}" y="${ay + 36}">Cliff's delta ${d.delta >= 0 ? '+' : '−'}${Math.abs(d.delta).toFixed(2)}${pText(d.test) ? ` · ${pText(d.test)}` : ''}, ${d.delta >= 0 ? `higher in ${esc(gA)}` : `higher in ${esc(gB)}`}</text>`;
     return s;
   }
 
@@ -239,10 +248,10 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const tested = shown.some(d => pText(d.test));
   const inst = row && /^(inst|dist):/.test(row.m.key);
   fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> At the top left is the ${esc(R.noun)} of each group that lies closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}. They show the structure of the chosen card${inst ? ', with each instance shaded by the measurement as in the key under them' : ''}, and the largest other structure in grey.
-    At the top right is the chosen measurement. The curves give the distribution of the values in each group, ${esc(gA)} above the line and ${esc(gB)} below it, as a kernel density estimate. For a measurement of instances they hold every instance, with every ${esc(R.noun)} counting equally, and otherwise one value per ${esc(unit)}. Under them is one value per ${esc(unit)} for each group (filled for ${esc(gA)}, open for ${esc(gB)}), with ${stripWords(R, unit)}, and the drawn ${esc(R.noun)}s are ringed.
+    At the top right is the chosen measurement as a raincloud plot, with a row for each group. Each ${esc(unit)} is a dot (filled for ${esc(gA)}, open for ${esc(gB)}), and the drawn ${esc(R.noun)}s are ringed. Where a group has enough values, the curve above the dots is a kernel density estimate of its distribution, and the thick stroke on its base line spans the middle half of the values. For a measurement of instances, the curve holds every instance of the group with every ${esc(R.noun)} counting equally, and each dot is the median of one ${esc(unit)}. The vertical line marks the median of the group. On each card, the two groups are drawn as a row each, with ${stripWords(R, unit)}.
     ${few
       ? `The cards show the measurements of each kind on which the group medians lie furthest apart, relative to the size of the values. With fewer than two ${esc(unit)}s in a group, no test or effect size can be computed.`
-      : `The bar gives Cliff's delta, which is the probability that a ${esc(unit)} of ${esc(gA)} has the larger value, minus the probability that a ${esc(unit)} of ${esc(gB)} has. It is 1 when every ${esc(unit)} of ${esc(gA)} is larger and −1 when every one is smaller.
+      : `Under the plot and on each card is Cliff's delta (on the cards as a bar), which is the probability that a ${esc(unit)} of ${esc(gA)} has the larger value, minus the probability that a ${esc(unit)} of ${esc(gB)} has. It is 1 when every ${esc(unit)} of ${esc(gA)} is larger and −1 when every one is smaller.
         The p value is that of a two-sided Mann–Whitney U test on one value per ${esc(unit)}, adjusted with the Holm method for the number of measurements tested. ${all ? 'The cards show every measurement.' : sig.length ? 'The cards show every measurement with an adjusted p value below 0.05, sorted by kind and ranked by Cliff\'s delta.' : `No measurement reaches an adjusted p value below 0.05${tested ? '' : ` with this number of ${esc(unit)}s`}, so the cards show the best three of each kind, ranked by Cliff's delta.`}`}
     Clicking a card shows that measurement at the top.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   return fig;
