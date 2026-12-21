@@ -5,7 +5,7 @@ Traced chunk by chunk, every label of a chunk at once: kimimaro's TEASAR in a vo
 the chunk's own voxels and joined where they meet at a face), a thinning in a plane (read as one chunk). The result is not the trace of
 the whole instance: where a path crosses a face it can differ by a voxel or two. Reach is relative to each instance's own width.
 
-    instance rows  instance_branches, instance_length, instance_tortuosity, instance_tortuosity_local: for every labelled structure
+    instance rows  instance_branches, instance_length, instance_tortuosity, instance_tortuosity_local, instance_excess_length: for every labelled structure
                    once any is traced,
                    NaN where it is not
 """
@@ -72,7 +72,7 @@ def _columns(traced: list[Traced] | None, n: int) -> dict[str, np.ndarray]:
     return {f"instance_{column}": (np.array([getattr(t, attribute) for t in traced], dtype=np.float64) if traced is not None
                                    else np.full(n, np.nan))
             for column, attribute in (("branches", "branches"), ("length", "length_phys"), ("tortuosity", "tortuosity"),
-                                      ("tortuosity_local", "tortuosity_local"))}
+                                      ("tortuosity_local", "tortuosity_local"), ("excess_length", "excess_length"))}
 
 
 # Below this many voxels there is nothing to trace.
@@ -89,6 +89,7 @@ class Traced:
     length_phys: float
     tortuosity: float
     tortuosity_local: float
+    excess_length: float
     tips: np.ndarray
     # The whole skeleton, kept only when it is drawn.
     vertices: np.ndarray | None = None
@@ -206,21 +207,22 @@ def _branch_segments(adjacent: list[list[int]], degree: np.ndarray) -> list[list
     return segments
 
 
-# A branch is cut into consecutive pieces of this length, in µm, for the local tortuosity.
+# A branch is cut into consecutive pieces of this length, in µm, for the local tortuosity and the excess length.
 TORTUOSITY_PIECE = 1.0
 
 
-def graph_metrics(skeleton) -> tuple[float, float, float, float]:
-    """``(branches, cable length in µm, tortuosity, local tortuosity)`` of a skeleton.
+def graph_metrics(skeleton) -> tuple[float, float, float, float, float]:
+    """``(branches, cable length in µm, tortuosity, local tortuosity, excess length in µm)`` of a skeleton.
 
     Branches are chains between tips and junctions. The skeleton is measured as it is: it has been smoothed once, in ``_traced``, and
     is stored and drawn as measured. Tortuosity is the
     length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity cuts every branch into pieces of
     TORTUOSITY_PIECE and averages arc over chord over the pieces of all branches, so it sees the bends along a long branch that its
-    ends do not.
+    ends do not. The excess length adds up arc minus chord over the same pieces: how much longer the skeleton is than straight
+    pieces would be, which grows with length where the local tortuosity does not.
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
-        return 0, 0.0, np.nan, np.nan
+        return 0, 0.0, np.nan, np.nan, np.nan
     vertices, edges = np.asarray(skeleton.vertices, dtype=np.float64), np.asarray(skeleton.edges)
     degree = np.bincount(edges.reshape(-1), minlength=len(vertices))
     adjacent: list[list[int]] = [[] for _ in range(len(vertices))]
@@ -238,31 +240,33 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float]:
         if arc > 0 and chord > 0:
             weighted += arc * (arc / chord)
             total_arc += arc
-        pieces.append(piecewise_tortuosity(points, TORTUOSITY_PIECE))
-    ratios = np.concatenate(pieces) if pieces else np.zeros(0)
+        pieces.append(piecewise(points, TORTUOSITY_PIECE))
+    both = np.concatenate(pieces) if pieces else np.zeros((0, 2))
     return (len(segments), length, weighted / total_arc if total_arc > 0 else np.nan,
-            float(ratios.mean()) if len(ratios) else np.nan)
+            float((both[:, 0] / both[:, 1]).mean()) if len(both) else np.nan,
+            float((both[:, 0] - both[:, 1]).sum()) if len(both) else np.nan)
 
 
-def piecewise_tortuosity(points: np.ndarray, piece: float) -> np.ndarray:
-    """Arc over chord of each consecutive ``piece`` along a polyline, from its start; what is left at the end, shorter than a piece,
-    is not used. A line shorter than ``piece`` is one piece, all of it."""
+def piecewise(points: np.ndarray, piece: float) -> np.ndarray:
+    """Arc and chord of each consecutive ``piece`` along a polyline, from its start, as rows ``(arc, chord)``; what is left at the
+    end, shorter than a piece, is not used. A line shorter than ``piece`` is one piece, all of it. Pieces with no chord are left out."""
     if len(points) < 2:
-        return np.zeros(0)
+        return np.zeros((0, 2))
     steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
     along = np.concatenate([[0.0], np.cumsum(steps)])
     arc = along[-1]
     if arc <= 0:
-        return np.zeros(0)
+        return np.zeros((0, 2))
     count = int(arc // piece)
     if count == 0:
         chord = float(np.linalg.norm(points[-1] - points[0]))
-        return np.array([arc / chord]) if chord > 0 else np.zeros(0)
+        return np.array([[arc, chord]]) if chord > 0 else np.zeros((0, 2))
     cuts = np.arange(count + 1) * piece
     k = np.clip(np.searchsorted(along, cuts, side="right") - 1, 0, len(steps) - 1)
     t = ((cuts - along[k]) / np.where(steps[k] > 0, steps[k], 1.0))[:, None]
     chords = np.linalg.norm(np.diff(points[k] + t * (points[k + 1] - points[k]), axis=0), axis=1)
-    return piece / chords[chords > 0]
+    chords = chords[chords > 0]
+    return np.stack([np.full(len(chords), piece), chords], axis=1)
 
 
 # Laplacian passes over a centre line, and how far each moves a node toward its neighbours' average.

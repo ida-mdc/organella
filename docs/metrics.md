@@ -83,6 +83,7 @@ The report table has these columns on every row.
 | `instance_circularity` | How round the outline is. 1 is a perfect circle; a little above 1 comes from very small instances. |
 | `instance_distance_to_closest_same_type` | Centre-to-centre distance in unit to the nearest other instance of the same structure - how crowded this one's neighbourhood is. Past the run's reach it reads as the reach. |
 | `instance_entity` | Structure the instance on this row belongs to. |
+| `instance_excess_length` | How much longer the skeleton is than straight lines would be, in unit: every branch is cut into the same 1 unit pieces as for instance_tortuosity_local, and each piece's length minus its straight distance is added up. 0 is straight. Unlike the tortuosities it grows with the length of the skeleton, so it gives the total amount of bending rather than its rate. |
 | `instance_label` | Label id of this instance within its structure. |
 | `instance_length` | Length in unit of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line. An instance too small for a skeleton reads 0. |
 | `instance_perimeter` | Perimeter of this instance in unit, estimated by ITK. Close on a curved outline, short on a straight edge. |

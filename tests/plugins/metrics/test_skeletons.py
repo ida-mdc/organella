@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from organella.core.settings import Settings
-from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, prune_spurs, traced_labels, piecewise_tortuosity
+from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, prune_spurs, traced_labels, piecewise
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -161,33 +161,38 @@ def test_a_run_traces_every_instance_by_chunks():
     assert row["instance_branches"][0] == 1 and row["instance_length"][0] > 8.0
 
 
-def test_piecewise_tortuosity_sees_bends_a_wide_arc_hides():
+def test_piecewise_sees_bends_a_wide_arc_hides():
     """A half circle of radius 5 µm: end to end it is π/2 from straight, but every 1 µm of it is nearly straight."""
     angle = np.linspace(0, np.pi, 2000)
     arc = np.stack([5 * np.cos(angle), 5 * np.sin(angle), np.zeros_like(angle)], axis=1)
-    ratios = piecewise_tortuosity(arc, 1.0)
+    pieces = piecewise(arc, 1.0)
+    ratios = pieces[:, 0] / pieces[:, 1]
     assert len(ratios) == 15 and ratios.min() >= 1.0        # 5π = 15.7 µm: fifteen pieces, the last 0.7 µm left out
     assert ratios.mean() == pytest.approx(0.2 / (2 * np.sin(0.1)), rel=1e-3)        # a 1 µm arc of radius 5 over its chord
+    # The excess length: fifteen pieces, each 1 µm of arc less its chord of 10 sin(0.1) µm.
+    assert (pieces[:, 0] - pieces[:, 1]).sum() == pytest.approx(15 * (1 - 10 * np.sin(0.1)), rel=1e-3)
     # A straight line wiggling every 0.5 µm: nearly straight end to end over its 10 µm, but bent within every piece.
     x = np.linspace(0, 10, 4001)
     wiggle = np.stack([x, 0.15 * np.sin(2 * np.pi * x / 0.5), np.zeros_like(x)], axis=1)
-    assert piecewise_tortuosity(wiggle, 1.0).mean() > 1.3
+    w = piecewise(wiggle, 1.0)
+    assert (w[:, 0] / w[:, 1]).mean() > 1.3
 
 
-def test_piecewise_tortuosity_of_a_short_line_is_its_own():
+def test_piecewise_of_a_short_line_is_its_own():
     line = np.array([[0, 0, 0], [0.3, 0.4, 0], [0.6, 0, 0]], dtype=float)
-    assert piecewise_tortuosity(line, 1.0).tolist() == pytest.approx([1.0 / 0.6])
+    assert piecewise(line, 1.0).ravel().tolist() == pytest.approx([1.0, 0.6])
 
 
-def test_piecewise_tortuosity_cuts_at_whole_pieces():
+def test_piecewise_cuts_at_whole_pieces():
     """Three straight pieces and a 0.5 µm tail: each piece is straight, and the tail is not counted."""
     line = np.array([[0, 0, 0], [3.5, 0, 0]], dtype=float)
-    assert piecewise_tortuosity(line, 1.0).tolist() == pytest.approx([1.0, 1.0, 1.0])
+    assert piecewise(line, 1.0).ravel().tolist() == pytest.approx([1.0] * 6)
 
 
 def test_traced_tube_has_a_local_tortuosity():
     straight = traced(tube((30, 30, 60), [(15, 15, 5), (15, 15, 55)], 3.5))
     assert 1.0 <= straight.tortuosity_local < 1.05
+    assert 0.0 <= straight.excess_length < 0.05 * straight.length_phys
 
 
 def test_the_length_is_that_of_the_stored_skeleton():

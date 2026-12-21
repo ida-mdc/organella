@@ -373,21 +373,21 @@ def _histogram_within_rounding(got: np.ndarray, values: np.ndarray, upper: float
         f"{what}: histogram {got.tolist()}, which the arrays put between {np.diff(fewest, prepend=0).tolist()} and {np.diff(most, prepend=0).tolist()}"
 
 
-def _piece_ratios(points: np.ndarray, piece: float) -> list[float]:
-    """Arc over chord of each consecutive ``piece`` of a chain, from its start, walked along the segments; the remainder under a piece
+def _pieces(points: np.ndarray, piece: float) -> list[tuple[float, float]]:
+    """Arc and chord of each consecutive ``piece`` of a chain, from its start, walked along the segments; the remainder under a piece
     is left out, and a chain shorter than one piece is one piece."""
     arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
     if arc <= 0:
         return []
     if arc < piece:
         chord = float(np.linalg.norm(points[-1] - points[0]))
-        return [arc / chord] if chord > 0 else []
+        return [(arc, chord)] if chord > 0 else []
     out, start, walked, target = [], points[0], 0.0, piece
     for a, b in zip(points[:-1], points[1:]):
         step = float(np.linalg.norm(b - a))
         while step > 0 and walked + step >= target - 1e-12:
             end = a + (b - a) * ((target - walked) / step)
-            out.append(piece / float(np.linalg.norm(end - start)))
+            out.append((piece, float(np.linalg.norm(end - start))))
             start, target = end, target + piece
         walked += step
     return out
@@ -395,7 +395,7 @@ def _piece_ratios(points: np.ndarray, piece: float) -> list[float]:
 
 def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     """What the drawn skeleton is, read from its segments: its vertices (µm, array order), cable length, branches (chains between
-    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc) and the arc over chord of each 1 µm piece of a chain."""
+    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc) and the arc and chord of each 1 µm piece of a chain."""
     vertices, edges = decode_quantised(blob, 2)
     vertices = vertices[:, ::-1] if ndim == 3 else vertices[:, [1, 0]]       # drawn as x, y, z; the plane's z is 0
     degree = np.bincount(edges.ravel(), minlength=len(vertices))
@@ -415,7 +415,7 @@ def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     arcs = np.array([np.linalg.norm(np.diff(vertices[list(c)], axis=0), axis=1).sum() for c in chains])
     chords = np.array([np.linalg.norm(vertices[c[-1]] - vertices[c[0]]) for c in chains])
     return {"vertices": vertices, "length": float(np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1).sum()),
-            "pieces": [r for c in chains for r in _piece_ratios(vertices[list(c)], 1.0)],
+            "pieces": [p for c in chains for p in _pieces(vertices[list(c)], 1.0)],
             "branches": len(chains), "tips": vertices[degree == 1],
             "tortuosity": float((arcs * arcs / np.maximum(chords, 1e-12)).sum() / arcs.sum()) if len(chains) else float("nan")}
 
@@ -555,8 +555,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
         if rows["instance_branches"].is_nan().all():            # not named in --skeletons: nothing traced, nothing drawn
             assert all(not b for b in geometry.filter(pl.col("entity_name") == structure)["skeleton"]), f"{at}: a skeleton drawn, none traced"
             assert rows["instance_length"].is_nan().all() and rows["instance_tortuosity"].is_nan().all() \
-                and rows["instance_tortuosity_local"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
-            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local")
+                and rows["instance_tortuosity_local"].is_nan().all() \
+                and rows["instance_excess_length"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
+            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local", "instance_excess_length")
             continue
         tips_of = {}
         for row in rows.iter_rows(named=True):
@@ -574,8 +575,12 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             assert abs(row["instance_tortuosity"] - drawn["tortuosity"]) <= 2e-3 * drawn["tortuosity"] + 1e-6, \
                 f"{at} {label}: tortuosity {row['instance_tortuosity']} in the report, {drawn['tortuosity']} on the drawn skeleton"
             if drawn["pieces"]:
-                assert abs(row["instance_tortuosity_local"] - np.mean(drawn["pieces"])) <= 5e-3 * np.mean(drawn["pieces"]), \
-                    f"{at} {label}: local tortuosity {row['instance_tortuosity_local']} in the report, {np.mean(drawn['pieces'])} over 1 µm pieces of the drawn skeleton"
+                ratio = np.mean([a / c for a, c in drawn["pieces"]])
+                excess = sum(a - c for a, c in drawn["pieces"])
+                assert abs(row["instance_tortuosity_local"] - ratio) <= 5e-3 * ratio, \
+                    f"{at} {label}: local tortuosity {row['instance_tortuosity_local']} in the report, {ratio} over 1 µm pieces of the drawn skeleton"
+                assert abs(row["instance_excess_length"] - excess) <= 2e-3 + 5e-3 * excess, \
+                    f"{at} {label}: excess length {row['instance_excess_length']} in the report, {excess} over 1 µm pieces of the drawn skeleton"
             if structure == "mito":
                 points, radius, untouched = lines[label]
                 painted = int((arrays["mito"] == label).sum())
@@ -588,7 +593,7 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                     assert row["instance_branches"] == 1, f"{at} {label}: {row['instance_branches']} branches in a bent rod"
                     assert 0.8 * path / chord <= row["instance_tortuosity"] <= 1.1 * path / chord, \
                         f"{at} {label}: tortuosity {row['instance_tortuosity']:.3f} for a path of {path / chord:.3f}"
-        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local")
+        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local", "instance_excess_length")
         # The distance from a skeleton's tips to a target: the nearest of the target's voxels to the tip's voxel, up to the reach.
         for target in ("pm", "nucleus", "golgi", *(t for t in LABELLED if t != structure)):
             found = mine(of("distance")).filter((pl.col("distance_entity") == structure) & (pl.col("distance_target") == target)).sort("distance_label")
