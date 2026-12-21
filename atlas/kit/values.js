@@ -1,5 +1,5 @@
 // Instances coloured by a measured value: each structure split into a few classes of the value, every class a shade of the
-// structure's own hue from pale (low) to dark (high), with a key. Used wherever a figure shows a measurement and its 3D at once.
+// structure's own hue from light (low) to dark (high), with a key. Used wherever a figure shows a measurement and its 3D at once.
 import * as THREE from 'three';
 import { query } from './data.js';
 import { esc } from './figure.js';
@@ -7,12 +7,18 @@ import { fmt, MUTED } from './style.js';
 
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
-/** Shade k of n of a hue: pale paper tone, through the hue, to the hue darkened towards ink. */
-export function shade(hex, k, n) {
-  const t = n > 1 ? k / (n - 1) : .5, c = new THREE.Color(hex), pale = new THREE.Color('#ece8df'), ink = new THREE.Color('#1d232b');
-  // The palest shade keeps a third of the hue, so the lowest class still stands out against the pale cell.
-  return '#' + (t < .5 ? pale.clone().lerp(c, .3 + t * 1.4) : c.clone().lerp(ink, (t - .5) * 2 * .35)).getHexString();
+/**
+ * A hue at t from 0 (low) to 1 (high): from the hue mixed with a little under half white to the hue mixed with a little over half
+ * ink, through the hue itself. Neither end fades into the paper or the cut cell, so low values stay as easy to see as high ones.
+ */
+export function ramp(hex, t) {
+  const c = new THREE.Color(hex), u = Math.min(1, Math.max(0, t));
+  const lo = c.clone().lerp(new THREE.Color('#ffffff'), .42), hi = c.clone().lerp(new THREE.Color('#1d232b'), .6);
+  return '#' + (u < .5 ? lo.lerp(c, u * 2) : c.lerp(hi, (u - .5) * 2)).getHexString();
 }
+
+/** Shade k of n of a hue, along the ramp. */
+export function shade(hex, k, n) { return ramp(hex, n > 1 ? k / (n - 1) : .5); }
 
 /**
  * Each instance's value of measurement key for the given objects: { [object]: Map(label -> value) }, or for a measurement of a
@@ -102,7 +108,7 @@ const STEPS = 24;
  * percentile, on a log scale where the values are positive and spread over more than a factor of four. Values beyond either end
  * take the end's shade. The classes carry the scale, { lo, hi, log }, for the key.
  */
-function continuousClasses(values) {
+export function continuousClasses(values) {
   const v = values.slice().sort((a, b) => a - b);
   if (v.length < 2) return null;
   const q = f => v[Math.min(v.length - 1, Math.floor(f * v.length))];
@@ -118,11 +124,11 @@ function continuousClasses(values) {
 }
 
 /** The key of a continuous scale: a gradient bar with the values at its ends and middle, the ends open beyond. */
-function gradientKey(x, y, hex, { lo, hi, at }, title = '') {
+export function gradientKey(x, y, hex, { lo, hi, at }, title = '', w = 150) {
   // The title on its own line above the bar.
   let s = '', kx = x;
   if (title) { s += `<text class="sub" x="${kx}" y="${y + 7}">${esc(title)}</text>`; y += 12; }
-  const w = 150, id = `gk${Math.round(x)}${Math.round(y)}`;
+  const id = `gk${Math.round(x)}${Math.round(y)}`;
   s += `<defs><linearGradient id="${id}">${Array.from({ length: 9 }, (_, i) => `<stop offset="${i / 8}" stop-color="${shade(hex, i / 8 * (STEPS - 1), STEPS)}"/>`).join('')}</linearGradient></defs>`
     + `<rect x="${kx}" y="${y}" width="${w}" height="8" rx="1.5" fill="url(#${id})"/>`;
   [[0, `${fmt(lo)} or less`, 'start'], [.5, fmt(at(.5)), 'middle'], [1, `${fmt(hi)} or more`, 'end']].forEach(([t, l, a]) => {
