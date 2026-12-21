@@ -219,6 +219,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   return { svg, x };
 }
 
+let smoothIds = 0;
 /** The smooth form of hist: a density curve per series, filled ones with a gradient, on the same axis and marks. */
 function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW }) {
   const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n));
@@ -230,7 +231,7 @@ function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW }) {
     const d = dens[i]; if (!d) return;
     const pts = d.map((v, k) => `${px(k).toFixed(1)},${py(v).toFixed(1)}`).join('L');
     if (s.fill) {
-      const id = `sh${Math.round(r.x)}${Math.round(r.y)}${i}`;
+      const id = `sh${++smoothIds}`;
       const stops = s.fillAt ? Array.from({ length: 17 }, (_, j) => `<stop offset="${j / 16}" stop-color="${s.fillAt(at(j / 16 * (n - 1)))}"/>`).join('') : `<stop offset="0" stop-color="${s.fill}"/>`;
       svg += `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${px(0)}" x2="${px(n - 1)}" y1="0" y2="0">${stops}</linearGradient></defs>`
         + `<path d="M${px(0)},${base}L${pts}L${px(n - 1)},${base}Z" fill="url(#${id})" fill-opacity="${s.opacity ?? .85}"/>`;

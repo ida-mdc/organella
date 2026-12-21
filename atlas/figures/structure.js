@@ -8,7 +8,7 @@ import { hist, strip, GROUP_MARK, groupKey, stripWords } from '../kit/charts.js'
 import { shapesOf, coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
 import { INSTANCE_METRICS, withUnit } from '../kit/data.js';
 import { INK, PAPER, MUTED, pretty, prose, fitName } from '../kit/style.js';
-import { classesOf, classOf, splitByValue, shade, continuousClasses, gradientKey, rampKey } from '../kit/values.js';
+import { classesOf, classOf, splitByValue, shade, ramp, continuousClasses, gradientKey, rampKey } from '../kit/values.js';
 
 const W = 720, H = 330, LW = 300, LETTERS = 'abcde', Q = [.05, .25, .5, .75, .95];
 const NONE = { meshes: [], ellipsoids: [], tubes: [], outlines: [] };
@@ -80,7 +80,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const hue = colours[structure];
   const shapes0 = await shapesOf(R, id);
   // The structure split into fine steps of the measurement, each a shade of its colour, so the 3D and the chart read alike.
-  const { shapes, colours: cls } = splitByValue(shapes0, structure, l => valueOf.get(l), classes, hue);
+  const { shapes, colours: cls } = splitByValue(shapes0, structure, l => valueOf.get(l), classes);
   const own = n => n === structure || n.startsWith(structure + '\u0000');
   const landmark = R.structures.find(x => x.kind !== 'label' && x.name !== R.mask && x.name !== structure)?.name;
   const rect = { x: 0, y: 40, w: LW, h: H - 44 };
@@ -104,14 +104,14 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const x0 = LW + 22, rw = W - x0;
   const series = R.groups.map((g, i) => ({ values: all.filter(r => R.byId[r.object_id]?.group === g).map(r => r[mcol]).filter(onAxis), line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 }));
   // This object's own instances filled, each bar in the shade of its value.
-  series.unshift({ values: mine.map(r => r[mcol]).filter(onAxis), fill: hue, fillAt: v => shade(hue, classOf(classes, v), classes.length), opacity: 1 });
+  series.unshift({ values: mine.map(r => r[mcol]).filter(onAxis), fill: hue, fillAt: v => shade(classOf(classes, v), classes.length), opacity: 1 });
   // A ratio of a length to a shorter one is never below 1: its axis starts there.
   const h = hist({ x: x0, y: 36, w: rw, h: 112 }, { series, log, bins: 36, lo: /tortuosity|aspect/.test(mcol) ? 1 : undefined,
     label: unitLabel(R, mcol, word), ylabel: classes.scale ? 'share of instances' : '% of instances', smooth: !!classes.scale,
     marks: picks.map((r, i) => ({ v: r[mcol], t: LETTERS[i] })).filter(m => onAxis(m.v)) });
   let ink = h.svg + `<text class="ptitle" x="${x0}" y="11">${esc(pretty(word))} of each instance</text>` 
-    + (classes.scale ? gradientKey(0, 2, hue, classes.scale, withUnit(`${pretty(word)} of each instance`, mcol, R.unit), 200)
-      : rampKey(0, 2, hue, classes, withUnit(`${pretty(word)} of each instance`, mcol, R.unit) + ':').svg);
+    + (classes.scale ? gradientKey(0, 2, classes.scale, withUnit(`${pretty(word)} of each instance`, mcol, R.unit), 200)
+      : rampKey(0, 2, classes, withUnit(`${pretty(word)} of each instance`, mcol, R.unit) + ':').svg);
   if (R.groups.length > 1) ink += groupKey(x0 + rw - R.groups.reduce((a, g) => a + 32 + g.length * 5, 0), 11, R.groups);
 
   // Right bottom: the picks on their own, at one scale, each turned to show its longest side.
@@ -128,7 +128,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
     if (!spans[i]) return;
     const r = { x: x0 + i * (gw + 8), y: gy, w: gw, h: gh };
     const p = fig.panel3d(r, { view: { ...spans[i], span }, bar: i === 0 });
-    const one = splitByValue(s, structure, () => picks[i][mcol], classes, hue);
+    const one = splitByValue(s, structure, () => picks[i][mcol], classes);
     // A structure with skeletons: the surface see-through and its centre line on top, tips and forks marked.
     const skel = skelOf.get(picks[i].label);
     drawShapes(p, one.shapes, { mask: null, colours: one.colours, dims: R.dims, style: () => skel ? { opacity: .7 } : {} });
@@ -139,7 +139,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   const withSkel = R.metrics.some(x => x.key === `inst:${structure}:instance_length`);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> On the left is ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}. Every instance of the ${esc(prose(structure))} is shaded by its ${esc(word)}, from light for low values to dark for high values, as the key above gives, and ${landmark ? `the ${esc(prose(landmark))} is drawn in grey` : 'the outline is drawn'} for orientation.${withSkel ? ` The centre lines of the skeletons are drawn in black, with dots at tips and forks, over the see-through instances ${skeletal ? 'on the left and ' : ''}in the lettered instances. Choosing length, branches or tortuosity in the menu shows every skeleton on the left.` : ''}
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> On the left is ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}. Every instance of the ${esc(prose(structure))} is shaded by its ${esc(word)}, on the colour scale of the key above, and ${landmark ? `the ${esc(prose(landmark))} is drawn in grey` : 'the outline is drawn'} for orientation.${withSkel ? ` The centre lines of the skeletons are drawn in black, with dots at tips and forks, over the see-through instances ${skeletal ? 'on the left and ' : ''}in the lettered instances. Choosing length, branches or tortuosity in the menu shows every skeleton on the left.` : ''}
     ${classes.scale ? `The chart at the top right gives the distribution of ${esc(word)} over the instances of this ${esc(R.noun)} as a smoothed curve, filled with the same shades as the instances on the left${R.groups.length > 1 ? `, and over all instances of each group as lines` : ''}. Each curve encloses the same area, so groups of different sizes compare.` : `The histogram at the top right gives the distribution of ${esc(word)} over the instances of this ${esc(R.noun)} (bars, shaded as on the left)${R.groups.length > 1 ? ` and over all instances of each group (lines)` : ''}, as a percentage of the instances.`}${zeros ? ` Instances with a ${esc(word)} of zero cannot be placed on the log axis and are left out of the histogram.` : ''} The five instances at the 5th, 25th, 50th, 75th and 95th percentiles of this ${esc(R.noun)} are lettered a to e on the histogram and in the drawing, and the bottom right shows the same five on their own at one scale.`);
   return fig;
 }
@@ -176,7 +176,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
     if (!views[i]) return;
     const r = { x: x0 + i * (cw + 8), y: gy, w: cw, h: GH };
     const p = fig.panel3d(r, { view: { ...views[i], span }, bar: i === 0 });
-    drawShapes(p, s, { mask: null, colours: { [structure]: shade(hue, 1 + t(picks[i].v) * 3, 5) }, dims: R.dims });
+    drawShapes(p, s, { mask: null, colours: { [structure]: ramp(t(picks[i].v)) }, dims: R.dims });
     const name = R.byId[picks[i].id].name, mk = GROUP_MARK[picks[i].g % GROUP_MARK.length];
     ink += (lettered ? `<text class="lab" x="${r.x + 2}" y="${r.y + 9}">${'abcdefgh'[i]}</text>` : '')
       + `<circle cx="${r.x + 4}" cy="${r.y + GH + 12}" r="2.6" fill="${mk.fill}" stroke="${mk.stroke}" stroke-width=".8"/>`
@@ -186,7 +186,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> The strip at the top gives the ${esc(word)} of the ${esc(prose(structure))} in each ${esc(R.noun)} (the median where a ${esc(R.noun)} holds several pieces), shown as ${stripWords(R, R.noun, R.objects)}${R.groups.length > 1 ? ', with a row per group (filled and open marks)' : ''}. ${esc(R.byId[id].name)} is ringed.
-    The drawings at the bottom show the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip (lettered on it)` : `every ${esc(R.noun)}`}, whole and at one scale, ordered and shaded from the lowest (light) to the highest (dark) ${esc(word)}.`);
+    The drawings at the bottom show the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip (lettered on it)` : `every ${esc(R.noun)}`}, whole and at one scale, ordered and coloured from the lowest to the highest (dark) ${esc(word)}.`);
   return fig;
 }
 
