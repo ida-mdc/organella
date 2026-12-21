@@ -143,12 +143,12 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   fig.gA = gA; fig.gB = gB;
   const tested = rows.some(d => pText(d.test));
   const unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> On the left, the ${esc(R.noun)} of each group that is closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    On the right, the measurements that separate the groups most. Each has a row per group (filled for ${esc(gA)}, open for ${esc(gB)}) with ${stripWords(R, unit)}, and the drawn ${esc(R.noun)}s are ringed.
+  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> On the left is the ${esc(R.noun)} of each group that lies closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    On the right are the measurements that separate the groups best, sorted into sections. Each measurement has a row per group (filled for ${esc(gA)}, open for ${esc(gB)}) with ${stripWords(R, unit)}, and the drawn ${esc(R.noun)}s are ringed.
     ${few
-      ? `They are ranked by the distance between the two group medians, relative to the size of the values. With fewer than two ${unit}s in a group, no test or effect size can be computed.`
-      : `They are ranked by Cliff's delta, the bar. It is the chance that a ${unit} of ${esc(gA)} is larger than one of ${esc(gB)}, minus the chance of the reverse: 1 if every one is larger, −1 if every one is smaller.`}
-    ${tested ? `Under each bar is the p value of a two-sided Mann–Whitney U test on one value per ${unit}, adjusted for the number of measurements tested (Holm). It is shown only where this many ${unit}s could reach 0.05.` : ''}
-    A click on a row colours that structure by the measurement in both ${esc(R.noun)}s, with the key under them.${R.by === 'file' ? ` A file stands for the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
+      ? `Within a section, the measurements are ranked by the distance between the two group medians, relative to the size of the values. With fewer than two ${unit}s in a group, no test or effect size can be computed.`
+      : `Within a section, the measurements are ranked by Cliff's delta, which the bar shows. Cliff's delta is the probability that a ${unit} of ${esc(gA)} has the larger value, minus the probability that a ${unit} of ${esc(gB)} has. It is 1 when every ${unit} of ${esc(gA)} is larger and −1 when every one is smaller.`}
+    ${tested ? `Under each bar is the p value of a two-sided Mann–Whitney U test on one value per ${unit}, adjusted with the Holm method for the number of measurements tested. It is shown only where the number of ${unit}s allows a p value below 0.05.` : ''}
+    Clicking a row shows only that structure in both ${esc(R.noun)}s and, for a measurement of single instances, colours it by the measurement, with the key below the drawings.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   return fig;
 }

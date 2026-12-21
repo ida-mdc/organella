@@ -270,7 +270,7 @@ export class Report {
 
   /** What a caption says when the volume's edge cuts some objects: they have no value for the whole object. */
   get cutNote() {
-    return this.objects.some(o => o.cut) ? ` A ${this.noun} that the edge of the volume cuts off has no value for anything about the whole ${this.noun}: its ${this.sizeWord}, shape, shares, totals and counts.` : '';
+    return this.objects.some(o => o.cut) ? ` A ${this.noun} that the edge of the volume cuts off has no values for the ${this.noun} as a whole, so its ${this.sizeWord}, shape, shares, totals and counts are left out.` : '';
   }
 
   units() {

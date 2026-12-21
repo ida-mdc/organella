@@ -96,7 +96,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2;
     return squares(voxels(x, y, w, h, s, b), s, lighter(A, .35)) + shape(b, 'none', { stroke: darker(A), w: 1 })
       + label(x + w - 2, y + 4, `n ${vox}s`, 'inside, counted', { anchor: 'end', to: [x + w * .42 + 6, y + h * .5] });
-  }, text: `${flat ? 'Area' : 'Volume'}: the number of ${vox}s of an instance times the ${flat ? 'area' : 'volume'} of one ${vox}.`});
+  }, text: `${flat ? 'Area' : 'Volume'}: the number of ${vox}s in an instance, multiplied by the ${flat ? 'area' : 'volume'} of one ${vox}.`});
 
   // Surface area: ITK's Crofton estimate, a weight for each block of neighbouring voxels on the boundary, by the pattern it holds.
   if (shapeS && R.has(flat ? 'instance_perimeter' : 'instance_surface_area')) P.push({ title: flat ? 'Perimeter' : 'Surface area', sub: [`Each ${block} block on the boundary adds a small ${flat ? 'length' : 'area'}.`], draw(x, y, w, h) {
@@ -115,7 +115,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + pick.map(([gx, gy]) => `<rect x="${f1(gx)}" y="${f1(gy)}" width="${f1(2 * s)}" height="${f1(2 * s)}" fill="none" stroke="${INK}" stroke-width="1.1"/>`).join('')
       + label(x + w - 2, y + 4, `${block} block`, 'weighted by its pattern', { anchor: 'end', to: [pick[0][0] + 2 * s, pick[0][1] + s] })
       + label(x + w - 2, y + h - 10, surf, 'the sum over the blocks', { anchor: 'end', to: b.at(.12) });
-  }, text: `${flat ? 'Perimeter' : 'Surface area'}: every ${block} block of ${vox}s on the boundary (squares) adds a little ${flat ? 'length' : 'area'}, depending on which of its ${flat ? 'four' : 'eight'} ${vox}s lie inside the instance. This is the Crofton estimate as ITK computes it. It follows the smooth boundary the ${vox}s sample (line) and not the staircase of their edges: close on a curve, about 10% short on a flat face.`});
+  }, text: `${flat ? 'Perimeter' : 'Surface area'}: each ${block} block of ${vox}s on the boundary (squares) adds ${flat ? 'a length' : 'an area'} that depends on which of its ${flat ? 'four' : 'eight'} ${vox}s lie inside the instance, and the ${surf} is the sum over all blocks. This is the Crofton formula as implemented in ITK. The estimate follows the smooth boundary that the ${vox}s sample (line), not the staircase of their ${flat ? 'edges' : 'faces'}.`});
 
   // Roundness: the boundary of the sphere holding the same volume against the instance's own.
   if (shapeS && hasM(shapeS, round)) P.push({ title: flat ? 'Circularity' : 'Sphericity', sub: [`It is 1 for a ${solid} and smaller for any other shape.`], draw(x, y, w, h) {
@@ -124,7 +124,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="none" stroke="${INK}" stroke-width="1.1" stroke-dasharray="3 2.5"/>`
       + label(x + w - 2, y + 4, solid, `of the same ${vol}`, { anchor: 'end', to: [cx + r * Math.cos(-.75), cy + r * Math.sin(-.75)] })
       + label(x + w - 2, y + h - 10, surf, 'of the instance', { anchor: 'end', to: b.at(.08) });
-  }, text: `${flat ? 'Circularity' : 'Sphericity'}: the ${surf} of a ${solid} with the instance's ${vol} (dashed) divided by the instance's own ${surf}. It is 1 for a ${solid} and smaller for any other shape.`});
+  }, text: `${flat ? 'Circularity' : 'Sphericity'}: the ${surf} of a ${solid} with the same ${vol} as the instance (dashed), divided by the ${surf} of the instance. It is 1 for a ${solid} and smaller for any other shape.`});
 
   // Aspect ratio: the longest principal axis against the shortest.
   if (shapeS && hasM(shapeS, 'instance_aspect_ratio_major_minor')) P.push({ title: 'Aspect ratio', sub: ['The longest axis divided by the shortest axis.'], draw(x, y, w, h) {
@@ -134,7 +134,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     return shape(b, lighter(A, .35), { stroke: darker(A), w: 1.8 }) + measure(L0, L1) + measure(S0, S1, { c: MUTED })
       + label(x + w - 8, y + 4, 'longest axis', '', { anchor: 'end', to: [cx + a * .75 * c, cy + a * .75 * s] })
       + label(x + 2, y + h - 10, 'shortest axis', '', { to: [cx - bb * .6 * s, cy + bb * .6 * c] });
-  }, text: `Aspect ratio: the positions of an instance's ${vox}s have a longest and a shortest axis (its principal axes). Their ratio is 1 for a ${solid} and grows the more elongated or flattened the instance is.`});
+  }, text: `Aspect ratio: the ${vox} positions of an instance have a longest and a shortest principal axis, and the aspect ratio is the ratio of the two. It is 1 for a ${solid} and grows as the instance becomes more elongated or flattened.`});
 
   // Skeleton: the centre line traced through an instance, its length and its branches.
   if (skelS) P.push({ title: 'Skeleton', sub: ['The smoothed centre line. Its length is the sum over the branches.'], draw(x, y, w, h) {
@@ -148,7 +148,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     s += arms.map((a, i) => { const m = a[Math.round(a.length * .6)]; return num([m[0], m[1] + (i === 2 ? 12 : -12)], i + 1); }).join('') + num([piece[20][0], piece[20][1] + 12], 4);
     return s + label(x + 2, y + 4, 'length', 'along each branch', { to: arms[0][12] })
       + label(x + 2, y + h - 10, 'branches', 'tip or fork to tip or fork', { to: J });
-  }, text: `Skeleton: the centre line of each instance${skelS ? ` of ${prose(skelS)}` : ''}, traced through its ${vox}s. The staircase of the ${vox}s is smoothed out once, and the smoothed line is what is measured, stored and drawn. A branch runs between two tips or forks; a separate piece of the same instance has its own branch (4). Length is the sum of the branch lengths.`});
+  }, text: `Skeleton: the centre line of each instance${skelS ? ` of the ${prose(skelS)}` : ''}, traced through its ${vox}s and smoothed once to remove the ${vox} staircase. The smoothed line is the one that is measured, stored and drawn. A branch runs from a tip or a fork to the next tip or fork, and a separate piece of the same instance counts as a branch of its own (4). The length is the sum of the branch lengths.`});
 
   // Tortuosity: the length along each branch against the straight line between its ends.
   if (skelS && hasM(skelS, 'instance_tortuosity')) P.push({ title: 'Tortuosity', sub: ['The length of a branch divided by the straight distance between its ends.'], draw(x, y, w, h) {
@@ -157,7 +157,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     return tube(pts, S) + polyline(pts, { c: darker(S, .6), w: 1.5 }) + line(a, b, { dash: '3 2.5', w: 1.1 }) + dot(a, 2.2) + dot(b, 2.2)
       + label(x + 2, y + 4, 'length', 'along the branch', { to: pts[8] })
       + label(x + w - 2, y + h - 10, 'straight line', 'end to end', { anchor: 'end', to: mid(a, b) });
-  }, text: 'Tortuosity: the length of a branch divided by the straight distance between its ends, averaged over the branches with the longer ones counting more. 1 is a straight line.'});
+  }, text: 'Tortuosity: the length of a branch divided by the straight distance between its ends. The value for an instance is the mean over its branches, weighted by branch length. A straight line has a tortuosity of 1.'});
 
   // Local tortuosity: the same ratio over a short stretch, slid along the line.
   if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', sub: ['The same ratio, taken for each 1 µm piece of a branch.'], draw(x, y, w, h) {
@@ -175,7 +175,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     return tube(pts, S) + polyline(pts, { c: darker(S, .6), w: 1 }) + pieces
       + label(x + 2, y + 4, 'piece', '1 µm along the line', { to: pts[Math.round((cuts[0] + cuts[1]) / 2)] })
       + label(x + w - 2, y + h - 10, 'straight line', 'across each piece', { anchor: 'end', to: mid(pts[cuts[1]], pts[cuts[2]]) });
-  }, text: 'Local tortuosity: every branch is cut into consecutive pieces of 1 µm, and each piece\'s length is divided by the straight distance between its ends; all pieces count the same. What is left at the end of a branch, under 1 µm, is not used, and a branch shorter than 1 µm is one piece. It shows the bends along a branch whose ends lie far apart.'});
+  }, text: 'Local tortuosity: each branch is cut into consecutive pieces of 1 µm, and for each piece the length along the line is divided by the straight distance between its ends. The value is the mean over all pieces, each counting equally. The remainder at the end of a branch is not used, and a branch shorter than 1 µm counts as a single piece. The measure picks up bends along a branch whose ends lie far apart.'});
 
   // Distance to another structure: closest point to closest point; with skeletons, from each tip as well.
   const tips = R.has('distance_end_min') && skelS && pairs.some(t => t.s === skelS);
@@ -198,7 +198,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       s += label(x + 2, y + 4, 'distance d', 'closest voxels', { to: mid(p, e) });
     }
     return s + label(x + w - 2, y + h - 10, 'target', '', { anchor: 'end' });
-  }, text: `Distance to a structure: from the closest ${vox} of the instance to the closest ${vox} of the target, centre to centre. It is 0 only where they overlap and one ${vox} where they share a face. Distances are exact up to the run's distance cap and read as the cap beyond it${tips ? `. For a structure with a skeleton, the same distance is also taken from each tip of its centre line (dashed): the nearest and the farthest tip` : ''}.` });
+  }, text: `Distance to a structure: the distance from the closest ${vox} of the instance to the closest ${vox} of the target, measured between ${vox} centres. It is 0 only where the two overlap and one ${vox} where they share a face. Distances are exact up to the distance cap of the run, and larger distances are recorded as the cap${tips ? `. For a structure with a skeleton, the same distance is also measured from each tip of its centre line (dashed), and the nearest and the farthest tip are kept` : ''}.` });
 
   // The structure whose instances the contact panel is drawn in.
   const nS = labelled.find(s => hasM(s, 'instance_distance_to_closest_same_type'));
@@ -221,7 +221,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + measure(pc, qc, { bar: 2.5 }) + chain
       + label(x + w / 2 + 6, y + 2, 'gap', `${vox} centre to ${vox} centre`, { anchor: 'middle', to: mid(pc, qc) })
       + label(x + w - 2, y + 96, 'contact group', '', { anchor: 'end', to: [ch[3][0] + 6, ch[3][1] - 6] });
-  }, text: `Contact: two instances of one structure whose closest ${vox}s (outlined) lie within the run's contact distance. The gap is measured between the centres of those ${vox}s, so instances that share a face are one ${vox} apart. A contact group is a chain of instances, each in contact with the next; one farther away (pale) is on its own.` });
+  }, text: `Contact: two instances of one structure are in contact when their closest ${vox}s (outlined) lie within the contact distance of the run. The gap is measured between the centres of those ${vox}s, so instances that share a face are one ${vox} apart. A contact group is a chain of instances in which each one is in contact with the next, and an instance farther away (pale) is on its own.` });
 
   // Position: where a structure lies in its object, from the object's centre and below its boundary.
   const posS = R.structures.find(s => s.name !== R.mask && R.metrics.some(m => m.key === `polar:${s.name}`));
@@ -233,7 +233,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + line(C, g, { w: 1.2 }) + line(g, bp, { c: MUTED, w: 1.1 }) + `<path d="M${f1(C[0] - 4)},${f1(C[1])}h8M${f1(C[0])},${f1(C[1] - 4)}v8" stroke="${INK}" stroke-width="1.3"/>` + dot(g, 1.8)
       + label(x + 2, y + h - 10, 'distance', 'and its direction', { to: mid(C, g) })
       + label(x + w - 2, y + 4, 'depth', 'to the boundary', { anchor: 'end', to: mid(g, bp) });
-  }, text: `Position: the distance from the centre of the ${noun} (cross) to the centre of an instance or of a whole structure, and the direction it points in. Depth is the distance from the centre of a whole structure to the nearest point of the ${noun}'s boundary, taken half way between its outermost ${vox}s and those just outside.` });
+  }, text: `Position: the distance from the centre of the ${noun} (cross) to the centre of an instance or of a whole structure, together with its direction. Depth is the distance from the centre of a whole structure to the nearest point of the boundary of the ${noun}, which lies half way between its outermost ${vox}s and the ${vox}s just outside.` });
 
   // Baseline: the distances of a structure's voxels to a target, read against those of every voxel of the object.
   const bl = R.has('baseline_hist_counts') && R.has('distance_hist_counts') && dpair;
@@ -255,7 +255,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + `<g clip-path="url(#${cid})">${rings}</g><circle cx="${tc[0]}" cy="${tc[1]}" r="10" fill="${lighter(T, .3)}" stroke="${darker(T)}" stroke-width="1.2"/>`
       + inst.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4.6" fill="${lighter(A, .3)}" stroke="${darker(A)}" stroke-width=".9"/>`).join('')
       + bars + key;
-  }, text: `Baseline: the distance to the target from every ${vox} of the ${noun} (grey rings and bars). The distances of a structure's own ${vox}s (line) are read against it: a structure that gathers near the target lies closer than the baseline.`});
+  }, text: `Baseline: the distance to the target from every ${vox} of the ${noun} (grey rings and bars). The distances of the ${vox}s of a structure (line) are compared with it, and a structure that gathers near the target lies closer than the baseline.`});
 
   // Lean: which way instances lie from the centre, against an axis towards a reference structure.
   if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: ['It is +1 towards the reference and −1 away from it.'], draw(x, y, w, h) {
@@ -271,7 +271,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     s += `<text class="sub" x="${f1(C[0] + 5)}" y="${f1(C[1] - 19)}" style="fill:${INK};font-style:italic;font-size:${(9 / K).toFixed(1)}px">θ</text>`;
     return s + label(x + 2, y + 4, 'axis', 'centre to the reference', { to: [C[0], C[1] - rc + 4] })
       + label(x + w - 8, y + h - 10, 'angle θ', 'of each instance', { anchor: 'end', to: p });
-  }, text: `Lean: the axis runs from the centre of the ${noun} to the centre of a reference structure, and each instance lies at an angle to it, seen from the centre. V is the mean cosine of that angle, larger instances counting more: +1 when all of the structure lies towards the reference and −1 when all lies away. R is how far the instances share one direction: 0 when they cancel out, 1 when they agree.` });
+  }, text: `Lean to a structure: the axis runs from the centre of the ${noun} to the centre of a reference structure, and each instance lies at an angle θ to this axis, seen from the centre. V is the mean of cos θ, with larger instances weighted more. It is +1 when the whole structure lies towards the reference and −1 when it lies away from it. R is the length of the mean direction of the instances. It is 0 when their directions cancel out and 1 when they all point the same way.` });
 
   // Under each card: the method by its established name, and the report columns the measurement is stored in.
   const META = {

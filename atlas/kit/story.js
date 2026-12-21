@@ -1,49 +1,55 @@
-// A short paragraph above each figure: what we have just seen, and why we look at this next. It names no number the
-// report did not state, so it holds for any dataset; the figure and its caption carry the specifics.
+// A short paragraph above each figure: what it shows and how to read it, in plain sentences. It names no number, so it holds for
+// any dataset; the figure and its caption carry the specifics.
 import { pretty, prose } from './style.js';
 
 export function story(key, R) {
   const n = R.noun, mask = R.mask, two = R.groups.length > 1;
   const structure = key.slice(2), S = prose(structure);
+  const Ns = n[0].toUpperCase() + n.slice(1) + 's';
   switch (true) {
     case key === 'dataset':
-      return `All files in the report, drawn at the same scale. `
-        + `${R.objects.some(o => o.cut) ? `${n[0].toUpperCase() + n.slice(1)}s cut off by the edge of the volume are drawn pale. ` : ''}`
-        + `${two ? `Below: the number of ${n}s in each group.` : `Below: the number of ${n}s.`}`;
+      return `The figure shows every file in the report at the same scale. `
+        + `${R.objects.some(o => o.cut) ? `${Ns} that the edge of the volume cuts off are drawn pale, because only part of them was imaged. ` : ''}`
+        + `The table below gives the number of ${n}s${two ? ' in each group' : ''} and the number of instances of each structure. Clicking a drawing opens it large, where it can be turned and zoomed.`;
     case key === 'cell':
-      return `Now one ${n} on its own${R.dims === 3 ? ', cut open' : ''}. We took the one closest to the median over all measurements, so that it stands for the rest and is not simply the best looking one. `
-        + `The next figures use it as the example. A click on a structure jumps to the figure for it.`;
+      return `This figure shows a single ${n}${R.dims === 3 ? ', cut open' : ''}. It is the ${n} whose measurements lie closest to the median of all ${n}s in the report, and the figures that follow use it as their example. `
+        + `Clicking a structure in the drawing opens the figure for that structure.`;
     case key === 'measured':
-      return `Before comparing anything we should say how the numbers are made. A few operations on voxels produce almost every value in this report: counting them, estimating a surface, tracing a skeleton and measuring a distance. Each is shown once on a small example, so that the figures after this can use the names.`;
+      return `Most values in the report come from four operations on ${R.dims === 2 ? 'pixels' : 'voxels'}: counting them, estimating a surface, tracing a centre line and measuring a distance. Each card shows one measurement on a made-up shape, together with the method and the report columns that hold it.`;
     case key === 'groups':
-      return `Do the groups differ? On the left is the typical ${n} of each group. On the right, the measurements that separate the groups most are ranked, which tells you where to look first. `
-        + `Many measurements are compared at once, so with few ${n}s no single difference may stand out. The ranking is still a fair place to start.`;
+      return `The drawings on the left show the typical ${n} of each group. The rows on the right list the measurements that separate the groups best, sorted into sections for the ${n} itself, whole structures, single instances and distances. `
+        + `Clicking a row shows only that structure in the drawings. `
+        + (Math.min(...R.groups.map(g => R.objects.filter(o => o.group === g).length)) < 2
+          ? `A group with a single ${n} cannot be tested, so the rows are ranked by how far apart the groups lie.`
+          : `Because many measurements are tested at once, the p values are adjusted for multiple testing, and with few ${n}s per group none of them may be small.`);
     case key === 'every':
-      return `One example can mislead, so here are all of them. Each row is one ${n} taken apart into its structures, in the order of one measurement that you can change. `
-        + `If the rows look alike down the page the ${n}s are alike. A row that stands out is a ${n} to open up.`;
+      return `Each row shows one ${n} split into its structures, and the rows are sorted by a measurement chosen in the menu. `
+        + `When a group holds more ${n}s than fit, the figure shows a few of them, spread evenly along that measurement.`;
     case key === 'where':
-      return `Next, where things lie inside the ${n}. We measure each instance's depth from the centre to the edge and ask in which ring a structure's ${R.sizeWord} sits. `
-        + `The grey bars show what an even spread would give, so a line means something only against them.`;
+      return `This figure shows how deep inside the ${n} each structure lies. The ${n} is divided into shells from the centre to the edge, and each line gives the share of a structure's ${R.sizeWord} in each shell. `
+        + `The grey bars give each shell's share of the ${n}'s own volume, which is what an even spread would produce. The second panel turns every ${n} so that its axis points up and outlines the region that holds the densest half of each structure.`;
     case key === 'orient':
-      return `Does the ${n} have a front and a back? Every ${n} gets an arrow from its centre to its reference structure. If the arrows of different ${n}s agree, the structure sits on the same side in all of them. If they point everywhere, there is no shared direction.`;
+      return `The ${n}s of a tissue share one frame, so their directions can be compared. Each ${n} gets an arrow from its centre to its reference structure. Arrows that point the same way in neighbouring ${n}s show a direction that the tissue shares.`;
     case key === 'polarity':
-      return `The same question inside one ${n}: does each structure lie towards the reference structure or away from it? A value near +1 means all of it is on that side, −1 means all of it is on the other side, and 0 means neither side is preferred.`;
+      return `The figure shows whether each structure lies on the side of a reference structure within the ${n}. For each instance, the angle is taken between the axis from the centre of the ${n} to the reference and the direction to the instance. `
+        + `V is the mean cosine of that angle, weighted by size. It is +1 when the whole structure lies on the side of the reference, −1 when it lies on the opposite side, and 0 when neither side is preferred.`;
     case key === 'near':
-      return `Which structures lie close to which? For each pair we measure how far the voxels of one are from the other. The grey is the baseline, the distances that random places in the ${n} would have. A structure that lies next to its target runs above the grey at short distances.`;
+      return `For each pair of structures, the figure shows how far the ${R.dims === 2 ? 'pixels' : 'voxels'} of one lie from the other. The grey distribution is the baseline, the same distance measured from every ${R.dims === 2 ? 'pixel' : 'voxel'} of the ${n}. A structure that gathers near its target lies above the grey at short distances.`;
     case key === 'connected':
-      return `A distribution of distances hides how many instances are actually close. Here you choose a distance, and an instance counts as near the target when its surface is within it. Move the slider and the drawing on the left follows.`;
+      return `An instance counts as near the target when the distance from its closest ${R.dims === 2 ? 'pixel' : 'voxel'} to the target is at most the value set with the slider. The figure gives the share of instances this close in each ${n}, both for every distance and for the chosen one. The drawing on the left colours the instances that lie within the distance.`;
     case key === 'chains':
-      return `Instances of one structure can touch and form chains. Two of them are in contact when they are closer than a gap you choose, and a contact group is a chain of such contacts. The figure shows whether the structure is mostly separate pieces or one connected network.`;
+      return `Two instances of the same structure are in contact when the distance between their closest ${R.dims === 2 ? 'pixels' : 'voxels'} is at most the gap set with the slider. A contact group is a chain of instances in which each one is in contact with the next. `
+        + `The figure shows how many instances lie alone, how large the groups are, and how many neighbours each instance has within the gap.`;
     case key.startsWith('s:'):
-      return `For ${S}, a number for the whole ${n} can hide how different the single instances are. Here every instance is drawn and measured, so you can see the spread, the odd ones, and how they sit in the ${n}.`;
+      return `Each instance of the ${S} is drawn and measured on its own. The histogram gives the distribution of the chosen measurement over all instances, and five instances along that distribution are lettered in the drawing and shown side by side at one scale.`;
     case key.startsWith('m:') && structure === mask:
-      return `The ${n} itself: how large it is and what shape it has. These values are the context for everything inside it.`;
+      return `This figure gives the size and shape of each ${n}, with one value per ${n}.`;
     case key.startsWith('m:'):
-      return `The ${S} as a whole, one value per ${n}${two ? ', with the groups side by side' : ''}. This is the figure to read for how much of it there is and how it is arranged, before turning to single instances.`;
+      return `This figure gives the measurements of the ${S} as a whole, with one value per ${n}${two ? ' and the groups side by side' : ''}.`;
     case key === 'numbers':
-      return `Every figure above is drawn from these values. The table has a row per measurement so that you can check a number or take it elsewhere.`;
+      return `The table lists every measurement per ${n} that the figures above are drawn from. It can be downloaded as a CSV file.`;
     case key === 'run':
-      return `Last, what was read: one row per ${n}, with the file it came from and what was found in it.`;
+      return `The last table lists what was read for each ${n}: the file it came from, its size, the number of instances of each structure and anything that could not be processed.`;
   }
   return '';
 }

@@ -219,13 +219,13 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   fig.ink(ink);
   await fig.drawAll();
   const many = R.manyPerFile;
-  const shading = `is shaded from light to dark by its ${esc(R.sizeWord)} among all of them${R.objects.some(o => o.cut) ? `, and those the volume's edge cuts are left pale` : ''}.`;
-  const some = Object.keys(left).length ? `An even sample of the files of each group (each says how many more it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${!R.mask && !many ? `${some || 'Every file that was read'}, each as one object, drawn at one scale with every structure in its colour.`
+  const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.${R.objects.some(o => o.cut) ? ` Those cut off by the edge of the volume are left pale.` : ''}`;
+  const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
+  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${!R.mask && !many ? `${some || 'Every file that was read'}, each read as one object and drawn at one scale with every structure in its colour.`
     : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''}. Each ${esc(R.noun)} in it ${shading}`
-    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest. ${R.dims === 3 ? `Each has every structure in its colour inside its ${esc(pretty(R.mask).toLowerCase())}, which is see-through${R.objects.some(o => o.cut) ? `. Those the volume's edge cuts are marked “cut”` : ''}.` : `Each ${shading}`}`}
-    <b>b</b>, The number of files and ${esc(R.noun)}s in each group, and of instances of each structure. Bar lengths are relative within each column.
-    ${shares.length && R.mask ? `<b>c</b>, The median fraction of the ${esc(R.noun)} that each structure takes up, per group.` : ''}`);
+    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from the smallest to the largest. ${R.dims === 3 ? `The ${esc(pretty(R.mask).toLowerCase())} of each ${esc(R.noun)} is see-through, and every structure inside it is drawn in its colour.${R.objects.some(o => o.cut) ? ` ${esc(R.noun[0].toUpperCase() + R.noun.slice(1))}s that the edge of the volume cuts off are marked “cut”.` : ''}` : `Each ${shading}`}`}
+    <b>b</b>, The number of files and ${esc(R.noun)}s in each group and the number of instances of each structure. Bar lengths are relative within each column.
+    ${shares.length && R.mask ? `<b>c</b>, The median share of the ${esc(R.noun)} that each structure takes up, in each group.` : ''}`);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

@@ -54,7 +54,7 @@ export function runTable(host, R, { number, colours, typical }) {
   el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">The run</span></header>
     <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     <div class="scroll tall"><table>${head + body}</table></div>${failed}
-    <figcaption><b>${esc(number)}.</b> What the run read and how. A row per ${esc(R.noun)}${files ? ', with the file it lies in' : ''}: its extent in voxels, its own ${esc(R.sizeWord)}, and for each structure the number of its instances, a tick for a structure measured as a whole, or a dash where it is missing; the ${esc(R.noun)} the figures are drawn on is shaded.</figcaption>`;
+    <figcaption><b>${esc(number)}.</b> What the run read. Each row is one ${esc(R.noun)}${files ? ' with the file it lies in' : ''}, and gives its extent in ${R.dims === 2 ? 'pixels' : 'voxels'} and its own ${esc(R.sizeWord)}. For each structure, the row gives the number of instances, a tick for a structure measured as a whole, or a dash where the structure is missing. The ${esc(R.noun)} that the figures are drawn on is shaded.</figcaption>`;
   host.appendChild(el);
   return el;
 }

@@ -118,8 +118,8 @@ async function build(host, R, { number, colours, typical, by }) {
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | Every ${esc(N)}.</b> One row per ${esc(N)}${some ? `, up to ${per} for each group. In each group the rows are evenly spaced in rank along the measurement in the menu, from the lowest value to the highest, or from the 5th to the 95th percentile where a group holds ${WIDE} or more` : `, in each group ordered by the measurement in the menu`}. Its value is written under the name.
-    The first column shows the ${esc(N)} whole${R.dims === 3 && R.mask ? `, with its ${esc(pretty(R.mask).toLowerCase())} see-through,` : ''} and its ${esc(R.sizeWord)}. Every other column shows one structure on its own, from the same view and at the same scale, with the number of instances where there are several and the share of the ${esc(N)}'s ${esc(R.sizeWord)} that it takes up. A ring marks a structure that takes up less than a thousandth of the ${esc(N)}.`);
+  fig.setCaption(`<b>${esc(number)} | Every ${esc(N)}.</b> There is one row per ${esc(N)}${some ? `, with up to ${per} for each group. Within a group, the rows are spaced evenly in rank along the measurement chosen in the menu, from the lowest value to the highest, or from the 5th to the 95th percentile when a group holds ${WIDE} or more` : `, ordered within each group by the measurement chosen in the menu`}. The value of that measurement is written under the name.
+    The first column shows the ${esc(N)} whole${R.dims === 3 && R.mask ? `, with its ${esc(pretty(R.mask).toLowerCase())} see-through,` : ''} and gives its ${esc(R.sizeWord)}. Each further column shows one structure alone, from the same view and at the same scale, with the number of instances where there are several and the share of the ${esc(N)}'s ${esc(R.sizeWord)} that the structure takes up. A ring marks a structure that takes up less than a thousandth of the ${esc(N)}.`);
   return fig;
 }
 

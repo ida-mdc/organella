@@ -99,8 +99,8 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   if (file && file.objects.length > 1) await inset(fig, { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
-  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''} is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s across every measurement${R.dims === 3 ? `, cut open through its centre, with the instances in a slab behind the cut` : ''}.
-    Each callout places this ${esc(R.noun)} among the others. Above is one value per ${esc(R.noun)}, drawn as ${stripWords(R, R.noun, R.objects)}${splitGroups(R) ? ', with a row per group' : ''}, with this ${esc(R.noun)} ringed. Below is the distribution over single instances: bars for this ${esc(R.noun)}${splitGroups(R) ? ' and a line for each group' : ' and a line for all ' + esc(R.noun) + 's'}.`);
+  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''} is the ${esc(R.noun)} whose measurements lie closest to the median of all ${esc(R.noun)}s.${R.dims === 3 ? ` It is cut open through its centre, and the instances in a slab behind the cut are drawn whole.` : ''}
+    Each callout places this ${esc(R.noun)} among the others. The upper chart shows ${stripWords(R, R.noun, R.objects)}${splitGroups(R) ? ', with a row per group' : ''}, and this ${esc(R.noun)} is ringed. The lower chart gives the distribution over single instances, with bars for this ${esc(R.noun)}${splitGroups(R) ? ' and a line for each group' : ' and a line for all ' + esc(R.noun) + 's'}.`);
   return fig;
 }
 
