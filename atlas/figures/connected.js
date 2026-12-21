@@ -9,9 +9,9 @@ import { scale, axis, strip, stripWords, chip, groupKey, GROUP_MARK } from '../k
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query } from '../kit/data.js';
 import { mannWhitney, pText, quantile } from '../kit/stats.js';
-import { INK, MUTED, pretty, prose, fmt } from '../kit/style.js';
+import { INK, MUTED, pretty, prose, fmt, textHue } from '../kit/style.js';
 
-const W = 720, H = 400, LW = 270, STEPS = 60, PALE = '#ddd9d0';
+const W = 720, H = 400, LW = 270, STEPS = 60, PALE = '#a9a49b';
 
 const pairsOf = R => (R.targets || []).filter(p => p.t !== p.s && R.manyInstances(p.s));
 export function canShowConnected(R) { return R.has('distance_target') && pairsOf(R).length > 0; }
@@ -134,7 +134,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
     ink += `<path d="M${pts(1).join('L')}" fill="none" stroke="${INK}" stroke-width="1.3" stroke-dasharray="${m.dash}"/>`;
   });
   ink += `<line x1="${X(within)}" x2="${X(within)}" y1="${ay - 2}" y2="${ay + ah}" stroke="${colours[s]}" stroke-width="1.5"/>`
-    + `<text class="tick" x="${(X(within) + (X(within) > (x0 + x1) / 2 ? -4 : 4)).toFixed(1)}" y="${ay + 8}" text-anchor="${X(within) > (x0 + x1) / 2 ? 'end' : 'start'}" style="fill:${colours[s]}">set distance, ${esc(fmt(within))} ${esc(R.unit)}</text>`;
+    + `<text class="tick" x="${(X(within) + (X(within) > (x0 + x1) / 2 ? -4 : 4)).toFixed(1)}" y="${ay + 8}" text-anchor="${X(within) > (x0 + x1) / 2 ? 'end' : 'start'}" style="fill:${textHue(colours[s])}">set distance, ${esc(fmt(within))} ${esc(R.unit)}</text>`;
   ink += axis(X, null, `distance from ${prose(s)} to ${prose(t)} (${R.unit})`, { y: ay + ah + 2, ticks: 4 });
   // The y axis, with its ticks and what it counts.
   ink += `<line x1="${x0}" x2="${x0}" y1="${ay}" y2="${ay + ah}" stroke="${MUTED}" stroke-width=".6"/>`;

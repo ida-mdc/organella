@@ -107,7 +107,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
     panels.forEach((p, i) => {
       p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
       drawShapes(p, shapes[i], { mask: R.mask, colours, dims: R.dims,
-        style: nm => !focus || nm === focus || nm === R.mask ? {} : nm === landmark ? { colour: '#d8d3c9' } : { show: false } });
+        style: nm => !focus || nm === focus || nm === R.mask ? {} : nm === landmark ? { colour: '#bab4a9' } : { show: false } });
       p.draw();
     });
     fig.layers.static = inkAll();

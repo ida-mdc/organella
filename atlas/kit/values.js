@@ -10,8 +10,8 @@ const q = s => `'${String(s).replace(/'/g, "''")}'`;
 /** Shade k of n of a hue: pale paper tone, through the hue, to the hue darkened towards ink. */
 export function shade(hex, k, n) {
   const t = n > 1 ? k / (n - 1) : .5, c = new THREE.Color(hex), pale = new THREE.Color('#ece8df'), ink = new THREE.Color('#1d232b');
-  // The palest shade keeps a third of the hue, so the lowest class still stands out against a grey cell.
-  return '#' + (t < .5 ? pale.clone().lerp(c, .3 + t * 1.4) : c.clone().lerp(ink, (t - .5) * 2 * .55)).getHexString();
+  // The palest shade keeps half of the hue, so the lowest class still stands out against the pale cell.
+  return '#' + (t < .5 ? pale.clone().lerp(c, .5 + t) : c.clone().lerp(ink, (t - .5) * 2 * .55)).getHexString();
 }
 
 /**
@@ -73,7 +73,7 @@ export function splitByValue(shapes, s, valueOf, classes, hex) {
   const parts = {}, cols = {};
   const part = k => parts[`${s}\u0000${k}`] ??= { name: `${s}\u0000${k}`, meshes: [], ellipsoids: [], tubes: [], outlines: [] };
   classes.forEach((_, k) => { part(k); cols[`${s}\u0000${k}`] = shade(hex, k, classes.length); });
-  cols[`${s}\u0000none`] = '#d8d3c9';
+  cols[`${s}\u0000none`] = '#bab4a9';
   const src = shapes[s] || { meshes: [], ellipsoids: [], tubes: [], outlines: [] };
   for (const kind of ['meshes', 'ellipsoids', 'tubes', 'outlines']) for (const it of src[kind] || []) {
     const v = valueOf(it.label);
@@ -118,7 +118,7 @@ export async function colourBy(R, key, ids, shapesList, colours, title = '') {
   const m = R.metrics.find(x => x.key === key), k = m.word === 'share' ? 100 : 1;
   const every = Object.values(m.values).map(v => v * k), lo = Math.min(...every), hi = Math.max(...every);
   const t = v => hi > lo ? (v - lo) / (hi - lo) : .5;
-  const panels = shapesList.map((sh, i) => ({ shapes: sh, colours: { ...colours, [s]: V.per[ids[i]] == null ? '#d8d3c9' : shade(hex, t(V.per[ids[i]]) * 4, 5) } }));
+  const panels = shapesList.map((sh, i) => ({ shapes: sh, colours: { ...colours, [s]: V.per[ids[i]] == null ? '#bab4a9' : shade(hex, t(V.per[ids[i]]) * 4, 5) } }));
   const key2 = (x, y) => {
     let g = `<defs><linearGradient id="vk${x}${y}">${[0, .25, .5, .75, 1].map(f => `<stop offset="${f}" stop-color="${shade(hex, f * 4, 5)}"/>`).join('')}</linearGradient></defs>`;
     let kx = x;

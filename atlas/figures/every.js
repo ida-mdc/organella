@@ -4,7 +4,7 @@ import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
-import { INK, RULE, pretty, prose, fmt, fitName } from '../kit/style.js';
+import { INK, RULE, pretty, prose, fmt, fitName, textHue } from '../kit/style.js';
 
 const W = 720, GAP = 6, MAXROWS = 8, MAXTILE = 110;
 // From WIDE objects in a group on, the steps run from its 5th to its 95th percentile, so the ends are not pieces and strays.
@@ -60,7 +60,7 @@ async function build(host, R, { number, colours, typical, by }) {
   let ink = '';
   // Column heads: the object, then each structure in its colour.
   ink += `<text class="lab" x="${colX(0)}" y="12">${esc(pretty(R.noun))}, whole</text>`;
-  parts.forEach((s, c) => { ink += `<text class="lab" x="${colX(c + 1)}" y="12" style="fill:${colours[s]}">${esc(fitName(pretty(s), tile, 6))}</text>`; });
+  parts.forEach((s, c) => { ink += `<text class="lab" x="${colX(c + 1)}" y="12" style="fill:${textHue(colours[s])}">${esc(fitName(pretty(s), tile, 6))}</text>`; });
 
   let y = HEAD, k = 0;
   for (const { g, ids: gIds } of rows) {

@@ -99,7 +99,7 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   // Left: the drawn object, its largest groups each in a colour.
   const mine = per.find(p => p.o === id);
   const roots = mine ? [...mine.g.members.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, TOPN).map(([r]) => r) : [];
-  const parts = { lone: [], rest: [] }, cols = { lone: '#ddd9d0', rest: colours[s] };
+  const parts = { lone: [], rest: [] }, cols = { lone: '#a9a49b', rest: colours[s] };
   roots.forEach((r, i) => { parts['g' + i] = []; cols['g' + i] = DISTINCT[i]; });
   const src = view.shapes[s] || {};
   const split = {};
@@ -140,7 +140,7 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   ink += chip(kx, 12, colours[s], pretty(s)); kx += 14 + pretty(s).length * 6.4;
   roots.forEach((r, i) => { ink += `<rect x="${kx}" y="${5}" width="7" height="7" rx="1.5" fill="${DISTINCT[i]}"/>`; kx += 10; });
   ink += `<text class="sub" x="${kx + 2}" y="${11}">${roots.length ? 'the largest groups' : ''}</text>`
-    + `<rect x="${kx + (roots.length ? 84 : 2)}" y="5" width="7" height="7" rx="1.5" fill="#ddd9d0"/><text class="sub" x="${kx + (roots.length ? 94 : 12)}" y="11">alone</text>`;
+    + `<rect x="${kx + (roots.length ? 84 : 2)}" y="5" width="7" height="7" rx="1.5" fill="#a9a49b"/><text class="sub" x="${kx + (roots.length ? 94 : 12)}" y="11">alone</text>`;
   // Neighbours: how many other instances lie within the gap of each instance, this object's as bars, each group's as a line.
   const ny = sy + 58;
   const degrees = o => { const obj = data.by[o]; if (!obj) return []; const d = new Map(obj.labels.map(l => [l, 0]));

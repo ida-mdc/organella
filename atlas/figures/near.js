@@ -4,7 +4,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, rebin, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { query } from '../kit/data.js';
-import { RULE, FAINT, pretty, prose, fmt } from '../kit/style.js';
+import { RULE, FAINT, pretty, prose, fmt, textHue } from '../kit/style.js';
 
 const W = 720, LAB = 74;
 
@@ -100,7 +100,7 @@ export async function near(host, R, { number, colours }) {
           if (!l) return;
           const m = GROUP_MARK[k % GROUP_MARK.length];
           ink += (groups.length > 1 ? `<circle cx="${cx + 3}" cy="${ty - 3}" r="2.3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>` : `<rect x="${cx}" y="${ty - 4}" width="6" height="2" fill="${colours[s]}"/>`)
-            + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${colours[s]}">${pct(l.far)}</text>`;
+            + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${textHue(colours[s])}">${pct(l.far)}</text>`;
           ty += 11;
         });
         ink += `<line x1="${cx}" x2="${cx + CW}" y1="${y + h}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/><text class="tick" x="${cx}" y="${y + h + 11}">&gt;${esc(fmt(hi))}</text>`;

@@ -101,7 +101,8 @@ function save(blob, name) {
  * centre facing the reader, wherever they turn: everything is shown, and every surface is cut open by that plane.
  */
 export class Panel3D {
-  constructor(fig, rect, { view, cut = false, slab = 0, bar = true, turn = true } = {}) {
+  constructor(fig, rect, { view, cut = false, slab = 0, bar = true, turn = true, enlarge = false } = {}) {
+    this.enlargeable = enlarge;
     this.fig = fig; this.r = rect; this.scene = new THREE.Scene(); this.labels = []; this.overlay = '';
     // slab: how deep the section behind the cut is, in µm; 0 keeps everything behind it.
     this.cut = cut; this.slab = slab; this.bar = bar;
@@ -214,13 +215,81 @@ export class Panel3D {
   /** Something outside the section (beside it, or in front of the cut): in the scene, hidden until the panel is turned. */
   addOutside(o) { o.visible = this.turned; this.outside.push(o); return this.add(o); }
 
+  /**
+   * The panel drawn large over the page: drag turns it, the wheel zooms towards the pointer, a double click goes back to the view it
+   * opened with, and Escape or a click outside closes it. The panel in the figure is left as it was.
+   */
+  enlarge() {
+    const keep = { r: this.r, view: JSON.parse(JSON.stringify(this.view)), turned: this.turned };
+    const box = document.createElement('div');
+    Object.assign(box.style, { position: 'fixed', inset: '0', background: PAPER, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' });
+    const c = document.createElement('canvas'), bar = document.createElement('div'), hint = document.createElement('div'), shut = document.createElement('button');
+    Object.assign(c.style, { cursor: 'grab', touchAction: 'none' });
+    Object.assign(bar.style, { position: 'fixed', left: '24px', bottom: '22px', font: `12px ${FONT}`, color: INK });
+    Object.assign(hint.style, { position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', font: `12px ${FONT}`, color: MUTED });
+    hint.textContent = 'Drag to turn it, scroll to zoom, and double-click to go back to the first view. Press Escape to close.';
+    Object.assign(shut.style, { position: 'fixed', right: '20px', top: '16px', font: `22px ${FONT}`, background: 'none', border: 'none', cursor: 'pointer', color: INK });
+    shut.textContent = '×'; shut.title = 'Close';
+    box.append(c, bar, hint, shut); document.body.appendChild(box);
+    const a = this.r.w / this.r.h;
+    let w = innerWidth * .9, h = w / a;
+    if (h > innerHeight * .84) { h = innerHeight * .84; w = h * a; }
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+    this.r = { x: 0, y: 0, w, h };
+    if (this.cut) this.setTurned(true);
+    const start = JSON.parse(JSON.stringify(keep.view));
+    let view = JSON.parse(JSON.stringify(start));
+    const render = () => {
+      this.setView(view);
+      const out = this.draw((window.devicePixelRatio || 1), true);
+      c.width = out.width; c.height = out.height; c.getContext('2d').drawImage(out, 0, 0);
+      const want = w * .18 / this.pxPerUm, p = 10 ** Math.floor(Math.log10(want)), um = [1, 2, 5].map(k => k * p).filter(v => v <= want).pop() || p;
+      bar.innerHTML = `<span style="display:inline-block;width:${um * this.pxPerUm}px;border-top:2px solid ${INK};vertical-align:middle;margin-right:6px"></span>${length(um, screen.unit)}`;
+    };
+    let drag = null;
+    c.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: JSON.parse(JSON.stringify(view)) }; c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing'; });
+    c.addEventListener('pointerup', () => { drag = null; c.style.cursor = 'grab'; });
+    c.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = (e.clientX - drag.x) / 160, dy = (e.clientY - drag.y) / 160;
+      const d = new THREE.Vector3(...drag.v.dir), u = new THREE.Vector3(...drag.v.up), right = new THREE.Vector3().crossVectors(u, d).normalize();
+      const q = new THREE.Quaternion().setFromAxisAngle(u, -dx).multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy));
+      d.applyQuaternion(q); u.applyQuaternion(q);
+      view = { ...drag.v, dir: d.toArray(), up: u.toArray() }; render();
+    });
+    c.addEventListener('wheel', e => {
+      e.preventDefault();
+      const b = c.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width * 2 - 1, ny = 1 - (e.clientY - b.top) / b.height * 2;
+      const f = Math.min(4, Math.max(.25, Math.exp(e.deltaY * .0015))), s0 = view.span;
+      // The point under the pointer stays where it is.
+      const at = new THREE.Vector3(...view.centre).addScaledVector(this.right, nx * s0 * a).addScaledVector(this.up, ny * s0);
+      const centre = new THREE.Vector3(...view.centre).lerp(at, 1 - f);
+      view = { ...view, span: s0 * f, centre: centre.toArray() }; render();
+    }, { passive: false });
+    c.addEventListener('dblclick', () => { view = JSON.parse(JSON.stringify(start)); render(); });
+    const close = () => {
+      removeEventListener('keydown', key); box.remove();
+      this.r = keep.r; if (this.cut && !keep.turned) this.setTurned(false);
+      this.setView(keep.view); this.draw(); this.fig.paint();
+    };
+    const key = e => { if (e.key === 'Escape') close(); };
+    addEventListener('keydown', key);
+    shut.addEventListener('click', close);
+    box.addEventListener('pointerdown', e => { if (e.target === box) close(); });
+    render();
+  }
+
   listen() {
     let drag = null;
-    this.canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: JSON.parse(JSON.stringify(this.view)) }; this.canvas.setPointerCapture(e.pointerId); });
-    this.canvas.addEventListener('pointerup', () => drag = null);
+    this.canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: JSON.parse(JSON.stringify(this.view)), moved: false }; this.canvas.setPointerCapture(e.pointerId); });
+    // A click that did not turn the panel opens it large, where it can be zoomed.
+    this.canvas.addEventListener('pointerup', () => { const click = drag && !drag.moved; drag = null; if (click && this.enlargeable) this.enlarge(); });
+    if (this.enlargeable) { this.canvas.style.cursor = 'zoom-in'; this.canvas.title = 'Click to open large and zoom'; }
     this.canvas.addEventListener('dblclick', () => { this.setTurned(false); this.setView(JSON.parse(JSON.stringify(this.home))); this.draw(); this.fig.paint(); });
     this.canvas.addEventListener('pointermove', e => {
       if (!drag) return;
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4 && !drag.moved) return;
+      drag.moved = true;
       const dx = (e.clientX - drag.x) / 120, dy = (e.clientY - drag.y) / 120;
       const d = new THREE.Vector3(...drag.v.dir), u = new THREE.Vector3(...drag.v.up);
       const right = new THREE.Vector3().crossVectors(u, d).normalize();

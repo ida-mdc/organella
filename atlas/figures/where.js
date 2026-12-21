@@ -11,7 +11,7 @@ import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { col, query } from '../kit/data.js';
-import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
+import { INK, MUTED, RULE, PAPER, pretty, prose, textHue } from '../kit/style.js';
 import { quantile } from '../kit/stats.js';
 
 const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9';
@@ -98,7 +98,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   ink += `<rect x="${W - 345}" y="3" width="9" height="9" fill="${OWN}"/><text class="tick" x="${W - 332}" y="11">the ${esc(R.noun)}'s own ${esc(R.sizeWord)}</text>`;
   structures.forEach((s, k) => {
     const x0 = (k % cols) * (cw + gap), y0 = 30 + Math.floor(k / cols) * (ch + 46) + 20;
-    ink += `<text class="name" x="${x0}" y="${y0 - 12}" style="fill:${colours[s]}">${esc(pretty(s))}</text>`;
+    ink += `<text class="name" x="${x0}" y="${y0 - 12}" style="fill:${textHue(colours[s])}">${esc(pretty(s))}</text>`;
     const X = scale(0, 1, x0 + 34, x0 + cw - 22), Y = v => y0 + ch - y(Math.min(hi, Math.max(0, v))) * ch;
     ink += own.map((v, i) => `<rect x="${X(i / DEPTHS).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(X(1) - X(0)) / DEPTHS - 1}" height="${(y0 + ch - Y(v)).toFixed(1)}" fill="${OWN}"/>`).join('')
       + `<line x1="${X(0)}" x2="${X(1)}" y1="${y0 + ch}" y2="${y0 + ch}" stroke="${RULE}" stroke-width=".8"/>`;

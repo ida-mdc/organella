@@ -84,7 +84,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   // A measurement of the skeleton: every centre line drawn over the see-through instances.
   const skeletal = /length|branches|tortuosity/.test(mcol);
   drawShapes(panel, shapes, { mask: R.mask, colours: { ...colours, ...cls }, dims: R.dims, whole: Object.keys(cls),
-    style: n => own(n) ? (skeletal ? { opacity: .4 } : {}) : n === R.mask ? {} : n === landmark ? { colour: '#d8d3c9' } : { show: false } });
+    style: n => own(n) ? (skeletal ? { opacity: .4 } : {}) : n === R.mask ? {} : n === landmark ? { colour: '#bab4a9' } : { show: false } });
   if (skeletal) drawSkeletons(panel, await skeletonsOf(R, id, structure), view.span * .004);
   const C = r => R.dims === 2 ? [r.instance_centroid_x, r.instance_centroid_y, 0] : [r.instance_centroid_x, r.instance_centroid_y, r.instance_centroid_z];
   // The letters sit on the picked instances wherever they are, in front of or behind the cut.

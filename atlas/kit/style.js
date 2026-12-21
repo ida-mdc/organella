@@ -5,17 +5,20 @@ export const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 // Hues for structures by what they usually are, so the same organelle reads the same in every report.
 const KNOWN = [
   [/^(pm|membrane|cell|plasma|object|platelet)/i, '#9aa3ad'],
-  [/nucle(us|i)$|^nuc/i, '#8e7cc3'],
+  [/nucle(us|i)$|^nuc/i, '#7e62c4'],
   [/mito/i, '#2ca25f'],
   [/golgi/i, '#d6559a'],
-  [/granule|insulin|vesicle|^ves/i, '#b5a33a'],
+  [/granule|insulin|vesicle|^ves/i, '#d1a21c'],
   [/microtub|^mt$|tubul/i, '#c0392b'],
-  [/^er$|reticulum/i, '#e08a2e'],
+  [/^er$|reticulum/i, '#2f7fc1'],
   [/centriol|mtoc|cilium/i, '#6d4c41'],
-  [/endo|lyso/i, '#3f88c5'],
-  [/lipid|ld$/i, '#e6b422'],
+  [/endo|lyso/i, '#e07b39'],
+  [/lipid|ld$/i, '#9c6b30'],
 ];
-const SPARE = ['#3f88c5', '#e08a2e', '#7a9e3a', '#a05195', '#2a9d8f', '#e76f51', '#6d597a', '#b56576', '#355070', '#8d99ae'];
+/** A structure's hue for text: darkened towards the ink, so a light hue such as the granules' gold stays readable on paper. */
+export const textHue = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), k = [29, 35, 43];
+  return '#' + c.map((v, i) => Math.round(v * .62 + k[i] * .38).toString(16).padStart(2, '0')).join(''); };
+const SPARE = ['#e07b39', '#7a9e3a', '#a05195', '#2a9d8f', '#e76f51', '#6d597a', '#b56576', '#355070', '#8d99ae'];
 
 export function palette(names, mask) {
   const out = {}, used = new Set();

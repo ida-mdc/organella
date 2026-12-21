@@ -6,7 +6,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
 import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
-import { INK, MUTED, RULE, pretty, fmt, fitName } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, fmt, fitName, textHue } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { quantile } from '../kit/stats.js';
 
@@ -108,7 +108,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
 
   slots.forEach(({ d, col, row, first }, k) => {
     const x = col * (tw + GAP), y = 18 + rowTop[row] + headed(row);
-    const p = fig.panel3d({ x, y, w: tw, h: th }, { view: { ...views[k], span }, cut: false, bar: k === 0 });
+    const p = fig.panel3d({ x, y, w: tw, h: th }, { view: { ...views[k], span }, cut: false, bar: k === 0, enlarge: true });
     const mat = () => new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, side: THREE.DoubleSide });
     if (d.kind === 'tiles') {
       p.add(levelMesh(d.L, id => shade(R.byId[d.geo.objectOf.get(id)]), mat()));
@@ -173,7 +173,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const columns = [...(R.manyPerFile ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
     ...inst.map(x => [pretty(x.s), g => counts[g]?.[x.s] ?? 0, colours[x.s]])];
   const cw = Math.min(70, (380 - 60) / columns.length), x0 = 60;
-  columns.forEach(([name, , c], j) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8}" style="fill:${c === INK ? MUTED : c}">${esc(name.length > 12 ? name.slice(0, 11) + '…' : name)}</text>`; });
+  columns.forEach(([name, , c], j) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(name.length > 12 ? name.slice(0, 11) + '…' : name)}</text>`; });
   by.forEach((g, r) => {
     const y = yb + 24 + r * 18;
     ink += `<text class="lab" x="0" y="${y}" style="font-size:9.5px">${esc(g || 'all')}</text>`;
