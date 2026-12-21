@@ -35,8 +35,9 @@ export async function calloutInk(R, s, spec, { x, y, w, h, id, colour }) {
     const k = spec.percent ? 100 : 1;
     const vals = R.objects.filter(o => spec.where.values[o.object_id] != null)
       .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id }));
-    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour });
-    ink += st.svg; yy += st.height + 4;
+    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour, rowH: 11 });
+    // A clear gap between the two charts, so the lower one's top never meets the upper one's axis label.
+    ink += st.svg; yy += st.height + 14;
   }
   if (spec.sizeCol) {
     const rows = await R.instances(s.name, [spec.sizeCol]);
@@ -53,7 +54,8 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const shown = R.structures.filter(s => s.name !== R.mask).map(s => ({ s, spec: calloutSpec(R, s) }))
     .filter(c => c.spec.where || c.spec.sizeCol).slice(0, 8);
   const perSide = Math.ceil(shown.length / 2);
-  const heightOf = c => 30 + (c.spec.where ? 28 + 9 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 58 : 0);
+  // Each callout: its name, the strip with its axis, a gap, the histogram with its axis, and a gap before the next callout.
+  const heightOf = c => 44 + (c.spec.where ? 40 + 11 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 78 : 0);
   const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
   const fig = new Figure(host, { width: W, height: H, number, title: `One typical ${R.noun}` });
   const shapes = await shapesOf(R, id);
@@ -75,7 +77,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
     let y = Math.max(0, (H - 18 - total) / 2);
     for (const c of list) {
       const h = heightOf(c);
-      ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 8, id, colour: colours[c.s.name] });
+      ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 20, id, colour: colours[c.s.name] });
       const from = [side === 'l' ? COL + 2 : W - COL - 2, y + 7];
       const nameEnd = side === 'l' ? x0 + 13 + pretty(c.s.name).length * 5.9 : x0 - 2;
       // The leader ends on the visible point of the structure nearest the callout.

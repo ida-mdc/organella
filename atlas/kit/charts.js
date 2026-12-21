@@ -24,25 +24,27 @@ export function scale(lo, hi, x0, x1, log = false) {
   f.ticks = (n = 3) => {
     if (log && hi / lo < 3) {
       // A narrow range on a log axis: round steps as on a linear one, placed on the log scale.
-      const step0 = (hi - lo) / Math.max(2, n), p = 10 ** Math.floor(Math.log10(step0));
-      const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
-      const out = [];
-      for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
-      f.dec = decimals(step);
-      return out;
+      return linearTicks(Math.max(2, n));
     }
     if (log) {
-      // 1, 2 and 5 in each decade; only the powers of ten over a wide range.
-      const out = [];
+      // 1, 2 and 5 in each decade when they fit, else the powers of ten alone; each written as short as it reads (0.01, 1, 100).
+      const fits = 3 * Math.log10(hi / lo) <= n + 2, out = [];
       for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
-        for (const m of hi / lo > 300 ? [1] : [1, 2, 5]) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
-      f.dec = Math.max(0, ...out.map(v => decimals(v)));
+        for (const m of fits ? [1, 2, 5] : [1]) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+      f.dec = null;
       return out.length ? out : [lo, hi];
     }
+    return linearTicks(n);
+  };
+  // Round steps of 1, 2, 2.5 or 5 times a power of ten, at least three ticks, and the two ends of a rounded range among them.
+  const linearTicks = n => {
+    if (f.step) { const out = []; for (let v = Math.ceil(lo / f.step - 1e-9) * f.step; v <= hi + f.step * 1e-9; v += f.step) out.push(+v.toPrecision(12)); f.dec = decimals(f.step); return out; }
     const step0 = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(step0));
-    const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
-    const out = [];
-    for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+    const steps = [.5, 1, 2, 2.5, 5, 10].map(k => k * p);
+    let k = steps.findIndex(s => s >= step0); if (k < 0) k = steps.length - 1;
+    const at = step => { const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12)); return out; };
+    let step = steps[k], out = at(step);
+    while (out.length < 3 && k > 0) { step = steps[--k]; out = at(step); }
     // As many decimals as the step needs, so neighbouring ticks never read the same.
     f.dec = decimals(step);
     return out;
@@ -51,15 +53,19 @@ export function scale(lo, hi, x0, x1, log = false) {
 }
 
 /** lo and hi widened to the nearest tick values outside them: 1, 2 or 5 times a power of ten on a log axis, a multiple of a round step on a linear one. */
-export function niceRange(lo, hi, log = false) {
-  if (log && lo > 0) {
+export function niceRange(lo, hi, log = false, n = 4) {
+  if (log && lo > 0 && hi / lo >= 3) {
     const down = v => { const p = 10 ** Math.floor(Math.log10(v)); return [5, 2, 1].map(m => m * p).find(t => t <= v * (1 + 1e-9)); };
     const up = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(m => m * p).find(t => t >= v * (1 - 1e-9)); };
     return { lo: +down(lo).toPrecision(6), hi: +up(hi).toPrecision(6) };
   }
-  const step0 = (hi - lo) / 4, p = 10 ** Math.floor(Math.log10(step0 || 1));
-  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(t => t >= step0) || p * 10;
-  return { lo: +(Math.floor(lo / step + 1e-9) * step).toPrecision(12), hi: +(Math.ceil(hi / step - 1e-9) * step).toPrecision(12) };
+  // The step is chosen so that the rounded range holds at most n steps, and the ticks then fall on both ends.
+  const p = 10 ** Math.floor(Math.log10((hi - lo) / n || 1));
+  for (const step of [1, 2, 2.5, 5, 10, 20, 25, 50].map(k => k * p)) {
+    const a = +(Math.floor(lo / step + 1e-9) * step).toPrecision(12), b = +(Math.ceil(hi / step - 1e-9) * step).toPrecision(12);
+    if ((b - a) / step <= n + 1e-9) return { lo: a, hi: b, step };
+  }
+  return { lo, hi };
 }
 
 /** A tick written with as many decimals as the scale's step needs, so that neighbouring ticks never read the same. Call after x.ticks(). */
@@ -69,9 +75,12 @@ export function tickText(x, t) {
 
 export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
   let s = `<line x1="${x.lo != null ? x(x.lo) : 0}" x2="${x(x.hi)}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".8"/>`;
-  for (const t of x.ticks(ticks)) {
-    s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
-      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${tickText(x, t)}</text>`;
+  const ts = x.ticks(ticks), x0 = x(x.lo), x1 = x(x.hi);
+  for (const t of ts) {
+    // A label at an end of the axis is set inside it, so it is never cut off at the edge of the chart.
+    const at = x(t), anchor = at - x0 < 8 ? 'start' : x1 - at < 8 ? 'end' : 'middle';
+    s += `<line x1="${at}" x2="${at}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
+      + `<text class="tick" x="${anchor === 'start' ? at - 2 : anchor === 'end' ? at + 2 : at}" y="${y + tickLen + 8}" text-anchor="${anchor}">${tickText(x, t)}</text>`;
   }
   if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}${x.log ? ', log scale' : ''}</text>`;
   return s;
@@ -79,7 +88,8 @@ export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
 
 // A few values far out would squeeze the rest into one bar: the axis then ends at the 99th percentile, and what lies beyond is counted in the
 // last bar. Returns [lo, hi, whether it was cut short].
-function extent(vals, log, trim = true) {
+// n: the number of tick steps the axis will show; the ends it does not cut short are rounded to them (step returned for the scale).
+function extent(vals, log, trim = true, n = 3) {
   const v = vals.filter(x => Number.isFinite(x) && (!log || x > 0)).sort((a, b) => a - b);
   if (!v.length) return [0, 1, false];
   let lo = v[0], hi = v[v.length - 1];
@@ -90,7 +100,12 @@ function extent(vals, log, trim = true) {
   if (shortLo) lo = p1;
   if (!log) { const pad = (hi - lo) * .06 || Math.abs(hi) * .1 || 1; if (!shortLo) lo = lo >= 0 && lo - pad < 0 ? 0 : lo - pad; if (!short) hi += pad; }
   else { lo /= shortLo ? 1 : 1.3; hi *= short ? 1 : 1.3; }
-  return [lo, hi, short, shortLo];
+  // The ends that are not cut short end on round values, with ticks on both.
+  const r = niceRange(lo, hi, log, n);
+  if (!shortLo && !(log && r.lo <= 0)) lo = r.lo;
+  if (!short) hi = r.hi;
+  const step = !short && !shortLo && !(log && hi / lo >= 3) ? r.step : null;
+  return [lo, hi, short, shortLo, step];
 }
 
 /**
@@ -117,8 +132,9 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   const boxed = byG.map(v => v.length > BOXED);
   const at = quantile;
   const span = boxed.some(Boolean) ? byG.flatMap((v, g) => boxed[g] ? [at(v, .05), at(v, .95)] : v).concat(values.filter(d => d.me).map(d => d.v)) : values.map(d => d.v);
-  const [l, h] = extent(span, log, false);
+  const [l, h, , , tstep] = extent(span, log, false, 3);
   const x = scale(lo ?? l, hi ?? h, r.x + 3, r.x + r.w - 3, log);
+  if (lo == null && hi == null) x.step = tstep;
   let s = '';
   byG.forEach((v, g) => {
     if (!boxed[g]) return;
@@ -204,8 +220,10 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   // A y axis on the left, when asked: the share of instances, from 0 to the tallest bar.
   const YW = ylabel ? 30 : 0;
   r = { ...r, x: r.x + YW, w: r.w - YW };
-  const [l, h, short, shortLo] = extent(pool, log);
+  const nt = Math.max(3, Math.round(r.w / 75));
+  const [l, h, short, shortLo, step] = extent(pool, log, true, nt);
   const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
+  if (lo == null && hi == null) x.step = step;
   x.short = short && hi == null; x.shortLo = shortLo && lo == null;
   const H = r.h - 22, base = r.y + H;
   if (smooth) return smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor: floor || (!log && x.lo === 0 && pool.every(v => !(v < 0))) });
@@ -240,7 +258,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
       + `<text class="axis" transform="translate(${r.x - YW + 6},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
   }
   if (x.short) svg += `<text class="tick" x="${r.x + r.w - 2}" y="${base - 3}" text-anchor="end">and above →</text>`;
-  if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base + 20}">← and below</text>`;
+  if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base - 3}">← and below</text>`;
   return { svg, x };
 }
 
