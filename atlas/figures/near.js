@@ -4,7 +4,7 @@
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, rebin, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { query } from '../kit/data.js';
-import { RULE, FAINT, pretty, prose, fmt, textHue } from '../kit/style.js';
+import { RULE, FAINT, pretty, prose, fmt, textHue, MUTED } from '../kit/style.js';
 
 const W = 720, LAB = 74;
 
@@ -66,7 +66,7 @@ export async function near(host, R, { number, colours }) {
     return tot ? { sh: sum.map(v => v / tot), far: far / tot } : null;
   };
 
-  const COLS = colsT.length, GAP = 14, PW = Math.min(170, (W - LAB - (COLS - 1) * GAP) / COLS), PH = 64, RH = PH + 22, top = groups.length > 1 ? 48 : 34;
+  const COLS = colsT.length, GAP = 18, PW = Math.min(190, (W - LAB - (COLS - 1) * GAP) / COLS), PH = 90, RH = PH + 30, top = groups.length > 1 ? 48 : 34;
   const H = top + rowsS.length * RH + 12;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Which structures lie near which' });
   const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
@@ -81,7 +81,7 @@ export async function near(host, R, { number, colours }) {
     colsT.forEach((t, j) => {
       const x0 = LAB + j * (PW + GAP), mine = pairs.filter(p => p.s === s && p.t === t);
       if (!mine.length) return;
-      const { hi, capped } = axisOf[t], CW = capped ? 30 : 0;
+      const { hi, capped } = axisOf[t], CW = capped ? 40 : 0;
       const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 6 : 0));
       const ref = pooledShare(base.filter(b => b.t === t), t);
       const lines = groups.map((g, k) => pooledShare(mine.filter(r => groupOf(r.object_id) === k), t));
@@ -91,19 +91,26 @@ export async function near(host, R, { number, colours }) {
       lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
       ink += axis(x, null, '', { y: y + h, ticks: 2 });
       if (capped) {
-        // Past the cap the distances are not known, only that they are farther: the share of voxels there, as numbers, the grey's first
-        // and then each group's, each with its group's mark.
-        const cx = x(hi) + 9, pct = v => `${v >= .095 ? Math.round(100 * v) : (100 * v).toPrecision(1)}%`;
-        let ty = y + 8;
-        if (ref) { ink += `<rect x="${cx}" y="${ty - 6}" width="6" height="6" fill="${FAINT}"/><text class="tick" x="${cx + 9}" y="${ty}">${pct(ref.far)}</text>`; ty += 11; }
+        // Past the axis the distances are not shown, only how much lies farther: a column set apart by a dashed break, headed by the
+        // distance it starts at, with the share of the voxels for every voxel (grey) and for the structure in each group, as a small
+        // bar from 0 to 100% under its number.
+        const cx = x(hi) + 8, pct = v => `${v >= .095 ? Math.round(100 * v) : (100 * v).toPrecision(1)}%`;
+        ink += `<line x1="${cx - 4}" x2="${cx - 4}" y1="${y - 6}" y2="${y + h}" stroke="${MUTED}" stroke-width=".6" stroke-dasharray="2 2"/>`
+          + `<text class="tick" x="${cx}" y="${y - 6}">farther</text><text class="tick" x="${cx}" y="${y + 2}">than ${esc(fmt(hi))} ${esc(R.unit)}</text>`;
+        // Each row: its key and number, and under them a bar from 0 to 100% of the column's width.
+        let ty = y + 13;
+        const row = (key, v, fill, stroke, colour) => {
+          ink += key(ty) + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${colour}">${pct(v)}</text>`
+            + `<rect x="${cx}" y="${ty + 2}" width="${CW}" height="3.5" fill="#eeebe5"/><rect x="${cx}" y="${ty + 2}" width="${Math.max(.6, CW * v)}" height="3.5" fill="${fill}" stroke="${stroke}" stroke-width=".6"/>`;
+          ty += 15;
+        };
+        if (ref) row(yy => `<rect x="${cx}" y="${yy - 6}" width="6" height="6" fill="${FAINT}"/>`, ref.far, '#c9c4ba', 'none', MUTED);
         lines.forEach((l, k) => {
           if (!l) return;
           const m = GROUP_MARK[k % GROUP_MARK.length];
-          ink += (groups.length > 1 ? `<circle cx="${cx + 3}" cy="${ty - 3}" r="2.3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>` : `<rect x="${cx}" y="${ty - 4}" width="6" height="2" fill="${colours[s]}"/>`)
-            + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${textHue(colours[s])}">${pct(l.far)}</text>`;
-          ty += 11;
+          row(yy => groups.length > 1 ? `<circle cx="${cx + 3}" cy="${yy - 3}" r="2.3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>` : `<rect x="${cx}" y="${yy - 4}" width="6" height="2" fill="${colours[s]}"/>`,
+            l.far, k === 0 || groups.length === 1 ? colours[s] : '#fff', colours[s], textHue(colours[s]));
         });
-        ink += `<line x1="${cx}" x2="${cx + CW}" y1="${y + h}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/><text class="tick" x="${cx}" y="${y + h + 11}">&gt;${esc(fmt(hi))}</text>`;
       }
     });
   });
@@ -113,6 +120,6 @@ export async function near(host, R, { number, colours }) {
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
   fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> Each row is a structure, and each column is a target structure it is measured against. A line shows the distribution of distances from the ${V}s of the row's structure to the target, over all ${esc(R.noun)}s${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}. The grey area shows the same distribution for every ${V} of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, which is what a random position in a ${esc(R.noun)} would give.
-    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, which covers nearly every ${V} of the ${esc(R.noun)}s.${capped ? ` The bars on the right of a panel give the share of ${V}s that lie farther away than the end of the axis (at most the distance cap of the run), for every ${V} (grey) and for the structure${groups.length > 1 ? ' in each group' : ''}.` : ''}`);
+    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, which covers nearly every ${V} of the ${esc(R.noun)}s.${capped ? ` The column on the right of a panel, after the dashed break, gives the share of ${V}s that lie farther away than the end of the axis, as a number and as a bar from 0 to 100%, for every ${V} of the ${esc(R.noun)}s (grey) and for the structure${groups.length > 1 ? ' in each group' : ''}.` : ''}`);
   return fig;
 }
