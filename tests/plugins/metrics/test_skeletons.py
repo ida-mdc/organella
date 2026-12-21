@@ -1,9 +1,10 @@
+from types import SimpleNamespace
 import dask.array as da
 import numpy as np
 import pytest
 
 from organella.core.settings import Settings
-from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, prune_spurs, traced_labels, piecewise
+from organella.plugins.metrics.skeletons import SkeletonParams, _untraced, graph_metrics, prune_spurs, traced_labels, piecewise
 
 VOXEL = (0.1, 0.1, 0.1)
 
@@ -169,13 +170,21 @@ def test_piecewise_sees_bends_a_wide_arc_hides():
     ratios = pieces[:, 0] / pieces[:, 1]
     assert len(ratios) == 15 and ratios.min() >= 1.0        # 5π = 15.7 µm: fifteen pieces, the last 0.7 µm left out
     assert ratios.mean() == pytest.approx(0.2 / (2 * np.sin(0.1)), rel=1e-3)        # a 1 µm arc of radius 5 over its chord
-    # The excess length: fifteen pieces, each 1 µm of arc less its chord of 10 sin(0.1) µm.
-    assert (pieces[:, 0] - pieces[:, 1]).sum() == pytest.approx(15 * (1 - 10 * np.sin(0.1)), rel=1e-3)
     # A straight line wiggling every 0.5 µm: nearly straight end to end over its 10 µm, but bent within every piece.
     x = np.linspace(0, 10, 4001)
     wiggle = np.stack([x, 0.15 * np.sin(2 * np.pi * x / 0.5), np.zeros_like(x)], axis=1)
     w = piecewise(wiggle, 1.0)
     assert (w[:, 0] / w[:, 1]).mean() > 1.3
+
+
+def test_excess_length_is_arc_less_chord_per_branch():
+    """A half circle of radius 5 µm is one branch, 5π long and 10 µm end to end: it is 5π − 10 µm longer than straight."""
+    angle = np.linspace(0, np.pi, 2000)
+    vertices = np.stack([5 * np.cos(angle), 5 * np.sin(angle), np.zeros_like(angle)], axis=1)
+    edges = np.stack([np.arange(len(angle) - 1), np.arange(1, len(angle))], axis=1)
+    branches, length, _, _, excess = graph_metrics(SimpleNamespace(vertices=vertices, edges=edges))
+    assert branches == 1 and length == pytest.approx(5 * np.pi, rel=1e-5)
+    assert excess == pytest.approx(5 * np.pi - 10, rel=1e-5)
 
 
 def test_piecewise_of_a_short_line_is_its_own():

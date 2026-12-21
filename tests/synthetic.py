@@ -395,7 +395,8 @@ def _pieces(points: np.ndarray, piece: float) -> list[tuple[float, float]]:
 
 def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     """What the drawn skeleton is, read from its segments: its vertices (µm, array order), cable length, branches (chains between
-    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc) and the arc and chord of each 1 µm piece of a chain."""
+    tips and junctions), tips, its tortuosity (arc over chord of each chain, weighted by arc), its excess length (arc less chord, summed over
+    the chains) and the arc and chord of each 1 µm piece of a chain."""
     vertices, edges = decode_quantised(blob, 2)
     vertices = vertices[:, ::-1] if ndim == 3 else vertices[:, [1, 0]]       # drawn as x, y, z; the plane's z is 0
     degree = np.bincount(edges.ravel(), minlength=len(vertices))
@@ -416,7 +417,7 @@ def _skeleton_facts(blob: bytes, ndim: int) -> dict:
     chords = np.array([np.linalg.norm(vertices[c[-1]] - vertices[c[0]]) for c in chains])
     return {"vertices": vertices, "length": float(np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1).sum()),
             "pieces": [p for c in chains for p in _pieces(vertices[list(c)], 1.0)],
-            "branches": len(chains), "tips": vertices[degree == 1],
+            "branches": len(chains), "tips": vertices[degree == 1], "excess": float((arcs - chords).sum()),
             "tortuosity": float((arcs * arcs / np.maximum(chords, 1e-12)).sum() / arcs.sum()) if len(chains) else float("nan")}
 
 
@@ -574,13 +575,12 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                 f"{at} {label}: length {row['instance_length']} in the report, {drawn['length']} along the drawn skeleton"
             assert abs(row["instance_tortuosity"] - drawn["tortuosity"]) <= 2e-3 * drawn["tortuosity"] + 1e-6, \
                 f"{at} {label}: tortuosity {row['instance_tortuosity']} in the report, {drawn['tortuosity']} on the drawn skeleton"
+            assert abs(row["instance_excess_length"] - drawn["excess"]) <= 2e-3 + 5e-3 * drawn["excess"], \
+                f"{at} {label}: excess length {row['instance_excess_length']} in the report, {drawn['excess']} over the branches of the drawn skeleton"
             if drawn["pieces"]:
                 ratio = np.mean([a / c for a, c in drawn["pieces"]])
-                excess = sum(a - c for a, c in drawn["pieces"])
                 assert abs(row["instance_tortuosity_local"] - ratio) <= 5e-3 * ratio, \
                     f"{at} {label}: local tortuosity {row['instance_tortuosity_local']} in the report, {ratio} over 1 µm pieces of the drawn skeleton"
-                assert abs(row["instance_excess_length"] - excess) <= 2e-3 + 5e-3 * excess, \
-                    f"{at} {label}: excess length {row['instance_excess_length']} in the report, {excess} over 1 µm pieces of the drawn skeleton"
             if structure == "mito":
                 points, radius, untouched = lines[label]
                 painted = int((arrays["mito"] == label).sum())

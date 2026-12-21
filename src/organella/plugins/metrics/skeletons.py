@@ -207,7 +207,7 @@ def _branch_segments(adjacent: list[list[int]], degree: np.ndarray) -> list[list
     return segments
 
 
-# A branch is cut into consecutive pieces of this length, in µm, for the local tortuosity and the excess length.
+# A branch is cut into consecutive pieces of this length, in µm, for the local tortuosity.
 TORTUOSITY_PIECE = 1.0
 
 
@@ -218,8 +218,9 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float, float]:
     is stored and drawn as measured. Tortuosity is the
     length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity cuts every branch into pieces of
     TORTUOSITY_PIECE and averages arc over chord over the pieces of all branches, so it sees the bends along a long branch that its
-    ends do not. The excess length adds up arc minus chord over the same pieces: how much longer the skeleton is than straight
-    pieces would be, which grows with length where the local tortuosity does not.
+    ends do not. The excess length adds up arc minus chord over the branches: how much longer the skeleton is than if each branch
+    ran straight between its ends (a closed loop, with no ends, counts whole). It needs no length scale, and it grows with length
+    where the tortuosities do not.
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
         return 0, 0.0, np.nan, np.nan, np.nan
@@ -230,13 +231,14 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float, float]:
         adjacent[int(a)].append(int(b))
         adjacent[int(b)].append(int(a))
     segments = _branch_segments(adjacent, degree)
-    total_arc = weighted = length = 0.0
+    total_arc = weighted = length = excess = 0.0
     pieces: list[np.ndarray] = []
     for path in segments:
         points = vertices[path]
         arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
         length += arc      # a closed loop has no chord but has a length
         chord = float(np.linalg.norm(points[-1] - points[0]))
+        excess += arc - chord
         if arc > 0 and chord > 0:
             weighted += arc * (arc / chord)
             total_arc += arc
@@ -244,7 +246,7 @@ def graph_metrics(skeleton) -> tuple[float, float, float, float, float]:
     both = np.concatenate(pieces) if pieces else np.zeros((0, 2))
     return (len(segments), length, weighted / total_arc if total_arc > 0 else np.nan,
             float((both[:, 0] / both[:, 1]).mean()) if len(both) else np.nan,
-            float((both[:, 0] - both[:, 1]).sum()) if len(both) else np.nan)
+            excess if segments else np.nan)
 
 
 def piecewise(points: np.ndarray, piece: float) -> np.ndarray:
