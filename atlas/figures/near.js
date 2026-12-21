@@ -1,4 +1,4 @@
-// Who lies near whom: a grid, a row per structure and a column per structure it was measured against. In each panel, how far the
+// Who lies near whom: for each structure, a panel per structure it was measured against. In each panel, how far the
 // structure's own voxels lie from the target, pooled over every object of a group (a line per group), drawn over how far every voxel
 // of the objects lies from it (grey): where the line rises above the grey near zero, the structure gathers by its target.
 import { Figure, esc } from '../kit/figure.js';
@@ -6,7 +6,7 @@ import { scale, axis, rebin, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { query } from '../kit/data.js';
 import { RULE, FAINT, pretty, prose, fmt, textHue, MUTED } from '../kit/style.js';
 
-const W = 720, LAB = 74;
+const W = 720;
 
 export function canShowNear(R) { return R.has('distance_hist_counts') && R.has('baseline_hist_counts') && R.targets.length > 0; }
 
@@ -66,21 +66,28 @@ export async function near(host, R, { number, colours }) {
     return tot ? { sh: sum.map(v => v / tot), far: far / tot } : null;
   };
 
-  const COLS = colsT.length, GAP = 18, PW = Math.min(190, (W - LAB - (COLS - 1) * GAP) / COLS), PH = 90, RH = PH + 30, top = groups.length > 1 ? 48 : 34;
-  const H = top + rowsS.length * RH + 12;
+  // Each structure has a heading and under it a panel for each of its own targets only, three to a line, so no space stands empty.
+  const PER = 3, GAP = 26, YL = 14, PW = (W - YL - (PER - 1) * GAP) / PER, PT = 16, PLOT = 96, PB = 30, PANEL = PT + PLOT + PB, HEADH = 22;
+  const top = groups.length > 1 ? 44 : 30;
+  const targetsOf = s => colsT.filter(t => pairs.some(p => p.s === s && p.t === t));
+  const blocks = []; let yy = top;
+  for (const s of rowsS) { const n = targetsOf(s).length; blocks.push({ s, y: yy }); yy += HEADH + Math.ceil(n / PER) * PANEL + 6; }
+  const H = yy + 4;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Which structures lie near which' });
   const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
   let ink = `<rect x="0" y="4" width="14" height="7" fill="${FAINT}"/><text class="sub" x="18" y="11">${esc(greyText)}</text>`
     + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own voxels</text>`;
   if (groups.length > 1) ink += groupKey(0, 26, R.groups);
-  colsT.forEach((t, j) => { ink += `<text class="lab" x="${LAB + j * (PW + GAP)}" y="${top - 4}">to ${esc(prose(t))}</text>`; });
 
-  rowsS.forEach((s, i) => {
-    const y = top + i * RH + 6, h = PH - 18;
-    ink += `<rect x="0" y="${y + h / 2 - 6}" width="7" height="7" rx="1.5" fill="${colours[s]}"/><text class="name" x="10" y="${y + h / 2 + 1}">${esc(pretty(s))}</text>`;
-    colsT.forEach((t, j) => {
-      const x0 = LAB + j * (PW + GAP), mine = pairs.filter(p => p.s === s && p.t === t);
-      if (!mine.length) return;
+  blocks.forEach(({ s, y: by }) => {
+    ink += `<rect x="0" y="${by + 6}" width="8" height="8" rx="1.5" fill="${colours[s]}"/><text class="name" x="12" y="${by + 14}">${esc(pretty(s))}</text>`
+      + `<line x1="0" x2="${W}" y1="${by + 19}" y2="${by + 19}" stroke="${RULE}" stroke-width=".6"/>`;
+    targetsOf(s).forEach((t, j) => {
+      const x0 = YL + (j % PER) * (PW + GAP), y = by + HEADH + Math.floor(j / PER) * PANEL + PT, h = PLOT;
+      ink += `<text class="lab" x="${x0}" y="${y - 4}">to ${esc(prose(t))}</text>`;
+      ink += `<line x1="${x0}" x2="${x0}" y1="${y}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/>`
+        + `<text class="tick" transform="translate(${x0 - 4},${y + h / 2}) rotate(-90)" text-anchor="middle">share of voxels</text>`;
+      const mine = pairs.filter(p => p.s === s && p.t === t);
       const { hi, capped } = axisOf[t], CW = capped ? 40 : 0;
       const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 6 : 0));
       const ref = pooledShare(base.filter(b => b.t === t), t);
@@ -89,7 +96,7 @@ export async function near(host, R, { number, colours }) {
       const path = (sh, close) => { let d = `M${x(0)},${y + h}`; sh.forEach((v, k) => { const yy = y + h - v / peak * h; d += `L${x(0) + k * bw},${yy}L${x(0) + (k + 1) * bw},${yy}`; }); return d + (close ? `L${x(hi)},${y + h}Z` : ''); };
       if (ref) ink += `<path d="${path(ref.sh, true)}" fill="${FAINT}"/>`;
       lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
-      ink += axis(x, null, '', { y: y + h, ticks: 2 });
+      ink += axis(x, null, '', { y: y + h, ticks: 3 }) + `<text class="tick" x="${x(hi)}" y="${y + h + 22}" text-anchor="end">distance to ${esc(prose(t))}, ${esc(R.unit)}</text>`;
       if (capped) {
         // Past the axis the distances are not shown, only how much lies farther: a column set apart by a dashed break, headed by the
         // distance it starts at, with the share of the voxels for every voxel (grey) and for the structure in each group, as a small
@@ -114,12 +121,11 @@ export async function near(host, R, { number, colours }) {
       }
     });
   });
-  ink += `<text class="axis" x="${W}" y="${H - 2}" text-anchor="end">distance to the target, ${esc(R.unit)}</text>`
-    + `<text class="axis" x="0" y="${H - 2}">height: share of the voxels at each distance, each panel to its own highest bar</text>`;
+
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> Each row is a structure, and each column is a target structure it is measured against. A line shows the distribution of distances from the ${V}s of the row's structure to the target, over all ${esc(R.noun)}s${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}. The grey area shows the same distribution for every ${V} of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, which is what a random position in a ${esc(R.noun)} would give.
-    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, which covers nearly every ${V} of the ${esc(R.noun)}s.${capped ? ` The column on the right of a panel, after the dashed break, gives the share of ${V}s that lie farther away than the end of the axis, as a number and as a bar from 0 to 100%, for every ${V} of the ${esc(R.noun)}s (grey) and for the structure${groups.length > 1 ? ' in each group' : ''}.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> Each structure has a panel for every target structure it is measured against. A line shows the distribution of distances from the ${V}s of the structure to the target, over all ${esc(R.noun)}s${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}. The grey area shows the same distribution for every ${V} of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, which is what a random position in a ${esc(R.noun)} would give.
+    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each target has its own distance axis, which covers nearly every ${V} of the ${esc(R.noun)}s, and each panel's height is scaled to its own highest bar.${capped ? ` The column on the right of a panel, after the dashed break, gives the share of ${V}s that lie farther away than the end of the axis, as a number and as a bar from 0 to 100%, for every ${V} of the ${esc(R.noun)}s (grey) and for the structure${groups.length > 1 ? ' in each group' : ''}.` : ''}`);
   return fig;
 }
