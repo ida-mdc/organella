@@ -100,8 +100,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? `, from the ${esc(o.group)} group,` : ''} ${many ? `was chosen because its measurements, taken together, are closest to the median over all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}.${R.dims === 3 ? ` The ${esc(R.noun)} is cut through its centre, and instances whose centre lies in a slab behind the cut are shown whole.` : ''}
-    For each structure, two charts compare this ${esc(R.noun)} with the others. The upper chart gives one value per ${esc(R.noun)}${splitGroups(R) ? ' with a row for each group' : ''}, shown as ${stripWords(R, R.noun, R.objects)}, and the ring marks this ${esc(R.noun)}. The lower chart gives the distribution over single instances (bars, this ${esc(R.noun)}; ${splitGroups(R) ? 'lines, each group' : `line, all ${esc(R.noun)}s`}).`);
+  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)} ${many ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}. For each structure, the upper chart gives one value per ${esc(R.noun)}, with this one ringed, and the lower chart gives the distribution over single instances.`);
   return fig;
 }
 

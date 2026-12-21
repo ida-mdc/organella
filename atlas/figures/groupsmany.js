@@ -125,10 +125,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> The drawings at the top show the ${esc(R.noun)} of each group that lies closest to its group's median, at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    Below them are the measurements on which the groups differ most, with a row per group and one value per ${unit}${R.groups.some(g => R.units().filter(u => u.group === g).length > BOXED) ? `. A group of more than ${BOXED} is drawn as a box that spans the middle half, with whiskers from the 5th to the 95th percentile and a stroke at the median` : ''}.
-    ${all ? '' : `Of each kind of measurement (of the ${esc(R.noun)} itself, of whole structures, of instances and of distances), the best three are shown, with at most two of one structure. `}${rows.some(d => d.test) ? `The measurements are ranked by ε² from a Kruskal–Wallis test, which is the share of the variation in ranks that the groups explain.` : `The measurements are ranked by the distance between the group medians relative to their spread. With fewer than two ${unit}s in a group, no test is made.`}
-    ${tested ? `The p value under each bar is adjusted with the Holm method for the number of measurements tested.` : ''} Clicking a row colours its structure by that measurement.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
+  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> At the top is the ${esc(R.noun)} closest to the median of each group. Below are the measurements on which the groups differ most, ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}. Clicking a row colours its structure by that measurement.`);
   return fig;
 }
 
@@ -177,7 +174,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> There is a row for each measurement and a column for each group. Each square shows how far the median of a group lies from the median of all ${unit}s, in units of their interquartile range (blue for lower, red for higher). ${all ? '' : `Of each kind of measurement, the best four are shown, with at most two of one structure. `}The rows are ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test, which is the share of the variation in ranks that the groups explain (bar)${tested ? `. The p value beneath it is adjusted with the Holm method for the number of measurements tested` : ''}` : `the distance between the group medians relative to their spread. With fewer than two ${unit}s per group, no test is made`}.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
+  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> Each square shows how far the median of a group lies from the median of all ${unit}s, in interquartile ranges (blue, lower; red, higher). The rows are ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}.`);
   await fig.drawAll?.();
   return fig;
 }

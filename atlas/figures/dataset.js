@@ -221,11 +221,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.${R.objects.some(o => o.cut) ? ` Those cut off by the edge of the volume are left pale.` : ''}`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${!R.mask && !many ? `${some || 'Every file that was read'}, each read as one object and drawn at one scale with every structure in its colour.`
-    : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''}. Each ${esc(R.noun)} in it ${shading}`
-    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from the smallest to the largest. ${R.dims === 3 ? `The ${esc(pretty(R.mask).toLowerCase())} of each ${esc(R.noun)} is see-through, and every structure inside it is drawn in its colour.${R.objects.some(o => o.cut) ? ` ${esc(R.noun[0].toUpperCase() + R.noun.slice(1))}s that the edge of the volume cuts off are marked “cut”.` : ''}` : `Each ${shading}`}`}
-    <b>b</b>, The number of files and ${esc(R.noun)}s in each group and the number of instances of each structure. Bar lengths are relative within each column.
-    ${shares.length && R.mask ? `<b>c</b>, The median share of the ${esc(R.noun)} that each structure takes up, in each group.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${some || 'Every file'}, drawn at one scale${R.groups.length > 1 ? ' and grouped by condition' : ''}. <b>b</b>, The number of files, ${esc(R.noun)}s and instances in each group. ${shares.length && R.mask ? `<b>c</b>, The median share of the ${esc(R.noun)} that each structure takes up.` : ''}`);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

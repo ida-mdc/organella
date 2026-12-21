@@ -125,7 +125,6 @@ export async function near(host, R, { number, colours }) {
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> Each structure has a panel for every target structure it is measured against. A line shows the distribution of distances from the ${V}s of the structure to the target, over all ${esc(R.noun)}s${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}. The grey area shows the same distribution for every ${V} of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, which is what a random position in a ${esc(R.noun)} would give.
-    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each target has its own distance axis, which covers nearly every ${V} of the ${esc(R.noun)}s, and each panel's height is scaled to its own highest bar.${capped ? ` The column on the right of a panel, after the dashed break, gives the share of ${V}s that lie farther away than the end of the axis, as a number and as a bar from 0 to 100%, for every ${V} of the ${esc(R.noun)}s (grey) and for the structure${groups.length > 1 ? ' in each group' : ''}.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> Each panel gives the distribution of distances from the ${V}s of a structure to one target${groups.length > 1 ? ' (solid and dashed lines, the groups)' : ''}, against the same for every ${V} of the ${esc(R.noun)}s (grey).${capped ? ' The column after the dashed break gives the share that lies beyond the end of the axis.' : ''}`);
   return fig;
 }

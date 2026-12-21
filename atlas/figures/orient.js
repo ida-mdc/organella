@@ -122,11 +122,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   await fig.drawAll();
   const dense = R.files.some(f => f.objects.length > DENSE);
   const N = esc(R.noun), S = esc(prose(s));
-  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> A ${N} points from its centre to the centre of its ${S}. The ${N}s are seen from above${R.dims === 3 ? ', and panels a, b and d use the direction projected onto the image plane' : ''}. Each direction has a colour, given by the key in <b>a</b>. The ${N}s of one file were imaged in the same frame, so their directions can be compared.
-    <b>a</b>, One ${N} with its centre, its ${S} and the arrow between them.
-    <b>b</b>, A rose diagram for each group, giving the number of ${N}s that point in each direction, with one wedge per ${360 / BINS}°. The area of a wedge is proportional to the count, and each tick on the rim is one ${N}. The black arrow is the mean direction, and its length is the mean resultant length R, which is 1 when all ${N}s point the same way and 0 when they share no direction.
-    <b>c</b>, How similarly two ${N}s of one file point, plotted against the distance between their centres, with a line for each group. Similarity is the mean cosine of the angle between their directions${R.dims === 3 ? ' in three dimensions' : ''}, which is 1 for the same direction, 0 for unrelated directions and −1 for opposite directions.
-    <b>d</b>, For each of up to four groups, the file with the most ${N}s${dense ? `, divided into boxes, each with a bar along the mean direction of its ${N}s that is longer where they agree more` : `, with each ${N} coloured by its direction and an arrow to its ${S}`}.`);
+  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> <b>a</b>, One ${N} with the arrow from its centre to its ${S}. <b>b</b>, The directions of the ${N}s of each group as a rose diagram (arrow, mean direction; its length, the mean resultant length R). <b>c</b>, How alike two ${N}s of one file point, against the distance between them. <b>d</b>, The largest file of each group, ${dense ? `with the mean direction of the ${N}s in each box` : `with each ${N} coloured by its direction`}.`);
 }
 
 /** The key to direction colours: a ring of them, as seen from above. */

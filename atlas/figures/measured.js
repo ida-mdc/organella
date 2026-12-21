@@ -318,7 +318,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     svg += p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(fy + 11 + (p.method.length + i) * LH)}">${esc(t)}</text>`).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | How the numbers are made.</b> Each card shows one measurement on a made-up shape. What is measured is drawn in black, and what it is compared with is drawn in grey. Under each drawing are the method and the report columns that hold the measurement.`);
+  fig.setCaption(`<b>${esc(number)} | How the numbers are made.</b> Each card shows one measurement on a made-up shape, with what is measured in black and what it is compared with in grey.`);
   return fig;
 }
 let k0 = 0;
