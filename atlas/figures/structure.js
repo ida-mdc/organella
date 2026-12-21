@@ -41,49 +41,9 @@ async function skeletonsOf(R, id, structure, labels = null) {
   const out = [];
   for (const r of rows) {
     const t = r.kind === 'tube' ? tube(r.surface) : r.skeleton ? decode(r.skeleton, 2) : null;
-    if (t) out.push(smoothedLine({ label: r.label, pos: t.pos, edges: t.edges || t.idx }));
+    if (t) out.push({ label: r.label, pos: t.pos, edges: t.edges || t.idx });
   }
   return out;
-}
-
-/**
- * A centre line as it is measured: each chain between tips and forks smoothed by a moving average over two vertices either side,
- * twice, its ends fixed, as the pipeline does before it takes lengths and tortuosity.
- */
-function smoothedLine(L) {
-  const n = L.pos.length / 3, nb = Array.from({ length: n }, () => []);
-  for (let e = 0; e < L.edges.length; e += 2) { nb[L.edges[e]].push(L.edges[e + 1]); nb[L.edges[e + 1]].push(L.edges[e]); }
-  const pos = Float32Array.from(L.pos), seen = new Set();
-  const key = (a, b) => a < b ? a + ',' + b : b + ',' + a;
-  const smooth = path => {
-    let p = path.map(v => [L.pos[3 * v], L.pos[3 * v + 1], L.pos[3 * v + 2]]);
-    for (let pass = 0; pass < 2 && p.length > 2; pass++) {
-      p = p.map((q, i) => {
-        if (i === 0 || i === p.length - 1) return q;
-        const w = p.slice(Math.max(0, i - 2), Math.min(p.length, i + 3));
-        return [0, 1, 2].map(k => w.reduce((a, x) => a + x[k], 0) / w.length);
-      });
-    }
-    path.forEach((v, i) => { if (i > 0 && i < path.length - 1) pos.set(p[i], 3 * v); });
-  };
-  // Every chain starts at a tip or fork and runs through vertices of two neighbours to the next tip or fork.
-  for (let v = 0; v < n; v++) {
-    if (nb[v].length === 2) continue;
-    for (const w0 of nb[v]) {
-      if (seen.has(key(v, w0))) continue;
-      const path = [v];
-      let prev = v, cur = w0;
-      seen.add(key(v, w0));
-      while (nb[cur].length === 2 && cur !== v) {
-        path.push(cur);
-        const next = nb[cur][0] === prev ? nb[cur][1] : nb[cur][0];
-        seen.add(key(cur, next)); prev = cur; cur = next;
-      }
-      path.push(cur);
-      smooth(path);
-    }
-  }
-  return { ...L, pos };
 }
 
 /** Centre lines into a panel, dark over the see-through surfaces, with a dot on every tip and fork. */
@@ -220,7 +180,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `The lettered ${esc(R.noun)}s' ${esc(prose(structure))}` : `Each ${esc(R.noun)}'s ${esc(prose(structure))}`}, at one scale, lowest to highest</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one per ${esc(R.noun)}.</b> Top: ${esc(word)} of the ${esc(prose(structure))} of each ${esc(R.noun)} (the median where a ${esc(R.noun)} holds several pieces), ${stripWords(R)}${R.groups.length > 1 ? ' in a row per group (filled and open marks)' : ''}; ${esc(R.byId[id].name)} is ringed.
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one per ${esc(R.noun)}.</b> Top: ${esc(word)} of the ${esc(prose(structure))} of each ${esc(R.noun)} (the median where a ${esc(R.noun)} holds several pieces), ${stripWords(R, R.noun, R.objects)}${R.groups.length > 1 ? ' in a row per group (filled and open marks)' : ''}; ${esc(R.byId[id].name)} is ringed.
     Bottom: the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip (lettered on it)` : `every ${esc(R.noun)}`}, drawn whole and at one scale, ordered and shaded from lowest (pale) to highest (dark) ${esc(word)}.`);
   return fig;
 }
