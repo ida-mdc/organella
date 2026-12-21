@@ -3,7 +3,7 @@
     python tests/synthetic.py make 3d batch        # four objects: batch/control/object_{a,b}, batch/treated/object_{c,d}
     python tests/synthetic.py make 2d batch2d 6    # six to a group: control/object_{a..f}, treated/object_{g..l}
     python tests/synthetic.py check 3d report.parquet
-    python tests/synthetic.py fields 3d batch      # three files of four to seven cells to a group: batch/{control,treated}/field_{1,2,3}, pm a label map
+    python tests/synthetic.py fields 3d batch      # files of three to seven cells to a group: batch/{control,treated}/field_{1,2,3}, pm a label map
     python tests/synthetic.py fields 3d batch 5    # five files to a group
 
 
@@ -792,7 +792,7 @@ if __name__ == "__main__":
         print(f"wrote {target}/{{control,treated}}/object_* ({dimension})")
     elif command == "fields":
         make_fields(Path(target), ndim, int(count or len(FIELDS)))
-        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), four to seven cells to a file")
+        print(f"wrote {target}/{{control,treated}}/field_* ({dimension}), three to seven cells to a file")
     else:
         check(Path(target), ndim)
         print(f"{target}: every number matches the arrays ({dimension})")
