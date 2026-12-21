@@ -29,7 +29,7 @@ export function story(key, R) {
     case key === 'connected':
       return `We then count how many instances lie within a chosen distance of another structure. At the smallest distance, this shows which structures physically touch.`;
     case key === 'chains':
-      return `Instances of one structure can lie apart or touch and form networks. We look at how they connect.`;
+      return `Instances of one structure can lie apart from each other, or touch and join into larger networks. We now ask how far a structure is joined up, and whether this differs between the groups.`;
     case key === 'structures':
       return `The rest of the report goes through the structures one at a time, first the ${n} as a whole and then each structure inside it, down to its single instances.`;
     case key === 'numbers':
