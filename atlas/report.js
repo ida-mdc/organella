@@ -112,7 +112,7 @@ async function build() {
   if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
   if (canShowNear(R)) plan.push(['near', 'Which structures lie near which']);
   if (canShowConnected(R)) plan.push(['connected', 'Within reach of a structure']);
-  if (canShowChains(R)) plan.push(['chains', 'Contacts and contact groups']);
+  if (canShowChains(R)) plan.push(['chains', 'Contacts and contact networks']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
   // The object itself first: its own size and shape.
@@ -212,7 +212,7 @@ function findIndex(R, wanted) {
     ['Structure by structure', R.structures.filter(s => s.name !== R.mask).flatMap(s => ['s:' + s.name, 'm:' + s.name]), ['inspecting individual instances', 'how big and what shape', 'how far from other structures', 'end', 'tip']],
     ['How much of the body lies near a structure', ['near'], ['every voxel', 'baseline', 'voxel density']],
     ['Connected to a structure', ['connected'], ['connected', 'not connected', 'within distance', 'how many are close to']],
-    ['Contact groups', ['chains'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the groups get']],
+    ['Contact groups', ['chains'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the networks get', 'contact networks']],
     ['Polarity', ['polarity', 'where'], ['which way does each structure point', 'how strongly does it lean', 'V', 'R', 'how far out does it sit', 'which space does each structure occupy', 'where does each structure sit']],
     ['List of files', ['run', 'numbers'], ['file', 'extent', 'csv']],
     ['Not processed', ['run'], ['failed', 'error']],
