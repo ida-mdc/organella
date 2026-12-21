@@ -1,7 +1,7 @@
 // The object as an atlas plate: the most typical one cut open, and around it one callout per structure,
 // each a small chart of where this object sits among all of them.
 import { Figure, esc } from '../kit/figure.js';
-import { strip, hist, chip, groupKey } from '../kit/charts.js';
+import { strip, hist, chip, groupKey, stripWords } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, pretty } from '../kit/style.js';
 import * as THREE from 'three';
@@ -100,7 +100,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s across every measurement${R.dims === 3 ? `, cut open through its centre, with the instances lying in a slab behind the cut` : ''}.
-    Each callout places this ${esc(R.noun)} among the others: above, one value per ${esc(R.noun)} as a dot${splitGroups(R) ? ', a row per group' : ''}, this ${esc(R.noun)} ringed; below, the distribution over single instances, this ${esc(R.noun)}'s as bars${splitGroups(R) ? ' and each group\'s as a line' : ' and all ' + esc(R.noun) + 's\' as a line'}.`);
+    Each callout places this ${esc(R.noun)} among the others: above, one value per ${esc(R.noun)}, ${stripWords(R)}${splitGroups(R) ? ', a row per group' : ''}, this ${esc(R.noun)} ringed; below, the distribution over single instances, this ${esc(R.noun)}'s as bars${splitGroups(R) ? ' and each group\'s as a line' : ' and all ' + esc(R.noun) + 's\' as a line'}.`);
   return fig;
 }
 

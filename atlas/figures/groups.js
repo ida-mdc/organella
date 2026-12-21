@@ -1,7 +1,7 @@
 // What differs between groups: the typical object of each group drawn side by side at one scale, and beside them
 // the measurements ranked by how completely they separate the groups. A row picked brings its structure forward.
 import { Figure, esc } from '../kit/figure.js';
-import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
+import { strip, chip, GROUP_MARK, scale, BOXED } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
@@ -98,7 +98,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   };
 
   const x0 = LEFT + 14, labW = 132, sx = x0 + labW, sw = W - sx - 76;
-  const boxed = [gA, gB].some(g => R.units().filter(u => u.group === g).length > 60);
+  const boxed = [gA, gB].some(g => R.units().filter(u => u.group === g).length > BOXED);
   const inkAll = () => {
     let s = painted ? painted.key(0, 30 + ph + 6) : '';
     [gA, gB].forEach((g, i) => {

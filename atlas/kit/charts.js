@@ -75,7 +75,17 @@ function extent(vals, log, trim = true) {
  * The object the figure is about is ringed.
  */
 // Up to BOXED values a group is drawn as dots; past it as a box, with the dots faint behind it up to FAINT_DOTS.
-const BOXED = 40, FAINT_DOTS = 300;
+export const BOXED = 12;
+const FAINT_DOTS = 300;
+
+/** How a strip of one value per unit is drawn, said in words: dots, or past BOXED units in a group, boxes over faint dots. */
+export function stripWords(R, unit = R.noun) {
+  const per = {};
+  for (const u of R.units()) per[u.group] = (per[u.group] || 0) + 1;
+  return Math.max(0, ...Object.values(per)) > BOXED
+    ? `a box per group (middle half; whiskers, 5th to 95th percentile; stroke, median) over a faint dot per ${unit}`
+    : `a dot per ${unit}`;
+}
 
 export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
   const rows = Math.max(1, groups);

@@ -2,7 +2,7 @@
 // (or per group, pooled), each a box over the middle half of its instances. Size and shape first, then how far the
 // structure lies from each other structure, then how far its ends do. A mask has one value per object: a dot.
 import { Figure, esc } from '../kit/figure.js';
-import { boxes, boxScale, axis, GROUP_MARK, groupKey, strip } from '../kit/charts.js';
+import { boxes, boxScale, axis, GROUP_MARK, groupKey, strip, stripWords } from '../kit/charts.js';
 import { INSTANCE_METRICS, withUnit, query, q, col } from '../kit/data.js';
 import { INK, MUTED, RULE, pretty, prose, fitName } from '../kit/style.js';
 import { fiveOf } from '../kit/stats.js';
@@ -137,7 +137,7 @@ function buildStrips(host, R, { structure, number, id, panels }) {
   }
   fig.ink(ink);
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)} | The ${named}, measured whole.</b> Every measurement of the ${named}, one value per ${esc(R.noun)}${panels.some(p => !p.rows.every(r => r.single)) ? ` (the median where a ${esc(R.noun)} holds several pieces)` : ''}: a dot per ${esc(R.noun)}${R.groups.length > 1 ? ', in a row per group (filled and open marks)' : ''}, ${cell} ringed.
+  fig.setCaption(`<b>${esc(number)} | The ${named}, measured whole.</b> Every measurement of the ${named}, one value per ${esc(R.noun)}${panels.some(p => !p.rows.every(r => r.single)) ? ` (the median where a ${esc(R.noun)} holds several pieces)` : ''}: ${stripWords(R)}${R.groups.length > 1 ? ', in a row per group (filled and open marks)' : ''}, ${cell} ringed.
     ${panels.some(p => p.distance) ? `Distances run from the closest point of the ${named} to the closest point of the other structure; 0 where they touch or overlap.` : ''}`);
   return fig;
 }
@@ -198,7 +198,7 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   fig.ink(ink + placed.map(pl => pl.hit || '').join(''));
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
   fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, measured.</b> ${isMask
-    ? `Every measurement of the ${named} as a whole, one dot per ${esc(R.noun)}; ${cell} in the ${named}'s colour.`
+    ? `Every measurement of the ${named} as a whole, ${stripWords(R)}; ${cell} in the ${named}'s colour.`
     : `Every measurement of ${named}, one panel each, on rows shared by all panels: ${byGroup ? `each group with its instances pooled, and ${cell} beneath` : `a row per ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}.
       Boxes, interquartile range of the instances; lines, 5th–95th percentiles; tick, median; ${cell} in the ${named}'s colour.`}
     ${panels.some(p => p.distance) ? `Distances run from the closest point of one structure to the closest point of the other; 0, touching or overlapping.${R.reach != null ? ' Dashed line, the run\'s distance cap: a distance on it is that far or farther.' : ''}` : ''}${isMask ? '' : ` Click a panel to show that measurement in the ${named}'s figure.`}`);

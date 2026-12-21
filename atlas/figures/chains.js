@@ -133,7 +133,7 @@ function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many,
   const sy = top + 14 + yy + 40;
   ink += `<text class="ptitle" x="${bx}" y="${sy}">Share of the instances in the largest group</text>`;
   ink += strip({ x: bx, y: sy + 8, w: bw, h: 20 }, { values: per.map(pp => ({ v: pp.share * 100, g: Math.max(0, R.groups.indexOf(R.byId[pp.o]?.group)), me: pp.o === id })),
-    groups: Math.max(1, R.groups.length > 1 ? R.groups.length : 1), lo: 0, hi: 100, label: `%, a dot per ${R.noun}`, colour: colours[s] }).svg;
+    groups: Math.max(1, R.groups.length > 1 ? R.groups.length : 1), lo: 0, hi: 100, label: `%, one per ${R.noun}`, colour: colours[s] }).svg;
   // The colours' key, under the drawing.
   let kx = 0;
   ink += chip(kx, 12, colours[s], pretty(s)); kx += 14 + pretty(s).length * 6.4;
