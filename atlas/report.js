@@ -41,10 +41,10 @@ if (P.get('print')) document.body.classList.add('print');
 const home = document.getElementById('home');
 if (home && P.get('base')) home.href = 'index.html?base=' + encodeURIComponent(P.get('base'));
 
-// Figures are laid out at print size and shown as large as the column allows.
+// Figures are laid out at print size and shown larger, up to about 970 px, so a caption as wide as its figure still reads.
 const main = document.querySelector('main');
 const fit = () => {
-  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.9, (main.clientWidth - 96 - 48) / 720));
+  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.35, (main.clientWidth - 96) / 720));
   screen.zoom = z; document.documentElement.style.setProperty('--zoom', z);
 };
 fit();
