@@ -1,9 +1,9 @@
 // Where things lie, in two ways that read without a key.
-//   a  depth: for each structure, how much of it lies at each depth from the object's centre to its edge, over what an even spread
-//      would put there (1 on the dashed line). Depth is an instance's share of the way from the centre to the object's edge in its own
-//      direction, so a cell of any shape runs from 0 to 1. In a body every ray from the centre leaves once (star-shaped), an even
-//      spread puts a share s³ of it within depth s in a volume (s² in a plane); the curve is the observed share over that.
-//      (Radial distribution as in CellProfiler's MeasureObjectIntensityDistribution, and Peng & Murphy 2011.)
+//   a  depth: for each structure, the share of it that lies in each of eight rings from the object's centre to its edge, beside the share
+//      of the object's own size in each ring. Depth is an instance's share of the way from the centre to the object's edge in its own
+//      direction, so a cell of any shape runs from 0 to 1. In a body every ray from the centre leaves once (star-shaped), so a share s³
+//      of the object lies within depth s in a volume (s² in a plane). (Radial distribution as in CellProfiler's
+//      MeasureObjectIntensityDistribution, and Peng & Murphy 2011.)
 //   b  territories: every object turned so that its axis, from its centre towards one structure, points up; the instances of all objects
 //      of a group laid over each other on an object of radius 1; each structure as the region that holds half of its instances, the
 //      densest half (Schauer et al. 2010, Nature Methods). In a volume, the distance from the axis is drawn to both sides.
@@ -13,7 +13,7 @@ import { scale, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { col, query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
 
-const W = 720, BINS = 32, DEPTHS = 8;
+const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9';
 
 /** Which cell of the direction grid a unit vector falls in: the grid the report counts the object's reach on. */
 function cellOf(nz, ny, nx, dims) {
@@ -82,33 +82,33 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     fig.controls.appendChild(sel);
   }
   let ink = '';
-  fig.heading(0, 0, 'a', `Radial profile: how much of each structure lies at each depth`);
+  fig.heading(0, 0, 'a', `How deep each structure lies`);
   if (R.groups.length > 1 && R.groups.length <= 4) ink += groupKey(W - 170, 11, R.groups);
-  // A log scale of enrichment from the lowest to the highest value drawn, in powers of two, at least from ×½ to ×2 and at most ×1/16 to ×16.
-  let lo = .5, hi = 2;
+  // The share of a structure's volume in each of eight rings from the centre to the edge, with the share of the cell's own volume in each:
+  // the outer rings hold more of the cell, so a structure spread evenly through it has the grey bars' shape.
+  const own = Array.from({ length: DEPTHS }, (_, i) => ((i + 1) / DEPTHS) ** dims - (i / DEPTHS) ** dims);
+  let hi = Math.max(...own);
   for (const s of structures) for (const g of groups) {
-    const e = enrichment(rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g)), dims);
-    for (const v of e || []) if (v > 0 && Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const e = shares(rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g)));
+    for (const v of e || []) hi = Math.max(hi, v);
   }
-  lo = Math.max(1 / 16, 2 ** Math.floor(Math.log2(lo))); hi = Math.min(16, 2 ** Math.ceil(Math.log2(hi)));
-  const y = scale(lo, hi, 0, 1, true);
+  hi = Math.ceil(hi * 20) / 20;
+  const y = scale(0, hi, 0, 1);
+  ink += `<rect x="${W - 345}" y="3" width="9" height="9" fill="${OWN}"/><text class="tick" x="${W - 332}" y="11">the ${esc(R.noun)}'s own ${esc(R.sizeWord)}</text>`;
   structures.forEach((s, k) => {
     const x0 = (k % cols) * (cw + gap), y0 = 30 + Math.floor(k / cols) * (ch + 46) + 20;
     ink += `<text class="name" x="${x0}" y="${y0 - 12}" style="fill:${colours[s]}">${esc(pretty(s))}</text>`;
-    const X = scale(0, 1, x0 + 34, x0 + cw - 22), Y = v => y0 + ch - y(Math.min(hi, Math.max(lo, v))) * ch;
-    // The even spread, and the frame.
-    ink += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y(1)}" y2="${Y(1)}" stroke="#c9c4ba" stroke-width="2.2"/><text class="tick" x="${X(1) + 2}" y="${Y(1) + 3}">even</text>`
+    const X = scale(0, 1, x0 + 34, x0 + cw - 22), Y = v => y0 + ch - y(Math.min(hi, Math.max(0, v))) * ch;
+    ink += own.map((v, i) => `<rect x="${X(i / DEPTHS).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(X(1) - X(0)) / DEPTHS - 1}" height="${(y0 + ch - Y(v)).toFixed(1)}" fill="${OWN}"/>`).join('')
       + `<line x1="${X(0)}" x2="${X(1)}" y1="${y0 + ch}" y2="${y0 + ch}" stroke="${RULE}" stroke-width=".8"/>`;
-    const ticks = [];
-    for (let t = lo; t <= hi * 1.001; t *= 2) if (t === lo || t === hi || t === 1 || (Math.log2(hi / lo) <= 4)) ticks.push(t);
-    for (const t of ticks) ink += `<text class="tick" x="${x0 + 30}" y="${Y(t) + 3}" text-anchor="end">${t < 1 ? `1/${Math.round(1 / t)}` : t}</text>`;
-    ink += `<text class="axis" transform="translate(${x0 + 7},${y0 + ch / 2}) rotate(-90)" text-anchor="middle">× even spread</text>`;
-    ink += `<text class="tick" x="${X(0)}" y="${y0 + ch + 10}" text-anchor="start">centre</text><text class="tick" x="${X(.5)}" y="${y0 + ch + 10}" text-anchor="middle">depth</text><text class="tick" x="${X(1)}" y="${y0 + ch + 10}" text-anchor="end">edge</text>`;
+    for (const t of [0, hi]) ink += `<text class="tick" x="${x0 + 30}" y="${Y(t) + 3}" text-anchor="end">${Math.round(t * 100)}%</text>`;
+    ink += `<text class="axis" transform="translate(${x0 + 7},${y0 + ch / 2}) rotate(-90)" text-anchor="middle">share of the structure</text>`;
+    ink += `<text class="tick" x="${X(0)}" y="${y0 + ch + 10}" text-anchor="start">centre</text><text class="tick" x="${X(1)}" y="${y0 + ch + 10}" text-anchor="end">edge</text>`;
     // Past four groups, each is a thin grey line behind all of them together in the structure's colour.
     const many = groups.length > 4;
     (many ? [...groups, ''] : groups).forEach((g, gi) => {
       const mine = rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g));
-      const e = enrichment(mine, dims);
+      const e = shares(mine);
       if (!e) return;
       const m = GROUP_MARK[gi % GROUP_MARK.length];
       const pts = e.map((v, i) => [X((i + .5) / DEPTHS), Y(v)]);
@@ -163,18 +163,18 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.ink(ink);
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
-  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Radial profiles. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so that every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). For each structure, the ${unitOf} of its instances at each of eight depths is divided by what an even spread through the ${esc(R.noun)} would place there, which grows towards the edge as the outer depths hold more of the ${esc(R.noun)} (a share s${R.dims === 3 ? '³' : '²'} of it lies within depth s); so an even spread is a flat line at 1 (thick grey), above 1 the structure is enriched at that depth, below 1 depleted (log scale, doubling at each step).
+  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Depth. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). In eight rings of equal width, the line shows the share of each structure's ${unitOf} that lies in the ring, and the grey bars the share of the ${esc(R.noun)}'s own ${unitOf} that does. The outer rings hold more of the ${esc(R.noun)}, so a structure spread evenly through it follows the bars; above them it has more in that ring than an even spread would give it, below them less.
     ${R.groups.length > 4 ? `Grey lines, one per group; coloured, every ${esc(R.noun)} together.` : R.groups.length > 1 ? 'A line per group.' : ''}
     ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is turned so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up and scaled to a circle of radius 1; the instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are then laid over each other, and each structure is drawn as the smallest region holding the densest half of its instances${dims === 3 ? `. In a volume an instance has a position along the axis (up) and a distance from it (right), but no side, so the territories fill a half disc` : ''}. A territory that sits off-centre shows a structure placed consistently with respect to the axis.` : ''}`);
 }
 
-/** Observed share at each depth over an even spread's, by size; null with too few instances. */
-function enrichment(list, dims) {
+/** The share of the instances' size at each of the eight depths; null with too few instances. */
+function shares(list) {
   if (list.length < 5) return null;
   const w = new Array(DEPTHS).fill(0);
   let total = 0;
   for (const r of list) { const b = Math.min(DEPTHS - 1, Math.floor(r.out * DEPTHS)), v = r.v > 0 ? r.v : 1; w[b] += v; total += v; }
-  return w.map((v, i) => (v / total) / (((i + 1) / DEPTHS) ** dims - (i / DEPTHS) ** dims));
+  return w.map(v => v / total);
 }
 
 /** The region holding the densest half of points (x, y in object radii; y up), filled with its edge, on a disc of radius r at cx, cy. */
