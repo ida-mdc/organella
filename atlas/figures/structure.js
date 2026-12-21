@@ -134,8 +134,8 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   const withSkel = R.metrics.some(x => x.key === `inst:${structure}:instance_length`);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b>${withSkel ? ` Skeletons (centre lines, black; dots, tips and forks) are drawn over the see-through instances ${skeletal ? 'on the left and ' : ''}in the lettered instances; choose length, branches or tortuosity to see every skeleton on the left.` : ''} Left, ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}, with every instance of ${esc(prose(structure))} shaded by its ${esc(word)} (key above) and, for orientation, ${landmark ? `${esc(prose(landmark))} in grey` : 'the outline'}.
-    Right, top: the distribution of ${esc(word)} over the instances of this ${esc(R.noun)} (bars, shaded as on the left)${R.groups.length > 1 ? ` and over every instance of each group (lines)` : ''}, each as a percentage of its instances. Five instances at the 5th, 25th, 50th, 75th and 95th percentiles of this ${esc(R.noun)} are lettered a–e on the distribution and in the ${esc(R.noun)}; right, bottom: the same five on their own, at one scale.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b>${withSkel ? ` The centre lines of the skeletons are black, with dots at tips and forks. They are drawn over the see-through instances ${skeletal ? 'on the left and ' : ''}in the lettered instances. Choose length, branches or tortuosity to see every skeleton on the left.` : ''} On the left, ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}, with every instance of ${esc(prose(structure))} shaded by its ${esc(word)} (key above) and, for orientation, ${landmark ? `${esc(prose(landmark))} in grey` : 'the outline'}.
+    On the right, at the top, the distribution of ${esc(word)} over the instances of this ${esc(R.noun)} (bars, shaded as on the left)${R.groups.length > 1 ? ` and over every instance of each group (lines)` : ''}, each as a percentage of its instances. Five instances, at the 5th, 25th, 50th, 75th and 95th percentiles of this ${esc(R.noun)}, are lettered a to e on the distribution and in the ${esc(R.noun)}. At the bottom right are the same five on their own, at one scale.`);
   return fig;
 }
 
@@ -180,8 +180,8 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `The lettered ${esc(R.noun)}s' ${esc(prose(structure))}` : `Each ${esc(R.noun)}'s ${esc(prose(structure))}`}, at one scale, lowest to highest</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one per ${esc(R.noun)}.</b> Top: ${esc(word)} of the ${esc(prose(structure))} of each ${esc(R.noun)} (the median where a ${esc(R.noun)} holds several pieces), ${stripWords(R, R.noun, R.objects)}${R.groups.length > 1 ? ' in a row per group (filled and open marks)' : ''}; ${esc(R.byId[id].name)} is ringed.
-    Bottom: the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip (lettered on it)` : `every ${esc(R.noun)}`}, drawn whole and at one scale, ordered and shaded from lowest (pale) to highest (dark) ${esc(word)}.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> At the top, the ${esc(word)} of the ${esc(prose(structure))} of each ${esc(R.noun)} (the median where a ${esc(R.noun)} holds several pieces), drawn as ${stripWords(R, R.noun, R.objects)}${R.groups.length > 1 ? ', with a row per group (filled and open marks)' : ''}. ${esc(R.byId[id].name)} is ringed.
+    At the bottom, the ${esc(prose(structure))} of ${lettered ? `eight ${esc(R.noun)}s at even steps along the strip (lettered on it)` : `every ${esc(R.noun)}`}, drawn whole and at one scale, ordered and shaded from the lowest (pale) to the highest (dark) ${esc(word)}.`);
   return fig;
 }
 

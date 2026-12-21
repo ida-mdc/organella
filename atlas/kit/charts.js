@@ -54,7 +54,7 @@ export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
     s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
       + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${(x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
   }
-  if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}</text>`;
+  if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}${x.log ? ', log scale' : ''}</text>`;
   return s;
 }
 

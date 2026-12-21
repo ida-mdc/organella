@@ -35,7 +35,7 @@ export function story(key, R) {
     case key === 'chains':
       return `Instances of one structure can touch and form chains. Two of them are in contact when they are closer than a gap you choose, and a contact group is a chain of such contacts. The figure shows whether the structure is mostly separate pieces or one connected network.`;
     case key.startsWith('s:'):
-      return `${pretty(structure)} is made of many pieces, and a number for the whole ${n} can hide how different they are. Here every instance is drawn and measured, so you can see the spread, the odd ones, and how they sit in the ${n}.`;
+      return `For ${S}, a number for the whole ${n} can hide how different the single instances are. Here every instance is drawn and measured, so you can see the spread, the odd ones, and how they sit in the ${n}.`;
     case key.startsWith('m:') && structure === mask:
       return `The ${n} itself: how large it is and what shape it has. These values are the context for everything inside it.`;
     case key.startsWith('m:'):

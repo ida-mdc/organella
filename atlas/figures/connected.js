@@ -159,7 +159,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of ${T}.</b> An instance of ${S} is within reach when the shortest distance from its surface to ${T} is at most the distance set with the slider (the vertical line in a, with its value).
-    Left, ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}: ${S} within that distance in colour, the rest pale; ${T} in its own colour.
-    a, the ${as === 'number' ? 'number' : 'percentage'} of ${S} within each distance; ${groups.length > 1 ? 'for each group, ' : ''}the median over ${N}s (line) and the interquartile range (band).
-    b, the same at the set distance, ${esc(stripWords(R, noun))}${R.groups.length === 2 ? `; top right, the two-sided Mann–Whitney U test between the groups, one value per ${N}, shown where the number of ${N}s allows a p value below 0.05` : ''}.`);
+    On the left, ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}: the ${S} within that distance are in colour, the rest are pale, and ${T} is in its own colour.
+    <b>a</b>, The ${as === 'number' ? 'number' : 'percentage'} of ${S} within each distance${groups.length > 1 ? ', for each group' : ''}: the median over ${N}s as a line and the middle half as a band.
+    <b>b</b>, The same at the set distance, with ${esc(stripWords(R, noun))}.${R.groups.length === 2 ? ` At the top right is the p value of a two-sided Mann–Whitney U test between the groups on one value per ${N}, shown only where this many ${N}s could reach 0.05.` : ''}`);
 }
