@@ -2,7 +2,7 @@
 // the measurements ranked by how completely they separate the groups. A row picked brings its structure forward.
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
-import { strip, chip, GROUP_MARK, scale, BOXED } from '../kit/charts.js';
+import { strip, chip, GROUP_MARK, scale, BOXED, stripWords } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
@@ -69,7 +69,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   { let y = 30, last = null; for (const d of rows) { if (kindOf(d) !== last) { y += HEAD; last = kindOf(d); } rowY.push(y); y += ROW; } }
   const bottom = rows.length ? rowY.at(-1) + ROW : 30;
   const H = Math.max(300, bottom + 34) + 16;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
   const shapes = await Promise.all(ids.map(id => shapesOf(R, id)));
 
@@ -142,12 +142,13 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   redraw();
   fig.gA = gA; fig.gB = gB;
   const tested = rows.some(d => pText(d.test));
-  const unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | What differs between ${esc(gA)} and ${esc(gB)}.</b> Left, the ${esc(R.noun)} closest to the median of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    Right, the measurements on which the groups differ most, ${boxed ? `a box per group (interquartile range; whiskers, 5th–95th percentiles; stroke, median)` : `one dot per ${unit}, a row per group (filled, ${esc(gA)}; open, ${esc(gB)}), the drawn ${esc(R.noun)}s ringed`}, ${few
-      ? `ranked by the distance between the group medians relative to their spread; with fewer than two ${unit}s in a group, no test or effect size is computed.`
-      : `ranked by Cliff's delta (bar): the probability that a ${unit} of ${esc(gA)} exceeds one of ${esc(gB)}, minus the reverse.`}
-    ${tested ? `Beneath each bar, the two-sided Mann–Whitney U test on one value per ${unit}, adjusted for every measurement tested (Holm).` : ''}
-    Click a row to colour its structure by that measurement in both ${esc(R.noun)}s (key below the ${esc(R.noun)}s).`);
+  const unit = R.by === 'file' ? 'file' : esc(R.noun);
+  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> On the left, the ${esc(R.noun)} of each group that is closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    On the right, the measurements that separate the groups most. Each has a row per group (filled for ${esc(gA)}, open for ${esc(gB)}) with ${stripWords(R, unit)}, and the drawn ${esc(R.noun)}s are ringed.
+    ${few
+      ? `They are ranked by the distance between the two group medians, relative to the size of the values. With fewer than two ${unit}s in a group, no test or effect size can be computed.`
+      : `They are ranked by Cliff's delta, the bar. It is the chance that a ${unit} of ${esc(gA)} is larger than one of ${esc(gB)}, minus the chance of the reverse: 1 if every one is larger, −1 if every one is smaller.`}
+    ${tested ? `Under each bar is the p value of a two-sided Mann–Whitney U test on one value per ${unit}, adjusted for the number of measurements tested (Holm). It is shown only where this many ${unit}s could reach 0.05.` : ''}
+    A click on a row colours that structure by the measurement in both ${esc(R.noun)}s, with the key under them.${R.by === 'file' ? ` A file stands for the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   return fig;
 }

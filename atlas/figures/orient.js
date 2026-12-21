@@ -15,6 +15,7 @@ import { decode, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
+import { quantile } from '../kit/stats.js';
 
 const W = 720, BINS = 12, BUDGET = 500000, DENSE = 150;
 
@@ -51,7 +52,7 @@ export async function orient(host, R, { number, colours, towards = null }) {
   if (!choices.length) return null;
   // By default a structure measured whole, the one that sits furthest off the centre in most objects: it gives each object the clearest
   // direction. Structures of many instances follow, each pointing the way of its instances' mean.
-  const med = s => { const v = Object.values(dirs[s]).map(x => x.d).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const med = s => { const v = Object.values(dirs[s]).map(x => x.d).sort((a, b) => a - b); return quantile(v, .5); };
   const whole = s => Object.values(dirs[s]).some(x => x.whole);
   choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
   const wrap = document.createElement('div'); host.appendChild(wrap);
@@ -121,11 +122,11 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   await fig.drawAll();
   const dense = R.files.some(f => f.objects.length > DENSE);
   const N = esc(R.noun), S = esc(prose(s));
-  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> A ${N} points from its centre to the centre of its ${S}, seen from above${R.dims === 3 ? ' (the direction projected onto the image plane)' : ''}; each direction has a colour (key in <b>a</b>). The ${N}s of one file share the frame they were imaged in, so their directions can be compared.
-    <b>a</b>, Schematic of one ${N}: its centre, its ${S} and the arrow between them.
-    <b>b</b>, Rose diagrams, one per group: the number of ${N}s pointing each way, one wedge per ${360 / BINS}°, wedge area proportional to the count, each tick on the rim one ${N}; the black arrow is the mean direction, its length the mean resultant length R (1, all point the same way; 0, no shared direction).
-    <b>c</b>, How alike two ${N}s of one file point (the mean cosine of the angle between their directions: 1 alike, 0 unrelated, −1 opposite), by the distance between their centres; a line per group.
-    <b>d</b>, ${dense ? `For each group the file with the most ${N}s, divided into boxes, each with a bar along the mean direction of its ${N}s, longer the more they agree` : `For each group the file with the most ${N}s, each ${N} coloured by its direction with an arrow to its ${S}`}.`);
+  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> A ${N} points from its centre to the centre of its ${S}. The ${N}s are seen from above${R.dims === 3 ? ', and panels a, b and d use the direction projected onto the image plane' : ''}. Each direction has a colour (key in <b>a</b>). The ${N}s of one file share the frame they were imaged in, so their directions can be compared.
+    <b>a</b>, One ${N}: its centre, its ${S} and the arrow between them.
+    <b>b</b>, A rose diagram for each group: the number of ${N}s pointing each way, with one wedge per ${360 / BINS}°. Wedge area is proportional to the count, and each tick on the rim is one ${N}. The black arrow is the mean direction, and its length is R, the mean resultant length (1 if all point the same way, 0 if there is no shared direction).
+    <b>c</b>, How alike two ${N}s of one file point, by the distance between their centres, with a line for each group. Alikeness is the mean cosine of the angle between their directions${R.dims === 3 ? ', in three dimensions' : ''}: 1 if they are alike, 0 if unrelated, −1 if opposite.
+    <b>d</b>, For each of up to four groups, the file with the most ${N}s${dense ? `, divided into boxes, each with a bar along the mean direction of its ${N}s, longer where they agree more` : `, with each ${N} coloured by its direction and an arrow to its ${S}`}.`);
 }
 
 /** The key to direction colours: a ring of them, as seen from above. */

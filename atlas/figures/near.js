@@ -68,7 +68,7 @@ export async function near(host, R, { number, colours }) {
 
   const COLS = colsT.length, GAP = 14, PW = Math.min(170, (W - LAB - (COLS - 1) * GAP) / COLS), PH = 64, RH = PH + 22, top = groups.length > 1 ? 48 : 34;
   const H = top + rowsS.length * RH + 12;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Who lies near whom' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Which structures lie near which' });
   const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
   let ink = `<rect x="0" y="4" width="14" height="7" fill="${FAINT}"/><text class="sub" x="18" y="11">${esc(greyText)}</text>`
     + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own voxels</text>`;
@@ -111,7 +111,7 @@ export async function near(host, R, { number, colours }) {
     + `<text class="axis" x="0" y="${H - 2}">height: share of the voxels at each distance, each panel to its own highest bar</text>`;
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
-  fig.setCaption(`<b>${esc(number)} | Who lies near whom.</b> A row per structure, a column per structure it was measured against. Each line is the distribution of distances from the structure's own voxels to the target, pooled over every ${esc(R.noun)}${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}; the grey behind it is the same for every voxel of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, the distances any place in a ${esc(R.noun)} would have.
-    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, out to where nearly every voxel of the ${esc(R.noun)}s has fallen${capped ? `; on the right of a panel, the share of voxels farther than its axis reaches (the run's distance cap at most), for every voxel (grey) and the structure${groups.length > 1 ? ' in each group' : ''}` : ''}.`);
+  fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> There is a row for each structure and a column for each structure it is measured against. Each line shows how far the voxels of the row's structure lie from the target, over all ${esc(R.noun)}s${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}. The grey behind it shows the same for every voxel of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, which is what a random place in a ${esc(R.noun)} would give.
+    Where a line lies above the grey at short distances, the structure is closer to the target than the shape of its ${esc(R.noun)} alone would put it. Each column has its own distance axis, long enough for nearly every voxel of the ${esc(R.noun)}s.${capped ? ` The bars at the right of a panel give the share of voxels farther away than the axis reaches (at most the run's distance cap), for every voxel (grey) and for the structure${groups.length > 1 ? ' in each group' : ''}.` : ''}`);
   return fig;
 }

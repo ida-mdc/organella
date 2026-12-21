@@ -42,7 +42,11 @@ try {
     // CLIP=<selector>: only that element, at the device scale.
     let clip;
     // EVAL: script run on the page once it is ready, before the picture; it may return a promise.
-    if (process.env.EVAL) await send('Runtime.evaluate', { expression: process.env.EVAL, awaitPromise: true }, sessionId);
+    // EVAL=<expression> runs before the shot; with EVALOUT=<file>, what it returns is written there.
+    if (process.env.EVAL) {
+      const r = await send('Runtime.evaluate', { expression: process.env.EVAL, awaitPromise: true, returnByValue: true }, sessionId);
+      if (process.env.EVALOUT) (await import('node:fs')).writeFileSync(process.env.EVALOUT, String(r.result?.result?.value ?? ''));
+    }
     if (process.env.CLIP) {
       const r = await send('Runtime.evaluate', { expression: `JSON.stringify(document.querySelector(${JSON.stringify(process.env.CLIP)})?.getBoundingClientRect())`, returnByValue: true }, sessionId);
       const b = JSON.parse(r.result?.result?.value || 'null');

@@ -169,9 +169,11 @@ export class Report {
    */
   async objectTable() {
     const M = this.metrics = [];      // { key, structure, label, kind, values: {object_id: v} }
+    // A value about the whole object is not known for an object the volume's edge cuts, so it is left out.
+    const whole = key => /^(own|share|ent|count|polar):/.test(key);
     const add = (key, structure, label, word, rows, field) => {
       const values = {};
-      for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
+      for (const r of rows) if (r[field] != null && Number.isFinite(r[field]) && !(whole(key) && this.byId[r.object_id]?.cut)) values[r.object_id] = r[field];
       if (Object.keys(values).length >= 2) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
@@ -211,17 +213,21 @@ export class Report {
     }
   }
 
-  /** Every object's place among the others on each measurement, 0 to 1. */
-  ranks() {
+  /** Every object's place among the others (those of `among`, all by default) on each measurement, 0 to 1; objects with the same value share a place. */
+  ranks(among = null) {
     const out = {};
     for (const m of this.metrics) {
-      const ids = Object.keys(m.values).sort((a, b) => m.values[a] - m.values[b]);
-      ids.forEach((id, i) => { (out[id] ??= {})[m.key] = ids.length > 1 ? i / (ids.length - 1) : .5; });
+      const ids = Object.keys(m.values).filter(id => !among || among.has(id)).sort((a, b) => m.values[a] - m.values[b]);
+      for (let i = 0, j; i < ids.length; i = j + 1) {
+        j = i;
+        while (j + 1 < ids.length && m.values[ids[j + 1]] === m.values[ids[i]]) j++;
+        for (let k = i; k <= j; k++) (out[ids[k]] ??= {})[m.key] = ids.length > 1 ? (i + j) / 2 / (ids.length - 1) : .5;
+      }
     }
     return out;
   }
 
-  /** The object nearest the middle on every measurement at once, among these objects. */
+  /** The object nearest the middle on every measurement at once, as ranked among these objects only. */
   typical(ids = this.objects.map(o => o.object_id)) {
     // A piece of an object cut off by the volume's edge is not a fair example. Where the report says which objects reach the edge, only
     // the others compete; where it does not, only objects at least half the size of the largest.
@@ -231,7 +237,7 @@ export class Report {
       const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
       if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
     }
-    const R = this.ranks();
+    const R = this.ranks(new Set(ids));
     let best = null, bestD = Infinity;
     for (const id of ids) {
       const r = R[id] || {}, ks = Object.keys(r);
@@ -260,6 +266,11 @@ export class Report {
   manyInstances(s) {
     const n = this.entities.filter(e => e.entity_name === s).map(e => e.instance_count ?? 0).sort((a, b) => a - b);
     return n.length > 0 && n[Math.floor(n.length / 2)] >= 3;
+  }
+
+  /** What a caption says when the volume's edge cuts some objects: they have no value for the whole object. */
+  get cutNote() {
+    return this.objects.some(o => o.cut) ? ` A ${this.noun} that the edge of the volume cuts off has no value for anything about the whole ${this.noun}: its ${this.sizeWord}, shape, shares, totals and counts.` : '';
   }
 
   units() {

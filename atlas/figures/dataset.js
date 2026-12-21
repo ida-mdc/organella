@@ -8,6 +8,7 @@ import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
 import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { INK, MUTED, RULE, pretty, fmt, fitName } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
+import { quantile } from '../kit/stats.js';
 
 const W = 720, GAP = 10;
 // Objects are shaded from light to dark by their size among all of them; those the volume's edge cuts are left pale.
@@ -188,7 +189,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   if (shares.length && R.mask) {
     const xc = 400, wc = W - xc;
     fig.heading(xc, yb - 14, 'c', `What each structure takes up of a ${R.noun}`);
-    const med = (g, m) => { const v = R.objects.filter(o => o.group === g).map(o => m.values[o.object_id]).filter(Number.isFinite).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+    const med = (g, m) => { const v = R.objects.filter(o => o.group === g).map(o => m.values[o.object_id]).filter(Number.isFinite).sort((a, b) => a - b); return v.length ? quantile(v, .5) : 0; };
     const totals = by.map(g => shares.reduce((a, x) => a + med(g, x.m), 0));
     const full = Math.max(...totals, 1e-9);
     by.forEach((g, r) => {
@@ -221,10 +222,10 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)} among all of them${R.objects.some(o => o.cut) ? `, and those the volume's edge cuts are left pale` : ''}.`;
   const some = Object.keys(left).length ? `An even sample of the files of each group (each says how many more it holds)` : '';
   fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${!R.mask && !many ? `${some || 'Every file that was read'}, each as one object, drawn at one scale with every structure in its colour.`
-    : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''}; each ${esc(R.noun)} in it ${shading}`
-    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest; ${R.dims === 3 ? `each with every structure in its colour inside its ${esc(pretty(R.mask).toLowerCase())}, drawn see-through${R.objects.some(o => o.cut) ? `; those the volume's edge cuts are marked “cut”` : ''}.` : `each ${shading}`}`}
-    <b>b</b>, The number of files and ${esc(R.noun)}s in each group, and of instances of each structure; bar lengths are relative within each column.
-    ${shares.length && R.mask ? `<b>c</b>, The median fraction of the ${esc(R.noun)} occupied by each structure, per group.` : ''}`);
+    : many ? `${some || 'Every file that was read'}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''}. Each ${esc(R.noun)} in it ${shading}`
+    : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest. ${R.dims === 3 ? `Each has every structure in its colour inside its ${esc(pretty(R.mask).toLowerCase())}, which is see-through${R.objects.some(o => o.cut) ? `. Those the volume's edge cuts are marked “cut”` : ''}.` : `Each ${shading}`}`}
+    <b>b</b>, The number of files and ${esc(R.noun)}s in each group, and of instances of each structure. Bar lengths are relative within each column.
+    ${shares.length && R.mask ? `<b>c</b>, The median fraction of the ${esc(R.noun)} that each structure takes up, per group.` : ''}`);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

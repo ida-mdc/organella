@@ -7,6 +7,7 @@ import { reloadWith, followFigures } from './kit/state.js';
 import { Report } from './kit/data.js';
 import { CSS, palette, pretty } from './kit/style.js';
 import { esc, screen } from './kit/figure.js';
+import { story } from './kit/story.js';
 import { SETS, BASE as DEFAULT_BASE, setOf, setTitle } from './kit/sets.js';
 import { plate } from './figures/plate.js';
 import { dataset } from './figures/dataset.js';
@@ -43,7 +44,7 @@ if (home && P.get('base')) home.href = 'index.html?base=' + encodeURIComponent(P
 // Figures are laid out at print size and shown as large as the column allows.
 const main = document.querySelector('main');
 const fit = () => {
-  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.9, (main.clientWidth - 96) / 720));
+  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.9, (main.clientWidth - 96 - 48) / 720));
   screen.zoom = z; document.documentElement.style.setProperty('--zoom', z);
 };
 fit();
@@ -102,23 +103,23 @@ async function build() {
   const typicalId = R.typical();
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
   cellPicker(R, typical, typicalId);
-  const plan = [['dataset', 'The dataset'], ['cell', `The ${R.noun}`], ['measured', 'How it was measured']];
-  if (R.groups.length > 1) plan.push(['groups', 'What differs between groups']);
-  plan.push(['every', `${pretty(R.noun)}s side by side`]);
-  if (canShowWhere(R)) plan.push(['where', 'Where things lie']);
+  const plan = [['dataset', 'The dataset'], ['cell', `One typical ${R.noun}`], ['measured', 'How the numbers are made']];
+  if (R.groups.length > 1) plan.push(['groups', 'Where the groups differ']);
+  plan.push(['every', `Every ${R.noun}`]);
+  if (canShowWhere(R)) plan.push(['where', 'Where each structure lies']);
   if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
-  if (canShowPolarity(R)) plan.push(['polarity', 'Which way things lean']);
-  if (canShowNear(R)) plan.push(['near', 'Who lies near whom']);
+  if (canShowPolarity(R)) plan.push(['polarity', 'Which way each structure leans']);
+  if (canShowNear(R)) plan.push(['near', 'Which structures lie near which']);
   if (canShowConnected(R)) plan.push(['connected', 'Within reach of a structure']);
   if (canShowChains(R)) plan.push(['chains', 'Contacts and contact groups']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
   // The object itself first: its own size and shape.
-  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)}, measured`]);
+  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)} per ${R.noun}`]);
   for (const s of R.structures) {
     if (s.name === R.mask) continue;
     if (inst.has(s.name)) plan.push(['s:' + s.name, pretty(s.name)]);
-    if (canShowMeasures(R, s.name)) plan.push(['m:' + s.name, `${pretty(s.name)}, measured`]);
+    if (canShowMeasures(R, s.name)) plan.push(['m:' + s.name, `${pretty(s.name)} per ${R.noun}`]);
   }
   plan.push(['numbers', 'Every number'], ['run', 'The run']);
   const wanted = only ? plan.filter(p => only.split(',').includes(p[0])) : plan;
@@ -162,6 +163,8 @@ async function build() {
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
       if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; continue; }
       slots[k].replaceWith(host);
+      const text = story(k, R);
+      if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
       if (decodeURIComponent(location.hash) === '#fig-' + k) host.scrollIntoView();
     } catch (err) {

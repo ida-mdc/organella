@@ -5,7 +5,7 @@
 //           median of all, in the spread of all; ranked the same way
 // Two groups are figures/groups.js: there a measurement can say which group is higher.
 import { Figure, esc } from '../kit/figure.js';
-import { strip, chip, GROUP_MARK, scale } from '../kit/charts.js';
+import { strip, chip, GROUP_MARK, scale, BOXED } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, PAPER, pretty, fmt, fitName } from '../kit/style.js';
 import { kruskal, holm, pText, quantile } from '../kit/stats.js';
@@ -25,7 +25,7 @@ export function ranked(R) {
   holm(out.map(d => d.test));
   if (out.length) return out.sort((a, b) => b.test.eps2 - a.test.eps2);
   // Fewer than two in some group: no test; ranked by how far apart the groups' medians lie against their size.
-  const med = v => { const t = v.slice().sort((x, y) => x - y); return t[Math.floor((t.length - 1) / 2)]; };
+  const med = v => quantile(v.slice().sort((x, y) => x - y), .5);
   return R.metrics.map(m => {
     const per = R.groups.map(g => units.filter(u => u.group === g).map(u => R.unitValue(m, u)).filter(v => v != null)
       .map(v => v * (m.word === 'share' ? 100 : 1)));
@@ -63,7 +63,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   const pw = W / G, ph = Math.min(170, Math.max(110, pw * .9)), top = 30;
   const rowH = 14 + G * 8, y0 = top + ph + 40;
   const H = y0 + rows.length * rowH + 34;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
   const n = document.createElement('select');
   n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
   n.onchange = () => onAll(!!n.value);
@@ -86,7 +86,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
       s += `<circle cx="${x + 4}" cy="10" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
         + `<text class="ptitle" x="${x + 12}" y="14">${esc(g)}</text><text class="sub" x="${x + 12}" y="25">${esc(fitName(R.byId[ids[i]].name, pw - 14, 5))}</text>`;
     });
-    const many = R.units().filter(u => u.group === R.groups[0]).length > 40;
+    const many = R.groups.some(g => R.units().filter(u => u.group === g).length > BOXED);
     s += `<text class="axis" x="${sx}" y="${y0 - 14}">${R.by === 'file' ? `a ${many ? 'box' : 'dot'} per file, its ${esc(R.noun)}s' median` : many ? `a box per group, the drawn ${esc(R.noun)}s ringed` : `a dot per ${esc(R.noun)}, the drawn ones ringed`}</text>`
       + (rows.some(d => d.test) ? `<text class="axis" x="${W}" y="${y0 - 14}" text-anchor="end">explained by the groups</text>` : '');
     rows.forEach((d, k) => {
@@ -115,12 +115,11 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   };
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
-  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | What differs between groups.</b> Top, the ${esc(R.noun)} closest to the median of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    Bottom, the measurements on which the groups differ most, a row per group with one value per ${unit}${R.units().length / G > 40 ? ' (boxes: interquartile range; whiskers: 5th–95th percentiles; stroke: median)' : ''},
-    ${rows.some(d => d.test) ? `ranked by the share of the variation in ranks explained by group (ε², Kruskal–Wallis test).`
-      : `ranked by the distance between the group medians relative to their spread; with fewer than two ${unit}s in a group, no test is made.`}
-    ${tested ? `p values under each bar are adjusted for every measurement tested (Holm).` : ''} Click a row to colour its structure by that measurement.`);
+  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
+  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> At the top, the ${esc(R.noun)} of each group that is closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    At the bottom, the measurements on which the groups differ most, with a row per group and one value per ${unit}${R.groups.some(g => R.units().filter(u => u.group === g).length > BOXED) ? `. A group of more than ${BOXED} is drawn as a box: the middle half, whiskers at the 5th and 95th percentile, and the median as a stroke` : ''}.
+    ${rows.some(d => d.test) ? `They are ranked by ε², from a Kruskal–Wallis test: the share of the variation in ranks that the groups explain.` : `They are ranked by the distance between the group medians relative to their spread. With fewer than two ${unit}s in a group, no test is made.`}
+    ${tested ? `The p value under each bar is adjusted for the number of measurements tested (Holm).` : ''} A click on a row colours its structure by that measurement.${R.by === 'file' ? ` A file stands for the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   return fig;
 }
 
@@ -137,7 +136,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
   const G = R.groups.length, diffs = ranked(R), rows = all ? diffs : diffs.slice(0, 14), top = topOf(rows);
   const labW = 170, ew = 80, cw = Math.max(8, Math.min(40, (W - labW - ew - 20) / G)), mw = cw * G;
   const head = 64, rh = 27, H = head + rows.length * rh + 62;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'What differs between groups' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
   const n = document.createElement('select');
   n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
   n.onchange = () => onAll(!!n.value);
@@ -168,8 +167,8 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + (rows.some(d => d.test) ? `<text class="axis" x="${mx + mw + 14}" y="${head - 8}">explained by the groups</text>`
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
-  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? `file (the median of its ${esc(R.noun)}s)` : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | What differs between groups.</b> A measurement per row, a group per column. Each square shows how far the group's median lies from the median of all ${unit}s, in units of their interquartile range (blue, lower; red, higher). Rows are ranked by ${rows.some(d => d.test) ? `the share of the variation in ranks explained by group (ε², Kruskal–Wallis test; bar)${tested ? `, with the p value, adjusted for every measurement tested (Holm), beneath` : ''}` : `the distance between group medians relative to their spread; with fewer than two per group, no test is made`}.`);
+  const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
+  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> There is a row for each measurement and a column for each group. A square shows how far the median of that group lies from the median of all ${unit}s, in units of their interquartile range (blue, lower; red, higher). The rows are ranked by ${rows.some(d => d.test) ? `ε², from a Kruskal–Wallis test: the share of the variation in ranks that the groups explain (the bar)${tested ? `. Beneath it is the p value, adjusted for the number of measurements tested (Holm)` : ''}` : `the distance between the group medians relative to their spread. With fewer than two per group, no test is made`}.${R.by === 'file' ? ` A file stands for the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   await fig.drawAll?.();
   return fig;
 }

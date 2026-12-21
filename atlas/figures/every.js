@@ -49,7 +49,7 @@ async function build(host, R, { number, colours, typical, by }) {
   const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, RH = tile + BELOW;
   const colX = c => LEFT + c * (tile + GAP);
   const H = HEAD + rows.reduce((s, r) => s + GH + r.ids.length * RH, 0);
-  const fig = new Figure(host, { width: W, height: H, number, title: `${pretty(R.noun)}s, taken apart` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `Every ${R.noun}` });
 
   const ids = rows.flatMap(r => r.ids);
   const shapes = await inParallel(ids, 6, id => coarseShapesOf(R, id, { budget: 60000 }));
@@ -118,8 +118,8 @@ async function build(host, R, { number, colours, typical, by }) {
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(N))}s, taken apart.</b> One row per ${esc(N)}${some ? `; in each group, up to ${per} ${esc(N)}s evenly spaced in the measurement named above them, from the lowest to the highest or, where a group holds ${WIDE} or more, from its 5th to its 95th percentile` : `, in each group ordered by the measurement named above them`} (the menu sets the measurement; its value is under the name).
-    First column, the ${esc(N)} drawn whole${R.dims === 3 && R.mask ? `, its ${esc(pretty(R.mask).toLowerCase())} see-through,` : ''} with its ${esc(R.sizeWord)}; then each structure on its own, from the same view and at one scale throughout, with its number of instances where it has several, and its share of the ${esc(N)}'s ${esc(R.sizeWord)}; a structure taking up less than a thousandth of the ${esc(N)} is ringed where it lies.`);
+  fig.setCaption(`<b>${esc(number)} | Every ${esc(N)}.</b> One row per ${esc(N)}${some ? `, up to ${per} for each group. In each group the rows are evenly spaced in rank along the measurement in the menu, from the lowest value to the highest, or from the 5th to the 95th percentile where a group holds ${WIDE} or more` : `, in each group ordered by the measurement in the menu`}. Its value is written under the name.
+    The first column shows the ${esc(N)} whole${R.dims === 3 && R.mask ? `, with its ${esc(pretty(R.mask).toLowerCase())} see-through,` : ''} and its ${esc(R.sizeWord)}. Every other column shows one structure on its own, from the same view and at the same scale, with the number of instances where there are several and the share of the ${esc(N)}'s ${esc(R.sizeWord)} that it takes up. A ring marks a structure that takes up less than a thousandth of the ${esc(N)}.`);
   return fig;
 }
 

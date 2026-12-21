@@ -12,6 +12,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { scale, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { col, query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
+import { quantile } from '../kit/stats.js';
 
 const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9';
 
@@ -51,7 +52,7 @@ export async function where(host, R, { number, colours, towards = null }) {
   const axes = await axesOf(R);
   const choices = Object.keys(axes).filter(s => s !== R.mask && Object.keys(axes[s]).length >= Math.max(2, R.objects.length / 2));
   // A structure measured whole comes first: an axis towards the mean of a structure's own instances would make them gather on it.
-  const med = s => { const v = Object.values(axes[s]).map(x => x.d).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const med = s => { const v = Object.values(axes[s]).map(x => x.d).sort((a, b) => a - b); return quantile(v, .5); };
   const whole = s => Object.values(axes[s]).some(x => x.whole);
   choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
 
@@ -74,7 +75,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
   const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30), bH = tRows * (disc + 60);
   const H = aH + bH;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Where things lie' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Where each structure lies' });
   if (choices.length) {
     const sel = document.createElement('select');
     sel.innerHTML = choices.map(c => `<option value="${esc(c)}" ${c === ref ? 'selected' : ''}>axis towards ${esc(prose(c))}</option>`).join('');
@@ -153,7 +154,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       if (half) ink += '</g>';
       ink += `<circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>`;
       ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
-      if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards ${esc(prose(ref))}</text>`;
+      if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards the ${esc(prose(ref))}</text>`;
     });
     // Which colour is which, beside the discs.
     let ly = yb + 24;
@@ -163,17 +164,19 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.ink(ink);
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
-  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Depth. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). In eight rings of equal width, the line shows the share of each structure's ${unitOf} that lies in the ring, and the grey bars the share of the ${esc(R.noun)}'s own ${unitOf} that does. The outer rings hold more of the ${esc(R.noun)}, so a structure spread evenly through it follows the bars; above them it has more in that ring than an even spread would give it, below them less.
-    ${R.groups.length > 4 ? `Grey lines, one per group; coloured, every ${esc(R.noun)} together.` : R.groups.length > 1 ? 'A line per group.' : ''}
-    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is turned so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up and scaled to a circle of radius 1; the instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are then laid over each other, and each structure is drawn as the smallest region holding the densest half of its instances${dims === 3 ? `. In a volume an instance has a position along the axis (up) and a distance from it (right), but no side, so the territories fill a half disc` : ''}. A territory that sits off-centre shows a structure placed consistently with respect to the axis.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> <b>a</b>, Depth. An instance has a depth between 0 at the centre of the ${esc(R.noun)} and 1 at its edge: its distance from the centre, divided by the distance from the centre to the edge in the same direction. Each instance is placed in the one of eight equal rings that holds its centre, and counted by its ${unitOf}. The lines show, for each structure, what share of its ${unitOf} lies in each ring. The grey bars show the share of the ${esc(R.noun)}'s own ${unitOf} in each ring. The outer rings hold the most, so an even spread would follow the bars, except in the outermost ring: the centre of an instance never reaches the edge, so that ring fills less than the grey shows. A line is drawn only where a group has at least five instances of the structure.
+    ${R.groups.length > 4 ? `Grey lines are single groups, coloured lines all ${esc(R.noun)}s together.` : R.groups.length > 1 ? 'There is one line per group.' : ''}
+    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is turned so that the direction from its centre to its ${esc(prose(ref))} (the arrow) points up, and scaled to a circle of radius 1. The instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are laid over each other, and each structure is drawn as the smallest region that holds the densest half of its instances.${dims === 3 ? ' In a volume an instance has a position along the axis (up) and a distance from it (right), but no side, so the territories fill a half disc. Points spread evenly through a volume lie farther from the axis, so even then a territory sits away from the axis; compare the structures with each other.' : ' A territory off the middle means the structure sits at one side of the axis in most cells.'}` : ''}`);
 }
 
-/** The share of the instances' size at each of the eight depths; null with too few instances. */
+/** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */
 function shares(list) {
   if (list.length < 5) return null;
   const w = new Array(DEPTHS).fill(0);
   let total = 0;
-  for (const r of list) { const b = Math.min(DEPTHS - 1, Math.floor(r.out * DEPTHS)), v = r.v > 0 ? r.v : 1; w[b] += v; total += v; }
+  const sized = list.some(r => r.v != null);
+  for (const r of list) { const b = Math.min(DEPTHS - 1, Math.floor(r.out * DEPTHS)), v = sized ? (r.v > 0 ? r.v : 0) : 1; w[b] += v; total += v; }
+  if (!(total > 0)) return null;
   return w.map(v => v / total);
 }
 

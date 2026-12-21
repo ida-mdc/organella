@@ -55,7 +55,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const perSide = Math.ceil(shown.length / 2);
   const heightOf = c => 30 + (c.spec.where ? 34 : 0) + (c.spec.sizeCol ? 58 : 0);
   const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
-  const fig = new Figure(host, { width: W, height: H, number, title: `The ${R.noun}` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `One typical ${R.noun}` });
   const shapes = await shapesOf(R, id);
   const rect = { x: COL + GAP, y: 4, w: W - 2 * (COL + GAP), h: H - 8 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
@@ -99,8 +99,8 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   if (file && file.objects.length > 1) await inset(fig, { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
-  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''}, the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s across every measurement${R.dims === 3 ? `, cut open through its centre, with the instances lying in a slab behind the cut` : ''}.
-    Each callout places this ${esc(R.noun)} among the others: above, one value per ${esc(R.noun)}, ${stripWords(R)}${splitGroups(R) ? ', a row per group' : ''}, this ${esc(R.noun)} ringed; below, the distribution over single instances, this ${esc(R.noun)}'s as bars${splitGroups(R) ? ' and each group\'s as a line' : ' and all ' + esc(R.noun) + 's\' as a line'}.`);
+  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''} is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s across every measurement${R.dims === 3 ? `, cut open through its centre, with the instances in a slab behind the cut` : ''}.
+    Each callout places this ${esc(R.noun)} among the others. Above is one value per ${esc(R.noun)}, drawn as ${stripWords(R, R.noun, R.objects)}${splitGroups(R) ? ', with a row per group' : ''}, with this ${esc(R.noun)} ringed. Below is the distribution over single instances: bars for this ${esc(R.noun)}${splitGroups(R) ? ' and a line for each group' : ' and a line for all ' + esc(R.noun) + 's'}.`);
   return fig;
 }
 
