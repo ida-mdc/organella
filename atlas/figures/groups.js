@@ -1,5 +1,5 @@
 // What differs between two groups: the typical object of each group side by side at one scale, beside them the chosen
-// measurement in full, and under them a card for each measurement that differs. A card picked becomes the chosen measurement.
+// measurement in full, and under them a list of the measurements that differ, in two aligned columns. A row picked becomes the chosen measurement.
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, axis, GROUP_MARK, scale, stripWords } from '../kit/charts.js';
@@ -83,21 +83,31 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   if (few) diffs = R.differences(gA, gB, { few: true });
   // Each measurement tested between the groups, one value per object, adjusted over every measurement listed.
   else holm(diffs.map(d => d.test = mannWhitney(d.a, d.b)));
-  // The cards: every measurement that differs at p < 0.05 after adjustment; when none does, the best few of each kind.
+  // The list: every measurement that differs at p < 0.05 after adjustment; when none does, the best few of each kind.
   const sig = diffs.filter(d => d.test && d.test.pMin <= .05 && d.test.p <= .05);
   const shown = all ? diffs.slice() : sig.length ? sig : shortList(diffs);
   const SECTIONS = [['own', `The ${R.noun} itself`], ['whole', 'Structures as a whole'], ['inst', 'Instances, the median per ' + R.noun], ['dist', 'Distances, the median per ' + R.noun]];
-  const cards = SECTIONS.map(([k, t]) => ({ k, t, rows: shown.filter(d => kindOf(d) === k) })).filter(x => x.rows.length);
+  const tested = shown.some(d => pText(d.test));
+  const sections = SECTIONS.map(([k, t]) => ({ k, t, rows: shown.filter(d => kindOf(d) === k) })).filter(x => x.rows.length);
   const unit = R.by === 'file' ? 'file' : R.noun;
   const vals = d => R.units().filter(u => (u.group === gA || u.group === gB) && R.unitValue(d.m, u) != null)
     .map(u => ({ v: R.unitValue(d.m, u) * (d.m.word === 'share' ? 100 : 1), g: u.group === gA ? 0 : 1, me: u.objects.some(i => ids.includes(i)) }));
 
-  // Layout: the two objects and the chosen measurement on top, the cards under them, four to a row.
+  // Layout: the two objects and the chosen measurement on top; under them the measurements as an aligned list in two columns, each
+  // row its name, the two groups as a strip, Cliff's delta as a bar on one scale for every row, and the p value.
   const pw = 214, ph = 262, TOP = 30 + ph + 44, DX = 2 * pw + 26, DW = W - DX;
-  const CG = 10, CW = (W - 3 * CG) / 4, CH = 92, HEAD = 22;
+  const CG = 24, CW = (W - CG) / 2, RH = 42, HEAD = 40;
+  // Within a column: the name, the strip, the bar and the p value, left to right.
+  const LX = 0, SX = 120, SW = 108, BX = SX + SW + 14, BW = 64, PX = CW;
   let y = TOP + 22;
   const place = [];
-  for (const sct of cards) { y += HEAD; sct.y = y - 8; sct.rows.forEach((d, i) => place.push({ d, x: (i % 4) * (CW + CG), y: y + Math.floor(i / 4) * (CH + CG) })); y += Math.ceil(sct.rows.length / 4) * (CH + CG); }
+  for (const sct of sections) {
+    y += HEAD; sct.y = y - 28;
+    const n = sct.rows.length, down = Math.ceil(n / 2);
+    // Down the left column first, then the right, so the list reads in its order.
+    sct.rows.forEach((d, i) => place.push({ d, x: i < down ? 0 : CW + CG, y: y + (i % down) * RH }));
+    y += down * RH;
+  }
   const H = y + 4;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
@@ -106,7 +116,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   // One scale for both: the larger object sets it.
   const views = shapes.map(s => viewOf(s, R.mask, pw / ph, { dims: R.dims, margin: 1.03 }));
   const span = Math.max(...views.map(v => v.span));
-  // The best card is chosen at first; a card clicked brings its structure forward, shaded by that measurement.
+  // The best row is chosen at first; a row clicked brings its structure forward, shaded by that measurement.
   let row = shown[0] || null, painted = null, detail = '';
   const landmark = R.structures.find(x => x.kind !== 'label' && x.name !== R.mask)?.name;
   const panels = ids.map((id, i) => fig.panel3d({ x: i * (pw + 10), y: 30, w: pw, h: ph }, { view: { ...views[i], span }, cut: R.dims === 3, slab: span * .16, bar: i === 0 }));
@@ -220,21 +230,31 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     });
     s += detail;
     s += `<text class="ptitle" x="0" y="${TOP + 12}">${all ? 'Every measurement' : sig.length ? 'The measurements that differ, p < 0.05 after adjustment' : 'The measurements that differ most'}</text>`;
-    for (const sct of cards) s += `<text class="axis" x="0" y="${sct.y}" style="font-style:italic">${esc(sct.t)}</text><line x1="0" x2="${W}" y1="${sct.y + 3}" y2="${sct.y + 3}" stroke="${RULE}" stroke-width=".6"/>`;
+    for (const sct of sections) {
+      s += `<text class="axis" x="0" y="${sct.y}" style="font-style:italic">${esc(sct.t)}</text><line x1="0" x2="${W}" y1="${sct.y + 3}" y2="${sct.y + 3}" stroke="${RULE}" stroke-width=".6"/>`;
+      // Over each column, what the bar and the number are, and which way the bar points.
+      if (!few) for (const cx of [0, CW + CG]) {
+        const bx = scale(-1, 1, cx + BX, cx + BX + BW);
+        s += `<text class="tick" x="${bx(0)}" y="${sct.y + 13}" text-anchor="middle">Cliff's delta</text>`
+          + `<text class="tick" x="${bx(-1)}" y="${sct.y + 22}" text-anchor="middle">−1</text><text class="tick" x="${bx(0)}" y="${sct.y + 22}" text-anchor="middle">0</text><text class="tick" x="${bx(1)}" y="${sct.y + 22}" text-anchor="middle">+1</text>`
+          + (tested ? `<text class="tick" x="${cx + PX}" y="${sct.y + 22}" text-anchor="end">p</text>` : '');
+      }
+    }
     place.forEach(({ d, x, y }, k) => {
       const st = d.m.structure, on = d === row;
-      s += `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="5" fill="${on ? '#efece5' : '#fff'}" stroke="${on ? INK : RULE}" stroke-width="${on ? 1.1 : .8}"/>`;
-      s += chip(x + 8, y + 12, colours[st], pretty(st), { cls: 'name' });
-      wrap(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label, CW - 24).forEach((l, i) => { s += `<text class="sub" x="${x + 19}" y="${y + 24 + i * 9.5}">${esc(l)}</text>`; });
-      const per = vals(d), RH = per.length > 24 ? 10 : 9;
-      s += strip({ x: x + 6, y: y + 44, w: CW - 12, h: 2 * RH + 4 }, { values: per, groups: 2, rowH: RH }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
+      if (on) s += `<rect x="${x - 4}" y="${y - 2}" width="${CW + 8}" height="${RH - 4}" rx="3" fill="#ece8df"/>`;
+      s += chip(x + LX, y + 9, colours[st], pretty(st), { cls: 'name' });
+      wrap(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label, SX - 16).slice(0, 2).forEach((l, i) => { s += `<text class="sub" x="${x + LX + 11}" y="${y + 20 + i * 9.5}">${esc(l)}</text>`; });
+      const per = vals(d);
+      s += strip({ x: x + SX, y: y + 2, w: SW, h: 20 }, { values: per, groups: 2, rowH: 9 }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
       if (!few) {
-        const bx = scale(-1, 1, x + 8, x + 58), m0 = bx(0);
-        s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${y + CH - 10}" y2="${y + CH - 10}" stroke="${RULE}"/><line x1="${m0}" x2="${m0}" y1="${y + CH - 14}" y2="${y + CH - 6}" stroke="${MUTED}" stroke-width=".6"/>`
-          + `<rect x="${Math.min(m0, bx(d.delta))}" y="${y + CH - 13}" width="${Math.abs(bx(d.delta) - m0)}" height="6" fill="${INK}"/>`;
-        if (pText(d.test)) s += `<text class="tick" x="${x + CW - 8}" y="${y + CH - 7}" text-anchor="end">${pText(d.test)}</text>`;
+        const bx = scale(-1, 1, x + BX, x + BX + BW), m0 = bx(0), by = y + 8;
+        s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${by + 3}" y2="${by + 3}" stroke="${RULE}"/><line x1="${m0}" x2="${m0}" y1="${by - 3}" y2="${by + 9}" stroke="${MUTED}" stroke-width=".6"/>`
+          + `<rect x="${Math.min(m0, bx(d.delta))}" y="${by}" width="${Math.abs(bx(d.delta) - m0)}" height="6" fill="${INK}"/>`;
+        const pt = pText(d.test);
+        if (pt) s += `<text class="tick" x="${x + PX}" y="${by + 6}" text-anchor="end">${esc(pt.replace(/^\*+ · /, ''))}</text>`;
       }
-      s += `<rect class="hit" data-k="${k}" x="${x}" y="${y}" width="${CW}" height="${CH}" fill="transparent" style="cursor:pointer"/>`;
+      s += `<rect class="hit" data-k="${k}" x="${x - 4}" y="${y - 2}" width="${CW + 8}" height="${RH - 4}" fill="transparent" style="cursor:pointer"/>`;
     });
     return s;
   };
@@ -245,14 +265,13 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   });
   await redraw();
   fig.gA = gA; fig.gB = gB;
-  const tested = shown.some(d => pText(d.test));
   const inst = row && /^(inst|dist):/.test(row.m.key);
-  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> At the top left is the ${esc(R.noun)} of each group that lies closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}. They show the structure of the chosen card${inst ? ', with each instance shaded by the measurement as in the key under them' : ''}, and the largest other structure in grey.
-    At the top right is the chosen measurement as a raincloud plot, with a row for each group. Each ${esc(unit)} is a dot (filled for ${esc(gA)}, open for ${esc(gB)}), and the drawn ${esc(R.noun)}s are ringed. Where a group has enough values, the curve above the dots is a kernel density estimate of its distribution, and the thick stroke on its base line spans the middle half of the values. For a measurement of instances, the curve holds every instance of the group with every ${esc(R.noun)} counting equally, and each dot is the median of one ${esc(unit)}. The vertical line marks the median of the group. On each card, the two groups are drawn as a row each, with ${stripWords(R, unit)}.
+  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> At the top left is the ${esc(R.noun)} of each group that lies closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}. They show the structure of the chosen measurement${inst ? ', with each instance shaded by the measurement as in the key under them' : ''}, and the largest other structure in grey.
+    At the top right is the chosen measurement as a raincloud plot, with a row for each group. Each ${esc(unit)} is a dot (filled for ${esc(gA)}, open for ${esc(gB)}), and the drawn ${esc(R.noun)}s are ringed. Where a group has enough values, the curve above the dots is a kernel density estimate of its distribution, and the thick stroke on its base line spans the middle half of the values. For a measurement of instances, the curve holds every instance of the group with every ${esc(R.noun)} counting equally, and each dot is the median of one ${esc(unit)}. The vertical line marks the median of the group. In the list below, each measurement has the two groups as a row each, with ${stripWords(R, unit)}.
     ${few
-      ? `The cards show the measurements of each kind on which the group medians lie furthest apart, relative to the size of the values. With fewer than two ${esc(unit)}s in a group, no test or effect size can be computed.`
-      : `Under the plot and on each card is Cliff's delta (on the cards as a bar), which is the probability that a ${esc(unit)} of ${esc(gA)} has the larger value, minus the probability that a ${esc(unit)} of ${esc(gB)} has. It is 1 when every ${esc(unit)} of ${esc(gA)} is larger and −1 when every one is smaller.
-        The p value is that of a two-sided Mann–Whitney U test on one value per ${esc(unit)}, adjusted with the Holm method for the number of measurements tested. ${all ? 'The cards show every measurement.' : sig.length ? 'The cards show every measurement with an adjusted p value below 0.05, sorted by kind and ranked by Cliff\'s delta.' : `No measurement reaches an adjusted p value below 0.05${tested ? '' : ` with this number of ${esc(unit)}s`}, so the cards show the best three of each kind, ranked by Cliff's delta.`}`}
-    Clicking a card shows that measurement at the top.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
+      ? `The list shows the measurements of each kind on which the group medians lie furthest apart, relative to the size of the values. With fewer than two ${esc(unit)}s in a group, no test or effect size can be computed.`
+      : `Under the plot and in the list, as a bar on one scale for every row, is Cliff's delta, which is the probability that a ${esc(unit)} of ${esc(gA)} has the larger value, minus the probability that a ${esc(unit)} of ${esc(gB)} has. It is 1 when every ${esc(unit)} of ${esc(gA)} is larger and −1 when every one is smaller.
+        The p value is that of a two-sided Mann–Whitney U test on one value per ${esc(unit)}, adjusted with the Holm method for the number of measurements tested. ${all ? 'The list shows every measurement.' : sig.length ? 'The list shows every measurement with an adjusted p value below 0.05, sorted by kind and ranked by Cliff\'s delta.' : `No measurement reaches an adjusted p value below 0.05${tested ? '' : ` with this number of ${esc(unit)}s`}, so the list shows the best three of each kind, ranked by Cliff's delta.`}`}
+    Clicking a row shows that measurement at the top.${R.by === 'file' ? ` Each file is represented by the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   return fig;
 }
