@@ -140,16 +140,9 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       return pts;
     };
     const even = evenPoints(dims);
-    // The densest half of an even spread. In a volume, the density in this frame grows with the distance from the axis, and the half
-    // of the points farthest from it lie beyond 0.61 of the radius, since (1 − c²)^(3/2) = ½ there. In a plane the density is the same
-    // everywhere, so no region is preferred and none is drawn.
-    const C = Math.sqrt(1 - .5 ** (2 / 3));
-    const evenRegion = (cx, cy, r) => {
-      if (!half) return '';
-      const p0 = Math.acos(C), pts = [];
-      for (let k = 0; k <= 40; k++) { const f = -p0 + 2 * p0 * k / 40; pts.push(`${(cx + Math.cos(f) * r).toFixed(1)},${(cy - Math.sin(f) * r).toFixed(1)}`); }
-      return `<path d="M${pts.join('L')}Z" fill="none" stroke="${MUTED}" stroke-width="1.3" stroke-dasharray="3 2"/>`;
-    };
+    // The densest half of an even spread, smoothed exactly as the territories are, from a regular grid so that it carries no noise.
+    const evenDensity = density(evenGrid(dims));
+    const evenRegion = (cx, cy, r) => region(evenDensity, cx, cy, r, MUTED, true);
     // The frame of one disc: a half disc in a volume (right of the axis), a full disc in a plane, the axis arrow up.
     let clipN = 0;
     const frame = (cx, cy, r) => {
@@ -170,8 +163,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     const words = [
       `Each ${R.noun} is turned so that the axis from its centre to its ${prose(ref)} points up. Each instance is then placed by its depth (a) and its angle to the axis. These are the instances of one ${R.noun}.`,
       `The instances of all ${R.noun}s ${firstG ? 'of a group ' : ''}are laid over each other. The line encloses the densest half of them.`,
-      half ? `For instances spread evenly through the ${R.noun}, the densest half lies in this region, away from the axis. It is drawn in grey dashes in every disc below.`
-        : `Instances spread evenly through the ${R.noun} would cover the whole disc with the same density, so a territory that leaves part of the disc empty shows a preference.`,
+      `For instances spread evenly through the ${R.noun}, drawn with the same smoothing, the densest half lies in this region${half ? ', away from the axis' : ''}. It is drawn in grey dashes in every disc below.`,
     ];
     words.forEach((t, i) => {
       const x = i * sw, cx = x + (half ? 14 : SR + 8), cy = sy + SR + 4;
@@ -210,13 +202,13 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     const ly = yd - 8;
     ink += `<text class="sub" x="${lx}" y="${ly + 1}" style="font-weight:600">Territories of each group:</text>`; lx += 132;
     for (const st of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[st]}" fill-opacity=".35" stroke="${colours[st]}"/><text class="sub" x="${lx + 13}" y="${ly + 1}">${esc(pretty(st))}</text>`; lx += 24 + pretty(st).length * 5.2; }
-    if (half) ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="sub" x="${lx + 13}" y="${ly + 1}">the densest half of an even spread</text>`;
+    ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="sub" x="${lx + 13}" y="${ly + 1}">the densest half of an even spread</text>`;
   }
   fig.ink(ink);
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
   const ring = dims === 3 ? 'shell' : 'ring';
-  fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> <b>a</b>, The share of each structure's ${unitOf} at each depth, from the centre (0) to the edge (1) of the ${esc(R.noun)}, against the share of the ${esc(R.noun)} itself (grey bars). ${terr.length ? `<b>b</b>, The region that holds the densest half of each structure's instances, with every ${esc(R.noun)} turned so that its ${esc(prose(ref))} points up${dims === 3 ? ', and the same region for an even spread in grey dashes' : ''}.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> <b>a</b>, The share of each structure's ${unitOf} at each depth, from the centre (0) to the edge (1) of the ${esc(R.noun)}, against the share of the ${esc(R.noun)} itself (grey bars). ${terr.length ? `<b>b</b>, The region that holds the densest half of each structure's instances, with every ${esc(R.noun)} turned so that its ${esc(prose(ref))} points up, and the same region for an even spread in grey dashes.` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */
@@ -230,34 +222,56 @@ function shares(list) {
   return w.map(v => v / total);
 }
 
-/** The region holding the densest half of points (x, y in object radii; y up), filled with its edge, on a disc of radius r at cx, cy. */
-function territory(pts, cx, cy, r, colour) {
-  const N = 56, lo = -1.1, hi = 1.1, step = (hi - lo) / N, bw = .12;
+/** A smoothed density of points (x, y in object radii; y up; an optional third value weights a point) on a grid, with the level above
+ *  which half of it lies. The territories and the even spread both go through here, so they are smoothed alike. */
+const GRID = { N: 56, lo: -1.1, hi: 1.1, bw: .12 };
+function density(pts) {
+  const { N, lo, hi, bw } = GRID, step = (hi - lo) / N;
   const grid = new Float64Array((N + 1) * (N + 1));
   const k = Math.ceil(3 * bw / step);
-  for (const [x, y] of pts) {
+  for (const [x, y, w = 1] of pts) {
     const i0 = Math.round((x - lo) / step), j0 = Math.round((y - lo) / step);
     for (let i = Math.max(0, i0 - k); i <= Math.min(N, i0 + k); i++) for (let j = Math.max(0, j0 - k); j <= Math.min(N, j0 + k); j++) {
       const dx = lo + i * step - x, dy = lo + j * step - y;
-      grid[j * (N + 1) + i] += Math.exp(-(dx * dx + dy * dy) / (2 * bw * bw));
+      grid[j * (N + 1) + i] += w * Math.exp(-(dx * dx + dy * dy) / (2 * bw * bw));
     }
   }
   // The level above which half the density lies.
   const sorted = Array.from(grid).sort((a, b) => b - a), total = sorted.reduce((a, b) => a + b, 0);
   let acc = 0, level = sorted[0];
   for (const v of sorted) { acc += v; level = v; if (acc >= total / 2) break; }
+  return { grid, level };
+}
+
+/** The region of a density above its level on a disc of radius r at cx, cy: filled with its edge, or as a dashed edge alone. */
+function region({ grid, level }, cx, cy, r, colour, dashed = false) {
+  const { N, lo, hi } = GRID, step = (hi - lo) / N;
   const P = (i, j) => [cx + (lo + i * step) * r, cy - (lo + j * step) * r];
   let area = '', line = '';
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = grid[j * (N + 1) + i], b = grid[j * (N + 1) + i + 1], c = grid[(j + 1) * (N + 1) + i + 1], d = grid[(j + 1) * (N + 1) + i];
-    if ((a + b + c + d) / 4 >= level) { const [x, y] = P(i, j + 1), s = (step * r + .3).toFixed(2); area += `M${x.toFixed(1)},${y.toFixed(1)}h${s}v${s}h-${s}Z`; }
+    if (!dashed && (a + b + c + d) / 4 >= level) { const [x, y] = P(i, j + 1), s = (step * r + .3).toFixed(2); area += `M${x.toFixed(1)},${y.toFixed(1)}h${s}v${s}h-${s}Z`; }
     // Marching squares: where the level crosses an edge of this square, a segment between the crossings.
     const cs = [];
     const edge = (v0, v1, p0, p1) => { if ((v0 >= level) !== (v1 >= level)) { const t = (level - v0) / (v1 - v0); cs.push([p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])]); } };
     edge(a, b, P(i, j), P(i + 1, j)); edge(b, c, P(i + 1, j), P(i + 1, j + 1)); edge(c, d, P(i + 1, j + 1), P(i, j + 1)); edge(d, a, P(i, j + 1), P(i, j));
     for (let m = 0; m + 1 < cs.length; m += 2) line += `M${cs[m][0].toFixed(1)},${cs[m][1].toFixed(1)}L${cs[m + 1][0].toFixed(1)},${cs[m + 1][1].toFixed(1)}`;
   }
-  return `<path d="${area}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
+  return dashed
+    ? `<path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3" stroke-dasharray="3 2"/>`
+    : `<path d="${area}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
+}
+
+/** The territory of a structure: the densest half of its instances. */
+function territory(pts, cx, cy, r, colour) { return region(density(pts), cx, cy, r, colour); }
+
+/** An even spread on a regular grid through the unit disc, in the territories' frame. In a volume each point stands for a ring
+ *  around the axis, so it is weighted by its distance from the axis; in a plane all points weigh the same. No random draw. */
+function evenGrid(dims) {
+  const out = [], h = .02;
+  for (let x = -1 + h / 2; x < 1; x += h) for (let y = -1 + h / 2; y < 1; y += h)
+    if (x * x + y * y <= 1) out.push([x, y, dims === 3 ? Math.abs(x) : 1]);
+  return out;
 }
 
 /** Points spread evenly through a unit ball (a disc in a plane), in the territories' frame: across the axis and along it, a fixed draw. */
