@@ -54,7 +54,15 @@ export async function connected(host, R, { id, number, colours }) {
       within = +range.value; out.textContent = `${fmt(within)} ${R.unit}`; choose('connected', 'within', within.toPrecision(3));
       clearTimeout(timer); timer = setTimeout(redraw, 60);
     };
-    fig.controls.append(' within ', range, out, ' as ',
+    // Touching: two voxels that share a face have centres one voxel side apart, so an instance touching the target lies at most the
+    // longest side of a voxel from it. The button sets the slider there, a hair above, so a distance of exactly one side counts.
+    const touch = document.createElement('button');
+    touch.textContent = 'touching';
+    if (data.voxel && data.voxel <= data.top) {
+      touch.title = `Sets the distance to the longest side of one voxel, ${fmt(data.voxel)} ${R.unit}: an instance that shares a voxel face with the target lies this far from it.`;
+      touch.onclick = () => { range.value = data.voxel * 1.001; range.oninput(); };
+    } else touch.disabled = true;
+    fig.controls.append(' within ', range, out, ' ', touch, ' as ',
       sel([['share', 'share'], ['number', 'number']], as, v => { as = v; choose('connected', 'as', as === 'number' ? 'number' : null); redraw(); }));
     redraw();
   };
@@ -73,7 +81,10 @@ async function load(R, s, t) {
   const all = rows.map(r => r.d).filter(d => d < cap).sort((a, b) => a - b);
   // The slider runs to where nearly every instance has been passed, and no further than the run measured.
   const p99 = all[Math.floor(.99 * (all.length - 1))] || 1;
-  return { by, labels, top: Math.min(cap, p99 * 1.05) };
+  // The longest side of a voxel, the median over the objects: the distance at which an instance touches the target.
+  const vox = R.has('pixel_size_x') ? await query(`SELECT median(greatest(pixel_size_x, pixel_size_y, ${R.dims === 3 && R.has('pixel_size_z') ? 'coalesce(pixel_size_z, 0)' : '0'})) AS v
+    FROM ${R.src} WHERE row_type = 'object'`) : [];
+  return { by, labels, top: Math.min(cap, p99 * 1.05), voxel: vox[0]?.v || null };
 }
 
 const countUpTo = (v, d) => { let lo = 0, hi = v.length; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] <= d) lo = m + 1; else hi = m; } return lo; };
@@ -159,7 +170,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance of the ${S} is within reach when the distance from its closest ${V} to the nearest ${V} of the ${T} is at most the value set with the slider, which the vertical line in <b>a</b> marks. Distances are measured between ${V} centres, so an instance that touches the ${T} lies one ${V} away from it, and with the slider at one ${V} the figure counts the instances that touch the ${T}.
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance of the ${S} is within reach when the distance from its closest ${V} to the nearest ${V} of the ${T} is at most the value set with the slider, which the vertical line in <b>a</b> marks. Distances are measured between ${V} centres, so an instance that touches the ${T} lies one ${V} away from it, and the button “touching” sets the slider to the longest side of one ${V}. Two ${V}s that share a face have their centres one side length apart, and the longest side covers a shared face in every direction, so at this distance the figure counts the instances that touch the ${T}.
     On the left is ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}. The instances of the ${S} within reach are drawn in colour, the others are pale, and the ${T} is drawn in its own colour.
     <b>a</b>, The ${as === 'number' ? 'number' : 'percentage'} of instances of the ${S} within each distance${groups.length > 1 ? ' for each group' : ''}, with the median over the ${N}s as a line and the middle half as a band.
     <b>b</b>, The same value at the distance set with the slider, shown as ${esc(stripWords(R, noun))}.${R.groups.length === 2 ? ` The p value at the top right is from a two-sided Mann–Whitney U test between the groups on one value per ${N}. It is shown only where the number of ${N}s allows a p value below 0.05.` : ''}`);
