@@ -171,11 +171,11 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'Area of this instance in µm².'
         ),
         'instance_aspect_ratio_major_minor': (
-            'How elongated it is: its longest axis over its shortest. 1 is round, higher is longer or flatter.'
+            'How elongated it is: its longest axis over its shortest. 1 is round, higher is longer or flatter. Each voxel counts as a small cube, so an instance of one voxel reads as the shape of its voxel.'
         ),
         'instance_branches': (
             "Branches in this instance's curve skeleton. Only measured for the structures a run named with "
-            '--skeletons.'
+            '--skeletons. An instance too small for a skeleton has none, and reads 0.'
         ),
         'instance_centroid_x': (
             "Position of this instance's centroid along X in µm, from the origin of the volume that was measured."
@@ -200,7 +200,7 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'Label id of this instance within its structure.'
         ),
         'instance_length': (
-            "Length in µm of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line."
+            "Length in µm of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line. An instance too small for a skeleton reads 0."
         ),
         'instance_perimeter': (
             "Perimeter of this instance in µm, estimated by ITK. Close on a curved outline, short on a straight edge."
@@ -238,11 +238,11 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
         ),
         'instance_tortuosity': (
             'How winding the skeleton is: the length of each branch over the straight distance between its ends, averaged '
-            'over branches, longer ones counting more. 1 is straight.'
+            'over branches, longer ones counting more. 1 is straight. A skeleton that is a closed loop has no branch with two ends, and reads empty.'
         ),
         'instance_tortuosity_local': (
             'How winding the skeleton is up close: every branch is cut into 1 µm pieces, and each piece\'s length is taken over '
-            'its straight distance, averaged over all pieces. 1 is straight.'
+            'its straight distance, averaged over all pieces, each piece counting the same. What is left at the end of a branch, under 1 µm, is not used, and a branch shorter than 1 µm is one piece. 1 is straight.'
         ),
         'instance_volume': (
             'Volume of this instance in µm³.'

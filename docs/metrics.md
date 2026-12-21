@@ -75,8 +75,8 @@ The report table has these columns on every row.
 | Column | Meaning |
 | --- | --- |
 | `instance_area` | Area of this instance in unit². |
-| `instance_aspect_ratio_major_minor` | How elongated it is: its longest axis over its shortest. 1 is round, higher is longer or flatter. |
-| `instance_branches` | Branches in this instance's curve skeleton. Only measured for the structures a run named with --skeletons. |
+| `instance_aspect_ratio_major_minor` | How elongated it is: its longest axis over its shortest. 1 is round, higher is longer or flatter. Each voxel counts as a small cube, so an instance of one voxel reads as the shape of its voxel. |
+| `instance_branches` | Branches in this instance's curve skeleton. Only measured for the structures a run named with --skeletons. An instance too small for a skeleton has none, and reads 0. |
 | `instance_centroid_x` | Position of this instance's centroid along X in unit, from the origin of the volume that was measured. |
 | `instance_centroid_y` | Position of this instance's centroid along Y in unit, from the origin of the volume that was measured. |
 | `instance_centroid_z` | Position of this instance's centroid along Z in unit, from the origin of the volume that was measured. |
@@ -84,7 +84,7 @@ The report table has these columns on every row.
 | `instance_distance_to_closest_same_type` | Centre-to-centre distance in unit to the nearest other instance of the same structure - how crowded this one's neighbourhood is. Past the run's reach it reads as the reach. |
 | `instance_entity` | Structure the instance on this row belongs to. |
 | `instance_label` | Label id of this instance within its structure. |
-| `instance_length` | Length in unit of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line. |
+| `instance_length` | Length in unit of this instance's centre line, added up along it and not measured end to end. The line is smoothed once to take out the staircase of the voxels; the stored and drawn skeleton is that smoothed line. An instance too small for a skeleton reads 0. |
 | `instance_perimeter` | Perimeter of this instance in unit, estimated by ITK. Close on a curved outline, short on a straight edge. |
 | `instance_polar_angle_deg` | Which way this instance lies from the object centre, in degrees. |
 | `instance_polar_az_deg` | Which way this instance lies from the object centre, around the Z axis, in degrees. |
@@ -96,8 +96,8 @@ The report table has these columns on every row.
 | `instance_polar_spread_deg` | Angular spread in degrees of the instance's voxels as seen from the object centre: how much of a direction range it covers. Null unless polarity spread is enabled. |
 | `instance_sphericity` | How round it is. 1 is a perfect sphere; a little above 1 comes from very small instances. |
 | `instance_surface_area` | Surface area of this instance in unit², estimated by ITK. Close on a curved surface, about 10% short on a flat face. |
-| `instance_tortuosity` | How winding the skeleton is: the length of each branch over the straight distance between its ends, averaged over branches, longer ones counting more. 1 is straight. |
-| `instance_tortuosity_local` | How winding the skeleton is up close: every branch is cut into 1 unit pieces, and each piece's length is taken over its straight distance, averaged over all pieces. 1 is straight. |
+| `instance_tortuosity` | How winding the skeleton is: the length of each branch over the straight distance between its ends, averaged over branches, longer ones counting more. 1 is straight. A skeleton that is a closed loop has no branch with two ends, and reads empty. |
+| `instance_tortuosity_local` | How winding the skeleton is up close: every branch is cut into 1 unit pieces, and each piece's length is taken over its straight distance, averaged over all pieces, each piece counting the same. What is left at the end of a branch, under 1 unit, is not used, and a branch shorter than 1 unit is one piece. 1 is straight. |
 | `instance_volume` | Volume of this instance in unit³. |
 
 ## Distance rows
