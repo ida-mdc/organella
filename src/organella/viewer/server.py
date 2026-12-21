@@ -5,10 +5,15 @@ import functools
 import http.server
 import os
 import re
+import urllib.parse
 import webbrowser
 from pathlib import Path
 
 from organella.viewer.build import build
+
+PACKAGE = Path(__file__).parent
+# Installed, the atlas page sits beside this file; in a checkout it is the atlas folder at the repository root.
+ATLAS = PACKAGE / "atlas" if (PACKAGE / "atlas").is_dir() else PACKAGE.parents[2] / "atlas"
 
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
@@ -20,9 +25,17 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
     A request whose Host is not this machine is refused, so a web page cannot reach the server by pointing a name of its own at 127.0.0.1;
     a path that leaves the allowed names, by ``..`` or a symlink, is not found."""
 
-    def __init__(self, *args, page: bytes, allowed: tuple[str, ...], **kwargs):
-        self._page, self._allowed = page, frozenset(allowed)
+    def __init__(self, *args, page: bytes, allowed: tuple[str, ...], atlas_start: str | None = None, **kwargs):
+        self._page, self._allowed, self._atlas_start = page, frozenset(allowed), atlas_start
         super().__init__(*args, **kwargs)
+
+    def _in_atlas(self) -> bool:
+        return self._atlas_start is not None and self.path.split("?")[0].startswith("/atlas/")
+
+    def translate_path(self, path: str) -> str:
+        if self._atlas_start is not None and path.split("?")[0].startswith("/atlas/"):
+            return str(ATLAS / urllib.parse.unquote(path.split("?")[0][len("/atlas/"):]))
+        return super().translate_path(path)
 
     def _refused(self) -> bool:
         """Answers 403 or 404 and returns True when this request may not be served."""
@@ -30,6 +43,12 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(403, "Only requests for this machine are answered")
             return True
         if self.path.split("?")[0] == "/":
+            return False
+        if self._in_atlas():
+            inside = Path(os.path.realpath(self.translate_path(self.path)))
+            if not inside.is_relative_to(os.path.realpath(ATLAS)) or not inside.is_file():
+                self.send_error(404, "Not found")
+                return True
             return False
         root = os.path.realpath(self.directory)
         inside = Path(os.path.realpath(self.translate_path(self.path)))
@@ -41,7 +60,12 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         if self._refused():
             return
-        if self.path.split("?")[0] == "/":
+        if self.path.split("?")[0] == "/" and self._atlas_start is not None:
+            self.send_response(302)
+            self.send_header("Location", self._atlas_start)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif self.path.split("?")[0] == "/":
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(self._page)))
@@ -101,11 +125,13 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def serve(report: Path, port: int, open_browser: bool) -> None:
-    handler = functools.partial(_Handler, page=build().encode(), directory=str(report.parent),
-                                allowed=(report.name, report.stem + "_meshes"))
+def serve(report: Path, port: int, open_browser: bool, atlas: bool = False) -> None:
+    """Serve ``report`` and its geometry with the report page, or with the atlas page when ``atlas``."""
+    start = "/atlas/report.html?report=" + urllib.parse.quote("/" + report.name) if atlas else None
+    handler = functools.partial(_Handler, page=b"" if atlas else build().encode(), directory=str(report.parent),
+                                allowed=(report.name, report.stem + "_meshes"), atlas_start=start)
     with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
-        url = f"http://127.0.0.1:{port}/?data=/{report.name}"
+        url = f"http://127.0.0.1:{port}{start}" if atlas else f"http://127.0.0.1:{port}/?data=/{report.name}"
         print(f"serving {url}  (Ctrl-C to stop)")
         if open_browser:
             webbrowser.open(url)

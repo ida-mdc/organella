@@ -90,10 +90,14 @@ exclude = ["node_modules"]
 "viewer/load-order.txt" = "organella/viewer/source/load-order.txt"
 "viewer/layer-order.txt" = "organella/viewer/source/layer-order.txt"
 "viewer/cdn-pins.json" = "organella/viewer/source/cdn-pins.json"
+"atlas/report.html" = "organella/viewer/atlas/report.html"
+"atlas/report.js" = "organella/viewer/atlas/report.js"
+"atlas/kit" = "organella/viewer/atlas/kit"
+"atlas/figures" = "organella/viewer/atlas/figures"
 
 # hatch reads only the root .gitignore, so the sdist lists what goes in; node_modules lives in a nested one
 [tool.hatch.build.targets.sdist]
-only-include = ["src", "viewer", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
+only-include = ["src", "viewer", "atlas", "tests", "tools", "docs", "examples/synthetic.py", "README.md", "DEVELOPING.md", "LICENSE", "pyproject.toml"]
 exclude = ["node_modules"]
 
 [tool.mypy]
