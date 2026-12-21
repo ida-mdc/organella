@@ -116,11 +116,10 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> Top, the ${esc(R.noun)} closest to the median of each group, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    Bottom, the measurements on which the groups differ most, a row per group with one value per ${unit}${R.groups.some(g => R.units().filter(u => u.group === g).length > BOXED) ? ' (a group of more than ' + BOXED + ' is drawn as a box: middle half; whiskers, 5th to 95th percentile; stroke, median)' : ''},
-    ${rows.some(d => d.test) ? `ranked by the share of the variation in ranks explained by group (ε², Kruskal–Wallis test).`
-      : `ranked by the distance between the group medians relative to their spread; with fewer than two ${unit}s in a group, no test is made.`}
-    ${tested ? `p values under each bar are adjusted for every measurement tested (Holm).` : ''} Click a row to colour its structure by that measurement.`);
+  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> At the top, the ${esc(R.noun)} of each group that is closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
+    At the bottom, the measurements on which the groups differ most, with a row per group and one value per ${unit}${R.groups.some(g => R.units().filter(u => u.group === g).length > BOXED) ? `. A group of more than ${BOXED} is drawn as a box: the middle half, whiskers at the 5th and 95th percentile, and the median as a stroke` : ''}.
+    ${rows.some(d => d.test) ? `They are ranked by ε², from a Kruskal–Wallis test: the share of the variation in ranks that the groups explain.` : `They are ranked by the distance between the group medians relative to their spread. With fewer than two ${unit}s in a group, no test is made.`}
+    ${tested ? `The p value under each bar is adjusted for the number of measurements tested (Holm).` : ''} A click on a row colours its structure by that measurement.${R.by === 'file' ? ` A file stands for the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   return fig;
 }
 
@@ -169,7 +168,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> A measurement per row, a group per column. Each square shows how far the group's median lies from the median of all ${unit}s, in units of their interquartile range (blue, lower; red, higher). Rows are ranked by ${rows.some(d => d.test) ? `the share of the variation in ranks explained by group (ε², Kruskal–Wallis test; bar)${tested ? `, with the p value, adjusted for every measurement tested (Holm), beneath` : ''}` : `the distance between group medians relative to their spread; with fewer than two per group, no test is made`}.`);
+  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> There is a row for each measurement and a column for each group. A square shows how far the median of that group lies from the median of all ${unit}s, in units of their interquartile range (blue, lower; red, higher). The rows are ranked by ${rows.some(d => d.test) ? `ε², from a Kruskal–Wallis test: the share of the variation in ranks that the groups explain (the bar)${tested ? `. Beneath it is the p value, adjusted for the number of measurements tested (Holm)` : ''}` : `the distance between the group medians relative to their spread. With fewer than two per group, no test is made`}.${R.by === 'file' ? ` A file stands for the median of its ${esc(R.noun)}s.` : ''}${R.cutNote}`);
   await fig.drawAll?.();
   return fig;
 }
