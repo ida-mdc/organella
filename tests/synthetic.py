@@ -544,8 +544,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
         at = f"{name}/{structure}"
         if rows["instance_branches"].is_nan().all():            # not named in --skeletons: nothing traced, nothing drawn
             assert all(not b for b in geometry.filter(pl.col("entity_name") == structure)["skeleton"]), f"{at}: a skeleton drawn, none traced"
-            assert rows["instance_length"].is_nan().all() and rows["instance_tortuosity"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
-            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity")
+            assert rows["instance_length"].is_nan().all() and rows["instance_tortuosity"].is_nan().all() \
+                and rows["instance_tortuosity_local"].is_nan().all(), f"{at}: skeleton columns without a skeleton"
+            L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local")
             continue
         tips_of = {}
         for row in rows.iter_rows(named=True):
@@ -563,6 +564,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
             assert row["instance_length"] <= drawn["length"] * (1 + 1e-6) + 1e-5, f"{at} {label}: smoothed length above the raw path"
             assert 1 - 1e-6 <= row["instance_tortuosity"] <= drawn["tortuosity"] + 1e-6, \
                 f"{at} {label}: tortuosity {row['instance_tortuosity']}, between 1 and {drawn['tortuosity']} (the drawn skeleton's, unsmoothed)"
+            # Every stretch of the line is at least as long along it as straight across, so the local tortuosity is no less than 1.
+            assert row["instance_tortuosity_local"] >= 1 - 1e-6 and np.isfinite(row["instance_tortuosity_local"]) == np.isfinite(row["instance_tortuosity"]), \
+                f"{at} {label}: local tortuosity {row['instance_tortuosity_local']}"
             if structure == "mito":
                 points, radius, untouched = lines[label]
                 painted = int((arrays["mito"] == label).sum())
@@ -575,7 +579,7 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                     assert row["instance_branches"] == 1, f"{at} {label}: {row['instance_branches']} branches in a bent rod"
                     assert 0.8 * path / chord <= row["instance_tortuosity"] <= 1.1 * path / chord, \
                         f"{at} {label}: tortuosity {row['instance_tortuosity']:.3f} for a path of {path / chord:.3f}"
-        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity")
+        L.note("instance", "instance_branches", "instance_length", "instance_tortuosity", "instance_tortuosity_local")
         # The distance from a skeleton's tips to a target: the nearest of the target's voxels to the tip's voxel, up to the reach.
         for target in ("pm", "nucleus", "golgi", *(t for t in LABELLED if t != structure)):
             found = mine(of("distance")).filter((pl.col("distance_entity") == structure) & (pl.col("distance_target") == target)).sort("distance_label")

@@ -97,6 +97,7 @@ The report table has these columns on every row.
 | `instance_sphericity` | Surface area of the equal-volume sphere divided by the measured surface area. 1 is a perfect sphere and nothing is rounder than one; a few percent above 1 is the boundary estimator coming in short, which it does on instances a handful of voxels across. |
 | `instance_surface_area` | Surface area of this instance in unit², by ITK's Crofton estimator: right on a smooth surface, and about 10% short on a flat axis-aligned face. |
 | `instance_tortuosity` | How far from straight the skeleton runs: length along it ÷ the straight line between its ends, weighted by branch length. 1 is straight. |
+| `instance_tortuosity_local` | How far from straight the skeleton runs along the way: length along it ÷ the straight line, over every 1 unit stretch of every branch, averaged. A branch shorter than 1 unit counts as one stretch. 1 is straight. |
 | `instance_volume` | Volume of this instance in unit³. |
 
 ## Distance rows

@@ -5,7 +5,8 @@ Traced chunk by chunk, every label of a chunk at once: kimimaro's TEASAR in a vo
 the chunk's own voxels and joined where they meet at a face), a thinning in a plane (read as one chunk). The result is not the trace of
 the whole instance: where a path crosses a face it can differ by a voxel or two. Reach is relative to each instance's own width.
 
-    instance rows  instance_branches, instance_length, instance_tortuosity: for every labelled structure once any is traced,
+    instance rows  instance_branches, instance_length, instance_tortuosity, instance_tortuosity_local: for every labelled structure
+                   once any is traced,
                    NaN where it is not
 """
 from __future__ import annotations
@@ -70,7 +71,8 @@ def _traced_by_cell(data: da.Array, cells: da.Array, edge: tuple[float, ...], se
 def _columns(traced: list[Traced] | None, n: int) -> dict[str, np.ndarray]:
     return {f"instance_{column}": (np.array([getattr(t, attribute) for t in traced], dtype=np.float64) if traced is not None
                                    else np.full(n, np.nan))
-            for column, attribute in (("branches", "branches"), ("length", "length_phys"), ("tortuosity", "tortuosity"))}
+            for column, attribute in (("branches", "branches"), ("length", "length_phys"), ("tortuosity", "tortuosity"),
+                                      ("tortuosity_local", "tortuosity_local"))}
 
 
 # Below this many voxels there is nothing to trace.
@@ -86,6 +88,7 @@ class Traced:
     branches: float
     length_phys: float
     tortuosity: float
+    tortuosity_local: float
     tips: np.ndarray
     # The whole skeleton, kept only when it is drawn.
     vertices: np.ndarray | None = None
@@ -216,15 +219,21 @@ def _smoothed(points: np.ndarray, window: int = 2, passes: int = 2) -> np.ndarra
     return p
 
 
-def graph_metrics(skeleton) -> tuple[float, float, float]:
-    """``(branches, cable length in µm, tortuosity)`` of a skeleton.
+# The stretch of centre line, in µm, over which the local tortuosity takes arc over chord.
+TORTUOSITY_WINDOW = 1.0
+
+
+def graph_metrics(skeleton) -> tuple[float, float, float, float]:
+    """``(branches, cable length in µm, tortuosity, local tortuosity)`` of a skeleton.
 
     Branches are chains between tips and junctions. The cable length is the sum of their smoothed arcs, so that it follows the same
     path the tortuosity does: the raw voxel-to-voxel path is a staircase about 10% longer than the line it follows. Tortuosity is the
-    length-weighted mean of arc over chord per branch (1 is straight).
+    length-weighted mean of arc over chord per branch (1 is straight). The local tortuosity is the same ratio over every stretch of
+    TORTUOSITY_WINDOW along a branch, averaged over the stretches of all branches; a branch shorter than that counts as one stretch,
+    weighted by its length. It sees the bends along the way that a long branch's ends do not.
     """
     if skeleton is None or len(skeleton.vertices) == 0 or len(skeleton.edges) == 0:
-        return 0, 0.0, np.nan
+        return 0, 0.0, np.nan, np.nan
     vertices, edges = np.asarray(skeleton.vertices, dtype=np.float64), np.asarray(skeleton.edges)
     degree = np.bincount(edges.reshape(-1), minlength=len(vertices))
     adjacent: list[list[int]] = [[] for _ in range(len(vertices))]
@@ -233,6 +242,7 @@ def graph_metrics(skeleton) -> tuple[float, float, float]:
         adjacent[int(b)].append(int(a))
     segments = _branch_segments(adjacent, degree)
     total_arc = weighted = length = 0.0
+    local_sum = local_weight = 0.0
     for path in segments:
         points = _smoothed(vertices[path])
         arc = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
@@ -241,7 +251,36 @@ def graph_metrics(skeleton) -> tuple[float, float, float]:
         if arc > 0 and chord > 0:
             weighted += arc * (arc / chord)
             total_arc += arc
-    return len(segments), length, weighted / total_arc if total_arc > 0 else np.nan
+        ratios, weight = windowed_tortuosity(points, TORTUOSITY_WINDOW)
+        local_sum += float(ratios.sum()) * weight
+        local_weight += len(ratios) * weight
+    return (len(segments), length, weighted / total_arc if total_arc > 0 else np.nan,
+            local_sum / local_weight if local_weight > 0 else np.nan)
+
+
+def windowed_tortuosity(points: np.ndarray, window: float) -> tuple[np.ndarray, float]:
+    """Arc over chord of every stretch of ``window`` along a polyline, each starting at a vertex, its end found along the line; and the
+    weight each stretch carries. A line shorter than the window is one stretch, its own arc over chord, weighted by its share of a window.
+    """
+    if len(points) < 2:
+        return np.zeros(0), 0.0
+    steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    along = np.concatenate([[0.0], np.cumsum(steps)])
+    arc = along[-1]
+    if arc <= 0:
+        return np.zeros(0), 0.0
+    if arc <= window:
+        chord = float(np.linalg.norm(points[-1] - points[0]))
+        return (np.array([arc / chord]) if chord > 0 else np.zeros(0)), arc / window
+    starts = np.flatnonzero(along <= arc - window)
+    ends = along[starts] + window
+    # Where each stretch ends: on the segment that holds that distance along the line.
+    k = np.clip(np.searchsorted(along, ends, side="right") - 1, 0, len(steps) - 1)
+    t = ((ends - along[k]) / np.where(steps[k] > 0, steps[k], 1.0))[:, None]
+    end_points = points[k] + t * (points[k + 1] - points[k])
+    chords = np.linalg.norm(end_points - points[starts], axis=1)
+    good = chords > 0
+    return window / chords[good], 1.0
 
 
 def tips_phys(skeleton) -> np.ndarray:
@@ -343,9 +382,9 @@ def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], 
             skeleton = prune_spurs(_Polyline(fragments[0][0] * np.asarray(voxel_edge, dtype=float), fragments[0][1], fragments[0][2]), params.prune)
         else:
             skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
-        branches, length, tortuosity = graph_metrics(skeleton)
+        metrics = graph_metrics(skeleton)
         whole = (np.asarray(skeleton.vertices), np.asarray(skeleton.edges), skeleton.radii) if keep else (None,) * 3
-        out[label] = Traced(branches, length, tortuosity, tips_phys(skeleton), *whole)
+        out[label] = Traced(*metrics, tips_phys(skeleton), *whole)
     return out
 
 

@@ -251,6 +251,10 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'How far from straight the skeleton runs: length along it ÷ the straight line between its ends, weighted '
             'by branch length. 1 is straight.'
         ),
+        'instance_tortuosity_local': (
+            'How far from straight the skeleton runs along the way: length along it ÷ the straight line, over every 1 µm stretch of '
+            'every branch, averaged. A branch shorter than 1 µm counts as one stretch. 1 is straight.'
+        ),
         'instance_volume': (
             'Volume of this instance in µm³.'
         ),
