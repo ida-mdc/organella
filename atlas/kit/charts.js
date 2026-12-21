@@ -74,16 +74,15 @@ function extent(vals, log, trim = true) {
  * One dot per object along an axis, a row per group. values: [{ v, g, me, id }].
  * The object the figure is about is ringed.
  */
-// Up to BOXED values a group is drawn as dots; past it as a box, with the dots faint behind it up to FAINT_DOTS.
+// Up to BOXED values a group is drawn as dots; past it as a box.
 export const BOXED = 12;
-const FAINT_DOTS = 300;
 
 /** How a strip of one value per unit is drawn, said in words: dots, or past BOXED units in a group, boxes over faint dots. */
 export function stripWords(R, unit = R.noun) {
   const per = {};
   for (const u of R.units()) per[u.group] = (per[u.group] || 0) + 1;
   return Math.max(0, ...Object.values(per)) > BOXED
-    ? `a box per group (middle half; whiskers, 5th to 95th percentile; stroke, median) over a faint dot per ${unit}`
+    ? `a box per group (middle half; whiskers, 5th to 95th percentile; stroke, median)`
     : `a dot per ${unit}`;
 }
 
@@ -118,14 +117,7 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   values.forEach(d => {
     if (!Number.isFinite(d.v)) return;
     const g = d.g || 0;
-    if (boxed[g] && !d.me) {
-      if (byG[g].length <= FAINT_DOTS && d.v >= x.lo && d.v <= x.hi) {
-        // A little jitter across the row so the faint dots do not sit on one line.
-        const j = ((Math.sin(d.v * 12.9898 + g * 78.233) * 43758.5453) % 1) * (rowH * .35);
-        s = `<circle cx="${x(d.v)}" cy="${r.y + 4 + g * rowH + j}" r="1.2" fill="${MUTED}" fill-opacity=".45"/>` + s;
-      }
-      return;
-    }
+    if (boxed[g] && !d.me) return;
     const m = GROUP_MARK[(d.g || 0) % GROUP_MARK.length], gy = r.y + 4 + (d.g || 0) * rowH + lane(g, x(d.v));
     s += `<circle cx="${x(d.v)}" cy="${gy}" r="2.3" fill="${rows > 1 ? m.fill : colour}" stroke="${rows > 1 ? m.stroke : colour}" stroke-width=".8" fill-opacity="${rows > 1 ? 1 : .55}"/>`;
     if (d.me) s += `<circle cx="${x(d.v)}" cy="${gy}" r="4.6" fill="none" stroke="${INK}" stroke-width="1"/>`;
