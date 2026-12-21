@@ -148,9 +148,11 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   // curve holds every instance of the group, each object counting equally, and the dots are the objects' medians.
   async function detailOf(d) {
     const x0 = DX, top = 30, st = d.m.structure, hue = colours[st] || MUTED;
-    let s = chip(x0, top + 6, hue, pretty(st), { cls: 'name' });
+    // What is shown, said plainly at the head: the structure and the measurement, and how to pick another.
+    let s = `<text class="sub" x="${x0}" y="${top - 6}" style="fill:${MUTED}">Shown: the row picked below (click another to change it)</text>`
+      + chip(x0, top + 7, hue, pretty(st), { cls: 'name' });
     const title = d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label;
-    wrap(title, DW - 14).forEach((l, i) => { s += `<text class="sub" x="${x0 + 11}" y="${top + 18 + i * 9.5}">${esc(l)}</text>`; });
+    wrap(title, DW - 14).forEach((l, i) => { s += `<text class="lab" x="${x0 + 11}" y="${top + 20 + i * 11}">${esc(l)}</text>`; });
     const per = vals(d), inst = /^(inst|dist):/.test(d.m.key);
     let curves = null;
     if (inst) {
@@ -217,7 +219,9 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   }
 
   const inkAll = () => {
-    let s = painted ? painted.key(0, 30 + ph + 6) : '';
+    // Under the drawings, what they show: the instances shaded by the measurement (with its key), or the structure in its own colour.
+    let s = painted ? painted.key(0, 30 + ph + 6)
+      : row ? `<text class="sub" x="0" y="${30 + ph + 16}">${esc(pretty(row.m.structure))} in the typical ${esc(R.noun)} of each group, in its own colour. The values of every ${esc(R.noun)} are on the right.</text>` : '';
     [gA, gB].forEach((g, i) => {
       const m = GROUP_MARK[i];
       s += `<circle cx="${i * (pw + 10) + 4}" cy="${10}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
