@@ -48,7 +48,7 @@ export const INSTANCE_METRICS = {
   instance_surface_area: 'surface area', instance_perimeter: 'perimeter',
   instance_sphericity: 'sphericity', instance_circularity: 'circularity',
   instance_aspect_ratio_major_minor: 'aspect ratio',
-  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_excess_length: 'excess length', instance_branches: 'branches',
+  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_soam: 'turning (SOAM)', instance_branches: 'branches',
   instance_distance_to_closest_same_type: 'nearest of the same structure',
   instance_polar_dist: 'distance from the centre',
 };
@@ -419,6 +419,6 @@ export class Report {
 
 /** A measurement's name with its unit, read from the column it comes from. */
 export function withUnit(label, field, unit) {
-  const u = /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
+  const u = /soam/.test(field) ? `rad/${unit}` : /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
   return u ? `${label}, ${u}` : label;
 }
