@@ -107,8 +107,9 @@ async function build() {
   if (R.groups.length > 1) plan.push(['groups', 'Where the groups differ']);
   plan.push(['every', `Every ${R.noun}`]);
   if (canShowWhere(R)) plan.push(['where', 'Where each structure lies']);
-  if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
+  // The lean follows the depth figure directly: both turn every object so its axis points up, and share one reference.
   if (canShowPolarity(R)) plan.push(['polarity', 'Which way each structure leans']);
+  if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
   if (canShowNear(R)) plan.push(['near', 'Which structures lie near which']);
   if (canShowConnected(R)) plan.push(['connected', 'Within reach of a structure']);
   if (canShowChains(R)) plan.push(['chains', 'Contacts and contact groups']);

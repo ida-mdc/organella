@@ -7,14 +7,13 @@
 //   b  territories: every object turned so that its axis, from its centre towards one structure, points up; the instances of all objects
 //      of a group laid over each other on an object of radius 1; each structure as the region that holds half of its instances, the
 //      densest half (Schauer et al. 2010, Nature Methods). In a volume, the distance from the axis is drawn to both sides.
-import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { col, query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose, textHue } from '../kit/style.js';
-import { quantile } from '../kit/stats.js';
+import { axesOf, referencesOf, chosenReference, referenceMenu, follow, axisSketch } from '../kit/axis.js';
 
-const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9';
+const W = 720, BINS = 32, DEPTHS = 8, OWN = '#e6e2d9', SK = 36;
 
 /** Which cell of the direction grid a unit vector falls in: the grid the report counts the object's reach on. */
 function cellOf(nz, ny, nx, dims) {
@@ -44,26 +43,23 @@ export async function where(host, R, { number, colours, towards = null }) {
     r.out = reach > 0 ? Math.min(1, r.d / reach) : null;
   }
   // Depths and territories need many instances an object: a nucleus alone would draw one point a cell.
-  const structures = R.instanceStructures.map(s => s.s).filter(s => s !== R.mask && R.manyInstances(s) && rows.some(r => r.s === s && r.out != null)).slice(0, 8);
+  // In the order of the report's structures, as in the lean figure that follows.
+  const structures = R.structures.map(s => s.name).filter(s => s !== R.mask && R.instanceStructures.some(x => x.s === s) && R.manyInstances(s) && rows.some(r => r.s === s && r.out != null)).slice(0, 8);
   if (!structures.length) return null;
   const groups = R.groups.length ? R.groups : [''];
 
-  // Each object's axis: towards the structure that sits furthest off its centre, unless one is asked for.
+  // Each object's axis, towards the reference the two relation figures share.
   const axes = await axesOf(R);
-  const choices = Object.keys(axes).filter(s => s !== R.mask && Object.keys(axes[s]).length >= Math.max(2, R.objects.length / 2));
-  // A structure measured whole comes first: an axis towards the mean of a structure's own instances would make them gather on it.
-  const med = s => { const v = Object.values(axes[s]).map(x => x.d).sort((a, b) => a - b); return quantile(v, .5); };
-  const whole = s => Object.values(axes[s]).some(x => x.whole);
-  choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
+  const choices = referencesOf(R, axes);
 
   const wrap = document.createElement('div'); host.appendChild(wrap);
-  const draw = ref => { choose('where', 'towards', ref, choices[0]); wrap.innerHTML = ''; drawFigure(wrap, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick: draw }); };
-  towards ??= chosen('where', 'towards');
-  draw(choices.includes(towards) ? towards : choices[0] ?? null);
+  const draw = ref => { wrap.innerHTML = ''; drawFigure(wrap, R, { number, colours, rows, structures, groups, axes, ref, choices }); };
+  draw(towards && choices.includes(towards) ? towards : chosenReference(choices));
+  follow(wrap, ref => { if (choices.includes(ref)) draw(ref); });
   return wrap;
 }
 
-function drawFigure(host, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick }) {
+function drawFigure(host, R, { number, colours, rows, structures, groups, axes, ref, choices }) {
   const dims = R.dims;
   // a: one small chart per structure, four to a row.
   const cols = Math.min(4, structures.length), gap = 22, cw = Math.min(330, (W - (cols - 1) * gap) / cols), ch = 92, aRows = Math.ceil(structures.length / cols);
@@ -73,15 +69,12 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   // A disc per group up to eight, in two rows past four; more groups are laid over each other in one disc.
   const terr = !ref || !placed.length ? [] : groups.length <= 8 ? groups : [''];
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
-  const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30), bH = tRows * (disc + 60);
+  const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30);
+  // Beside the discs, the sketch of the turned frame and the key under it.
+  const bH = !terr.length ? 0 : Math.max(tRows * (disc + 60), 24 + 2 * SK + 40 + placed.length * 14);
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where each structure lies' });
-  if (choices.length) {
-    const sel = document.createElement('select');
-    sel.innerHTML = choices.map(c => `<option value="${esc(c)}" ${c === ref ? 'selected' : ''}>axis towards ${esc(prose(c))}</option>`).join('');
-    sel.onchange = () => onPick(sel.value);
-    fig.controls.appendChild(sel);
-  }
+  if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
   let ink = '';
   fig.heading(0, 0, 'a', `How deep each structure lies`);
   if (R.groups.length > 1 && R.groups.length <= 4) ink += groupKey(W - 170, 11, R.groups);
@@ -154,11 +147,11 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       if (half) ink += '</g>';
       ink += `<circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>`;
       ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
-      if (gi === 0) ink += `<text class="tick" x="${cx + 6}" y="${cy - r - 4}">towards the ${esc(prose(ref))}</text>`;
     });
-    // Which colour is which, beside the discs.
-    let ly = yb + 24;
-    const lx = 16 + perRow * (disc + 40);
+    // The frame every disc is drawn in, as the lean figure draws it, then which colour is which.
+    const lx = W - 150;
+    ink += axisSketch(lx + SK, yb + 24 + SK, SK, { refColour: colours[ref], refName: ref, instColour: colours[placed[0]], mode: 'depth' });
+    let ly = yb + 24 + 2 * SK + 30;
     for (const s of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
   }
   fig.ink(ink);
@@ -167,7 +160,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const ring = dims === 3 ? 'shell' : 'ring';
   fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> <b>a</b>, Depth. Each instance has a depth between 0 at the centre of the ${esc(R.noun)} and 1 at its edge, which is its distance from the centre divided by the distance from the centre to the edge in the same direction. The depth range is divided into eight equal ${ring}s, and each instance is counted in the ${ring} that holds its centre, weighted by its ${unitOf}. The lines give the share of each structure's ${unitOf} in each ${ring}, and the grey bars give the share of the ${esc(R.noun)}'s own ${unitOf}. An even spread would follow the bars, except in the outermost ${ring}, which fills less because the centre of an instance never reaches the edge. A line is drawn only where a group has at least five instances of the structure.
     ${R.groups.length > 4 ? `Grey lines show single groups, and coloured lines show all ${esc(R.noun)}s together.` : R.groups.length > 1 ? 'There is one line for each group.' : ''}
-    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is rotated so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up, and it is scaled to a circle of radius 1. The instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are overlaid, and each structure is drawn as the smallest region that holds the densest half of its instances.${dims === 3 ? ' In a volume, an instance has a position along the axis (up) and a distance from it (right) but no side, so the territories fill a half disc. Evenly spread points in a volume lie mostly far from the axis, so a territory sits away from the axis even without any preference, and the structures are best compared with each other.' : ' A territory away from the middle means that the structure sits on one side of the axis in most cells.'}` : ''}`);
+    ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is rotated so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up, and it is scaled to a circle of radius 1. The sketch beside the discs shows this frame, which the next figure uses as well. The instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are overlaid, and each structure is drawn as the smallest region that holds the densest half of its instances.${dims === 3 ? ' In a volume, an instance has a position along the axis (up) and a distance from it (right) but no side, so the territories fill a half disc. Evenly spread points in a volume lie mostly far from the axis, so a territory sits away from the axis even without any preference, and the structures are best compared with each other.' : ' A territory away from the middle means that the structure sits on one side of the axis in most cells.'}` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */
@@ -209,22 +202,4 @@ function territory(pts, cx, cy, r, colour) {
     for (let m = 0; m + 1 < cs.length; m += 2) line += `M${cs[m][0].toFixed(1)},${cs[m][1].toFixed(1)}L${cs[m + 1][0].toFixed(1)},${cs[m + 1][1].toFixed(1)}`;
   }
   return `<path d="${fill}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
-}
-
-/** Each object's direction towards each structure, as the polarity figure reads it. */
-async function axesOf(R) {
-  const out = {};
-  const w = R.has('instance_volume') ? 'instance_volume' : 'instance_area';
-  const nz = R.has('instance_polar_nz') ? 'coalesce(instance_polar_nz, 0)' : '0';
-  const rows = await query(`SELECT object_id, instance_entity AS s, sum(${w} * instance_polar_dist * instance_polar_nx) / sum(${w}) AS x,
-    sum(${w} * instance_polar_dist * instance_polar_ny) / sum(${w}) AS y, sum(${w} * instance_polar_dist * ${nz}) / sum(${w}) AS z
-    FROM ${R.src} WHERE row_type = 'instance' AND isfinite(instance_polar_nx) AND ${w} > 0 GROUP BY 1, 2`);
-  for (const r of rows) { const d = Math.hypot(r.x, r.y, r.z); if (d > 0) (out[r.s] ??= {})[r.object_id] = { u: [r.x / d, r.y / d, r.z / d], d }; }
-  const z = R.has('polar_nz') ? 'coalesce(polar_nz, 0)' : '0';
-  if (R.has('polar_dist')) {
-    const ent = await query(`SELECT object_id, entity_name AS s, polar_dist AS d, polar_nx AS x, polar_ny AS y, ${z} AS z
-      FROM ${R.src} WHERE row_type = 'entity' AND polar_dist > 0 AND isfinite(polar_nx)`);
-    for (const r of ent) if (!out[r.s]?.[r.object_id]) (out[r.s] ??= {})[r.object_id] = { u: [r.x, r.y, r.z], d: r.d, whole: true };
-  }
-  return out;
 }

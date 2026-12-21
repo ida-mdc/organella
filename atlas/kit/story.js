@@ -31,7 +31,7 @@ export function story(key, R) {
     case key === 'orient':
       return `The ${n}s of a tissue share one frame, so their directions can be compared. Each ${n} gets an arrow from its centre to its reference structure. Arrows that point the same way in neighbouring ${n}s show a direction that the tissue shares.`;
     case key === 'polarity':
-      return `The figure shows whether each structure lies on the side of a reference structure within the ${n}. For each instance, the angle is taken between the axis from the centre of the ${n} to the reference and the direction to the instance. `
+      return `This figure uses the same axis as the previous one, and choosing a reference in either figure changes both. It shows whether each structure lies on the side of the reference within the ${n}. For each instance, the angle is taken between the axis from the centre of the ${n} to the reference and the direction to the instance. `
         + `V is the mean cosine of that angle, weighted by size. It is +1 when the whole structure lies on the side of the reference, −1 when it lies on the opposite side, and 0 when neither side is preferred.`;
     case key === 'near':
       return `For each pair of structures, the figure shows how far the ${R.dims === 2 ? 'pixels' : 'voxels'} of one lie from the other. The grey distribution is the baseline, the same distance measured from every ${R.dims === 2 ? 'pixel' : 'voxel'} of the ${n}. A structure that gathers near its target lies above the grey at short distances.`;
