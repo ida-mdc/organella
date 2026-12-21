@@ -1,24 +1,26 @@
 // The objects side by side, taken apart: per group, objects at even steps along one measurement, a row each; in a row the object
 // drawn whole, then each of its structures on its own, all from one view and at one scale, each with how much of it there is.
+import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
 import { INK, RULE, pretty, prose, fmt, fitName } from '../kit/style.js';
 
-const W = 720, GAP = 8, MAXROWS = 8, MAXTILE = 150;
+const W = 720, GAP = 6, MAXROWS = 8, MAXTILE = 110;
 // From WIDE objects in a group on, the steps run from its 5th to its 95th percentile, so the ends are not pieces and strays.
 const WIDE = 20;
 
 export async function every(host, R, { number = 'Figure 5', colours, typical }) {
   const wrap = document.createElement('div');
   host.appendChild(wrap);
-  let by = R.metrics.find(m => m.key === `own:${R.sizeWord}`) ? `own:${R.sizeWord}` : R.metrics[0]?.key;
+  const first = R.metrics.find(m => m.key === `own:${R.sizeWord}`) ? `own:${R.sizeWord}` : R.metrics[0]?.key;
+  let by = R.metrics.some(m => m.key === chosen('every', 'by')) ? chosen('every', 'by') : first;
   const draw = async () => {
     wrap.innerHTML = '';
     const fig = await build(wrap, R, { number, colours, typical, by });
     const sel = document.createElement('select');
     sel.innerHTML = R.metrics.map(m => `<option value="${esc(m.key)}" ${m.key === by ? 'selected' : ''}>${esc(m.structure === R.mask ? R.noun : pretty(m.structure))} ${esc(m.label)}</option>`).join('');
-    sel.onchange = () => { by = sel.value; draw(); };
+    sel.onchange = () => { by = sel.value; choose('every', 'by', by, first); draw(); };
     fig.controls.prepend('by ', sel, ' ');
   };
   await draw();
@@ -42,8 +44,10 @@ async function build(host, R, { number, colours, typical, by }) {
 
   // Columns: the object whole, then every structure it holds on its own, largest first.
   const parts = R.structures.filter(s => s.name !== R.mask).map(s => s.name);
-  const ncol = 1 + parts.length, tile = Math.min(MAXTILE, (W - (ncol - 1) * GAP) / ncol);
-  const HEAD = 22, GH = groups.length > 1 ? 22 : 0, NAMEH = 14, BELOW = 24, RH = NAMEH + tile + BELOW;
+  // A narrow column on the left names each object; the pictures follow, one per column.
+  const LEFT = 112, ncol = 1 + parts.length, tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
+  const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, RH = tile + BELOW;
+  const colX = c => LEFT + c * (tile + GAP);
   const H = HEAD + rows.reduce((s, r) => s + GH + r.ids.length * RH, 0);
   const fig = new Figure(host, { width: W, height: H, number, title: `${pretty(R.noun)}s, taken apart` });
 
@@ -55,8 +59,8 @@ async function build(host, R, { number, colours, typical, by }) {
 
   let ink = '';
   // Column heads: the object, then each structure in its colour.
-  ink += `<text class="lab" x="0" y="12">${esc(pretty(R.noun))}, whole</text>`;
-  parts.forEach((s, c) => { ink += `<text class="lab" x="${(c + 1) * (tile + GAP)}" y="12" style="fill:${colours[s]}">${esc(fitName(pretty(s), tile, 6))}</text>`; });
+  ink += `<text class="lab" x="${colX(0)}" y="12">${esc(pretty(R.noun))}, whole</text>`;
+  parts.forEach((s, c) => { ink += `<text class="lab" x="${colX(c + 1)}" y="12" style="fill:${colours[s]}">${esc(fitName(pretty(s), tile, 6))}</text>`; });
 
   let y = HEAD, k = 0;
   for (const { g, ids: gIds } of rows) {
@@ -71,19 +75,21 @@ async function build(host, R, { number, colours, typical, by }) {
       y += GH;
     }
     for (const id of gIds) {
-      const o = R.byId[id], ty = y + NAMEH;
-      const notes = [id === typical ? 'typical' : '', o.cut ? 'cut by the edge of the volume' : ''].filter(Boolean).join(', ');
-      ink += `<text class="lab" x="0" y="${y + 10}" style="font-size:10px">${esc(o.name)}</text>`
-        + `<text class="sub" x="${W}" y="${y + 10}" text-anchor="end">${esc(`${sortM.structure === R.mask ? '' : pretty(sortM.structure) + ' '}${sortM.label.replace(/,.*$/, '')} ${Number.isFinite(sortM.values[id]) ? fmt(sortM.word === 'share' ? 100 * sortM.values[id] : sortM.values[id]) : 'none'}${!Number.isFinite(sortM.values[id]) ? '' : sortM.word === 'share' ? '%' : unitOf(sortM.label)}${notes ? ' · ' + notes : ''}`)}</text>`;
+      const o = R.byId[id], ty = y;
+      // Left: its name, its value on the sorting measurement, and whether it is the typical one or cut by the edge.
+      const v = sortM.values[id], value = Number.isFinite(v) ? `${fmt(sortM.word === 'share' ? 100 * v : v)}${sortM.word === 'share' ? '%' : unitOf(sortM.label)}` : 'none';
+      ink += `<text class="lab" x="0" y="${ty + 14}" style="font-size:10px">${esc(fitName(o.name, LEFT - 6, 5.6))}</text>`
+        + `<text class="sub" x="0" y="${ty + 26}">${esc(fitName(`${sortM.structure === R.mask ? '' : pretty(sortM.structure) + ' '}${sortM.label.replace(/,.*$/, '')} ${value}`, LEFT - 6, 4.6))}</text>`
+        + [id === typical ? 'typical' : '', o.cut ? 'cut by the edge' : ''].filter(Boolean).map((t, i) => `<text class="sub" x="0" y="${ty + 38 + 11 * i}">${t}</text>`).join('');
       // The object whole, its outline see-through.
-      const whole = fig.panel3d({ x: 0, y: ty, w: tile, h: tile }, { view: { ...views[k], span }, cut: false, bar: k === 0, turn: false });
+      const whole = fig.panel3d({ x: colX(0), y: ty, w: tile, h: tile }, { view: { ...views[k], span }, cut: false, bar: k === 0, turn: false });
       drawShapes(whole, shapes[k], { mask: R.mask, colours, dims: R.dims, whole: Object.keys(shapes[k]), small: true,
         style: s => s === R.mask ? { opacity: .16 } : {} });
       const size = o.size;
-      if (Number.isFinite(size)) ink += `<text class="tick" x="0" y="${ty + tile + 11}">${esc(fmt(size))} ${esc(R.unit)}${R.dims === 2 ? '²' : '³'}</text>`;
+      if (Number.isFinite(size)) ink += `<text class="tick" x="${colX(0)}" y="${ty + tile + 9}">${esc(fmt(size))} ${esc(R.unit)}${R.dims === 2 ? '²' : '³'}</text>`;
       // Each structure alone in the same view, the outline faint behind it.
       parts.forEach((s, c) => {
-        const x = (c + 1) * (tile + GAP);
+        const x = colX(c + 1);
         const p = fig.panel3d({ x, y: ty, w: tile, h: tile }, { view: { ...views[k], span }, cut: false, turn: false, bar: false });
         drawShapes(p, shapes[k], { mask: R.mask, colours, dims: R.dims, whole: Object.keys(shapes[k]), small: true,
           style: n => n === R.mask ? { opacity: .07 } : n === s ? {} : { show: false } });
@@ -100,11 +106,11 @@ async function build(host, R, { number, colours, typical, by }) {
           // Pieces whose bins touch are one ring.
           const centres = [];
           for (const c of [...bins.values()].map(a => [a[0] / a[3], a[1] / a[3], a[2] / a[3]]))
-            if (!centres.some(d => Math.hypot(c[0] - d[0], c[1] - d[1], c[2] - d[2]) < cell * 1.5)) centres.push(c);
+            if (!centres.some(d => Math.hypot(c[0] - d[0], c[1] - d[1], c[2] - d[2]) < cell * 3)) centres.push(c);
           p.extra = () => centres.map(c => { const [cx, cy] = p.project(c); return `<circle cx="${cx}" cy="${cy}" r="6" fill="none" stroke="${INK}" stroke-width=".8"/>`; }).join('');
         }
         const many = R.manyInstances(s);
-        ink += `<text class="tick" x="${x}" y="${ty + tile + 11}">${e ? [many && count != null ? esc(fmt(count)) : '', Number.isFinite(size) ? `${esc(fmt(100 * share))}%` : ''].filter(Boolean).join(' · ') : 'none'}</text>`;
+        ink += `<text class="tick" x="${x}" y="${ty + tile + 9}">${e ? [many && count != null ? esc(fmt(count)) : '', Number.isFinite(size) ? `${esc(fmt(100 * share))}%` : ''].filter(Boolean).join(' · ') : 'none'}</text>`;
       });
       y += RH; k++;
     }
@@ -112,7 +118,7 @@ async function build(host, R, { number, colours, typical, by }) {
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(N))}s, taken apart.</b> One row per ${esc(N)}${some ? `; in each group, up to ${per} ${esc(N)}s evenly spaced in the measurement named above them, from the lowest to the highest or, where a group holds ${WIDE} or more, from its 5th to its 95th percentile` : `, in each group ordered by the measurement named above them`} (the menu sets the measurement; its value is at the right of each row).
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(N))}s, taken apart.</b> One row per ${esc(N)}${some ? `; in each group, up to ${per} ${esc(N)}s evenly spaced in the measurement named above them, from the lowest to the highest or, where a group holds ${WIDE} or more, from its 5th to its 95th percentile` : `, in each group ordered by the measurement named above them`} (the menu sets the measurement; its value is under the name).
     First column, the ${esc(N)} drawn whole${R.dims === 3 && R.mask ? `, its ${esc(pretty(R.mask).toLowerCase())} see-through,` : ''} with its ${esc(R.sizeWord)}; then each structure on its own, from the same view and at one scale throughout, with its number of instances where it has several, and its share of the ${esc(N)}'s ${esc(R.sizeWord)}; a structure taking up less than a thousandth of the ${esc(N)} is ringed where it lies.`);
   return fig;
 }
