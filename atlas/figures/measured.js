@@ -258,7 +258,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }, text: `Baseline: the distance to the target from every ${vox} of the ${noun} (grey rings and bars). The distances of the ${vox}s of a structure (line) are compared with it, and a structure that gathers near the target lies closer than the baseline.`});
 
   // Lean: which way instances lie from the centre, against an axis towards a reference structure.
-  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: ['It is +1 towards the reference and −1 away from it.'], draw(x, y, w, h) {
+  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', sub: ['Its value is +1 towards the reference and −1 away.'], draw(x, y, w, h) {
     const C = [x + w * .5, y + h * .6], rc = 52;
     let s = `<circle cx="${C[0]}" cy="${C[1]}" r="${rc}" fill="${CELL}" stroke="${GREY}" stroke-width="1.4"/>`;
     s += `<ellipse cx="${C[0]}" cy="${C[1] - 38}" rx="14" ry="7" fill="${lighter(T, .3)}" stroke="${darker(T)}" stroke-width="1.1"/>`;
