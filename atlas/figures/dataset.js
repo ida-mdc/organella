@@ -102,7 +102,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const lower = R.groups.length ? Math.max(1, R.groups.length) : 1;
   // Under the table in b, the size of every object, a row per group, when the objects have one.
   const sized = R.objects.filter(o => Number.isFinite(o.size) && !o.cut);
-  const sizeH = sized.length > 1 ? 30 + lower * 14 + 24 : 0;
+  const sizeH = sized.length > 1 ? 44 + lower * 14 + 24 : 0;
   const bH = Math.max(40 + lower * 18 + 52, 40 + lower * 18 + sizeH + 10);
   const H = 18 + aH + 12 + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'The dataset' });
@@ -192,8 +192,10 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
 
   // The size of each object by group: what the dataset figure is drawn to show, said with numbers.
   if (sizeH) {
-    const ys = yb + 24 + (by.length - 1) * 18 + 26, gi = Object.fromEntries(by.map((g, i) => [g, i]));
-    ink += `<text class="ptitle" x="0" y="${ys}" style="font-size:10.5px">${esc(pretty(R.sizeWord))} of each ${esc(R.noun)}</text>`;
+    // Its own panel, d, under b: read row by row, b and c side by side, then d.
+    const ys = yb + 24 + (by.length - 1) * 18 + 40, gi = Object.fromEntries(by.map((g, i) => [g, i]));
+    const hasShares = !!R.mask && R.structures.some(x => x.name !== R.mask && R.metrics.some(m => m.key === `share:${x.name}`));
+    fig.heading(0, ys - 14, hasShares ? 'd' : 'c', `How large each ${R.noun} is`);
     const vals = sized.map(o => ({ v: o.size, g: gi[o.group] ?? 0 }));
     const st = strip({ x: x0, y: ys + 8, w: 380 - x0, h: 20 }, { values: vals, groups: by.length, label: `${R.sizeWord}, ${R.unit}${R.dims === 2 ? '²' : '³'}`, rowH: 14,
       log: Math.max(...vals.map(d => d.v)) / Math.max(1e-12, Math.min(...vals.map(d => d.v))) > 20 });
@@ -237,7 +239,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.${R.objects.some(o => o.cut) ? ` Those cut off by the edge of the volume are left pale.` : ''}`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${some || 'Every file'}, drawn at one scale${R.groups.length > 1 ? ' and grouped by condition' : ''}. <b>b</b>, The number of files, ${esc(R.noun)}s and instances in each group${sized.length > 1 ? `, and the ${esc(R.sizeWord)} of each ${esc(R.noun)} by group` : ''}. ${shares.length && R.mask ? `<b>c</b>, The median share of the ${esc(R.noun)} that each structure takes up.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | The dataset.</b> <b>a</b>, ${some || 'Every file'}, drawn at one scale${R.groups.length > 1 ? ' and grouped by condition' : ''}. <b>b</b>, The number of files, ${esc(R.noun)}s and instances in each group. ${shares.length && R.mask ? `<b>c</b>, The median share of the ${esc(R.noun)} that each structure takes up. ` : ''}${sized.length > 1 ? `<b>${shares.length && R.mask ? 'd' : 'c'}</b>, The ${esc(R.sizeWord)} of each ${esc(R.noun)}, by group.` : ''}`);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;
