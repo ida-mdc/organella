@@ -7,6 +7,7 @@
 //   b  territories: every object turned so that its axis, from its centre towards one structure, points up; the instances of all objects
 //      of a group laid over each other on an object of radius 1; each structure as the region that holds half of its instances, the
 //      densest half (Schauer et al. 2010, Nature Methods). In a volume, the distance from the axis is drawn to both sides.
+import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { col, query } from '../kit/data.js';
@@ -55,7 +56,8 @@ export async function where(host, R, { number, colours, towards = null }) {
   choices.sort((a, b) => whole(b) - whole(a) || med(b) - med(a));
 
   const wrap = document.createElement('div'); host.appendChild(wrap);
-  const draw = ref => { wrap.innerHTML = ''; drawFigure(wrap, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick: draw }); };
+  const draw = ref => { choose('where', 'towards', ref, choices[0]); wrap.innerHTML = ''; drawFigure(wrap, R, { number, colours, rows, structures, groups, axes, ref, choices, onPick: draw }); };
+  towards ??= chosen('where', 'towards');
   draw(choices.includes(towards) ? towards : choices[0] ?? null);
   return wrap;
 }
@@ -161,7 +163,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.ink(ink);
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
-  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Radial profiles. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so that every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). For each structure, the ${unitOf} of its instances at each of eight depths is divided by what an even spread through the ${esc(R.noun)} would place there; 1 (thick grey line) is an even spread, above 1 the structure is enriched at that depth, below 1 depleted (log scale, doubling at each step).
+  fig.setCaption(`<b>${esc(number)} | Where things lie in the ${esc(R.noun)}.</b> <b>a</b>, Radial profiles. The depth of an instance is its distance from the centre of the ${esc(R.noun)} as a share of the way to the ${esc(R.noun)}'s edge in the same direction, so that every ${esc(R.noun)}, whatever its shape, runs from 0 (centre) to 1 (edge). For each structure, the ${unitOf} of its instances at each of eight depths is divided by what an even spread through the ${esc(R.noun)} would place there, which grows towards the edge as the outer depths hold more of the ${esc(R.noun)} (a share s${R.dims === 3 ? '³' : '²'} of it lies within depth s); so an even spread is a flat line at 1 (thick grey), above 1 the structure is enriched at that depth, below 1 depleted (log scale, doubling at each step).
     ${R.groups.length > 4 ? `Grey lines, one per group; coloured, every ${esc(R.noun)} together.` : R.groups.length > 1 ? 'A line per group.' : ''}
     ${terr.length ? `<b>b</b>, Territories. Every ${esc(R.noun)} is turned so that the direction from its centre to its ${esc(prose(ref))} (arrow) points up and scaled to a circle of radius 1; the instances of all ${esc(R.noun)}s ${terr.length === 1 && groups.length > 1 ? '' : 'of a group '}are then laid over each other, and each structure is drawn as the smallest region holding the densest half of its instances${dims === 3 ? `. In a volume an instance has a position along the axis (up) and a distance from it (right), but no side, so the territories fill a half disc` : ''}. A territory that sits off-centre shows a structure placed consistently with respect to the axis.` : ''}`);
 }
