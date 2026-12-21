@@ -1,6 +1,7 @@
 // Contact groups: instances of one structure that chain together, each touching the next within a gap that the reader
 // sets. Left, the drawn object with its largest groups each in their own colour; right, how large the groups are in
 // every object, and how much of each object's instances sit in one.
+import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { boxes, boxScale, axis, strip, chip, groupKey, hist, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
@@ -18,7 +19,7 @@ export async function chains(host, R, { id, number, colours }) {
   const withContacts = (await query(`SELECT contact_entity AS s, count(*) AS n FROM ${R.src} WHERE row_type = 'contact' GROUP BY 1 ORDER BY 2 DESC`))
     .map(r => r.s).filter(x => R.manyInstances(x));
   if (!withContacts.length) return null;
-  let s = withContacts[0];
+  let s = withContacts.includes(chosen('chains', 'of')) ? chosen('chains', 'of') : withContacts[0];
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   const draw = async () => {
@@ -26,14 +27,14 @@ export async function chains(host, R, { id, number, colours }) {
     const data = await load(R, s);
     const L = layout(R);
     const fig = new Figure(wrap, { width: W, height: L.H, number, title: 'Contact groups' });
-    let gap = data.top / 4;
+    let gap = Math.min(data.top, +chosen('chains', 'gap', data.top / 4)) || data.top / 4;
     const shapes = await shapesOf(R, id, { structures: [R.mask, s].filter(Boolean) });
     const redraw = () => { paint(fig, R, s, id, colours, data, gap, shapes, L, number); };
     // The structure, and the gap within which two instances count as touching.
     if (withContacts.length > 1) {
       const sel = document.createElement('select');
       sel.innerHTML = withContacts.map(x => `<option value="${esc(x)}" ${x === s ? 'selected' : ''}>${esc(pretty(x))}</option>`).join('');
-      sel.onchange = () => { s = sel.value; draw(); };
+      sel.onchange = () => { s = sel.value; choose('chains', 'of', s, withContacts[0]); choose('chains', 'gap', null); draw(); };
       fig.controls.append(sel);
     }
     const range = document.createElement('input'), out = document.createElement('span');
@@ -41,7 +42,7 @@ export async function chains(host, R, { id, number, colours }) {
     range.style.width = '120px';
     out.textContent = `${fmt(gap)} ${R.unit}`;
     let t;
-    range.oninput = () => { gap = +range.value; out.textContent = `${fmt(gap)} ${R.unit}`; clearTimeout(t); t = setTimeout(redraw, 60); };
+    range.oninput = () => { gap = +range.value; choose('chains', 'gap', gap.toPrecision(3)); out.textContent = `${fmt(gap)} ${R.unit}`; clearTimeout(t); t = setTimeout(redraw, 60); };
     fig.controls.append(' within ', range, out);
     redraw();
   };

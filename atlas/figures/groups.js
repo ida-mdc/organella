@@ -1,5 +1,6 @@
 // What differs between groups: the typical object of each group drawn side by side at one scale, and beside them
 // the measurements ranked by how completely they separate the groups. A row picked brings its structure forward.
+import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, GROUP_MARK, scale, BOXED } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
@@ -13,22 +14,25 @@ const W = 720, LEFT = 372, ROW0 = 31, NROWS = 9;
 export async function groupsFigure(host, R, opts = {}) {
   const wrap = document.createElement('div');
   host.appendChild(wrap);
-  let { a = null, b = null, all = false } = opts;
+  let { a = null, b = null, all = chosen('groups', 'all') === '1' } = opts;
   // Three groups or more: all of them at once (a matrix past eight), unless two are picked to set against each other.
   let together = R.groups.length > 2;
+  const kept = (chosen('groups', 'pair') || '').split('~');
+  if (kept.length === 2 && kept.every(g => R.groups.includes(g))) { [a, b] = kept; together = false; }
+  const keep = () => { choose('groups', 'pair', together || R.groups.length <= 2 ? null : `${a}~${b}`); choose('groups', 'all', all ? '1' : null); };
   const pairs = () => {
     const sel = document.createElement('select');
     sel.innerHTML = `<option value="">every group</option>` + R.groups.flatMap((g, i) => R.groups.slice(i + 1).map(h =>
       `<option value="${esc(g)}\u0000${esc(h)}" ${!together && a === g && b === h ? 'selected' : ''}>${esc(g)} against ${esc(h)}</option>`)).join('');
-    sel.onchange = () => { if (!sel.value) together = true; else { together = false; [a, b] = sel.value.split('\u0000'); } draw(); };
+    sel.onchange = () => { if (!sel.value) together = true; else { together = false; [a, b] = sel.value.split('\u0000'); } keep(); draw(); };
     return sel;
   };
   const draw = async () => {
     wrap.innerHTML = '';
     if (together) {
       const fig = R.groups.length >= MATRIX_FROM
-        ? await groupsMatrix(wrap, R, { ...opts, all, onAll: v => { all = v; draw(); } })
-        : await groupsAll(wrap, R, { ...opts, all, onAll: v => { all = v; draw(); } });
+        ? await groupsMatrix(wrap, R, { ...opts, all, onAll: v => { all = v; keep(); draw(); } })
+        : await groupsAll(wrap, R, { ...opts, all, onAll: v => { all = v; keep(); draw(); } });
       if (R.groups.length <= 12) fig.controls.prepend(pairs(), ' ');
       return;
     }
@@ -36,7 +40,7 @@ export async function groupsFigure(host, R, opts = {}) {
     if (R.groups.length > 2) fig.controls.append(pairs(), ' ');
     const n = document.createElement('select');
     n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
-    n.onchange = () => { all = !!n.value; draw(); };
+    n.onchange = () => { all = !!n.value; keep(); draw(); };
     fig.controls.append(n);
   };
   await draw();

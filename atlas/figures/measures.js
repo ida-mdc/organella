@@ -1,6 +1,7 @@
 // Everything measured of one structure, a small panel per measurement on one shared set of rows: a row per object
 // (or per group, pooled), each a box over the middle half of its instances. Size and shape first, then how far the
 // structure lies from each other structure, then how far its ends do. A mask has one value per object: a dot.
+import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { boxes, boxScale, axis, GROUP_MARK, groupKey, strip, stripWords } from '../kit/charts.js';
 import { INSTANCE_METRICS, withUnit, query, q, col } from '../kit/data.js';
@@ -28,7 +29,7 @@ export async function measures(host, R, { structure, number, colours, id, by = n
   }
   if (!panels.length) return null;
   const many = R.objects.length > 24;
-  let mode = by || (many ? 'group' : 'object');
+  let mode = by || chosen('m:' + structure, 'rows') || (many ? 'group' : 'object');
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   const draw = async () => {
@@ -40,7 +41,7 @@ export async function measures(host, R, { structure, number, colours, id, by = n
     if (R.groups.length > 1 && !isMask && !many && !single) {
       const sel = document.createElement('select');
       sel.innerHTML = `<option value="object" ${mode === 'object' ? 'selected' : ''}>each ${esc(R.noun)}</option><option value="group" ${mode === 'group' ? 'selected' : ''}>each group, pooled</option>`;
-      sel.onchange = () => { mode = sel.value; draw(); };
+      sel.onchange = () => { mode = sel.value; choose('m:' + structure, 'rows', mode, many ? 'group' : 'object'); draw(); };
       fig.controls.append('rows: ', sel);
     }
     // A size or shape panel clicked shows that measurement in the structure's lettered figure.

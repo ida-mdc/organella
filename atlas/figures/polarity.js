@@ -1,6 +1,7 @@
 // Which way things lean: an axis from the object's centre towards one structure (the reference), and every other
 // structure's directions against it. Left, the drawn object with its axis; right, a row per structure: where its
 // volume lies from away to towards, and the polarity indices V and R, one dot per object.
+import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { hist, strip, axis, scale, GROUP_MARK, groupKey, stripWords } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
@@ -54,16 +55,16 @@ export async function polarityFigure(host, R, { number, colours, id, reference =
   const refs = references(R, off);
   // A lean needs an axis and something else to lean along it: two structures besides the object's own.
   if (!refs.length || Object.keys(off).filter(s => s !== R.mask).length < 2) return null;
-  let ref = refs.find(r => r.s === reference)?.s || refs[0].s, pick = null;
+  let ref = refs.find(r => r.s === (reference ?? chosen('polarity', 'towards')))?.s || refs[0].s, pick = chosen('polarity', 'row');
   const shapes = await shapesOf(R, id);
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   const draw = async () => {
     wrap.innerHTML = '';
-    const fig = await build(wrap, R, { number, colours, id, ref, off, shapes, pick, onPick: p => { pick = p; draw(); } });
+    const fig = await build(wrap, R, { number, colours, id, ref, off, shapes, pick, onPick: p => { pick = p; choose('polarity', 'row', p); draw(); } });
     const sel = document.createElement('select');
     sel.innerHTML = refs.map(r => `<option value="${esc(r.s)}" ${r.s === ref ? 'selected' : ''}>${esc(pretty(r.s))}</option>`).join('');
-    sel.onchange = () => { ref = sel.value; draw(); };
+    sel.onchange = () => { ref = sel.value; choose('polarity', 'towards', ref, refs[0].s); draw(); };
     fig.controls.append('towards ', sel);
   };
   await draw();

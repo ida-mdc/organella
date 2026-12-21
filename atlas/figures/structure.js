@@ -1,5 +1,6 @@
 // One structure: five of its instances lettered along a distribution, shown where they are in the cell,
 // where they fall among all instances, and on their own at one scale.
+import { chosen, choose } from '../kit/state.js';
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { decode, tube, segmentTubes, tubeSegments, ellipsoidMesh } from '../kit/geometry.js';
@@ -16,7 +17,10 @@ export async function structureFigure(host, R, { structure, number, colours, id,
   const choices = R.instMetrics.filter(m => R.metrics.some(x => x.key === `inst:${structure}:${m}`));
   if (!choices.length) return null;
   const lengthy = choices.includes('instance_length');
-  let mcol = choices.includes(metric) ? metric : lengthy ? 'instance_length' : choices[0];
+  const first = lengthy ? 'instance_length' : choices[0], k = 's:' + structure;
+  metric ??= chosen(k, 'by');
+  let mcol = choices.includes(metric) ? metric : first;
+  choose(k, 'by', mcol, first);
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   const draw = async () => {
@@ -25,7 +29,7 @@ export async function structureFigure(host, R, { structure, number, colours, id,
     const fig = await (R.manyInstances(structure) ? build : buildWhole)(wrap, R, { structure, number, colours, id, mcol });
     const sel = document.createElement('select');
     sel.innerHTML = choices.map(c => `<option value="${c}" ${c === mcol ? 'selected' : ''}>${INSTANCE_METRICS[c]}</option>`).join('');
-    sel.onchange = () => { mcol = sel.value; draw(); };
+    sel.onchange = () => { mcol = sel.value; choose(k, 'by', mcol, first); draw(); };
     fig.controls.append('by ', sel);
   };
   await draw();
