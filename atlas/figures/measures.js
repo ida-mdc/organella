@@ -121,7 +121,7 @@ function pooledOf(R, rows) {
 }
 
 function buildStrips(host, R, { structure, number, id, panels }) {
-  const G = Math.max(1, R.groups.length), rowH = R.objects.length > 40 ? 9 : 7, cw = (W - GAP * (COLS - 1)) / COLS;
+  const G = Math.max(1, R.groups.length), rowH = R.objects.length > 40 ? 12 : 10, cw = (W - GAP * (COLS - 1)) / COLS;
   const ph = 16 + G * rowH + 26;
   let y = R.groups.length > 1 ? 20 : 4, c = 0, part = null, ink = R.groups.length > 1 ? groupKey(0, 10, R.groups) : '';
   const placed = [];

@@ -103,7 +103,8 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   let s = '';
   byG.forEach((v, g) => {
     if (!boxed[g]) return;
-    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, rowH - 2);
+    // A box fills about 60% of its row, so the boxes of neighbouring groups keep a gap between them.
+    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, Math.round(rowH * .6));
     const [w0, q1, md, q3, w1] = [.05, .25, .5, .75, .95].map(q => x(at(v, q)));
     s += `<line x1="${w0}" x2="${w1}" y1="${gy}" y2="${gy}" stroke="${INK}" stroke-width=".8" stroke-dasharray="${m.dash}"/>`
       + `<rect x="${q1}" y="${gy - bh / 2}" width="${Math.max(1, q3 - q1)}" height="${bh}" fill="${rows > 1 ? (m.fill === INK ? "#8d949c" : PAPER_FILL) : colour}" fill-opacity="${rows > 1 ? 1 : .45}" stroke="${INK}" stroke-width=".8"/>`

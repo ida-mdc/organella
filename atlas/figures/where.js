@@ -71,7 +71,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
   const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30);
   // Beside the discs, the sketch of the turned frame and the key under it.
-  const bH = !terr.length ? 0 : Math.max(tRows * (disc + 60), 24 + 2 * SK + 40 + placed.length * 14);
+  const bH = !terr.length ? 0 : Math.max(tRows * (disc + 60), 44 + 2 * SK + 40 + placed.length * 14);
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where each structure lies' });
   if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
@@ -126,8 +126,10 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
         ? `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/><defs><clipPath id="${clip}"><rect x="${cx}" y="${cy - r - 2}" width="${r + 2}" height="${2 * r + 4}"/></clipPath></defs>`
           + `<line x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`
           + `<text class="tick" x="${cx + r / 2}" y="${cy + r + 10}" text-anchor="middle">distance from the axis →</text>`
+          + (gi % perRow === 0 ? `<text class="axis" transform="translate(${cx - 6},${cy}) rotate(-90)" text-anchor="middle">along the axis, towards the ${esc(prose(ref))} →</text>` : '')
         : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
-          + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`;
+          + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/>`
+          + (gi % perRow === 0 ? `<text class="axis" transform="translate(${cx - r - 6},${cy}) rotate(-90)" text-anchor="middle">towards the ${esc(prose(ref))} →</text>` : '');
       if (half) ink += `<g clip-path="url(#${clip})">`;
       for (const s of placed) {
         const pts = [];
@@ -150,8 +152,10 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     });
     // The frame every disc is drawn in, as the lean figure draws it, then which colour is which.
     const lx = W - 150;
-    ink += axisSketch(lx + SK, yb + 24 + SK, SK, { refColour: colours[ref], refName: ref, instColour: colours[placed[0]], mode: 'depth' });
-    let ly = yb + 24 + 2 * SK + 30;
+    ink += `<text class="sub" x="${lx}" y="${yb + 20}" style="font-weight:600">How each ${esc(R.noun)} is placed</text>`
+      + `<text class="sub" x="${lx}" y="${yb + 30}">turned so that its ${esc(prose(ref))} is at the top</text>`
+      + axisSketch(lx + SK, yb + 44 + SK, SK, { refColour: colours[ref], refName: ref, instColour: colours[placed[0]], mode: 'depth' });
+    let ly = yb + 44 + 2 * SK + 30;
     for (const s of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[s]}" fill-opacity=".35" stroke="${colours[s]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(s))}</text>`; ly += 14; }
   }
   fig.ink(ink);
