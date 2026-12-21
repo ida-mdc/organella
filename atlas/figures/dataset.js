@@ -1,5 +1,6 @@
 // The dataset as a whole: every file that was read, drawn whole at one scale in group order, each object in it shaded by its size;
 // what each group holds; and what each structure takes up of an object, group by group.
+import { chosen, choose } from '../kit/state.js';
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
@@ -12,19 +13,38 @@ const W = 720, GAP = 10;
 // Objects are shaded from light to dark by their size among all of them; those the volume's edge cuts are left pale.
 const SMALL = new THREE.Color('#d3d9df'), LARGE = new THREE.Color('#4d6479'), CUT = new THREE.Color('#ebe5d8');
 // How many vertices a file's surfaces may have in a figure, together.
-// Up to MAXFILES files are all drawn; past it each group shows an even sample of its files, and says how many more it holds.
-const BUDGET = 600000, MAXFILES = 96;
+// At first each group shows up to FIRST of its files, evenly spaced from small to large, and says how many more it holds; shown all,
+// up to MAXFILES files are drawn, past it an even sample again.
+const BUDGET = 600000, MAXFILES = 96, FIRST = 8;
 
-export async function dataset(host, R, { number = 'Figure 1', colours }) {
+export async function dataset(host, R, opts) {
+  const wrap = document.createElement('div');
+  host.appendChild(wrap);
+  let all = chosen('dataset', 'all') === '1';
+  const draw = async () => {
+    wrap.innerHTML = '';
+    const fig = await build(wrap, R, { ...opts, all });
+    if (fig.more) {
+      const b = document.createElement('button');
+      b.textContent = all ? 'show fewer' : `show all ${fig.more.toLocaleString('en')} files`;
+      b.onclick = () => { all = !all; choose('dataset', 'all', all ? '1' : null); draw(); };
+      fig.controls.prepend(b, ' ');
+    }
+  };
+  await draw();
+}
+
+async function build(host, R, { number = 'Figure 1', colours, all }) {
   // A file per object: each group's objects from small to large, so the panel reads as the spread of sizes.
   let files = R.manyPerFile ? R.files
     : R.groups.length ? R.groups.flatMap(g => R.files.filter(f => f.group === g).sort((a, b) => (a.objects[0]?.size ?? 0) - (b.objects[0]?.size ?? 0)))
     : R.files.slice().sort((a, b) => (a.objects[0]?.size ?? 0) - (b.objects[0]?.size ?? 0));
-  const left = {};
-  if (files.length > MAXFILES) {
-    const per = Math.max(1, Math.floor(MAXFILES / Math.max(1, R.groups.length)));
-    files = R.groups.flatMap(g => {
-      const fs = files.filter(f => f.group === g);
+  const left = {}, total = files.length;
+  const cap = all ? MAXFILES : FIRST * Math.max(1, R.groups.length);
+  if (files.length > cap) {
+    const per = Math.max(1, Math.floor(cap / Math.max(1, R.groups.length)));
+    files = (R.groups.length ? R.groups : [undefined]).flatMap(g => {
+      const fs = files.filter(f => g === undefined || f.group === g);
       if (fs.length <= per) return fs;
       left[g] = fs.length - per;
       return Array.from({ length: per }, (_, k) => fs[Math.round(k * (fs.length - 1) / Math.max(1, per - 1))]);
@@ -205,6 +225,8 @@ export async function dataset(host, R, { number = 'Figure 1', colours }) {
     : `${some ? `${some}, one ${esc(R.noun)} each` : `Every ${esc(R.noun)}, one per file`}, drawn whole and at one scale${R.groups.length > 1 ? ', grouped by condition' : ''} and ordered from smallest to largest; ${R.dims === 3 ? `each with every structure in its colour inside its ${esc(pretty(R.mask).toLowerCase())}, drawn see-through${R.objects.some(o => o.cut) ? `; those the volume's edge cuts are marked “cut”` : ''}.` : `each ${shading}`}`}
     <b>b</b>, The number of files and ${esc(R.noun)}s in each group, and of instances of each structure; bar lengths are relative within each column.
     ${shares.length && R.mask ? `<b>c</b>, The median fraction of the ${esc(R.noun)} occupied by each structure, per group.` : ''}`);
+  // How many files there are to show, where not all of them are drawn at first.
+  fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;
 }
 
