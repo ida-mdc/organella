@@ -160,26 +160,8 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       + label(x + w - 2, y + h - 10, 'straight line', 'end to end', { anchor: 'end', to: mid(a, b) });
   }});
 
-  // Local tortuosity: the same ratio over a short stretch, slid along the line.
-  if (skelS && hasM(skelS, 'instance_tortuosity_local')) P.push({ title: 'Local tortuosity', sub: ['The same ratio for every 1 µm piece of every branch, averaged over the pieces.'], draw(x, y, w, h) {
-    const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
-    // The line cut into equal pieces from its start, each with its straight line across; what is left at the end is not used.
-    const along = pts.reduce((acc, p, i) => (acc.push(i ? acc[i - 1] + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), acc), []);
-    const at = d => along.findIndex(v => v >= d);
-    const cuts = [0, 1, 2, 3].map(k => at(k / 3.5 * along[along.length - 1]));
-    let pieces = '';
-    for (let k = 0; k < 3; k++) {
-      const c = k % 2 ? MUTED : INK;
-      pieces += polyline(pts.slice(cuts[k], cuts[k + 1] + 1), { c, w: 3.4 }) + line(pts[cuts[k]], pts[cuts[k + 1]], { dash: '3 2.5', w: 1.4, c }) + dot(pts[cuts[k]], 1.8, c);
-    }
-    pieces += dot(pts[cuts[3]], 1.8, INK);
-    return tube(pts, S) + polyline(pts, { c: darker(S, .6), w: 1 }) + pieces
-      + label(x + 2, y + 4, 'piece', '1 µm along the line', { to: pts[Math.round((cuts[0] + cuts[1]) / 2)] })
-      + label(x + w - 2, y + h - 10, 'straight line', 'across each piece', { anchor: 'end', to: mid(pts[cuts[1]], pts[cuts[2]]) });
-  }});
-
-  // Excess length: over the same pieces, how much longer each is along the line than straight across, added up.
-  if (skelS && hasM(skelS, 'instance_excess_length')) P.push({ title: 'Excess length', sub: ['Over the same 1 µm pieces, the length along the line minus the straight distance across, summed over all pieces.'], draw(x, y, w, h) {
+  // Excess length: over 1 µm pieces of each branch, how much longer each is along the line than straight across, added up.
+  if (skelS && hasM(skelS, 'instance_excess_length')) P.push({ title: 'Excess length', sub: ['For every 1 µm piece of every branch, the length along the line minus the straight distance across, summed over all pieces.'], draw(x, y, w, h) {
     const pts = curve(t => [x + 14 + t * (w - 30), y + h * .56 + Math.sin(t * Math.PI * 2.4) * 22 - t * 10]);
     const along = pts.reduce((acc, p, i) => (acc.push(i ? acc[i - 1] + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), acc), []);
     const at = d => along.findIndex(v => v >= d);
@@ -303,7 +285,6 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     'Aspect ratio': [`Principal component analysis of the ${vox} positions`, ['instance_aspect_ratio_major_minor']],
     Skeleton: [flat ? 'Zhang–Suen thinning (scikit-image), then Laplacian smoothing' : 'TEASAR (Sato et al., 2000) in kimimaro, then Laplacian smoothing', ['instance_length', 'instance_branches']],
     Tortuosity: ['Arc–chord ratio per branch, weighted by branch length', ['instance_tortuosity']],
-    'Local tortuosity': ['Arc–chord ratio over 1 µm pieces of each branch', ['instance_tortuosity_local']],
     'Excess length': ['Arc length minus chord length, summed over 1 µm pieces of each branch', ['instance_excess_length']],
     'Distance to a structure': ['Exact Euclidean distance transform (Maurer et al., 2003), as implemented in ITK', ['distance', ...(tips ? ['distance_end_min', 'distance_end_max'] : [])]],
     Contact: ['Nearest-neighbour search in a k-d tree (SciPy)', ['contact_gap']],

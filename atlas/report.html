@@ -11,13 +11,13 @@
           --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--sans); }
-  body { display: grid; grid-template-columns: 210px minmax(760px, 1fr); }
+  body { display: grid; grid-template-columns: 290px minmax(760px, 1fr); }
   nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 28px 18px 28px 24px; border-right: 1px solid var(--rule); font-size: 12.5px; }
   nav a.brand { display: block; border: 0; padding: 0; color: var(--ink); }
   nav .brand { font: 600 13px var(--sans); letter-spacing: .04em; text-transform: lowercase; margin-bottom: 22px; }
   nav .brand b { font-weight: 700; }
   nav h3 { font: 600 10.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 6px; }
-  nav a { display: block; color: var(--ink); text-decoration: none; padding: 3px 0 3px 8px; border-left: 2px solid transparent; }
+  nav a { display: block; color: var(--ink); text-decoration: none; padding: 3px 0 3px 8px; border-left: 2px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   nav a:hover { border-left-color: var(--rule); }
   nav a.on { border-left-color: var(--ink); }
   h2.parthead { font: italic 400 36px/1.15 var(--serif); color: var(--ink); width: calc(720px * var(--zoom)); margin: 72px auto 18px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
