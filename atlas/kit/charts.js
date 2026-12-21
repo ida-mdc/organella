@@ -11,6 +11,9 @@ export const GROUP_MARK = [
 ];
 
 /** A scale from values to page x, linear or log, with round ticks. */
+/** How many decimals a tick step is written with, so that a step of 0.25 reads 0.25 and neighbouring ticks never read the same. */
+const decimals = step => { let d = 0; while (d < 8 && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-9 * Math.max(1, 10 ** d)) d++; return d; };
+
 export function scale(lo, hi, x0, x1, log = false) {
   if (log) { lo = Math.max(lo, hi * 1e-6, 1e-12); }
   if (!(hi > lo)) { hi = lo + (Math.abs(lo) || 1); }
@@ -24,7 +27,7 @@ export function scale(lo, hi, x0, x1, log = false) {
       const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
       const out = [];
       for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
-      f.dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+      f.dec = decimals(step);
       return out;
     }
     if (log) {
@@ -38,7 +41,7 @@ export function scale(lo, hi, x0, x1, log = false) {
     const out = [];
     for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
     // As many decimals as the step needs, so neighbouring ticks never read the same.
-    f.dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    f.dec = decimals(step);
     return out;
   };
   return f;
