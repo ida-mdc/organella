@@ -50,6 +50,7 @@ export async function coarseShapesOf(report, id, { structures = null, budget = 2
     if (labels && !labels.map(Number).includes(Number(r.label))) continue;
     if (r.kind === 'ellipsoid') { const e = ellipsoid(r.surface); if (e) of(r.s).ellipsoids.push({ ...e, label: r.label }); }
     else if (r.kind === 'tube') { const t = tube(r.surface); if (t) of(r.s).tubes.push({ ...t, label: r.label }); }
+    else { const d = decode(r.surface, 3); if (d) of(r.s).meshes.push({ ...d, label: r.label, rt: r.rt }); }
   }
   return by;
 }

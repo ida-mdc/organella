@@ -48,7 +48,7 @@ export const INSTANCE_METRICS = {
   instance_surface_area: 'surface area', instance_perimeter: 'perimeter',
   instance_sphericity: 'sphericity', instance_circularity: 'circularity',
   instance_aspect_ratio_major_minor: 'aspect ratio',
-  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_branches: 'branches',
+  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_tortuosity_local: 'local tortuosity', instance_branches: 'branches',
   instance_distance_to_closest_same_type: 'nearest of the same structure',
   instance_polar_dist: 'distance from the centre',
 };
@@ -184,6 +184,10 @@ export class Report {
       if (s.name === this.mask) continue;
       const rows = this.entities.filter(e => e.entity_name === s.name).map(e => ({ ...e, share: (e[size] ?? 0) / (this.byId[e.object_id]?.size || NaN) }));
       add(`share:${s.name}`, s.name, `share of the ${this.noun}`, 'share', rows, 'share');
+      // How much of it there is and how much surface it has, all its instances together.
+      add(`ent:${s.name}:${size}`, s.name, `total ${this.sizeWord}`, `total ${this.sizeWord}`, rows, size);
+      const skin = this.dims === 2 ? 'perimeter' : 'surface_area';
+      add(`ent:${s.name}:${skin}`, s.name, `total ${OWN_METRICS[skin]}`, `total ${OWN_METRICS[skin]}`, rows, skin);
       if (s.kind === 'label') add(`count:${s.name}`, s.name, 'instances', 'count', rows, 'instance_count');
       add(`polar:${s.name}`, s.name, 'offset from the centre', 'offset', rows, 'polar_dist');
     }
@@ -379,10 +383,11 @@ export class Report {
     const tiled = [...seen.values()];
     if (!tiled.length) return this._coarse[key] = null;
     const dir = this.geometryUrl(id).replace(/[^/]*$/, '');
-    // Meshes too small for a tileset of their own are left out: at the size these are drawn they would not show.
+    // Surfaces with no tileset: fitted instances, and meshes too small for a tileset of their own, read whole as they are small.
     // The object's own outline has no fitted instances.
     const small = structures && structures.every(x => x === this.mask) ? [] : await query(`SELECT entity_name AS s, row_type AS rt, label_id AS label, surface_kind AS kind, surface, NULL AS outline, skeleton
-      FROM read_parquet(${q(f)}) WHERE row_type = 'instance' AND surface_kind IN ('ellipsoid', 'tube') AND surface IS NOT NULL${only}`);
+      FROM read_parquet(${q(f)}) WHERE row_type IN ('instance', 'file') AND surface IS NOT NULL
+        AND (surface_kind IN ('ellipsoid', 'tube') OR multires IS NULL)${only}`);
     return this._coarse[key] = { tilesets: tiled.map(t => ({ s: t.s, rt: t.rt, url: dir + t.tileset, idOf: t.idOf })), small };
   }
 
