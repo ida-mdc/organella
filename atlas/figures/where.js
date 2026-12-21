@@ -247,7 +247,8 @@ function density(pts) {
 function region({ grid, level }, cx, cy, r, colour, dashed = false) {
   const { N, lo, hi } = GRID, step = (hi - lo) / N;
   const P = (i, j) => [cx + (lo + i * step) * r, cy - (lo + j * step) * r];
-  let area = '', line = '';
+  let area = '';
+  const segs = [];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = grid[j * (N + 1) + i], b = grid[j * (N + 1) + i + 1], c = grid[(j + 1) * (N + 1) + i + 1], d = grid[(j + 1) * (N + 1) + i];
     if (!dashed && (a + b + c + d) / 4 >= level) { const [x, y] = P(i, j + 1), s = (step * r + .3).toFixed(2); area += `M${x.toFixed(1)},${y.toFixed(1)}h${s}v${s}h-${s}Z`; }
@@ -255,11 +256,37 @@ function region({ grid, level }, cx, cy, r, colour, dashed = false) {
     const cs = [];
     const edge = (v0, v1, p0, p1) => { if ((v0 >= level) !== (v1 >= level)) { const t = (level - v0) / (v1 - v0); cs.push([p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])]); } };
     edge(a, b, P(i, j), P(i + 1, j)); edge(b, c, P(i + 1, j), P(i + 1, j + 1)); edge(c, d, P(i + 1, j + 1), P(i, j + 1)); edge(d, a, P(i, j + 1), P(i, j));
-    for (let m = 0; m + 1 < cs.length; m += 2) line += `M${cs[m][0].toFixed(1)},${cs[m][1].toFixed(1)}L${cs[m + 1][0].toFixed(1)},${cs[m + 1][1].toFixed(1)}`;
+    for (let m = 0; m + 1 < cs.length; m += 2) segs.push([cs[m], cs[m + 1]]);
   }
+  const line = chains(segs).map(c => 'M' + c.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('L')).join('');
   return dashed
     ? `<path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3" stroke-dasharray="3 2"/>`
     : `<path d="${area}" fill="${colour}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${colour}" stroke-width="1.3"/>`;
+}
+
+/** Segments joined end to end into as few lines as possible, so a dashed edge runs on through them instead of starting anew on each. */
+function chains(segs) {
+  const key = p => `${p[0].toFixed(2)},${p[1].toFixed(2)}`, at = new Map(), used = new Array(segs.length).fill(false);
+  segs.forEach(([a, b], i) => { for (const p of [a, b]) { const k = key(p); if (!at.has(k)) at.set(k, []); at.get(k).push(i); } });
+  const next = p => (at.get(key(p)) || []).find(i => !used[i]);
+  const out = [];
+  for (let i = 0; i < segs.length; i++) {
+    if (used[i]) continue;
+    used[i] = true;
+    const c = [segs[i][0], segs[i][1]];
+    // Grow the line from its end, then from its start.
+    for (const back of [false, true]) {
+      for (;;) {
+        const end = back ? c[0] : c[c.length - 1], j = next(end);
+        if (j == null) break;
+        used[j] = true;
+        const [a, b] = segs[j], far = key(a) === key(end) ? b : a;
+        if (back) c.unshift(far); else c.push(far);
+      }
+    }
+    out.push(c);
+  }
+  return out;
 }
 
 /** The territory of a structure: the densest half of its instances. */
