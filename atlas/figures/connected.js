@@ -133,7 +133,8 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
     if (band.length) ink += `<path d="M${band.join('L')}Z" fill="${k ? MUTED : colours[s]}" fill-opacity="${groups.length > 1 ? .16 : .25}"/>`;
     ink += `<path d="M${pts(1).join('L')}" fill="none" stroke="${INK}" stroke-width="1.3" stroke-dasharray="${m.dash}"/>`;
   });
-  ink += `<line x1="${X(within)}" x2="${X(within)}" y1="${ay - 2}" y2="${ay + ah}" stroke="${colours[s]}" stroke-width="1.5"/>`;
+  ink += `<line x1="${X(within)}" x2="${X(within)}" y1="${ay - 2}" y2="${ay + ah}" stroke="${colours[s]}" stroke-width="1.5"/>`
+    + `<text class="tick" x="${(X(within) + (X(within) > (x0 + x1) / 2 ? -4 : 4)).toFixed(1)}" y="${ay + 8}" text-anchor="${X(within) > (x0 + x1) / 2 ? 'end' : 'start'}" style="fill:${colours[s]}">set distance, ${esc(fmt(within))} ${esc(R.unit)}</text>`;
   ink += axis(X, null, `distance from ${prose(s)} to ${prose(t)} (${R.unit})`, { y: ay + ah + 2, ticks: 4 });
   // The y axis, with its ticks and what it counts.
   ink += `<line x1="${x0}" x2="${x0}" y1="${ay}" y2="${ay + ah}" stroke="${MUTED}" stroke-width=".6"/>`;
@@ -157,7 +158,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   p.draw();
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of ${T}.</b> An instance of ${S} is within reach when the shortest distance from its surface to ${T} is at most the distance set with the slider (coloured line in a).
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of ${T}.</b> An instance of ${S} is within reach when the shortest distance from its surface to ${T} is at most the distance set with the slider (the vertical line in a, with its value).
     Left, ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}: ${S} within that distance in colour, the rest pale; ${T} in its own colour.
     a, the ${as === 'number' ? 'number' : 'percentage'} of ${S} within each distance; ${groups.length > 1 ? 'for each group, ' : ''}the median over ${N}s (line) and the interquartile range (band).
     b, the same at the set distance, ${esc(stripWords(R, noun))}${R.groups.length === 2 ? `; top right, the two-sided Mann–Whitney U test between the groups, one value per ${N}, shown where the number of ${N}s allows a p value below 0.05` : ''}.`);
