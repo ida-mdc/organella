@@ -66,10 +66,10 @@ const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
   if (part !== tocPart) { const h = document.createElement('div'); h.className = 'part'; h.textContent = part; toc.appendChild(h); tocPart = part; }
   const a = document.createElement('a'); a.href = '#fig-' + key; a.dataset.k = key;
-  // A structure's measured figure sits under its own name when the lettered one is just above it.
+  // A structure's per-object figure sits under its own name when the lettered one is just above it, with the rest of its title.
   const sub = key.startsWith('m:') && toc.lastElementChild?.dataset?.k === 's:' + key.slice(2);
   if (sub) a.className = 'sub';
-  a.innerHTML = `<span class="n">${n}</span>${sub ? 'measured' : title}`;
+  a.innerHTML = `<span class="n">${n}</span>${sub ? esc(title.slice(title.indexOf(' per ') + 1)) : title}`;
   toc.appendChild(a);
 };
 
@@ -133,7 +133,7 @@ async function build() {
   findIndex(R, wanted);
 
   const jump = s => document.getElementById('fig-' + (inst.has(s) ? 's:' : 'm:') + s)?.scrollIntoView({ behavior: 'smooth' });
-  // A measurement picked in a structure's measured figure is drawn in its lettered figure.
+  // A measurement picked in a structure's per-object figure is drawn in its lettered figure.
   const showMetric = async (s, metric) => {
     const host = document.getElementById('fig-s:' + s);
     if (!host) return;
@@ -220,7 +220,7 @@ function findIndex(R, wanted) {
   const sections = SECTIONS.map(([name, keys, words]) => ({ name, keys: keys.filter(has), words })).filter(x => x.keys.length);
   for (const x of sections) for (const k of x.keys) add(k, [x.name, ...x.words].join(' '), x.name);
   for (const [k, t] of wanted) add(k, t);
-  // Each measurement, under the structure's measured figure.
+  // Each measurement, under the structure's per-object figure.
   const order = new Set();
   for (const m of R.metrics) {
     const key = 'm:' + m.structure, text = `${pretty(m.structure)} ${m.label}`;
