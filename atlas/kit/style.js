@@ -1,0 +1,98 @@
+// One look for every figure: warm paper, dark ink, one hue per structure and nothing else in colour.
+export const INK = '#1d232b', MUTED = '#6b7380', PAPER = '#fbfaf7', RULE = '#d9d6cf', FAINT = '#e9e6df';
+export const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+
+// Hues for structures by what they usually are, so the same organelle reads the same in every report.
+const KNOWN = [
+  [/^(pm|membrane|cell|plasma|object|platelet)/i, '#9aa3ad'],
+  [/nucle(us|i)$|^nuc/i, '#8e7cc3'],
+  [/mito/i, '#2ca25f'],
+  [/golgi/i, '#d6559a'],
+  [/granule|insulin|vesicle|^ves/i, '#b5a33a'],
+  [/microtub|^mt$|tubul/i, '#c0392b'],
+  [/^er$|reticulum/i, '#e08a2e'],
+  [/centriol|mtoc|cilium/i, '#6d4c41'],
+  [/endo|lyso/i, '#3f88c5'],
+  [/lipid|ld$/i, '#e6b422'],
+];
+const SPARE = ['#3f88c5', '#e08a2e', '#7a9e3a', '#a05195', '#2a9d8f', '#e76f51', '#6d597a', '#b56576', '#355070', '#8d99ae'];
+
+export function palette(names, mask) {
+  const out = {}, used = new Set();
+  for (const n of names) {
+    if (n === mask) { out[n] = '#9aa3ad'; continue; }
+    const hit = KNOWN.find(([re, c]) => re.test(n) && !used.has(c));
+    if (hit) { out[n] = hit[1]; used.add(hit[1]); }
+  }
+  let i = 0;
+  for (const n of names) if (!out[n]) { while (used.has(SPARE[i % SPARE.length]) && i < 40) i++; out[n] = SPARE[i++ % SPARE.length]; }
+  return out;
+}
+
+// Short names that segmentation files use, in full.
+const NAMES = { er: 'ER', ld: 'lipid droplets', mito: 'mitochondria', mito_mem: 'mitochondrial membrane', nuc: 'nucleus',
+  nuc_mem: 'nuclear envelope', endo: 'endosomes', lyso: 'lysosomes', cent: 'centrosome', er_sheets: 'ER sheets',
+  er_tubules: 'ER tubules', mtoc_cilium: 'MTOC and cilium', ves: 'vesicles', pm: 'plasma membrane', golgi: 'Golgi' };
+
+/** A structure's name as prose: short names in full, underscores to spaces, first letter up. */
+export const pretty = n => {
+  const key = String(n).toLowerCase().replace(/[-\s]+/g, '_').replace(/_seg$/, '');
+  const s = (NAMES[key] ?? key.replace(/_+/g, ' ')).trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** The same name inside a sentence: first letter down, unless the name is an abbreviation or a proper name. */
+export const prose = n => { const s = pretty(n); return /^[A-Z]{2}|^Golgi/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); };
+
+export const CSS = `
+:root { --ink: ${INK}; --muted: ${MUTED}; --paper: ${PAPER}; --rule: ${RULE}; }
+svg text { font-family: ${FONT}; }
+svg .lab { font-size: 10px; font-weight: 600; fill: ${INK}; }
+svg .sub { font-size: 9px; fill: ${MUTED}; }
+svg .tick { font-size: 8px; fill: ${MUTED}; }
+svg .axis { font-size: 8.5px; fill: ${MUTED}; }
+svg .name { font-size: 10px; font-weight: 600; }
+svg .halo { stroke: ${PAPER}; stroke-width: 3px; stroke-linejoin: round; }
+svg .ptitle { font-size: 11px; font-weight: 600; fill: ${INK}; }
+svg .pletter { font-size: 12px; font-weight: 700; fill: ${INK}; }
+svg .fsub { font-size: 10px; fill: ${MUTED}; }
+svg .fx { font-family: 'STIX Two Text', 'Times New Roman', Times, serif; font-style: italic; font-size: 10.5px; fill: ${INK}; white-space: pre; }
+`;
+
+/** A tidy number for a tick: few digits, no trailing zeros. */
+export function fmt(v) {
+  if (v === 0) return '0';
+  const a = Math.abs(v);
+  if (a >= 1e4 && a < 1e7) return Math.round(v).toLocaleString('en');
+  if (a >= 1e7 || a < 1e-3) return v.toExponential(0).replace('e+', 'e');
+  return String(+v.toPrecision(a >= 100 ? 3 : 2));
+}
+
+/** A length with the unit that keeps it short. */
+export function length(v, unit = 'µm') {
+  const nm = unit === 'nm' ? v : unit === 'µm' ? v * 1000 : null;
+  if (nm == null) return `${+v.toPrecision(2)} ${unit}`;
+  return nm < 1000 ? `${Math.round(nm)} nm` : `${+(nm / 1000).toPrecision(2)} µm`;
+}
+
+/** A name cut to fit `width` px at `charW` px a character, the middle left out so its start and end both show. */
+export function fitName(t, width, charW = 5) {
+  t = String(t);
+  const n = Math.floor(width / charW);
+  if (t.length <= n) return t;
+  const keep = Math.max(2, n - 1), head = Math.ceil(keep / 2);
+  return t.slice(0, head) + '…' + t.slice(t.length - (keep - head));
+}
+
+/** The words a set of names have in common at their end, by whole parts between _ - . or space; '' if nothing or if dropping it leaves any name empty or two the same. */
+export function commonEnd(names) {
+  if (names.length < 2) return '';
+  const parts = names.map(n => String(n).split(/(?=[_\-. ])/));
+  let k = 0;
+  // Only words: a shared number (cell _1 of each file) is still part of what names it.
+  while (parts.every(p => p.length > k + 1 && p[p.length - 1 - k] === parts[0][parts[0].length - 1 - k]) && !/\d/.test(parts[0][parts[0].length - 1 - k])) k++;
+  if (!k) return '';
+  const end = parts[0].slice(-k).join('');
+  const left = names.map(n => String(n).slice(0, -end.length));
+  return left.every(Boolean) && new Set(left).size === left.length ? end : '';
+}

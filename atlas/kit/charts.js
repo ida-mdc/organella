@@ -1,0 +1,314 @@
+// Small charts in ink, as SVG strings, laid out in page pixels. Colour is kept for structures:
+// groups are told apart by filled and open marks and by solid and dashed lines.
+import { INK, MUTED, RULE, FAINT, fmt } from './style.js';
+import { esc } from './figure.js';
+
+export const GROUP_MARK = [
+  { fill: INK, stroke: INK, dash: '' },
+  { fill: '#fbfaf7', stroke: INK, dash: '3 2' },
+  { fill: MUTED, stroke: MUTED, dash: '1 2' },
+  { fill: '#fbfaf7', stroke: MUTED, dash: '5 2 1 2' },
+];
+
+/** A scale from values to page x, linear or log, with round ticks. */
+/** How many decimals a tick step is written with, so that a step of 0.25 reads 0.25 and neighbouring ticks never read the same. */
+const decimals = step => { let d = 0; while (d < 8 && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-9 * Math.max(1, 10 ** d)) d++; return d; };
+
+export function scale(lo, hi, x0, x1, log = false) {
+  if (log) { lo = Math.max(lo, hi * 1e-6, 1e-12); }
+  if (!(hi > lo)) { hi = lo + (Math.abs(lo) || 1); }
+  const f = log ? v => x0 + (Math.log(Math.max(v, lo)) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) * (x1 - x0)
+                : v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+  f.lo = lo; f.hi = hi; f.log = log;
+  f.ticks = (n = 3) => {
+    if (log && hi / lo < 12) {
+      // A narrow range on a log axis: round steps as on a linear one, placed on the log scale.
+      const step0 = (hi - lo) / Math.max(2, n), p = 10 ** Math.floor(Math.log10(step0));
+      const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
+      const out = [];
+      for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+      f.dec = decimals(step);
+      return out;
+    }
+    if (log) {
+      const out = [];
+      for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+        for (const m of [1, 10 ** .5 > 3 ? 3 : 2].slice(0, hi / lo > 300 ? 1 : 2)) { const v = m * 10 ** e; if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+      return out.length ? out : [lo, hi];
+    }
+    const step0 = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(step0));
+    const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
+    const out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+    // As many decimals as the step needs, so neighbouring ticks never read the same.
+    f.dec = decimals(step);
+    return out;
+  };
+  return f;
+}
+
+export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
+  let s = `<line x1="${x.lo != null ? x(x.lo) : 0}" x2="${x(x.hi)}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".8"/>`;
+  for (const t of x.ticks(ticks)) {
+    s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
+      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${(x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
+  }
+  if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}</text>`;
+  return s;
+}
+
+// A few values far out would squeeze the rest into one bar: the axis then ends at the 99th percentile, and what lies beyond is counted in the
+// last bar. Returns [lo, hi, whether it was cut short].
+function extent(vals, log, trim = true) {
+  const v = vals.filter(x => Number.isFinite(x) && (!log || x > 0)).sort((a, b) => a - b);
+  if (!v.length) return [0, 1, false];
+  let lo = v[0], hi = v[v.length - 1];
+  const f = log ? Math.log : x => x, p1 = v[Math.floor(.01 * (v.length - 1))], p99 = v[Math.ceil(.99 * (v.length - 1))];
+  const short = trim && f(hi) - f(p99) > f(p99) - f(p1) && p99 > p1;
+  const shortLo = trim && f(p1) - f(lo) > f(p99) - f(p1) && p99 > p1;
+  if (short) hi = p99;
+  if (shortLo) lo = p1;
+  if (!log) { const pad = (hi - lo) * .06 || Math.abs(hi) * .1 || 1; if (!shortLo) lo = lo >= 0 && lo - pad < 0 ? 0 : lo - pad; if (!short) hi += pad; }
+  else { lo /= shortLo ? 1 : 1.3; hi *= short ? 1 : 1.3; }
+  return [lo, hi, short, shortLo];
+}
+
+/**
+ * One dot per object along an axis, a row per group. values: [{ v, g, me, id }].
+ * The object the figure is about is ringed.
+ */
+// Up to BOXED values a group is drawn as dots; past it as a box.
+export const BOXED = 12;
+
+/** How a strip of one value per unit is drawn, said in words: dots, or past BOXED units in a group, boxes over faint dots. */
+export function stripWords(R, unit = R.noun) {
+  const per = {};
+  for (const u of R.units()) per[u.group] = (per[u.group] || 0) + 1;
+  return Math.max(0, ...Object.values(per)) > BOXED
+    ? `a box per group (middle half; whiskers, 5th to 95th percentile; stroke, median)`
+    : `a dot per ${unit}`;
+}
+
+export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
+  const rows = Math.max(1, groups);
+  // A box: its middle half, whiskers to the 5th and 95th percentiles, the median a stroke; so many dots alone would merge into a bar.
+  // Its axis then spans the whiskers, so one far value does not squeeze the rest.
+  const byG = Array.from({ length: rows }, (_, g) => values.filter(d => (d.g || 0) === g && Number.isFinite(d.v)).map(d => d.v).sort((a, b) => a - b));
+  const boxed = byG.map(v => v.length > BOXED);
+  const at = (v, q) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
+  const span = boxed.some(Boolean) ? byG.flatMap((v, g) => boxed[g] ? [at(v, .05), at(v, .95)] : v).concat(values.filter(d => d.me).map(d => d.v)) : values.map(d => d.v);
+  const [l, h] = extent(span, log, false);
+  const x = scale(lo ?? l, hi ?? h, r.x + 3, r.x + r.w - 3, log);
+  let s = '';
+  byG.forEach((v, g) => {
+    if (!boxed[g]) return;
+    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, rowH - 2);
+    const [w0, q1, md, q3, w1] = [.05, .25, .5, .75, .95].map(q => x(at(v, q)));
+    s += `<line x1="${w0}" x2="${w1}" y1="${gy}" y2="${gy}" stroke="${INK}" stroke-width=".8" stroke-dasharray="${m.dash}"/>`
+      + `<rect x="${q1}" y="${gy - bh / 2}" width="${Math.max(1, q3 - q1)}" height="${bh}" fill="${rows > 1 ? (m.fill === INK ? "#8d949c" : PAPER_FILL) : colour}" fill-opacity="${rows > 1 ? 1 : .45}" stroke="${INK}" stroke-width=".8"/>`
+      + `<line x1="${md}" x2="${md}" y1="${gy - bh / 2 - 1}" y2="${gy + bh / 2 + 1}" stroke="${INK}" stroke-width="1.6"/>`;
+  });
+  // Dots that would sit on one another step a little up or down within their row, the nearest free place first.
+  const step = Math.min(2.4, rowH * .2), placed = byG.map(() => []);
+  const lane = (g, cx) => {
+    for (const k of [0, -1, 1, -2, 2]) {
+      if (Math.abs(k * step) > rowH * .45) continue;
+      if (!placed[g].some(p => p.k === k && Math.abs(p.cx - cx) < 3.6)) { placed[g].push({ k, cx }); return k * step; }
+    }
+    return 0;
+  };
+  values.forEach(d => {
+    if (!Number.isFinite(d.v)) return;
+    const g = d.g || 0;
+    if (boxed[g] && !d.me) return;
+    const m = GROUP_MARK[(d.g || 0) % GROUP_MARK.length], gy = r.y + 4 + (d.g || 0) * rowH + lane(g, x(d.v));
+    s += `<circle cx="${x(d.v)}" cy="${gy}" r="2.3" fill="${rows > 1 ? m.fill : colour}" stroke="${rows > 1 ? m.stroke : colour}" stroke-width=".8" fill-opacity="${rows > 1 ? 1 : .55}"/>`;
+    if (d.me) s += `<circle cx="${x(d.v)}" cy="${gy}" r="4.6" fill="none" stroke="${INK}" stroke-width="1"/>`;
+  });
+  if (mark != null) s += `<line x1="${x(mark)}" x2="${x(mark)}" y1="${r.y}" y2="${r.y + rows * rowH + 2}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`;
+  s += axis(x, null, label, { y: r.y + rows * rowH + 3 });
+  return { svg: s, x, height: rows * rowH + 3 + 20 };
+}
+
+/** Bin counts for values between lo and hi. */
+export function bin(values, x, n) {
+  const c = new Array(n).fill(0);
+  for (const v of values) {
+    if (!Number.isFinite(v) || (x.log && v <= 0)) continue;
+    const t = x.log ? (Math.log(v) - Math.log(x.lo)) / (Math.log(x.hi) - Math.log(x.lo)) : (v - x.lo) / (x.hi - x.lo);
+    if ((t < 0 && !x.shortLo) || (t > 1 && !x.short)) continue;
+    if (t < 0) { c[0]++; continue; }
+    c[Math.min(n - 1, Math.floor(t * n))]++;
+  }
+  return c;
+}
+
+/**
+ * Distributions over one axis. series: [{ values, fill (colour) | line (colour), dash, weight }].
+ * Each is drawn as a share of its own total, so groups of different sizes compare.
+ * marks: [{ v, t }] letters on the axis.
+ */
+export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '' }) {
+  const pool = allValues || series.flatMap(s => s.values || []);
+  // A y axis on the left, when asked: the share of instances, from 0 to the tallest bar.
+  const YW = ylabel ? 30 : 0;
+  r = { ...r, x: r.x + YW, w: r.w - YW };
+  const [l, h, short, shortLo] = extent(pool, log);
+  const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
+  x.short = short && hi == null; x.shortLo = shortLo && lo == null;
+  const H = r.h - 22, base = r.y + H;
+  const shares = series.map(s => { const c = s.counts || bin(s.values, x, bins), n = c.reduce((a, b) => a + b, 0) || 1; return c.map(v => v / n); });
+  const top = Math.max(1e-9, ...shares.flat());
+  const bw = (r.w - 4) / bins;
+  let svg = '';
+  series.forEach((s, i) => {
+    const sh = shares[i];
+    // fillAt: a colour for each bar by the value at its middle, as a key to the same colours elsewhere.
+    const mid = k => x.log ? Math.exp(Math.log(x.lo) + (k + .5) / bins * (Math.log(x.hi) - Math.log(x.lo))) : x.lo + (k + .5) / bins * (x.hi - x.lo);
+    if (s.fill) sh.forEach((v, k) => { if (v > 0) svg += `<rect x="${r.x + 2 + k * bw + .3}" y="${base - v / top * H}" width="${bw - .6}" height="${v / top * H}" fill="${s.fillAt ? s.fillAt(mid(k)) : s.fill}" fill-opacity="${s.opacity ?? .85}"/>`; });
+    if (s.line) {
+      let d = `M${r.x + 2},${base}`;
+      sh.forEach((v, k) => { const yy = base - v / top * H; d += `L${r.x + 2 + k * bw},${yy}L${r.x + 2 + (k + 1) * bw},${yy}`; });
+      d += `L${r.x + r.w - 2},${base}`;
+      svg += `<path d="${d}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
+    }
+  });
+  for (const m of marks) {
+    const mx = Math.max(r.x + 2, Math.min(x(m.v), r.x + r.w - 2));
+    svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
+      + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
+  }
+  svg += axis(x, base, label, { y: base });
+  if (ylabel) {
+    // Round percentages up to the tallest bar.
+    const pc = top * 100, st0 = pc / 2, p10 = 10 ** Math.floor(Math.log10(st0)), stp = [1, 2, 2.5, 5, 10].map(k => k * p10).find(v => v >= st0 * .8) || p10 * 10;
+    const yt = Array.from({ length: Math.floor(pc / stp + 1e-9) + 1 }, (_, i) => [i * stp / 100, +(i * stp).toPrecision(3)]);
+    svg += `<line x1="${r.x}" x2="${r.x}" y1="${base}" y2="${base - H}" stroke="${RULE}" stroke-width=".8"/>`
+      + yt.map(([v, t]) => `<line x1="${r.x - 3}" x2="${r.x}" y1="${base - v / top * H}" y2="${base - v / top * H}" stroke="${MUTED}" stroke-width=".6"/><text class="tick" x="${r.x - 5}" y="${base - v / top * H + 3}" text-anchor="end">${t}</text>`).join('')
+      + `<text class="axis" transform="translate(${r.x - YW + 6},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
+  }
+  if (x.short) svg += `<text class="tick" x="${r.x + r.w - 2}" y="${base - 3}" text-anchor="end">and above →</text>`;
+  if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base + 20}">← and below</text>`;
+  return { svg, x };
+}
+
+/** A small swatch and name: the key to a structure's colour. */
+export function chip(x, y, colour, name, { size = 7, cls = 'name' } = {}) {
+  return `<rect x="${x}" y="${y - size + 1}" width="${size}" height="${size}" rx="1.5" fill="${colour}"/>`
+    + `<text class="${cls}" x="${x + size + 4}" y="${y}" fill="${INK}">${esc(name)}</text>`;
+}
+
+/** Group key: the marks for each group, by name. With a width, entries that would pass it start a row above. */
+export function groupKey(x, y, names, { width = Infinity } = {}) {
+  const rows = [[]];
+  let used = 0;
+  for (const [i, n] of names.entries()) {
+    const w = 32 + n.length * 5;
+    if (used && used + w > width) { rows.unshift([]); used = 0; }
+    rows[0].push([i, n]); used += w;
+  }
+  if (rows.length > 1) rows.reverse();
+  return rows.map((r, k) => keyRow(x, y - (rows.length - 1 - k) * 11, r)).join('');
+}
+
+function keyRow(x, y, entries) {
+  let s = '', cx = x;
+  entries.forEach(([i, n]) => {
+    const m = GROUP_MARK[i % GROUP_MARK.length];
+    s += `<circle cx="${cx + 3}" cy="${y - 3}" r="2.6" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`
+      + `<line x1="${cx + 9}" x2="${cx + 21}" y1="${y - 3}" y2="${y - 3}" stroke="${INK}" stroke-dasharray="${m.dash}"/>`
+      + `<text class="sub" x="${cx + 25}" y="${y}">${esc(n)}</text>`;
+    cx += 32 + n.length * 5;
+  });
+  return s;
+}
+
+/** Counts over [lo, hi] spread onto n equal bins over [x0, x1], each count shared by overlap. */
+export function rebin(counts, lo, hi, x0, x1, n) {
+  const out = new Array(n).fill(0), w = (hi - lo) / counts.length, W = (x1 - x0) / n;
+  counts.forEach((k, i) => {
+    if (!k) return;
+    const a = lo + i * w, b = a + w;
+    for (let j = Math.max(0, Math.floor((a - x0) / W)); j < Math.min(n, Math.ceil((b - x0) / W)); j++) {
+      const ov = Math.min(b, x0 + (j + 1) * W) - Math.max(a, x0 + j * W);
+      if (ov > 0) out[j] += k * ov / w;
+    }
+  });
+  return out;
+}
+
+/**
+ * Lines over a shared x, each labelled at its right end. series: [{ pts: [[x, y]], colour, dash, open, name }].
+ * ref draws a reference line across, band a shaded range around it.
+ */
+export function lines(r, { series, xlog = false, xlo, xhi, ylo, yhi, ref = null, band = null, xlabel = '', ylabel = '', reverse = false, yfmt = null, xticks = null, yticks = null, minSpan = 0 }) {
+  const ys = series.flatMap(s => s.pts.map(p => p[1])).concat(ref != null ? [ref] : []).concat(band || []);
+  let lo = ylo ?? Math.min(...ys), hi = yhi ?? Math.max(...ys);
+  // A range never narrower than minSpan around the reference, so agreement to rounding does not read as a swing.
+  if (ref != null && minSpan) { lo = Math.min(lo, ref - minSpan / 2); hi = Math.max(hi, ref + minSpan / 2); }
+  const pad = (hi - lo) * .12 || .1; if (ylo == null) lo -= pad; if (yhi == null) hi += pad;
+  const plotR = r.x + r.w - (series.some(s => s.name) ? 30 : 2);
+  const base = scale(xlo, xhi, r.x + 4, plotR, xlog);
+  // Reversed: the same scale read from the right, so finer voxels sit to the right.
+  const x = reverse ? Object.assign(v => r.x + 4 + plotR - base(v), { lo: base.lo, hi: base.hi, log: base.log, ticks: n => { const t = base.ticks(n); x.dec = base.dec; return t; } }) : base;
+  const yb = r.y + r.h - 20, yt = r.y + 4, y = v => yb - (v - lo) / (hi - lo) * (yb - yt);
+  let s = '';
+  if (band) s += `<rect x="${r.x + 4}" y="${y(band[1])}" width="${plotR - r.x - 4}" height="${Math.max(0, y(band[0]) - y(band[1]))}" fill="#ece8df"/>`;
+  if (ref != null) s += `<line x1="${r.x + 4}" x2="${plotR}" y1="${y(ref)}" y2="${y(ref)}" stroke="${MUTED}" stroke-width=".7"/>`;
+  // y ticks: the reference and the ends, in the reader's terms
+  const yt3 = yticks || scale(lo, hi, 0, 1).ticks(2).filter(v => v > lo && v < hi);
+  for (const v of yt3) s += `<text class="tick" x="${r.x + 1}" y="${y(v) + 2.5}" text-anchor="end">${yfmt ? yfmt(v) : fmt(v)}</text>`;
+  const placed = [];
+  for (const sr of series) {
+    const pts = sr.pts.filter(p => Number.isFinite(p[1])).sort((a, b) => x(a[0]) - x(b[0]));
+    if (!pts.length) continue;
+    s += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])},${y(Math.min(hi, Math.max(lo, p[1])))}`).join('')}" fill="none" stroke="${sr.colour}" stroke-width="1.1" stroke-dasharray="${sr.dash || ''}"/>`;
+    for (const p of pts) {
+      const out = p[1] > hi || p[1] < lo, py = y(Math.min(hi, Math.max(lo, p[1])));
+      s += out ? `<path d="M${x(p[0]) - 2.4},${py + (p[1] > hi ? 2 : -2)}L${x(p[0])},${py + (p[1] > hi ? -2 : 2)}L${x(p[0]) + 2.4},${py + (p[1] > hi ? 2 : -2)}" fill="${sr.colour}"/>`
+        : `<circle cx="${x(p[0])}" cy="${py}" r="1.9" fill="${sr.open ? '#fbfaf7' : sr.colour}" stroke="${sr.colour}" stroke-width=".9"/>`;
+    }
+    if (sr.name) {
+      let ly = y(Math.min(hi, Math.max(lo, pts.at(-1)[1]))) + 3;
+      while (placed.some(v => Math.abs(v - ly) < 8)) ly += 8;
+      placed.push(ly);
+      s += `<text class="tick" x="${plotR + 4}" y="${ly}" fill="${sr.colour}" style="fill:${sr.colour}">${esc(sr.name)}</text>`;
+    }
+  }
+  if (xticks) { const t0 = x.ticks; x.ticks = () => xticks; s += axis(x, yb, '', { y: yb }); x.ticks = t0; } else s += axis(x, yb, '', { y: yb });
+  if (xlabel) s += `<text class="axis" x="${plotR}" y="${yb + 19}" text-anchor="end">${esc(xlabel)}</text>`;
+  if (ylabel) s += `<text class="lab" x="${r.x + 4}" y="${r.y - 4}">${esc(ylabel)}</text>`;
+  return s;
+}
+
+/**
+ * A row per object: a line from its 5th to its 95th percentile, a box over its middle half, a tick at its median.
+ * rows: [{ q: [p5, p25, p50, p75, p95], y, g, me }], drawn on the scale x. An object with one value (a mask) is a dot.
+ * The object the figure is about is drawn in the structure's colour, the others in ink; groups keep their marks.
+ */
+export function boxes(rows, x, { colour = INK, h = 5 } = {}) {
+  let s = '';
+  for (const r of rows) {
+    if (!r.q || !r.q.every(Number.isFinite)) continue;
+    const m = GROUP_MARK[(r.g || 0) % GROUP_MARK.length], c = r.me ? colour : (r.g ? m.stroke : INK);
+    const [a, b, med, d, e] = r.q.map(v => x(Math.min(x.hi, Math.max(x.lo, v))));
+    if (r.single) {
+      s += `<circle cx="${med}" cy="${r.y}" r="2.4" fill="${r.me ? colour : m.fill}" stroke="${c}" stroke-width=".9"/>`;
+      continue;
+    }
+    s += `<line x1="${a}" x2="${e}" y1="${r.y}" y2="${r.y}" stroke="${c}" stroke-width=".7" stroke-dasharray="${r.g ? m.dash : ''}"/>`
+      + `<rect x="${b}" y="${r.y - h / 2}" width="${Math.max(.8, d - b)}" height="${h}" fill="${r.me ? colour : r.g ? PAPER_FILL : FAINT}" stroke="${c}" stroke-width=".8"/>`
+      + `<line x1="${med}" x2="${med}" y1="${r.y - h / 2 - 1}" y2="${r.y + h / 2 + 1}" stroke="${INK}" stroke-width="1.4"/>`;
+  }
+  return s;
+}
+const PAPER_FILL = '#fbfaf7';
+
+/** A scale wide enough for every row's 5th to 95th percentile, log where the values span orders of magnitude. */
+export function boxScale(rows, x0, x1, { log = null, lo = null, hi = null } = {}) {
+  const v = rows.flatMap(r => r.q ? [r.q[0], r.q[4]] : []).filter(Number.isFinite);
+  let l = Math.min(...v), h = Math.max(...v);
+  if (log == null) log = l > 0 && h / l > 30;
+  if (!log) { const pad = (h - l) * .06 || Math.abs(h) * .1 || 1; l = l >= 0 && l - pad < 0 ? 0 : l - pad; h += pad; } else { l /= 1.2; h *= 1.2; }
+  return scale(lo ?? l, hi ?? h, x0, x1, log);
+}

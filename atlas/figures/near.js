@@ -1,0 +1,117 @@
+// Who lies near whom: a grid, a row per structure and a column per structure it was measured against. In each panel, how far the
+// structure's own voxels lie from the target, pooled over every object of a group (a line per group), drawn over how far every voxel
+// of the objects lies from it (grey): where the line rises above the grey near zero, the structure gathers by its target.
+import { Figure, esc } from '../kit/figure.js';
+import { scale, axis, rebin, GROUP_MARK, groupKey } from '../kit/charts.js';
+import { query } from '../kit/data.js';
+import { RULE, FAINT, pretty, prose, fmt } from '../kit/style.js';
+
+const W = 720, LAB = 74;
+
+export function canShowNear(R) { return R.has('distance_hist_counts') && R.has('baseline_hist_counts') && R.targets.length > 0; }
+
+const arr = l => Array.from(l?.toArray ? l.toArray() : l, Number);
+
+export async function near(host, R, { number, colours }) {
+  // Every instance's histogram summed per object, structure and target (each object's range may differ, so not yet across objects).
+  const own = await query(`WITH h AS (
+      SELECT object_id, distance_entity AS s, distance_target AS t, distance_hist_min AS lo, distance_hist_max AS hi,
+             CAST(distance_hist_counts AS BIGINT[]) AS c FROM ${R.src}
+      WHERE row_type = 'distance' AND distance_hist_counts IS NOT NULL),
+    u AS (SELECT object_id, s, t, lo, hi, i, c[i] AS v FROM h, LATERAL (SELECT unnest(generate_series(1, len(h.c))) AS i))
+    SELECT object_id, s, t, lo, hi, list(v::DOUBLE ORDER BY i) AS counts FROM (SELECT object_id, s, t, lo, hi, i, sum(v) AS v FROM u GROUP BY ALL) GROUP BY ALL`);
+  const base = (await query(`SELECT object_id, baseline_target AS t, baseline_hist_counts AS counts, baseline_hist_min AS lo, baseline_hist_max AS hi
+    FROM ${R.src} WHERE row_type = 'baseline'`)).map(b => ({ ...b, counts: JSON.parse(b.counts) }));
+  const excluded = R.has('baseline_excluded') ? (await query(`SELECT DISTINCT baseline_excluded AS e FROM ${R.src} WHERE row_type = 'baseline' AND baseline_excluded IS NOT NULL`))[0]?.e : null;
+  const order = n => R.structures.findIndex(x => x.name === n);
+  const pairs = own.filter(r => r.t !== R.mask && r.s !== r.t).map(r => ({ ...r, counts: arr(r.counts) }));
+  const rowsS = [...new Set(pairs.map(p => p.s))].sort((a, b) => order(a) - order(b));
+  const colsT = [...new Set(pairs.map(p => p.t))].sort((a, b) => order(a) - order(b));
+  if (!rowsS.length || !colsT.length) return null;
+  const groups = R.groups.length ? R.groups : [''];
+  const groupOf = id => Math.max(0, R.groups.indexOf(R.byId[id]?.group));
+
+  // Each target's distance axis: out to where 99% of every voxel of the objects has fallen; marked when the run capped distances there.
+  const axisOf = {};
+  for (const t of colsT) {
+    const bs = base.filter(b => b.t === t);
+    let hi = Math.max(...pairs.filter(p => p.t === t).map(p => p.hi), ...bs.map(b => b.hi));
+    if (bs.length) {
+      const top = Math.max(...bs.map(b => b.hi)), pooled = new Array(200).fill(0);
+      for (const b of bs) rebin(b.counts, b.lo, b.hi, 0, top, 200).forEach((v, i) => pooled[i] += v);
+      const tot = pooled.reduce((a, v) => a + v, 0); let run = 0;
+      for (let i = 0; i < 200; i++) { run += pooled[i]; if (run >= tot * .99) { hi = Math.min(hi, (i + 1) / 200 * top); break; } }
+    }
+    // As many bins as the coarsest histogram has over the axis, so no bin is made of a different number of source bins than its neighbours.
+    const widths = pairs.filter(p => p.t === t).map(p => (p.hi - p.lo) / p.counts.length);
+    const n = Math.max(6, Math.min(40, Math.round(hi / Math.max(...widths, hi / 40))));
+    const capped = R.reach != null && (pairs.some(p => p.t === t && p.hi >= R.reach * .999) || bs.some(b => b.hi >= R.reach * .999));
+    axisOf[t] = { hi: capped ? Math.min(hi, R.reach) : hi, capped, n };
+  }
+  // Counts onto the panel's bins as shares of their total; what lies past the panel's axis, the cap's bin with it, apart.
+  const share = (counts, lo, hiR, t) => {
+    const { hi, n } = axisOf[t], tot = counts.reduce((a, v) => a + v, 0) || 1, cut = R.reach != null && hiR >= R.reach * .999;
+    const c = rebin(cut ? counts.slice(0, -1) : counts, lo, cut ? hiR - (hiR - lo) / counts.length : hiR, 0, hi, n);
+    const sh = c.map(v => v / tot);
+    // What the panel does not show: past its axis, and past the cap.
+    return { sh, far: Math.max(0, 1 - sh.reduce((a, v) => a + v, 0)) };
+  };
+  // Pooled per group: every object's counts added before they are made shares, so an object counts by its voxels.
+  const pooledShare = (rows, t) => {
+    const sum = new Array(axisOf[t].n).fill(0); let far = 0, tot = 0;
+    for (const r of rows) {
+      const n = r.counts.reduce((a, v) => a + v, 0), s = share(r.counts, r.lo, r.hi, t);
+      s.sh.forEach((v, i) => sum[i] += v * n); far += s.far * n; tot += n;
+    }
+    return tot ? { sh: sum.map(v => v / tot), far: far / tot } : null;
+  };
+
+  const COLS = colsT.length, GAP = 14, PW = Math.min(170, (W - LAB - (COLS - 1) * GAP) / COLS), PH = 64, RH = PH + 22, top = groups.length > 1 ? 48 : 34;
+  const H = top + rowsS.length * RH + 12;
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Who lies near whom' });
+  const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
+  let ink = `<rect x="0" y="4" width="14" height="7" fill="${FAINT}"/><text class="sub" x="18" y="11">${esc(greyText)}</text>`
+    + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own voxels</text>`;
+  if (groups.length > 1) ink += groupKey(0, 26, R.groups);
+  colsT.forEach((t, j) => { ink += `<text class="lab" x="${LAB + j * (PW + GAP)}" y="${top - 4}">to ${esc(prose(t))}</text>`; });
+
+  rowsS.forEach((s, i) => {
+    const y = top + i * RH + 6, h = PH - 18;
+    ink += `<rect x="0" y="${y + h / 2 - 6}" width="7" height="7" rx="1.5" fill="${colours[s]}"/><text class="name" x="10" y="${y + h / 2 + 1}">${esc(pretty(s))}</text>`;
+    colsT.forEach((t, j) => {
+      const x0 = LAB + j * (PW + GAP), mine = pairs.filter(p => p.s === s && p.t === t);
+      if (!mine.length) return;
+      const { hi, capped } = axisOf[t], CW = capped ? 30 : 0;
+      const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 6 : 0));
+      const ref = pooledShare(base.filter(b => b.t === t), t);
+      const lines = groups.map((g, k) => pooledShare(mine.filter(r => groupOf(r.object_id) === k), t));
+      const peak = Math.max(...lines.filter(Boolean).flatMap(l => l.sh), ...(ref?.sh || [0])) || 1, bw = (x(hi) - x(0)) / axisOf[t].n;
+      const path = (sh, close) => { let d = `M${x(0)},${y + h}`; sh.forEach((v, k) => { const yy = y + h - v / peak * h; d += `L${x(0) + k * bw},${yy}L${x(0) + (k + 1) * bw},${yy}`; }); return d + (close ? `L${x(hi)},${y + h}Z` : ''); };
+      if (ref) ink += `<path d="${path(ref.sh, true)}" fill="${FAINT}"/>`;
+      lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
+      ink += axis(x, null, '', { y: y + h, ticks: 2 });
+      if (capped) {
+        // Past the cap the distances are not known, only that they are farther: the share of voxels there, as numbers, the grey's first
+        // and then each group's, each with its group's mark.
+        const cx = x(hi) + 9, pct = v => `${v >= .095 ? Math.round(100 * v) : (100 * v).toPrecision(1)}%`;
+        let ty = y + 8;
+        if (ref) { ink += `<rect x="${cx}" y="${ty - 6}" width="6" height="6" fill="${FAINT}"/><text class="tick" x="${cx + 9}" y="${ty}">${pct(ref.far)}</text>`; ty += 11; }
+        lines.forEach((l, k) => {
+          if (!l) return;
+          const m = GROUP_MARK[k % GROUP_MARK.length];
+          ink += (groups.length > 1 ? `<circle cx="${cx + 3}" cy="${ty - 3}" r="2.3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>` : `<rect x="${cx}" y="${ty - 4}" width="6" height="2" fill="${colours[s]}"/>`)
+            + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${colours[s]}">${pct(l.far)}</text>`;
+          ty += 11;
+        });
+        ink += `<line x1="${cx}" x2="${cx + CW}" y1="${y + h}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/><text class="tick" x="${cx}" y="${y + h + 11}">&gt;${esc(fmt(hi))}</text>`;
+      }
+    });
+  });
+  ink += `<text class="axis" x="${W}" y="${H - 2}" text-anchor="end">distance to the target, ${esc(R.unit)}</text>`
+    + `<text class="axis" x="0" y="${H - 2}">height: share of the voxels at each distance, each panel to its own highest bar</text>`;
+  fig.ink(ink);
+  const capped = Object.values(axisOf).some(a => a.capped);
+  fig.setCaption(`<b>${esc(number)} | Who lies near whom.</b> A row per structure, a column per structure it was measured against. Each line is the distribution of distances from the structure's own voxels to the target, pooled over every ${esc(R.noun)}${groups.length > 1 ? ' of a group (solid and dashed lines)' : ''}; the grey behind it is the same for every voxel of the ${esc(R.noun)}s${excluded ? ` outside the ${esc(prose(excluded))}` : ''}, the distances any place in a ${esc(R.noun)} would have.
+    Where a line lies above the grey at short distances, the structure lies closer to the target than the shape of its ${esc(R.noun)} alone would place it. Each column has its own distance axis, out to where nearly every voxel of the ${esc(R.noun)}s has fallen${capped ? `; on the right of a panel, the share of voxels farther than its axis reaches (the run's distance cap at most), for every voxel (grey) and the structure${groups.length > 1 ? ' in each group' : ''}` : ''}.`);
+  return fig;
+}
