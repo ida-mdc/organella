@@ -71,7 +71,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
   const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30);
   // A row of four steps that explain the territories, then the discs with the key beside them.
-  const bH = !terr.length ? 0 : 26 + 2 * 46 + 92 + Math.max(tRows * (disc + 60), placed.length * 14 + 20);
+  const bH = !terr.length ? 0 : 26 + 2 * 46 + 104 + tRows * (disc + 60);
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Where each structure lies' });
   if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
@@ -158,7 +158,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     const dot = (p, cx, cy, r, colour, o = 1) => `<circle cx="${(cx + p[0] * r).toFixed(1)}" cy="${(cy - p[1] * r).toFixed(1)}" r="1.5" fill="${colour}" fill-opacity="${o}"/>`;
 
     // The four steps.
-    const SR = 46, sw = W / 4, sy = yb + 26, stepH = 2 * SR + 92;
+    const SR = 46, sw = W / 4, sy = yb + 26, stepH = 2 * SR + 104;
     const one = R.typical(R.objects.filter(o => axes[ref]?.[o.object_id]).map(o => o.object_id));
     const firstG = groups[0], inG = id => firstG === '' || R.byId[id]?.group === firstG, s0 = placed[0];
     const words = [
@@ -180,9 +180,11 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
         if (i === 1) for (const st of placed) for (const p of thin(ptsOf(st, id => id === one, false), 300 / placed.length)) ink += dot(p, cx, cy, SR, colours[st], .8);
         if (i === 2) { const pts = ptsOf(s0, inG); for (const p of thin(pts, 500)) ink += dot(p, cx, cy, SR, colours[s0], .25); if (pts.length >= 8) ink += territory(pts, cx, cy, SR, colours[s0]); }
         if (i === 3) { for (const p of thin(even, 500)) ink += dot(p, cx, cy, SR, MUTED, .18); ink += evenRegion(cx, cy, SR); }
-        ink += f.close;
+        ink += f.close
+          + `<text class="tick" x="${cx + 6}" y="${cy - SR - 4}">towards the ${esc(prose(ref))}</text>`
+          + (half ? `<text class="tick" x="${cx}" y="${cy + SR + 10}">distance from the axis →</text>` : '');
       }
-      wrapText(t, sw - 16).forEach((l, k) => { ink += `<text class="sub" x="${x}" y="${sy + 2 * SR + 26 + k * 10}">${esc(l)}</text>`; });
+      wrapText(t, sw - 16).forEach((l, k) => { ink += `<text class="sub" x="${x}" y="${sy + 2 * SR + 30 + k * 10}">${esc(l)}</text>`; });
     });
 
     // A disc per group, each with the even spread for comparison.
@@ -199,11 +201,12 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       if (half) ink += `<text class="tick" x="${cx + r / 2}" y="${cy + r + 10}" text-anchor="middle">distance from the axis →</text>`;
       ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
     });
-    // Which colour is which, beside the discs.
-    const lx = W - 150;
-    let ly = yd + 4;
-    for (const st of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[st]}" fill-opacity=".35" stroke="${colours[st]}"/><text class="tick" x="${lx + 14}" y="${ly + 1}">${esc(pretty(st))}</text>`; ly += 14; }
-    if (half) ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="tick" x="${lx + 14}" y="${ly + 1}">an even spread</text>`;
+    // Which colour is which, in a row right above the discs.
+    let lx = 0;
+    const ly = yd - 8;
+    ink += `<text class="sub" x="${lx}" y="${ly + 1}" style="font-weight:600">Territories of each group:</text>`; lx += 132;
+    for (const st of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[st]}" fill-opacity=".35" stroke="${colours[st]}"/><text class="sub" x="${lx + 13}" y="${ly + 1}">${esc(pretty(st))}</text>`; lx += 24 + pretty(st).length * 5.2; }
+    if (half) ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="sub" x="${lx + 13}" y="${ly + 1}">the densest half of an even spread</text>`;
   }
   fig.ink(ink);
   fig.drawAll();
