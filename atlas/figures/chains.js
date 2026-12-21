@@ -125,13 +125,14 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   const panelH = H - 24;
   if (!fig.p) {
     const v = viewOf(shapes, R.mask, LW / panelH, { dims: R.dims, margin: 1.03 });
-    fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: R.dims === 3, slab: v.span * .16 });
+    // The whole cell, not a section: a group runs through the cell, and a cut would break it apart.
+    fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: false });
     fig.p.lights = fig.p.scene.children.slice();
   }
   const p = fig.p;
   p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
   const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
-  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims });
+  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, whole: BINS.map((_, i) => 'b' + i), style: n => n === R.mask ? { opacity: .12 } : {} });
   const seg = { in: [], out: [] };
   for (const e of mine?.edges || []) {
     if (e.g > gap) break;
@@ -203,7 +204,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
 
   const S = esc(prose(s)), N = esc(noun), V = R.dims === 2 ? 'pixel' : 'voxel';
   fig.setCaption(`<b>${esc(number)} | Contact groups of the ${S}.</b> Two instances of the ${S} are in contact when the gap between them, measured between the centres of their closest ${V}s, is at most the value set with the slider. A contact group is a chain of instances in which each one is in contact with the next. The run recorded every pair up to a gap of ${esc(fmt(data.top))} ${esc(R.unit)}, the end of the slider. The button “touching” sets the gap to the longest side of one ${V}, because two instances that share a ${V} face are that far apart.
-    On the left is ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', cut open' : ''}. Each instance is shaded by the size of its group, and each pair in contact is joined by a line between the two centres.
+    On the left is ${esc(R.byId[id]?.name || '')}${R.dims === 3 ? ', drawn whole with its outline see-through' : ''}. Each instance is shaded by the size of its group, and each pair in contact is joined by a line between the two centres.
     <b>a</b>, The share of the instances that lie in the largest group of their ${N}, at each gap${groups.length > 1 ? ', for each group' : ''}, with the median over the ${N}s as a line and the middle half as a band. The vertical line marks the gap set with the slider.
     <b>b</b>, At the set gap, the instances divided by the size of the group they belong to${groups.length > 1 ? ', as the mean over the ' + N + 's of each group' : ''}, and the same for ${esc(R.byId[id]?.name || '')}. The numbers in the bars are percentages.`);
 }
