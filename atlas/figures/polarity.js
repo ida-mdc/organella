@@ -10,7 +10,8 @@ import { query, q } from '../kit/data.js';
 import { INK, MUTED, PAPER, RULE, pretty, prose } from '../kit/style.js';
 import { splitByValue, gradientKey } from '../kit/values.js';
 
-const W = 720, LW = 236, BINS = 12;
+// The figure: the drawing and the explanation in a band on top, then a full-width row per structure.
+const W = 720, LW = 300, TOPH = 250, BINS = 12;
 const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
 
 /** A reference needs a centre off the object's centre in most objects. */
@@ -99,16 +100,16 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.
   const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
   const SR = dense ? 11 : 6, G1 = Math.max(1, R.groups.length);
-  const tall = s => labelled.has(s.name), rowOf = s => 16 + Math.max(tall(s) ? 78 : 40, G1 * SR + 30);
-  // Above the rows: how θ is taken, then the keys.
-  const GLYPH = 96, top = GLYPH + (R.groups.length > 1 || base ? 34 : 18);
+  // A structure with instances: a tall histogram; a whole structure: its V alone, in a short row.
+  const HH = 96, tall = s => labelled.has(s.name), rowOf = s => 22 + (tall(s) ? Math.max(HH + 26, G1 * SR + 40) : Math.max(34, G1 * SR + 30));
+  const top = TOPH + 22;
   let yy = top;
-  const ys = show.map(s => { const y = yy; yy += rowOf(s); return y; });
-  const H = Math.max(320, yy + 10);
+  const ys = show.map(s => { const y = yy; yy += rowOf(s) + 8; return y; });
+  const H = yy + 4;
   const fig = new Figure(host, { width: W, height: H, number, title: `Which way each structure leans, towards the ${prose(ref)}` });
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
-  const rect = { x: 0, y: 4, w: LW, h: H - 48 };
+  const rect = { x: 0, y: 4, w: LW, h: TOPH - 52 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
   // The object whole and see-through, only the reference solid inside it: the axis is the point of the drawing.
   const panel = fig.panel3d(rect, { view });
@@ -146,22 +147,24 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   }
 
   // Right: a row per structure.
-  const x0 = LW + 18, hx = x0, hw = 196, vx = hx + hw + 26, vw = (W - vx - 22) / 2, rx = vx + vw + 22, NH = 16;
+  const x0 = 0, hx = 14, hw = 330, vx = hx + hw + 36, vw = (W - vx - 30) / 2, rx = vx + vw + 30, NH = 22;
+  const ex = LW + 30;      // where the explanation starts, right of the drawing
   let ink = '';
   // The keys in one row: the groups, and the object's own volume.
   {
-    let kx = x0;
-    if (R.groups.length > 1) { ink += groupKey(kx, GLYPH + 12, R.groups); kx += 70 * R.groups.length + 10; }
-    if (base) ink += `<line x1="${kx}" x2="${kx + 14}" y1="${GLYPH + 10}" y2="${GLYPH + 10}" stroke="${MUTED}" stroke-width="2.4"/><text class="sub" x="${kx + 18}" y="${GLYPH + 14}">the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, mean over all ${esc(R.noun)}s</text>`;
+    const kx = ex;
+    if (R.groups.length > 1) ink += groupKey(kx, 188, R.groups);
+    if (base) ink += `<line x1="${kx}" x2="${kx + 21}" y1="${202}" y2="${202}" stroke="${MUTED}" stroke-width="2.4"/><text class="sub" x="${kx + 25}" y="${205}">the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, mean over all ${esc(R.noun)}s</text>`;
   }
-  ink += `<text class="axis" x="${hx}" y="${top - 4}">Where its ${R.dims === 3 ? 'volume' : 'area'} lies</text>`
+  ink += `<line x1="0" x2="${W}" y1="${TOPH}" y2="${TOPH}" stroke="${RULE}" stroke-width=".6"/>`
+    + `<text class="axis" x="${hx}" y="${top - 4}">Where its ${R.dims === 3 ? 'volume' : 'area'} lies</text>`
     + `<text class="axis" x="${vx}" y="${top - 4}">V, one per ${esc(R.noun)}</text><text class="axis" x="${rx}" y="${top - 4}">R, one per ${esc(R.noun)}</text>`;
   const gi = oid => Math.max(0, R.groups.indexOf(R.byId[oid]?.group));
   const noTicks = svg => svg.replace(/<text class="tick"[^>]*>[^<]*<\/text>/g, '');
   show.forEach((s, k) => {
     const y = ys[k], name = s.name, rowH = rowOf(s);
-    if (s === sel) ink += `<rect x="${x0 - 6}" y="${y}" width="${W - x0 + 6}" height="${rowH - 2}" fill="#efece5"/>`;
-    ink += `<rect class="hit" data-p="${esc(name)}" x="${x0 - 6}" y="${y}" width="${W - x0 + 6}" height="${rowH - 2}" fill="transparent" style="cursor:pointer"/>`;
+    if (s === sel) ink += `<rect x="-6" y="${y}" width="${W + 12}" height="${rowH}" fill="#efece5"/>`;
+    ink += `<rect class="hit" data-p="${esc(name)}" x="-6" y="${y}" width="${W + 12}" height="${rowH}" fill="transparent" style="cursor:pointer"/>`;
     ink += `<rect x="${x0}" y="${y + 5}" width="8" height="8" rx="1.5" fill="${colours[name]}"/><text class="name" x="${x0 + 12}" y="${y + 12}">${esc(pretty(name))}</text>`;
     const y0 = y + NH;
     let V, Rv = null;
@@ -179,11 +182,11 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
         series.push({ counts: avg, line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 });
       });
       // The bars over a row's height, with a y axis; under them, which end is which.
-      const hh = rowH - NH - 22;
-      ink += noTicks(hist({ x: hx + 10, y: y0 + 4, w: hw - 10, h: hh + 22 - 8 }, { series, lo: 0, hi: 1, bins: BINS }).svg)
-        + `<line x1="${hx + 10}" x2="${hx + 10}" y1="${y0 + 4}" y2="${y0 + hh - 4}" stroke="${RULE}" stroke-width=".8"/>`
-        + `<text class="tick" transform="translate(${hx + 6},${y0 + hh / 2}) rotate(-90)" text-anchor="middle">share</text>`
-        + `<text class="tick" x="${hx + 12}" y="${y0 + hh + 6}">away</text><text class="tick" x="${hx + hw - 2}" y="${y0 + hh + 6}" text-anchor="end">towards</text>`;
+      const hh = HH;
+      ink += noTicks(hist({ x: hx + 10, y: y0 + 4, w: hw - 10, h: hh + 14 }, { series, lo: 0, hi: 1, bins: BINS }).svg)
+        + `<line x1="${hx + 10}" x2="${hx + 10}" y1="${y0 + 4}" y2="${y0 + hh + 4}" stroke="${RULE}" stroke-width=".8"/>`
+        + `<text class="tick" transform="translate(${hx + 4},${y0 + 4 + hh / 2}) rotate(-90)" text-anchor="middle">share</text>`
+        + `<text class="tick" x="${hx + 12}" y="${y0 + hh + 18}">away (cos θ = −1)</text><text class="tick" x="${hx + hw - 2}" y="${y0 + hh + 18}" text-anchor="end">towards (cos θ = +1)</text>`;
       V = Object.entries(P).map(([oid, p]) => ({ v: p.c / p.w, g: gi(oid), me: oid === id }));
       Rv = Object.entries(P).map(([oid, p]) => ({ v: Math.hypot(...p.v) / p.w, g: gi(oid), me: oid === id }));
     } else {
@@ -192,23 +195,24 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
       ink += `<text class="sub" x="${hx + 10}" y="${y0 + 13}">one centre per ${esc(R.noun)}</text>`;
     }
     const groups = R.groups.length > 1 ? R.groups.length : 1;
-    ink += strip({ x: vx, y: y0 + 6, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR }).svg;
-    if (Rv) ink += strip({ x: rx, y: y0 + 6, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR }).svg;
+    const sy = y0 + (tall(s) ? Math.max(6, HH / 2 - G1 * SR / 2) : 6);
+    ink += strip({ x: vx, y: sy, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR }).svg;
+    if (Rv) ink += strip({ x: rx, y: sy, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR }).svg;
   });
   // How θ is taken, in the frame the depth figure draws: the axis to the reference turned up, one instance and the angle between.
   {
-    const r = 36, gx = x0 + r + 4, gy = r + 12;
+    const r = 40, gx = ex + r + 4, gy = r + 22;
     ink += axisSketch(gx, gy, r, { refColour: colours[ref] || MUTED, refName: ref, instColour: sel ? colours[sel.name] : MUTED, mode: 'angle' });
-    const tx = gx + r + 120;
+    const tx = ex;
     [['cos θ', '+1 straight towards, 0 to the side, −1 straight away'],
      ['V', `the mean cos θ of a structure in one ${R.noun}, by size`],
      ['R', 'how much its instances share one direction, 0 to 1']].forEach(([a, b], i) => {
-      ink += `<text class="lab" x="${tx}" y="${gy - 14 + i * 16}" style="font-size:10px">${a}</text><text class="sub" x="${tx + 34}" y="${gy - 14 + i * 16}">${esc(b)}</text>`;
+      ink += `<text class="lab" x="${tx}" y="${gy + r + 28 + i * 15}" style="font-size:10px">${a}</text><text class="sub" x="${tx + 34}" y="${gy + r + 28 + i * 15}">${esc(b)}</text>`;
     });
   }
   // The key to the shades, under the drawing.
   if (sel && labelled.has(sel.name)) {
-    ink += gradientKey(8, H - 36, { lo: -1, hi: 1, log: false }, `${pretty(sel.name)}, each instance: cos θ, −1 away, +1 towards`, 160);
+    ink += gradientKey(8, TOPH - 44, { lo: -1, hi: 1, log: false }, `${pretty(sel.name)}, each instance: cos θ, −1 away, +1 towards`, 160);
   }
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
