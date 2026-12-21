@@ -6,10 +6,10 @@ import { strip, chip, GROUP_MARK, scale, BOXED, stripWords } from '../kit/charts
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { INK, MUTED, RULE, pretty, fitName } from '../kit/style.js';
 import { mannWhitney, holm, pText } from '../kit/stats.js';
-import { groupsAll, groupsMatrix, MATRIX_FROM } from './groupsmany.js';
+import { groupsAll, groupsMatrix, MATRIX_FROM, shortList, kindOf } from './groupsmany.js';
 import { colourBy } from '../kit/values.js';
 
-const W = 720, LEFT = 372, ROW0 = 34, NROWS = 9;
+const W = 720, LEFT = 372, ROW0 = 34;
 
 export async function groupsFigure(host, R, opts = {}) {
   const wrap = document.createElement('div');
@@ -46,6 +46,12 @@ export async function groupsFigure(host, R, opts = {}) {
   await draw();
 }
 
+/** The title of the colour key: the structure, the measurement of each instance and its unit. */
+function keyTitle(row) {
+  const [word, unit] = row.m.label.replace(/^median /, '').split(/, (?=[^,]*$)/);
+  return `${pretty(row.m.structure)}, each instance: ${word}${unit ? `, ${unit}` : ''}`;
+}
+
 async function build(host, R, { number = 'Figure 3', colours, a = null, b = null, all = false } = {}) {
   const [gA, gB] = [a || R.groups[0], b || (R.groups[1] === a ? R.groups[0] : R.groups[1])];
   // With fewer than two in a group nothing can be ranked by overlap or tested: the measurements are ranked by how far apart the groups lie.
@@ -54,16 +60,12 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   if (few) diffs = R.differences(gA, gB, { few: true });
   // Each measurement tested between the groups, one value per object, adjusted over every measurement listed.
   else holm(diffs.map(d => d.test = mannWhitney(d.a, d.b)));
-  // At most two measurements of one structure, so the short list is not one structure told several ways.
-  const per = {}, rows = [];
-  if (all) rows.push(...diffs);
-  else for (const d of diffs) { if ((per[d.m.structure] = (per[d.m.structure] || 0) + 1) <= 2) rows.push(d); if (rows.length >= NROWS) break; }
+  const rows = all ? diffs.slice() : shortList(diffs);
   // Many dots to a group: each group's row is taller, so dots that would overlap can step aside.
   const dense = Math.max(...[gA, gB].map(g => R.units().filter(u => u.group === g).length)) > 12;
   const RH = dense ? 9 : 6, ROW = ROW0 + (dense ? 12 : 0);
   // Rows in sections by what they measure, ranked within each: the object itself, structures as a whole, instances, distances.
   const SECTIONS = [['own', `The ${R.noun} itself`], ['whole', 'Structures as a whole'], ['inst', 'Instances, the median per ' + R.noun], ['dist', 'Distances, the median per ' + R.noun]];
-  const kindOf = d => { const k = d.m.key.split(':')[0]; return k === 'own' ? 'own' : k === 'inst' ? 'inst' : k === 'dist' ? 'dist' : 'whole'; };
   rows.sort((a, b) => SECTIONS.findIndex(x => x[0] === kindOf(a)) - SECTIONS.findIndex(x => x[0] === kindOf(b)));
   const HEAD = 16, rowY = [];
   { let y = 30, last = null; for (const d of rows) { if (kindOf(d) !== last) { y += HEAD; last = kindOf(d); } rowY.push(y); y += ROW; } }
@@ -85,7 +87,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   for (const p of panels) p.lights = p.scene.children.slice();
   const redraw = async () => {
     // Only a measurement of instances is shaded: a value per object reads from the dots, and the structure stays in its own colour.
-    painted = row && /^(inst|dist):/.test(row.m.key) ? await colourBy(R, row.m.key, ids, shapes, colours) : null;
+    painted = row && /^(inst|dist):/.test(row.m.key) ? await colourBy(R, row.m.key, ids, shapes, colours, keyTitle(row)) : null;
     panels.forEach((p, i) => {
       p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
       const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
@@ -119,7 +121,10 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
         .map(u => ({ v: R.unitValue(d.m, u) * (d.m.word === 'share' ? 100 : 1), g: u.group === gA ? 0 : 1, me: u.objects.some(i => ids.includes(i)) }));
       if (on) s += `<rect x="${x0 - 6}" y="${y - 2}" width="${W - x0 + 6}" height="${ROW - 2}" fill="#efece5"/>`;
       s += chip(x0, y + 9, colours[st], pretty(st), { cls: 'name' });
-      s += `<text class="sub" x="${x0 + 11}" y="${y + 20}">${esc(d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label)}</text>`;
+      // A label longer than its column takes a second line rather than running under the strip.
+      const words = (d.m.word === 'share' ? `share of the ${R.noun}, %` : d.m.label).split(' '), lines = [''];
+      for (const w of words) { const l = lines.at(-1); if (l && (l + ' ' + w).length * 4.75 > labW - 14) lines.push(w); else lines[lines.length - 1] = l ? l + ' ' + w : w; }
+      lines.slice(0, 2).forEach((l, i) => { s += `<text class="sub" x="${x0 + 11}" y="${y + 20 + i * 9.5}">${esc(i === 1 && lines.length > 2 ? l + '…' : l)}</text>`; });
       s += strip({ x: sx, y: y + 2, w: sw, h: 2 * RH + 4 }, { values: vals, groups: 2, rowH: RH }).svg.replace(/<text class="axis"[^>]*>[^<]*<\/text>/g, '');
       // Separation as a bar from the middle: how often a cell of one group lies above one of the other, less the reverse.
       const bx = scale(-1, 1, W - 64, W - 4), mid = bx(0);
@@ -144,7 +149,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const tested = rows.some(d => pText(d.test));
   const unit = R.by === 'file' ? 'file' : esc(R.noun);
   fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> On the left is the ${esc(R.noun)} of each group that lies closest to its group's median, drawn at one scale${R.dims === 3 ? ' and cut open' : ''}.
-    On the right are the measurements that separate the groups best, sorted into sections. Each measurement has a row per group (filled for ${esc(gA)}, open for ${esc(gB)}) with ${stripWords(R, unit)}, and the drawn ${esc(R.noun)}s are ringed.
+    On the right are the measurements that separate the groups best, sorted into sections by what they measure. ${all ? '' : 'Each section shows its best three, with at most two of one structure, and the menu shows every measurement.'} Each measurement has a row per group (filled for ${esc(gA)}, open for ${esc(gB)}) with ${stripWords(R, unit)}, and the drawn ${esc(R.noun)}s are ringed.
     ${few
       ? `Within a section, the measurements are ranked by the distance between the two group medians, relative to the size of the values. With fewer than two ${unit}s in a group, no test or effect size can be computed.`
       : `Within a section, the measurements are ranked by Cliff's delta, which the bar shows. Cliff's delta is the probability that a ${unit} of ${esc(gA)} has the larger value, minus the probability that a ${unit} of ${esc(gB)} has. It is 1 when every ${unit} of ${esc(gA)} is larger and −1 when every one is smaller.`}

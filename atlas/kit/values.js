@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { query } from './data.js';
 import { esc } from './figure.js';
-import { fmt } from './style.js';
+import { fmt, MUTED } from './style.js';
 
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
@@ -95,6 +95,42 @@ export function rampKey(x, y, hex, classes, title = '') {
   return { svg: s, width: kx - x };
 }
 
+const STEPS = 24;
+
+/**
+ * A continuous scale of the values cut into fine steps, so each step can be drawn as one shape: from the 5th to the 95th
+ * percentile, on a log scale where the values are positive and spread over more than a factor of four. Values beyond either end
+ * take the end's shade. The classes carry the scale, { lo, hi, log }, for the key.
+ */
+function continuousClasses(values) {
+  const v = values.slice().sort((a, b) => a - b);
+  if (v.length < 2) return null;
+  const q = f => v[Math.min(v.length - 1, Math.floor(f * v.length))];
+  let lo = q(.05), hi = q(.95);
+  if (!(hi > lo)) { lo = v[0]; hi = v.at(-1); }
+  if (!(hi > lo)) return null;
+  const log = lo > 0 && hi / lo > 4;
+  const f = log ? Math.log : x => x, g = log ? Math.exp : x => x;
+  const at = t => g(f(lo) + t * (f(hi) - f(lo)));
+  const out = Array.from({ length: STEPS }, (_, k) => ({ lo: k ? at(k / STEPS) : -Infinity, hi: k === STEPS - 1 ? Infinity : at((k + 1) / STEPS) }));
+  out.scale = { lo, hi, log, at };
+  return out;
+}
+
+/** The key of a continuous scale: a gradient bar with the values at its ends and middle, the ends open beyond. */
+function gradientKey(x, y, hex, { lo, hi, at }, title = '') {
+  // The title on its own line above the bar.
+  let s = '', kx = x;
+  if (title) { s += `<text class="sub" x="${kx}" y="${y + 7}">${esc(title)}</text>`; y += 12; }
+  const w = 150, id = `gk${Math.round(x)}${Math.round(y)}`;
+  s += `<defs><linearGradient id="${id}">${Array.from({ length: 9 }, (_, i) => `<stop offset="${i / 8}" stop-color="${shade(hex, i / 8 * (STEPS - 1), STEPS)}"/>`).join('')}</linearGradient></defs>`
+    + `<rect x="${kx}" y="${y}" width="${w}" height="8" rx="1.5" fill="url(#${id})"/>`;
+  [[0, `${fmt(lo)} or less`, 'start'], [.5, fmt(at(.5)), 'middle'], [1, `${fmt(hi)} or more`, 'end']].forEach(([t, l, a]) => {
+    s += `<line x1="${kx + t * w}" x2="${kx + t * w}" y1="${y + 8}" y2="${y + 11}" stroke="${MUTED}" stroke-width=".7"/><text class="sub" x="${kx + t * w}" y="${y + 19}" text-anchor="${a}">${esc(l)}</text>`;
+  });
+  return s;
+}
+
 /**
  * Objects' shapes coloured by measurement key: { structure, panels: [{ shapes, colours }], key(x, y) -> svg } or null.
  * A measurement of instances splits the structure into classes pooled over the objects shown; one of a whole structure shades it
@@ -105,15 +141,16 @@ export async function colourBy(R, key, ids, shapesList, colours, title = '') {
   if (!V) return null;
   const s = V.structure, hex = colours[s] || '#8d99ae';
   if (V.instances) {
-    const all = ids.flatMap(id => [...(V.per[id]?.values() || [])]);
+    const all = ids.flatMap(id => [...(V.per[id]?.values() || [])]).filter(Number.isFinite);
     const integer = all.every(Number.isInteger);
-    const classes = classesOf(all, 5, { integer });
-    if (classes.length < 2) return null;
+    // A count with a handful of values keeps a swatch per value; anything else is shaded on a continuous scale.
+    const classes = integer && new Set(all).size <= 6 ? classesOf(all, 5, { integer }) : continuousClasses(all);
+    if (!classes || classes.length < 2) return null;
     const panels = shapesList.map((sh, i) => {
       const { shapes, colours: c } = splitByValue(sh, s, l => V.per[ids[i]]?.get(l), classes, hex);
       return { shapes, colours: { ...colours, ...c } };
     });
-    return { structure: s, panels, key: (x, y) => rampKey(x, y, hex, classes, title).svg };
+    return { structure: s, panels, key: (x, y) => classes.scale ? gradientKey(x, y, hex, classes.scale, title) : rampKey(x, y, hex, classes, title).svg };
   }
   const m = R.metrics.find(x => x.key === key), k = m.word === 'share' ? 100 : 1;
   const every = Object.values(m.values).map(v => v * k), lo = Math.min(...every), hi = Math.max(...every);
