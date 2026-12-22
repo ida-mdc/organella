@@ -3,7 +3,6 @@
 // any number of them, each can be turned on its own, and exporting is copying canvases at a higher scale.
 import * as THREE from 'three';
 import { INK, MUTED, PAPER, FONT, CSS, length } from './style.js';
-import { streamTiles } from './stream.js';
 
 let shared = null;
 function renderer() {
@@ -292,7 +291,7 @@ export class Panel3D {
     // Finer levels of the meshes drawn from a tileset, read as the view needs them; drawn again as they come.
     let stream = null, queued = false;
     const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (box.isConnected) render(); }); };
-    streamTiles(this, again).then(s => { if (!box.isConnected) { s?.dispose(); return; } stream = s; if (s) render(); }).catch(e => console.warn('finer levels unavailable:', e));
+    import('./stream.js').then(m => m.streamTiles(this, again)).then(s => { if (!box.isConnected) { s?.dispose(); return; } stream = s; if (s) render(); }).catch(e => console.warn('finer levels unavailable:', e));
     const render = () => {
       this.setView(view);
       const dpr = window.devicePixelRatio || 1;
