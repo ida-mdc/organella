@@ -74,7 +74,7 @@ def _grown(binary: np.ndarray, origin_zyx: Floats, voxel_edge: Floats, low_um: n
 
 def _centres(shape: Floats, origin: np.ndarray, spacing: np.ndarray, low: np.ndarray) -> np.ndarray:
     """Voxel centres (µm, z, y, x) of the sub-box of ``shape`` starting at index ``low``, one row per voxel."""
-    return (np.indices(tuple(shape)).reshape(len(shape), -1).T + origin + low) * spacing
+    return (np.indices(tuple(int(n) for n in shape)).reshape(len(shape), -1).T + origin + low) * spacing
 
 
 def _clipped(drawn: np.ndarray, origin: np.ndarray, clip: tuple[np.ndarray, np.ndarray] | None) -> np.ndarray:
@@ -112,7 +112,7 @@ def tube_voxels(shape: Floats, origin_zyx: Floats, voxel_edge: Floats, vertices_
                 edges: np.ndarray, radii: np.ndarray) -> np.ndarray:
     """A tube filled in on a grid of ``shape``: each edge a cone between its nodes' radii, a ball at every node that ends or divides."""
     spacing, origin = np.asarray(voxel_edge, float), np.asarray(origin_zyx, float)
-    inside = np.zeros(tuple(shape), bool)
+    inside = np.zeros(tuple(int(n) for n in shape), bool)
 
     def stamp(low_um, high_um, test):
         low = np.maximum(np.floor(low_um / spacing - origin).astype(int), 0)
