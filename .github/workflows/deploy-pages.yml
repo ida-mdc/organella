@@ -1,15 +1,18 @@
 name: Deploy the report page to GitHub Pages
 
-# The report is read by one standalone HTML page: it loads a report.parquet in the browser
-# and draws every chart from it. `organella page` assembles it from the files of the viewer
-# folder, and it is served at / and at /organella_report.html.
+# Two pages read a report in the browser: the classic report page (served at / and /organella_report.html) and the atlas
+# (/atlas/, its landing page and report.html). tools/build_site.py assembles both from this checkout and, from git, a frozen copy of
+# every released version at /v<version>/, so a link to the page a report was made with keeps working. /versions.html lists them.
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - 'src/organella/**'
       - 'viewer/**'
+      - 'atlas/**'
+      - 'tools/build_site.py'
       - 'docs/**'
       - 'tests/synthetic.py'
       - '.github/workflows/deploy-pages.yml'
@@ -28,7 +31,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # Every tag, so each released version's pages can be read out of git.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # Node, because the page is checked before it is published: which file may read which, and the
       # page drawn in headless Chrome, which is the only thing standing between a typo in it and
@@ -51,12 +57,8 @@ jobs:
       - name: Check the page reads a report and draws every section
         run: .venv/bin/python -m pytest -q tests/test_viewer.py
 
-      - name: Publish the page
-        run: |
-          mkdir -p _site
-          page=$(.venv/bin/organella page)
-          cp "$page" _site/organella_report.html
-          cp "$page" _site/index.html
+      - name: Publish the pages, this version's and every released one's
+        run: .venv/bin/python tools/build_site.py _site
 
       # Two small datasets with known answers, measured here and published with their geometry, so the page can be tried
       # without any data of one's own: <page>/?data=examples/synthetic-3d.parquet
