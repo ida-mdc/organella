@@ -618,7 +618,6 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
                     f"{at} {label}: local tortuosity {row['instance_tortuosity_local']} in the report, {ratio} over 1 µm pieces of the drawn skeleton"
             if structure == "mito":
                 points, radius, untouched = lines[label]
-                painted = int((arrays["mito"] == label).sum())
                 path = np.linalg.norm(np.diff(points * voxel, axis=0), axis=1).sum()
                 chord = np.linalg.norm((points[-1] - points[0]) * voxel)
                 assert row["instance_length"] > 0, f"{at} {label}: no skeleton length"
