@@ -301,10 +301,10 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Cards in a grid: each its own white card, the drawing clipped to it; the cards of a row share their height.
   const CG = 10, CW = (W - (COLS - 1) * CG) / COLS, PAD = 9, KC = (CW - 2 * PAD) / FW, DH = FH * KC, LH = 10.5;
-  // The method sits under the title; the drawing starts below the longest one, with room for the labels at its top.
-  const DTOP = 31 + (Math.max(...P.map(p => p.method.length)) - 1) * LH + 24;
+  // The drawing starts under the title, with room for the labels at its top; the method and the table columns follow below it.
+  const DTOP = 44;
   const nrow = Math.ceil(P.length / COLS), rowH = [];
-  for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => (1 + p.cols.length) * LH)) + 6);
+  for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => (p.method.length + 1 + p.cols.length) * LH + 4)) + 6);
   const rowTop = rowH.reduce((acc, h, i) => (acc.push(i ? acc[i - 1] + rowH[i - 1] + CG : 0), acc), []);
   const fig = new Figure(host, { width: W, height: rowTop[nrow - 1] + rowH[nrow - 1] + 2, number, title: 'Metric overview' });
   const letters = 'abcdefghijklmnop';
@@ -314,12 +314,13 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     svg += `<defs><clipPath id="${id}"><rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6"/></clipPath></defs>`;
     svg += `<rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6" fill="#ffffff" stroke="${RULE}" stroke-width="1"/>`;
     svg += `<text class="pletter" x="${f1(x + PAD)}" y="${y + 18}">${letters[k]}</text><text class="ptitle" x="${f1(x + PAD + 14)}" y="${y + 18}">${esc(p.title)}</text>`;
-    svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(y + 32 + i * LH)}">${esc(t)}</text>`).join('');
     svg += `<g clip-path="url(#${id})"><g transform="translate(${f1(x + PAD)},${y + DTOP}) scale(${KC.toFixed(4)})">${p.draw(0, 0, FW, FH).replace(/style="font-size:([\d.]+)px/g, (m, v) => `style="font-size:${(v * K / KC).toFixed(2)}px`)}</g></g>`;
     const fy = y + DTOP + DH + 8;
     svg += `<line x1="${f1(x + PAD)}" x2="${f1(x + CW - PAD)}" y1="${f1(fy)}" y2="${f1(fy)}" stroke="${FAINT}" stroke-width="1"/>`;
-    if (p.cols.length) svg += `<text class="mlab" x="${f1(x + PAD)}" y="${f1(fy + 11)}">${p.cols.length > 1 ? 'TABLE COLUMNS' : 'TABLE COLUMN'}</text>`
-      + p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(fy + 11 + (1 + i) * LH)}">${esc(t)}</text>`).join('');
+    svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(fy + 11 + i * LH)}">${esc(t)}</text>`).join('');
+    const cy = fy + 11 + p.method.length * LH + 4;
+    if (p.cols.length) svg += `<text class="mlab" x="${f1(x + PAD)}" y="${f1(cy)}">${p.cols.length > 1 ? 'TABLE COLUMNS' : 'TABLE COLUMN'}</text>`
+      + p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(cy + (1 + i) * LH)}">${esc(t)}</text>`).join('');
   });
   fig.ink(svg);
   fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey.`);

@@ -80,7 +80,7 @@ async function build(host, R, { number, colours, typical, by }) {
       const v = sortM.values[id], value = Number.isFinite(v) ? `${fmt(sortM.word === 'share' ? 100 * v : v)}${sortM.word === 'share' ? '%' : unitOf(sortM.label)}` : 'none';
       ink += `<text class="lab" x="0" y="${ty + 14}" style="font-size:10px">${esc(fitName(o.name, LEFT - 6, 5.6))}</text>`
         + `<text class="sub" x="0" y="${ty + 26}">${esc(fitName(`${sortM.structure === R.mask ? '' : pretty(sortM.structure) + ' '}${sortM.label.replace(/,.*$/, '')} ${value}`, LEFT - 6, 4.6))}</text>`
-        + [id === typical ? 'typical' : '', o.cut ? 'cut by the edge' : ''].filter(Boolean).map((t, i) => `<text class="sub" x="0" y="${ty + 38 + 11 * i}">${t}</text>`).join('');
+        + [id === typical ? 'typical' : '', o.cut ? `at the edge (${o.edge})` : ''].filter(Boolean).map((t, i) => `<text class="sub" x="0" y="${ty + 38 + 11 * i}">${t}</text>`).join('');
       // The object whole, its outline see-through.
       const whole = fig.panel3d({ x: colX(0), y: ty, w: tile, h: tile }, { view: { ...views[k], span }, cut: false, bar: k === 0, turn: false });
       drawShapes(whole, shapes[k], { mask: R.mask, colours, dims: R.dims, whole: Object.keys(shapes[k]), small: true,

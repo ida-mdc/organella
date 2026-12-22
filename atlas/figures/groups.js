@@ -170,8 +170,11 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     } else if ([0, 1].every(g => per.filter(p => p.g === g).length >= 5)) {
       curves = [0, 1].map(g => { const v = per.filter(p => p.g === g).map(p => p.v); return { v, w: v.map(() => 1) }; });
     }
-    // One axis for curves and dots over every value drawn, its ends rounded outwards to tick values.
-    const all = [...(curves ? curves.flatMap(c => c.v) : []), ...per.map(p => p.v)].filter(Number.isFinite).sort((p, q) => p - q);
+    // One axis for curves and dots, its ends rounded outwards to tick values. It spans every dot and the middle 99% of the values under
+    // the curves; the share of instances beyond either end is written at that end of each curve.
+    const under = (curves ? curves.flatMap(c => c.v) : []).filter(Number.isFinite).sort((p, q) => p - q);
+    const all = [...(under.length ? [under[Math.floor(under.length * .005)], under[Math.ceil(under.length * .995) - 1]] : []),
+      ...per.map(p => p.v)].filter(Number.isFinite).sort((p, q) => p - q);
     if (!all.length) return s;
     let lo = all[0], hi = all.at(-1);
     if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1);
@@ -199,6 +202,10 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
         const sorted = c.v.map((v, i) => [v, c.w[i]]).sort((a, b) => a[0] - b[0]), W0 = sorted.reduce((t, p) => t + p[1], 0);
         const wq = q => { let acc = 0; for (const [v, w] of sorted) { acc += w; if (acc >= q * W0) return v; } return sorted.at(-1)?.[0]; };
         if (sorted.length) s += `<line x1="${X(wq(.25))}" x2="${X(wq(.75))}" y1="${base}" y2="${base}" stroke="${INK}" stroke-width="3"/>`;
+        const pct = f => { const v = 100 * sorted.filter(([x]) => f(x)).reduce((t, p) => t + p[1], 0) / (W0 || 1); return v >= 1 ? Math.round(v) : +v.toPrecision(1); };
+        const below = pct(x => x < X.lo), above = pct(x => x > X.hi);
+        if (above > 0) s += `<text class="tick" x="${X(X.hi)}" y="${base - 4}" text-anchor="end">${above}% beyond ›</text>`;
+        if (below > 0) s += `<text class="tick" x="${X(X.lo)}" y="${base - 4}">‹ ${below}% below</text>`;
       }
       s += `<line x1="${X(X.lo)}" x2="${X(X.hi)}" y1="${base}" y2="${base}" stroke="${RULE}" stroke-width=".8"/>`;
       // The objects as dots, spread over the band in a fixed order so the picture does not change between draws.

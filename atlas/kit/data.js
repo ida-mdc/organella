@@ -94,6 +94,7 @@ export class Report {
       o.size = o.object_volume ?? o.object_area;
       // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report).
       o.cut = o.object_at_volume_edge == null ? null : o.object_at_volume_edge !== '';
+      o.edge = o.cut ? [...o.object_at_volume_edge].join(', ') : '';   // the axes along which it reaches the edge
       // The name drawn: the id without the group it already sits under.
       const id = String(o.object_id);
       o.name = o.group && id.startsWith(o.group + '-') ? id.slice(o.group.length + 1) : id;
@@ -169,11 +170,9 @@ export class Report {
    */
   async objectTable() {
     const M = this.metrics = [];      // { key, structure, label, kind, values: {object_id: v} }
-    // A value about the whole object is not known for an object the volume's edge cuts, so it is left out.
-    const whole = key => /^(own|share|ent|count|polar):/.test(key);
     const add = (key, structure, label, word, rows, field) => {
       const values = {};
-      for (const r of rows) if (r[field] != null && Number.isFinite(r[field]) && !(whole(key) && this.byId[r.object_id]?.cut)) values[r.object_id] = r[field];
+      for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
       if (Object.keys(values).length >= 2) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
@@ -229,14 +228,9 @@ export class Report {
 
   /** The object nearest the middle on every measurement at once, as ranked among these objects only. */
   typical(ids = this.objects.map(o => o.object_id)) {
-    // A piece of an object cut off by the volume's edge is not a fair example. Where the report says which objects reach the edge, only
-    // the others compete; where it does not, only objects at least half the size of the largest.
-    const whole = ids.filter(i => this.byId[i]?.cut === false);
-    if (whole.length) ids = whole;
-    else {
-      const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
-      if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
-    }
+    // A small piece of an object is not a fair example: only objects at least half the size of the largest compete.
+    const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
+    if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
     const R = this.ranks(new Set(ids));
     let best = null, bestD = Infinity;
     for (const id of ids) {
@@ -268,9 +262,9 @@ export class Report {
     return n.length > 0 && n[Math.floor(n.length / 2)] >= 3;
   }
 
-  /** What a caption says when the volume's edge cuts some objects: they have no value for the whole object. */
+  /** What a caption says when some objects reach the edge of the volume: they are measured like all the others. */
   get cutNote() {
-    return this.objects.some(o => o.cut) ? ` A ${this.noun} that the edge of the volume cuts off has no values for the ${this.noun} as a whole, so its ${this.sizeWord}, shape, shares, totals and counts are left out.` : '';
+    return this.objects.some(o => o.cut) ? ` ${this.noun.charAt(0).toUpperCase() + this.noun.slice(1)}s that reach the edge of the image volume are included in all analyses.` : '';
   }
 
   units() {

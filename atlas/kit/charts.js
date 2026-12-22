@@ -31,8 +31,10 @@ export function scale(lo, hi, x0, x1, log = false) {
       const fits = 3 * Math.log10(hi / lo) <= n + 2, out = [];
       for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
         for (const m of fits ? [1, 2, 5] : [1]) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+      // Fewer than three such values in range (1 to 3.5 holds only 1 and 2): round linear steps instead, placed on the log scale.
+      if (out.length < 3) return linearTicks(Math.max(3, n));
       f.dec = null;
-      return out.length ? out : [lo, hi];
+      return out;
     }
     return linearTicks(n);
   };

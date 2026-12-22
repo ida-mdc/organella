@@ -13,7 +13,7 @@ import { axis, scale, niceRange, strip } from '../kit/charts.js';
 
 const W = 720, GAP = 10;
 // Objects are shaded from light to dark by their size among all of them; those the volume's edge cuts are left pale.
-const SMALL = new THREE.Color('#d3d9df'), LARGE = new THREE.Color('#4d6479'), CUT = new THREE.Color('#ebe5d8');
+const SMALL = new THREE.Color('#d3d9df'), LARGE = new THREE.Color('#4d6479');
 // How many vertices a file's surfaces may have in a figure, together.
 // At first each group shows up to FIRST of its files, evenly spaced from small to large, and says how many more it holds; shown all,
 // up to MAXFILES files are drawn, past it an even sample again.
@@ -55,7 +55,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   // Each object's place among all of them by size, 0 to 1.
   const sizes = R.objects.map(o => o.size).filter(Number.isFinite).sort((a, b) => a - b);
   const rank = v => sizes.length > 1 ? Math.max(0, sizes.findIndex(s => s >= v)) / (sizes.length - 1) : .5;
-  const shade = o => !o ? null : o.cut ? CUT : SMALL.clone().lerp(LARGE, rank(o.size));
+  const shade = o => !o ? null : SMALL.clone().lerp(LARGE, rank(o.size));
 
   // What each file is drawn from, and the points that frame it.
   const drawn = await inParallel(files, 8, async f => {
@@ -91,7 +91,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const span = Math.max(...views.map(v => v.span));
 
   // Group headings sit over their files; a file's tile carries its name and how many objects it holds.
-  const below = R.manyPerFile ? 30 : 18, head = R.groups.length > 1 ? 16 : 0;
+  const anyEdge = !R.manyPerFile && R.objects.some(o => o.cut);
+  const below = R.manyPerFile || anyEdge ? 30 : 18, head = R.groups.length > 1 ? 16 : 0;
   // Groups in order, each starting a row only where it does not fit in what is left of the current one.
   const slots = byGroup ? packByGroup(drawn, cols, d => d.f.group).map(s => ({ ...s, d: s.item }))
     : drawn.map((d, k) => ({ d, col: k % cols, row: Math.floor(k / cols), first: k === 0 || d.f.group !== drawn[k - 1].f.group, group: d.f.group }));
@@ -101,7 +102,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const aH = rowTop[rows];
   const lower = R.groups.length ? Math.max(1, R.groups.length) : 1;
   // Under the table in b, the size of every object, a row per group, when the objects have one.
-  const sized = R.objects.filter(o => Number.isFinite(o.size) && !o.cut);
+  const sized = R.objects.filter(o => Number.isFinite(o.size));
   const sizeH = sized.length > 1 ? 44 + lower * 14 + 24 : 0;
   const bH = Math.max(40 + lower * 18 + 52, 40 + lower * 18 + sizeH + 10);
   const H = 18 + aH + 12 + bH;
@@ -147,28 +148,26 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
     }
     const fitText = t => fitName(t, tw, 5);
     const label = R.manyPerFile ? d.f.name : d.f.objects[0].name;
-    const cutNote = !R.manyPerFile && R.dims === 3 && d.f.objects[0].cut;
-    const shown = fitName(label, tw - (cutNote ? 24 : 0), 5);
-    ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(shown)}${cutNote ? `<tspan style="fill:${MUTED}"> · cut</tspan>` : ''}</text>`;
+    ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(fitName(label, tw, 5))}</text>`;
     if (R.manyPerFile) {
       const cut = d.f.objects.filter(o => o.cut).length;
-      ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s${cut ? `, ${cut.toLocaleString('en')} cut` : ''}`))}</text>`;
-    }
+      ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s${cut ? `, ${cut.toLocaleString('en')} at the edge` : ''}`))}</text>`;
+    } else if (d.f.objects[0].cut) ink += edgeMark(x, y + th + 15, d.f.objects[0].object_at_volume_edge, R.dims);
   });
 
   // The key to the shading, in one line at the top right: the smallest size, the ramp, the largest size and its unit.
   const ky = 4, whole3d = !R.manyPerFile && R.dims === 3;
   if ((R.mask || R.manyPerFile) && !whole3d && sizes.length > 1) {
     const stops = [0, .25, .5, .75, 1].map(t => `<stop offset="${t}" stop-color="#${SMALL.clone().lerp(LARGE, t).getHexString()}"/>`).join('');
-    const hiText = `${fmt(sizes.at(-1))} ${R.unit}${R.dims === 2 ? '²' : '³'}`, cut = R.objects.some(o => o.cut);
-    const kx = W - (cut ? 150 : 0) - hiText.length * 4.6 - 4 - 70;
+    const hiText = `${fmt(sizes.at(-1))} ${R.unit}${R.dims === 2 ? '²' : '³'}`;
+    const kx = W - hiText.length * 4.6 - 4 - 70;
     ink += `<defs><linearGradient id="sizeRamp">${stops}</linearGradient></defs>`
       + `<text class="tick" x="${kx - 4}" y="${ky + 6}" text-anchor="end">${esc(R.sizeWord)}: ${fmt(sizes[0])}</text>`
       + `<rect x="${kx}" y="${ky}" width="70" height="7" fill="url(#sizeRamp)"/>`
       + `<text class="tick" x="${kx + 74}" y="${ky + 6}">${esc(hiText)}</text>`;
-    if (cut) ink += `<rect x="${W - 142}" y="${ky}" width="10" height="7" fill="#${CUT.getHexString()}" stroke="${RULE}" stroke-width=".5"/>`
-      + `<text class="tick" x="${W - 128}" y="${ky + 6}">cut by the volume's edge</text>`;
   }
+
+  if (anyEdge) ink += edgeMark(W - 168, 2, 'x', R.dims) + `<text class="tick" x="${W - 168 + 22 + (R.dims === 2 ? 2 : 3) * 11 + 3}" y="9">filled: the ${esc(R.noun)} reaches that side</text>`;
 
   // b: what each group holds, as a table whose numbers carry a bar of their size within the column.
   const by = R.groups.length ? R.groups : [''];
@@ -237,9 +236,9 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   fig.ink(ink);
   await fig.drawAll();
   const many = R.manyPerFile;
-  const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.${R.objects.some(o => o.cut) ? ` Those cut off by the edge of the volume are left pale.` : ''}`;
+  const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${shares.length && R.mask ? ' <b>c</b>, Median over the ' + esc(R.noun) + 's of each group.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where it reaches the first or last plane of the image volume along that axis.` : ''}${shares.length && R.mask ? ' <b>c</b>, Median over the ' + esc(R.noun) + 's of each group.' : ''}` + R.cutNote);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;
@@ -257,6 +256,21 @@ async function instanceCounts(R) {
 }
 
 /** Thin lines between touching shapes in a plane. */
+/**
+ * Which sides of the image volume an object reaches: one small box per axis, x, y and z, filled where it touches that axis's
+ * first or last plane and left open where it does not.
+ */
+function edgeMark(x, y, axes, dims) {
+  const all = dims === 2 ? ['x', 'y'] : ['x', 'y', 'z'];
+  let s = `<text class="tick" x="${x}" y="${y + 7}">edge</text>`;
+  all.forEach((a, i) => {
+    const on = axes.includes(a), bx = x + 22 + i * 11;
+    s += `<rect x="${bx}" y="${y}" width="9" height="9" rx="1.5" fill="${on ? INK : 'none'}" stroke="${on ? INK : RULE}" stroke-width=".8"/>`
+      + `<text x="${bx + 4.5}" y="${y + 6.8}" text-anchor="middle" style="font-size:7px;font-weight:600;fill:${on ? '#fff' : MUTED}">${a}</text>`;
+  });
+  return s;
+}
+
 function edges(seg, span) {
   const n = seg.length / 6, w = span * .004, pos = new Float32Array(n * 12), idx = [];
   for (let i = 0; i < n; i++) {
