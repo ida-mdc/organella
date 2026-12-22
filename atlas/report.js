@@ -9,7 +9,7 @@ import { CSS, palette, pretty } from './kit/style.js';
 import { esc, screen } from './kit/figure.js';
 import { story } from './kit/story.js';
 import { SETS, BASE as DEFAULT_BASE, setOf, setTitle } from './kit/sets.js';
-import { plate } from './figures/plate.js';
+import { plate, plateTitle } from './figures/plate.js';
 import { dataset } from './figures/dataset.js';
 import { measured } from './figures/measured.js';
 import { groupsFigure } from './figures/groups.js';
@@ -41,10 +41,10 @@ if (P.get('print')) document.body.classList.add('print');
 const home = document.getElementById('home');
 if (home && P.get('base')) home.href = 'index.html?base=' + encodeURIComponent(P.get('base'));
 
-// Figures are laid out at print size and shown as large as the column allows.
+// Figures are laid out at print size and shown larger, up to about 970 px, so a caption as wide as its figure still reads.
 const main = document.querySelector('main');
 const fit = () => {
-  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.9, (main.clientWidth - 96 - 48) / 720));
+  const z = P.get('print') ? 1 : Math.max(1, Math.min(1.35, (main.clientWidth - 96) / 720));
   screen.zoom = z; document.documentElement.style.setProperty('--zoom', z);
 };
 fit();
@@ -57,19 +57,19 @@ const slot = (key, title) => {
   // The page carries the same part headings as the contents beside it.
   const part = PARTS[key] || 'Structures';
   if (part !== pagePart && !P.get('only')) { const h = document.createElement('h2'); h.className = 'parthead'; h.textContent = part; figs.appendChild(h); pagePart = part; }
-  const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
+  const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; d.style.minHeight = '420px'; figs.appendChild(d); return d;
 };
 let tocPart = null;
-const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', orient: 'Relations', polarity: 'Relations',
-  near: 'Relations', connected: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
+const PARTS = { dataset: 'Data and metrics', cell: 'Data and metrics', measured: 'Data and metrics', groups: 'Data and metrics', every: 'Supplementary', where: 'Relations', orient: 'Relations', polarity: 'Relations',
+  near: 'Relations', connected: 'Relations', chains: 'Relations', numbers: 'Supplementary', run: 'Supplementary' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
   if (part !== tocPart) { const h = document.createElement('div'); h.className = 'part'; h.textContent = part; toc.appendChild(h); tocPart = part; }
   const a = document.createElement('a'); a.href = '#fig-' + key; a.dataset.k = key;
-  // A structure's measured figure sits under its own name when the lettered one is just above it.
+  // A structure's per-object figure sits under its own name when the lettered one is just above it, with the rest of its title.
   const sub = key.startsWith('m:') && toc.lastElementChild?.dataset?.k === 's:' + key.slice(2);
   if (sub) a.className = 'sub';
-  a.innerHTML = `<span class="n">${n}</span>${sub ? 'measured' : title}`;
+  a.innerHTML = `<span class="n">${n}</span>${sub ? esc(title.slice(title.indexOf(': ') + 2)) : title}`;
   toc.appendChild(a);
 };
 
@@ -103,36 +103,36 @@ async function build() {
   const typicalId = R.typical();
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
   cellPicker(R, typical, typicalId);
-  const plan = [['dataset', 'The dataset'], ['cell', `One typical ${R.noun}`], ['measured', 'How the numbers are made']];
-  if (R.groups.length > 1) plan.push(['groups', 'Where the groups differ']);
-  plan.push(['every', `Every ${R.noun}`]);
-  if (canShowWhere(R)) plan.push(['where', 'Where each structure lies']);
-  if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
-  if (canShowPolarity(R)) plan.push(['polarity', 'Which way each structure leans']);
-  if (canShowNear(R)) plan.push(['near', 'Which structures lie near which']);
-  if (canShowConnected(R)) plan.push(['connected', 'Within reach of a structure']);
-  if (canShowChains(R)) plan.push(['chains', 'Contacts and contact groups']);
+  const Noun = R.noun.charAt(0).toUpperCase() + R.noun.slice(1);
+  const plan = [['dataset', 'Dataset overview'], ['cell', plateTitle(R, typical)], ['measured', 'Metric overview']];
+  if (R.groups.length > 1) plan.push(['groups', 'Differences between groups']);
+  if (canShowWhere(R)) plan.push(['where', 'Spatial distribution of structures']);
+  // The lean follows the depth figure directly: both turn every object so its axis points up, and share one reference.
+  if (canShowPolarity(R)) plan.push(['polarity', 'Polarity']);
+  if (canShowOrient(R)) plan.push(['orient', `${Noun} orientation`]);
+  if (canShowNear(R)) plan.push(['near', 'Voxel proximity between structures']);
+  if (canShowConnected(R)) plan.push(['connected', 'Instance proximity to structures']);
+  if (canShowChains(R)) plan.push(['chains', 'Contact networks']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
   // The object itself first: its own size and shape.
-  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)} per ${R.noun}`]);
+  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)}: metrics per ${R.noun}`]);
   for (const s of R.structures) {
     if (s.name === R.mask) continue;
-    if (inst.has(s.name)) plan.push(['s:' + s.name, pretty(s.name)]);
-    if (canShowMeasures(R, s.name)) plan.push(['m:' + s.name, `${pretty(s.name)} per ${R.noun}`]);
+    if (inst.has(s.name)) plan.push(['s:' + s.name, `${pretty(s.name)}: instance metrics`]);
+    if (canShowMeasures(R, s.name)) plan.push(['m:' + s.name, `${pretty(s.name)}: metrics per ${R.noun}`]);
   }
-  plan.push(['numbers', 'Every number'], ['run', 'The run']);
+  // The supplement: every object side by side, then the two tables.
+  plan.push(['every', `Overview of all ${R.noun}s`], ['numbers', 'Measurement table'], ['run', 'Run parameters']);
   const wanted = only ? plan.filter(p => only.split(',').includes(p[0])) : plan;
   const slots = {};
-  // Figures are numbered as they come; the two tables after them.
-  let fn = 0, tn = 0;
   const numberOf = {};
-  for (const [k] of wanted) numberOf[k] = k === 'numbers' || k === 'run' ? `Table ${++tn}` : `Figure ${++fn}`;
-  wanted.forEach(([k, t]) => { slots[k] = slot(k, t); tocEntry(k, numberOf[k].replace(/^\D+/, ''), t); });
+  numberAll(wanted.map(w => w[0]), numberOf);
+  wanted.forEach(([k, t]) => { slots[k] = slot(k, t); tocEntry(k, short(numberOf[k]), t); });
   findIndex(R, wanted);
 
   const jump = s => document.getElementById('fig-' + (inst.has(s) ? 's:' : 'm:') + s)?.scrollIntoView({ behavior: 'smooth' });
-  // A measurement picked in a structure's measured figure is drawn in its lettered figure.
+  // A measurement picked in a structure's per-object figure is drawn in its lettered figure.
   const showMetric = async (s, metric) => {
     const host = document.getElementById('fig-s:' + s);
     if (!host) return;
@@ -140,7 +140,32 @@ async function build() {
     await structureFigure(host, R, { structure: s, number: numberOf['s:' + s], colours, id: typical, metric });
     host.scrollIntoView({ behavior: 'smooth' });
   };
-  for (const [k] of wanted) {
+  // The structures share one paragraph, above the first of their figures.
+  const firstOfStructures = wanted.map(w => w[0]).find(k => /^[sm]:/.test(k));
+  // Figures are built one at a time, the ones on or near the screen first and the rest in page order, so a figure jumped to does not
+  // wait for all those above it.
+  const onScreen = new Set();
+  const watch = new IntersectionObserver(es => { for (const e of es) (e.isIntersecting ? onScreen.add(e.target.id.slice(4)) : onScreen.delete(e.target.id.slice(4))); }, { rootMargin: '600px 0px' });
+  Object.values(slots).forEach(el => watch.observe(el));
+  // A link to one figure goes there at once, so that figure is the first built.
+  if (location.hash.startsWith('#fig-')) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  const todo = wanted.map(w => w[0]);
+  // The observer reports what is on screen after the first frame.
+  await new Promise(r => setTimeout(r, 60));
+  while (todo.length) {
+    await new Promise(r => requestAnimationFrame(r));
+    const i = Math.max(0, todo.findIndex(k => onScreen.has(k)));
+    const [k] = todo.splice(i, 1);
+    watch.unobserve(slots[k]);
+    await buildOne(k);
+  }
+  watch.disconnect();
+  renumber(wanted.map(w => w[0]).filter(k => k in numberOf), numberOf);
+  // For a script driving the page: which figures failed, and why.
+  window.__out = JSON.stringify({ report: reportParam, failed: [...document.querySelectorAll('#figs .error')].map(e => e.textContent) });
+  window.__ready = true;
+
+  async function buildOne(k) {
     const host = document.createElement('div'); host.id = 'fig-' + k;
     const number = numberOf[k];
     let result;
@@ -161,21 +186,17 @@ async function build() {
       else if (k.startsWith('m:')) result = await measures(host, R, { structure: k.slice(2), number, colours, id: typical, onPick: m => showMetric(k.slice(2), m) });
       else if (k.startsWith('s:')) result = await structureFigure(host, R, { structure: k.slice(2), number, colours, id: typical });
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
-      if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; continue; }
+      if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; return; }
       slots[k].replaceWith(host);
-      const text = story(k, R);
+      const text = /^[sm]:/.test(k) ? (k === firstOfStructures ? story('structures', R) : '') : story(k, R);
       if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
       if (decodeURIComponent(location.hash) === '#fig-' + k) host.scrollIntoView();
     } catch (err) {
       console.error(err);
-      slots[k].innerHTML = `<span class="error">${k}: ${err.message}</span>`;
+      slots[k].innerHTML = `<span class="error">${k}: ${err.message}</span>`; slots[k].style.minHeight = '';
     }
   }
-  renumber(wanted.map(w => w[0]).filter(k => k in numberOf), numberOf);
-  // For a script driving the page: which figures failed, and why.
-  window.__out = JSON.stringify({ report: reportParam, failed: [...document.querySelectorAll('#figs .error')].map(e => e.textContent) });
-  window.__ready = true;
 }
 
 build().catch(err => { console.error(err); mast.innerHTML += `<p class="error">${err.message}</p>`; window.__ready = true; window.__debug = String(err.stack); });
@@ -207,7 +228,7 @@ function findIndex(R, wanted) {
     ['Structure by structure', R.structures.filter(s => s.name !== R.mask).flatMap(s => ['s:' + s.name, 'm:' + s.name]), ['inspecting individual instances', 'how big and what shape', 'how far from other structures', 'end', 'tip']],
     ['How much of the body lies near a structure', ['near'], ['every voxel', 'baseline', 'voxel density']],
     ['Connected to a structure', ['connected'], ['connected', 'not connected', 'within distance', 'how many are close to']],
-    ['Contact groups', ['chains'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the groups get']],
+    ['Contact groups', ['chains'], ['touching within', 'gap', 'chain', 'neighbours', 'how large do the networks get', 'contact networks']],
     ['Polarity', ['polarity', 'where'], ['which way does each structure point', 'how strongly does it lean', 'V', 'R', 'how far out does it sit', 'which space does each structure occupy', 'where does each structure sit']],
     ['List of files', ['run', 'numbers'], ['file', 'extent', 'csv']],
     ['Not processed', ['run'], ['failed', 'error']],
@@ -215,7 +236,7 @@ function findIndex(R, wanted) {
   const sections = SECTIONS.map(([name, keys, words]) => ({ name, keys: keys.filter(has), words })).filter(x => x.keys.length);
   for (const x of sections) for (const k of x.keys) add(k, [x.name, ...x.words].join(' '), x.name);
   for (const [k, t] of wanted) add(k, t);
-  // Each measurement, under the structure's measured figure.
+  // Each measurement, under the structure's per-object figure.
   const order = new Set();
   for (const m of R.metrics) {
     const key = 'm:' + m.structure, text = `${pretty(m.structure)} ${m.label}`;
@@ -256,17 +277,24 @@ function factsLine(R) {
   return `<p class="facts">${parts.map(esc).join(' · ')} · <a href="#fig-run">the run</a></p>`;
 }
 
-/** Figures and tables numbered in order again once the ones with nothing to draw are gone: header, caption and contents. */
+/** Main figures are numbered as they come; the supplement has its own figures and tables. */
+const SUPPLEMENT = new Set(['every']), TABLES = new Set(['numbers', 'run']);
+function numberAll(keys, numberOf) {
+  let f = 0, sf = 0, t = 0;
+  for (const k of keys) numberOf[k] = TABLES.has(k) ? `Supplementary Table ${++t}` : SUPPLEMENT.has(k) ? `Supplementary Figure ${++sf}` : `Figure ${++f}`;
+}
+/** The short number in the contents: 4 for Figure 4, S1 for Supplementary Figure 1, T1 for Supplementary Table 1. */
+const short = num => (/Table/.test(num) ? 'T' : /^Supp/.test(num) ? 'S' : '') + num.replace(/^\D+/, '');
+
+/** Figures and tables numbered in order again once the ones with nothing to draw are gone: caption and contents. */
 function renumber(keys, numberOf) {
-  let f = 0, t = 0;
+  const now = {};
+  numberAll(keys, now);
   for (const k of keys) {
-    const was = numberOf[k], now = /^Table/.test(was) ? `Table ${++t}` : `Figure ${++f}`;
-    if (was === now) continue;
-    const el = document.getElementById('fig-' + k);
-    el?.querySelectorAll('.fnum').forEach(x => { x.textContent = now; });
-    el?.querySelectorAll('figcaption b').forEach(x => { if (x.textContent === was + '.') x.textContent = now + '.'; });
+    if (numberOf[k] === now[k]) continue;
+    document.getElementById('fig-' + k)?.querySelectorAll('.fnum').forEach(x => { x.textContent = now[k]; });
     const a = [...toc.querySelectorAll('a')].find(x => x.dataset.k === k);
-    if (a) a.querySelector('.n').textContent = now.replace(/^\D+/, '');
-    numberOf[k] = now;
+    if (a) a.querySelector('.n').textContent = short(now[k]);
+    numberOf[k] = now[k];
   }
 }

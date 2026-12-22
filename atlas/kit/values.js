@@ -1,18 +1,26 @@
-// Instances coloured by a measured value: each structure split into a few classes of the value, every class a shade of the
-// structure's own hue from pale (low) to dark (high), with a key. Used wherever a figure shows a measurement and its 3D at once.
+// Instances coloured by a measured value: each structure split into fine steps of the value, each step a colour of plasma, with a
+// key. Used wherever a figure shows a measurement and its 3D at once.
 import * as THREE from 'three';
 import { query } from './data.js';
 import { esc } from './figure.js';
-import { fmt } from './style.js';
+import { fmt, MUTED } from './style.js';
+import { scale, tickText } from './charts.js';
 
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
-/** Shade k of n of a hue: pale paper tone, through the hue, to the hue darkened towards ink. */
-export function shade(hex, k, n) {
-  const t = n > 1 ? k / (n - 1) : .5, c = new THREE.Color(hex), pale = new THREE.Color('#ece8df'), ink = new THREE.Color('#1d232b');
-  // The palest shade keeps a third of the hue, so the lowest class still stands out against a grey cell.
-  return '#' + (t < .5 ? pale.clone().lerp(c, .3 + t * 1.4) : c.clone().lerp(ink, (t - .5) * 2 * .55)).getHexString();
+// Plasma (van der Walt and Smith, 2015), a perceptually uniform scale of matplotlib, at ten even steps. It runs from dark blue
+// through magenta to yellow; its last tenth, a pale yellow that would vanish against the cell, is left out.
+const PLASMA = ['#0d0887', '#46039f', '#7201a8', '#9c179e', '#bd3786', '#d8576b', '#ed7953', '#fb9f3a', '#fdca26', '#f0f921'].map(h => new THREE.Color(h));
+const TOP = .9;
+
+/** The colour of a value at t from 0 (lowest) to 1 (highest), on plasma. */
+export function ramp(t) {
+  const u = Math.min(1, Math.max(0, t)) * TOP * (PLASMA.length - 1), i = Math.min(PLASMA.length - 2, Math.floor(u));
+  return '#' + PLASMA[i].clone().lerp(PLASMA[i + 1], u - i).getHexString();
 }
+
+/** Step k of n along the scale. */
+export function shade(k, n) { return ramp(n > 1 ? k / (n - 1) : .5); }
 
 /**
  * Each instance's value of measurement key for the given objects: { [object]: Map(label -> value) }, or for a measurement of a
@@ -69,11 +77,11 @@ export const classOf = (classes, v) => { const i = classes.findIndex(c => c.only
  * One structure of an object's shapes split into a shape per class, so drawShapes colours each in its shade.
  * Returns { shapes, colours } to hand to drawShapes in place of the structure; instances without a value go pale and grey.
  */
-export function splitByValue(shapes, s, valueOf, classes, hex) {
+export function splitByValue(shapes, s, valueOf, classes) {
   const parts = {}, cols = {};
   const part = k => parts[`${s}\u0000${k}`] ??= { name: `${s}\u0000${k}`, meshes: [], ellipsoids: [], tubes: [], outlines: [] };
-  classes.forEach((_, k) => { part(k); cols[`${s}\u0000${k}`] = shade(hex, k, classes.length); });
-  cols[`${s}\u0000none`] = '#d8d3c9';
+  classes.forEach((_, k) => { part(k); cols[`${s}\u0000${k}`] = shade(k, classes.length); });
+  cols[`${s}\u0000none`] = '#bab4a9';
   const src = shapes[s] || { meshes: [], ellipsoids: [], tubes: [], outlines: [] };
   for (const kind of ['meshes', 'ellipsoids', 'tubes', 'outlines']) for (const it of src[kind] || []) {
     const v = valueOf(it.label);
@@ -85,14 +93,48 @@ export function splitByValue(shapes, s, valueOf, classes, hex) {
 }
 
 /** The key: a swatch per class with its range, in a row from x, y; returns { svg, width }. */
-export function rampKey(x, y, hex, classes, title = '') {
+export function rampKey(x, y, classes, title = '') {
   let s = '', kx = x;
   if (title) { s += `<text class="sub" x="${kx}" y="${y + 7}">${esc(title)}</text>`; kx += title.length * 4.7 + 6; }
   classes.forEach((c, k) => {
-    s += `<rect x="${kx}" y="${y}" width="8" height="8" rx="1.5" fill="${shade(hex, k, classes.length)}"/><text class="sub" x="${kx + 11}" y="${y + 7}">${esc(c.label)}</text>`;
+    s += `<rect x="${kx}" y="${y}" width="8" height="8" rx="1.5" fill="${shade(k, classes.length)}"/><text class="sub" x="${kx + 11}" y="${y + 7}">${esc(c.label)}</text>`;
     kx += 18 + c.label.length * 4.6;
   });
   return { svg: s, width: kx - x };
+}
+
+const STEPS = 24;
+
+/**
+ * A continuous scale of the values cut into fine steps, so each step can be drawn as one shape: from the lowest value to the highest,
+ * on a log scale where the values are positive and spread over more than a factor of four. The classes carry the scale for the key.
+ */
+export function continuousClasses(values) {
+  const v = values.filter(Number.isFinite);
+  if (v.length < 2) return null;
+  const lo = Math.min(...v), hi = Math.max(...v);
+  if (!(hi > lo)) return null;
+  const log = lo > 0 && hi / lo > 4;
+  const f = log ? Math.log : x => x, g = log ? Math.exp : x => x;
+  const at = t => g(f(lo) + t * (f(hi) - f(lo)));
+  const out = Array.from({ length: STEPS }, (_, k) => ({ lo: k ? at(k / STEPS) : -Infinity, hi: k === STEPS - 1 ? Infinity : at((k + 1) / STEPS) }));
+  out.scale = { lo, hi, log, at, t: x => (f(x) - f(lo)) / (f(hi) - f(lo)) };
+  return out;
+}
+
+let keys = 0;
+/** The key of a continuous scale: a colour bar from the lowest value to the highest, with ticks at round values, its title above. */
+export function gradientKey(x, y, { lo, hi, log }, title = '', w = 150) {
+  let s = '';
+  if (title) { s += `<text class="sub" x="${x}" y="${y + 7}">${esc(title)}</text>`; y += 12; }
+  const id = `gk${++keys}`, X = scale(lo, hi, x, x + w, log);
+  s += `<defs><linearGradient id="${id}">${Array.from({ length: 11 }, (_, i) => `<stop offset="${i / 10}" stop-color="${ramp(i / 10)}"/>`).join('')}</linearGradient></defs>`
+    + `<rect x="${x}" y="${y}" width="${w}" height="8" fill="url(#${id})"/>`;
+  for (const v of X.ticks(4)) {
+    if (v < lo || v > hi) continue;
+    s += `<line x1="${X(v)}" x2="${X(v)}" y1="${y + 8}" y2="${y + 11}" stroke="${MUTED}" stroke-width=".7"/><text class="sub" x="${X(v)}" y="${y + 19}" text-anchor="middle">${esc(tickText(X, v))}</text>`;
+  }
+  return s + (log ? `<text class="sub" x="${x + w + 4}" y="${y + 7}">log scale</text>` : '');
 }
 
 /**
@@ -105,25 +147,27 @@ export async function colourBy(R, key, ids, shapesList, colours, title = '') {
   if (!V) return null;
   const s = V.structure, hex = colours[s] || '#8d99ae';
   if (V.instances) {
-    const all = ids.flatMap(id => [...(V.per[id]?.values() || [])]);
+    const all = ids.flatMap(id => [...(V.per[id]?.values() || [])]).filter(Number.isFinite);
     const integer = all.every(Number.isInteger);
-    const classes = classesOf(all, 5, { integer });
-    if (classes.length < 2) return null;
+    // A count with a handful of values keeps a swatch per value; anything else is shaded on a continuous scale.
+    const classes = integer && new Set(all).size <= 6 ? classesOf(all, 5, { integer }) : continuousClasses(all);
+    if (!classes || classes.length < 2) return null;
     const panels = shapesList.map((sh, i) => {
-      const { shapes, colours: c } = splitByValue(sh, s, l => V.per[ids[i]]?.get(l), classes, hex);
+      const { shapes, colours: c } = splitByValue(sh, s, l => V.per[ids[i]]?.get(l), classes);
       return { shapes, colours: { ...colours, ...c } };
     });
-    return { structure: s, panels, key: (x, y) => rampKey(x, y, hex, classes, title).svg };
+    return { structure: s, panels, key: (x, y) => classes.scale ? gradientKey(x, y, classes.scale, title) : rampKey(x, y, classes, title).svg };
   }
   const m = R.metrics.find(x => x.key === key), k = m.word === 'share' ? 100 : 1;
   const every = Object.values(m.values).map(v => v * k), lo = Math.min(...every), hi = Math.max(...every);
   const t = v => hi > lo ? (v - lo) / (hi - lo) : .5;
-  const panels = shapesList.map((sh, i) => ({ shapes: sh, colours: { ...colours, [s]: V.per[ids[i]] == null ? '#d8d3c9' : shade(hex, t(V.per[ids[i]]) * 4, 5) } }));
+  const panels = shapesList.map((sh, i) => ({ shapes: sh, colours: { ...colours, [s]: V.per[ids[i]] == null ? '#bab4a9' : ramp(t(V.per[ids[i]])) } }));
   const key2 = (x, y) => {
-    let g = `<defs><linearGradient id="vk${x}${y}">${[0, .25, .5, .75, 1].map(f => `<stop offset="${f}" stop-color="${shade(hex, f * 4, 5)}"/>`).join('')}</linearGradient></defs>`;
+    const id = `vk${++keys}`;
+    let g = `<defs><linearGradient id="${id}">${[0, .25, .5, .75, 1].map(f => `<stop offset="${f}" stop-color="${ramp(f)}"/>`).join('')}</linearGradient></defs>`;
     let kx = x;
     if (title) { g += `<text class="sub" x="${kx}" y="${y + 7}">${esc(title)}</text>`; kx += title.length * 4.7 + 6; }
-    return g + `<text class="sub" x="${kx}" y="${y + 7}">${esc(fmt(lo))}</text><rect x="${kx + fmt(lo).length * 4.6 + 4}" y="${y}" width="60" height="8" rx="1.5" fill="url(#vk${x}${y})"/>`
+    return g + `<text class="sub" x="${kx}" y="${y + 7}">${esc(fmt(lo))}</text><rect x="${kx + fmt(lo).length * 4.6 + 4}" y="${y}" width="60" height="8" rx="1.5" fill="url(#${id})"/>`
       + `<text class="sub" x="${kx + fmt(lo).length * 4.6 + 68}" y="${y + 7}">${esc(fmt(hi))}, lowest to highest ${esc(R.noun)}</text>`;
   };
   return { structure: s, panels, key: key2 };

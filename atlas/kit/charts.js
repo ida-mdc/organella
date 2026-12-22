@@ -22,25 +22,31 @@ export function scale(lo, hi, x0, x1, log = false) {
                 : v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
   f.lo = lo; f.hi = hi; f.log = log;
   f.ticks = (n = 3) => {
-    if (log && hi / lo < 12) {
+    if (log && hi / lo < 3) {
       // A narrow range on a log axis: round steps as on a linear one, placed on the log scale.
-      const step0 = (hi - lo) / Math.max(2, n), p = 10 ** Math.floor(Math.log10(step0));
-      const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
-      const out = [];
-      for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
-      f.dec = decimals(step);
-      return out;
+      return linearTicks(Math.max(2, n));
     }
     if (log) {
-      const out = [];
+      // 1, 2 and 5 in each decade when they fit, else the powers of ten alone; each written as short as it reads (0.01, 1, 100).
+      const fits = 3 * Math.log10(hi / lo) <= n + 2, out = [];
       for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
-        for (const m of [1, 10 ** .5 > 3 ? 3 : 2].slice(0, hi / lo > 300 ? 1 : 2)) { const v = m * 10 ** e; if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
-      return out.length ? out : [lo, hi];
+        for (const m of fits ? [1, 2, 5] : [1]) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+      // Fewer than three such values in range (1 to 3.5 holds only 1 and 2): round linear steps instead, placed on the log scale.
+      if (out.length < 3) return linearTicks(Math.max(3, n));
+      f.dec = null;
+      return out;
     }
+    return linearTicks(n);
+  };
+  // Round steps of 1, 2, 2.5 or 5 times a power of ten, at least three ticks, and the two ends of a rounded range among them.
+  const linearTicks = n => {
+    if (f.step) { const out = []; for (let v = Math.ceil(lo / f.step - 1e-9) * f.step; v <= hi + f.step * 1e-9; v += f.step) out.push(+v.toPrecision(12)); f.dec = decimals(f.step); return out; }
     const step0 = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(step0));
-    const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= step0) || p * 10;
-    const out = [];
-    for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+    const steps = [.5, 1, 2, 2.5, 5, 10].map(k => k * p);
+    let k = steps.findIndex(s => s >= step0); if (k < 0) k = steps.length - 1;
+    const at = step => { const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toPrecision(12)); return out; };
+    let step = steps[k], out = at(step);
+    while (out.length < 3 && k > 0) { step = steps[--k]; out = at(step); }
     // As many decimals as the step needs, so neighbouring ticks never read the same.
     f.dec = decimals(step);
     return out;
@@ -48,11 +54,35 @@ export function scale(lo, hi, x0, x1, log = false) {
   return f;
 }
 
+/** lo and hi widened to the nearest tick values outside them: 1, 2 or 5 times a power of ten on a log axis, a multiple of a round step on a linear one. */
+export function niceRange(lo, hi, log = false, n = 4) {
+  if (log && lo > 0 && hi / lo >= 3) {
+    const down = v => { const p = 10 ** Math.floor(Math.log10(v)); return [5, 2, 1].map(m => m * p).find(t => t <= v * (1 + 1e-9)); };
+    const up = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(m => m * p).find(t => t >= v * (1 - 1e-9)); };
+    return { lo: +down(lo).toPrecision(6), hi: +up(hi).toPrecision(6) };
+  }
+  // The step is chosen so that the rounded range holds at most n steps, and the ticks then fall on both ends.
+  const p = 10 ** Math.floor(Math.log10((hi - lo) / n || 1));
+  for (const step of [1, 2, 2.5, 5, 10, 20, 25, 50].map(k => k * p)) {
+    const a = +(Math.floor(lo / step + 1e-9) * step).toPrecision(12), b = +(Math.ceil(hi / step - 1e-9) * step).toPrecision(12);
+    if ((b - a) / step <= n + 1e-9) return { lo: a, hi: b, step };
+  }
+  return { lo, hi };
+}
+
+/** A tick written with as many decimals as the scale's step needs, so that neighbouring ticks never read the same. Call after x.ticks(). */
+export function tickText(x, t) {
+  return (x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0);
+}
+
 export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
   let s = `<line x1="${x.lo != null ? x(x.lo) : 0}" x2="${x(x.hi)}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".8"/>`;
-  for (const t of x.ticks(ticks)) {
-    s += `<line x1="${x(t)}" x2="${x(t)}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
-      + `<text class="tick" x="${x(t)}" y="${y + tickLen + 8}" text-anchor="middle">${(x.log && x.dec == null) || Math.abs(t) >= 1e4 || (t !== 0 && Math.abs(t) < 1e-3) ? fmt(t) : t.toFixed(x.dec ?? 0)}</text>`;
+  const ts = x.ticks(ticks), x0 = x(x.lo), x1 = x(x.hi);
+  for (const t of ts) {
+    // A label at an end of the axis is set inside it, so it is never cut off at the edge of the chart.
+    const at = x(t), anchor = at - x0 < 8 ? 'start' : x1 - at < 8 ? 'end' : 'middle';
+    s += `<line x1="${at}" x2="${at}" y1="${y}" y2="${y + tickLen}" stroke="${MUTED}" stroke-width=".6"/>`
+      + `<text class="tick" x="${anchor === 'start' ? at - 2 : anchor === 'end' ? at + 2 : at}" y="${y + tickLen + 8}" text-anchor="${anchor}">${tickText(x, t)}</text>`;
   }
   if (label) s += `<text class="axis" x="${x(x.hi)}" y="${y + tickLen + 18}" text-anchor="end">${esc(label)}${x.log ? ', log scale' : ''}</text>`;
   return s;
@@ -60,7 +90,8 @@ export function axis(x, y0, label, { y = y0, ticks = 3, tickLen = 3 } = {}) {
 
 // A few values far out would squeeze the rest into one bar: the axis then ends at the 99th percentile, and what lies beyond is counted in the
 // last bar. Returns [lo, hi, whether it was cut short].
-function extent(vals, log, trim = true) {
+// n: the number of tick steps the axis will show; the ends it does not cut short are rounded to them (step returned for the scale).
+function extent(vals, log, trim = true, n = 3) {
   const v = vals.filter(x => Number.isFinite(x) && (!log || x > 0)).sort((a, b) => a - b);
   if (!v.length) return [0, 1, false];
   let lo = v[0], hi = v[v.length - 1];
@@ -71,7 +102,12 @@ function extent(vals, log, trim = true) {
   if (shortLo) lo = p1;
   if (!log) { const pad = (hi - lo) * .06 || Math.abs(hi) * .1 || 1; if (!shortLo) lo = lo >= 0 && lo - pad < 0 ? 0 : lo - pad; if (!short) hi += pad; }
   else { lo /= shortLo ? 1 : 1.3; hi *= short ? 1 : 1.3; }
-  return [lo, hi, short, shortLo];
+  // The ends that are not cut short end on round values, with ticks on both.
+  const r = niceRange(lo, hi, log, n);
+  if (!shortLo && !(log && r.lo <= 0)) lo = r.lo;
+  if (!short) hi = r.hi;
+  const step = !short && !shortLo && !(log && hi / lo >= 3) ? r.step : null;
+  return [lo, hi, short, shortLo, step];
 }
 
 /**
@@ -85,12 +121,12 @@ export const BOXED = 12;
 export function stripWords(R, unit = R.noun, items = R.units()) {
   const per = {};
   for (const u of items) per[u.group] = (per[u.group] || 0) + 1;
-  const counts = Object.values(per), box = `a box (middle half; whiskers, 5th to 95th percentile; stroke, median)`;
-  if (Math.max(0, ...counts) <= BOXED) return `a dot per ${unit}`;
-  return Math.min(...counts) > BOXED ? box : `a dot per ${unit}, or ${box} for a group of more than ${BOXED}`;
+  const counts = Object.values(per), legend = '(box, interquartile range; whiskers, 5th–95th percentiles; line, median)';
+  if (Math.max(0, ...counts) <= BOXED) return `one dot per ${unit}`;
+  return Math.min(...counts) > BOXED ? `box plots ${legend}` : `one dot per ${unit}, or box plots for groups of more than ${BOXED} ${unit}s ${legend}`;
 }
 
-export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 7, mark = null }) {
+export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 9, mark = null }) {
   const rows = Math.max(1, groups);
   // A box: its middle half, whiskers to the 5th and 95th percentiles, the median a stroke; so many dots alone would merge into a bar.
   // Its axis then spans the whiskers, so one far value does not squeeze the rest.
@@ -98,12 +134,14 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   const boxed = byG.map(v => v.length > BOXED);
   const at = quantile;
   const span = boxed.some(Boolean) ? byG.flatMap((v, g) => boxed[g] ? [at(v, .05), at(v, .95)] : v).concat(values.filter(d => d.me).map(d => d.v)) : values.map(d => d.v);
-  const [l, h] = extent(span, log, false);
+  const [l, h, , , tstep] = extent(span, log, false, 3);
   const x = scale(lo ?? l, hi ?? h, r.x + 3, r.x + r.w - 3, log);
+  if (lo == null && hi == null) x.step = tstep;
   let s = '';
   byG.forEach((v, g) => {
     if (!boxed[g]) return;
-    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, rowH - 2);
+    // A box leaves at least four pixels of its row free, so the boxes of neighbouring groups never touch.
+    const gy = r.y + 4 + g * rowH, m = GROUP_MARK[g % GROUP_MARK.length], bh = Math.max(3, Math.min(Math.round(rowH * .55), rowH - 4));
     const [w0, q1, md, q3, w1] = [.05, .25, .5, .75, .95].map(q => x(at(v, q)));
     s += `<line x1="${w0}" x2="${w1}" y1="${gy}" y2="${gy}" stroke="${INK}" stroke-width=".8" stroke-dasharray="${m.dash}"/>`
       + `<rect x="${q1}" y="${gy - bh / 2}" width="${Math.max(1, q3 - q1)}" height="${bh}" fill="${rows > 1 ? (m.fill === INK ? "#8d949c" : PAPER_FILL) : colour}" fill-opacity="${rows > 1 ? 1 : .45}" stroke="${INK}" stroke-width=".8"/>`
@@ -149,15 +187,48 @@ export function bin(values, x, n) {
  * Each is drawn as a share of its own total, so groups of different sizes compare.
  * marks: [{ v, t }] letters on the axis.
  */
-export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '' }) {
+/**
+ * A smooth density of values on the axis x, at n points across it: the values counted into fine bins, then smoothed with a
+ * Gaussian whose width follows Silverman's rule in the axis's own terms (log or linear). Values off the axis are left out.
+ * floor: the axis starts at a value no measurement can go below (1 for a ratio of a length to a shorter one, 0 for a distance).
+ * The smoothing would spread the values piled up against it below the axis and lose them, so they are reflected back at it
+ * (the reflection method for a bounded density), and the curve meets the floor at its true height.
+ * Returns densities that sum to 1 over the n points, or null.
+ */
+function smoothDensity(values, x, n = 160, floor = false) {
+  const F = 400, c = new Float64Array(F);
+  const tOf = v => x.log ? (Math.log(v) - Math.log(x.lo)) / (Math.log(x.hi) - Math.log(x.lo)) : (v - x.lo) / (x.hi - x.lo);
+  let m = 0, s1 = 0, s2 = 0;
+  for (const v of values) {
+    if (!Number.isFinite(v) || (x.log && v <= 0)) continue;
+    const t = tOf(v); if (t < 0 || t > 1) continue;
+    c[Math.min(F - 1, Math.floor(t * F))]++; m++; s1 += t; s2 += t * t;
+  }
+  if (m < 2) return null;
+  const sd = Math.sqrt(Math.max(0, s2 / m - (s1 / m) ** 2)) || .1;
+  const h = Math.max(1 / 90, 1.06 * sd * m ** -.2);
+  const out = Array.from({ length: n }, (_, k) => { const g = k / (n - 1); let d = 0;
+    for (let i = 0; i < F; i++) if (c[i]) { const t = (i + .5) / F;
+      d += c[i] * (Math.exp(-(((g - t) / h) ** 2) / 2) + (floor ? Math.exp(-(((g + t) / h) ** 2) / 2) : 0)); }
+    return d; });
+  const sum = out.reduce((a, b) => a + b, 0);
+  return sum > 0 ? out.map(d => d / sum) : null;
+}
+
+// smooth: each series drawn as a smooth density instead of bars; a filled one is filled with fillAt as a gradient along the axis.
+// floor: lo is a bound no value can go below, so a smooth curve is reflected there instead of running off the axis.
+export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, marks = [], allValues = null, ylabel = '', smooth = false, floor = false }) {
   const pool = allValues || series.flatMap(s => s.values || []);
   // A y axis on the left, when asked: the share of instances, from 0 to the tallest bar.
   const YW = ylabel ? 30 : 0;
   r = { ...r, x: r.x + YW, w: r.w - YW };
-  const [l, h, short, shortLo] = extent(pool, log);
+  const nt = Math.max(3, Math.round(r.w / 75));
+  const [l, h, short, shortLo, step] = extent(pool, log, true, nt);
   const x = scale(lo ?? l, hi ?? h, r.x + 2, r.x + r.w - 2, log);
+  if (lo == null && hi == null) x.step = step;
   x.short = short && hi == null; x.shortLo = shortLo && lo == null;
   const H = r.h - 22, base = r.y + H;
+  if (smooth) return smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor: floor || (!log && x.lo === 0 && pool.every(v => !(v < 0))) });
   const shares = series.map(s => { const c = s.counts || bin(s.values, x, bins), n = c.reduce((a, b) => a + b, 0) || 1; return c.map(v => v / n); });
   const top = Math.max(1e-9, ...shares.flat());
   const bw = (r.w - 4) / bins;
@@ -179,7 +250,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
     svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
       + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
   }
-  svg += axis(x, base, label, { y: base });
+  svg += axis(x, base, label, { y: base, ticks: Math.max(3, Math.round(r.w / 75)) });
   if (ylabel) {
     // Round percentages up to the tallest bar.
     const pc = top * 100, st0 = pc / 2, p10 = 10 ** Math.floor(Math.log10(st0)), stp = [1, 2, 2.5, 5, 10].map(k => k * p10).find(v => v >= st0 * .8) || p10 * 10;
@@ -189,7 +260,39 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
       + `<text class="axis" transform="translate(${r.x - YW + 6},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
   }
   if (x.short) svg += `<text class="tick" x="${r.x + r.w - 2}" y="${base - 3}" text-anchor="end">and above →</text>`;
-  if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base + 20}">← and below</text>`;
+  if (x.shortLo) svg += `<text class="tick" x="${r.x + 2}" y="${base - 3}">← and below</text>`;
+  return { svg, x };
+}
+
+let smoothIds = 0;
+/** The smooth form of hist: a density curve per series, filled ones with a gradient, on the same axis and marks. */
+function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor }) {
+  const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n, floor));
+  const top = Math.max(1e-12, ...dens.filter(Boolean).flat());
+  // Room above the highest curve for the letters of the marks.
+  const room = marks.length ? 14 : 0;
+  const px = k => r.x + 2 + k / (n - 1) * (r.w - 4), py = d => base - d / top * (H - room);
+  const at = k => x.log ? Math.exp(Math.log(x.lo) + k / (n - 1) * (Math.log(x.hi) - Math.log(x.lo))) : x.lo + k / (n - 1) * (x.hi - x.lo);
+  let svg = '';
+  series.forEach((s, i) => {
+    const d = dens[i]; if (!d) return;
+    const pts = d.map((v, k) => `${px(k).toFixed(1)},${py(v).toFixed(1)}`).join('L');
+    if (s.fill) {
+      const id = `sh${++smoothIds}`;
+      const stops = s.fillAt ? Array.from({ length: 17 }, (_, j) => `<stop offset="${j / 16}" stop-color="${s.fillAt(at(j / 16 * (n - 1)))}"/>`).join('') : `<stop offset="0" stop-color="${s.fill}"/>`;
+      svg += `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${px(0)}" x2="${px(n - 1)}" y1="0" y2="0">${stops}</linearGradient></defs>`
+        + `<path d="M${px(0)},${base}L${pts}L${px(n - 1)},${base}Z" fill="url(#${id})" fill-opacity="${s.opacity ?? .85}"/>`;
+    }
+    if (s.line) svg += `<path d="M${pts}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
+  });
+  for (const m of marks) {
+    const mx = Math.max(r.x + 2, Math.min(x(m.v), r.x + r.w - 2));
+    svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
+      + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
+  }
+  svg += axis(x, base, label, { y: base, ticks: Math.max(3, Math.round(r.w / 75)) });
+  if (ylabel) svg += `<line x1="${r.x}" x2="${r.x}" y1="${base}" y2="${base - H}" stroke="${RULE}" stroke-width=".8"/>`
+    + `<text class="axis" transform="translate(${r.x - YW + 10},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
   return { svg, x };
 }
 

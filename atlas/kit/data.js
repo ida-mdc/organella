@@ -3,6 +3,9 @@ import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0
 import { pretty, prose, commonEnd } from './style.js';
 import { screen } from './figure.js';
 
+/** An object counts as cut along an axis when it has at least this share of its own cross-section on the volume's faces there. */
+const EDGE_SHARE = .01;
+
 let dbPromise = null;
 function db() {
   if (!dbPromise) dbPromise = (async () => {
@@ -48,7 +51,7 @@ export const INSTANCE_METRICS = {
   instance_surface_area: 'surface area', instance_perimeter: 'perimeter',
   instance_sphericity: 'sphericity', instance_circularity: 'circularity',
   instance_aspect_ratio_major_minor: 'aspect ratio',
-  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_tortuosity_local: 'local tortuosity', instance_branches: 'branches',
+  instance_length: 'length', instance_tortuosity: 'tortuosity', instance_soam: 'turning (SOAM)', instance_excess_length: 'excess length', instance_branches: 'branches',
   instance_distance_to_closest_same_type: 'nearest of the same structure',
   instance_polar_dist: 'distance from the centre',
 };
@@ -67,7 +70,7 @@ export class Report {
     const dec = v => typeof v === 'string' ? v : new TextDecoder().decode(v);
     r.meta = Object.fromEntries(kv.map(x => [dec(x.key), dec(x.value)]));
     r.name = r.meta.organella_project_name || url.split('/').pop().replace(/\.parquet$/, '');
-    r.noun = r.meta.organella_object_noun || 'object';
+    r.noun = r.meta.organella_object_noun || 'cell';
     r.unit = r.meta.organella_unit === 'um' ? 'µm' : (r.meta.organella_unit || 'µm');
     screen.unit = r.unit;      // the unit scale bars are read in: one report per page
     // How far a distance is exact: one further reads as this cap.
@@ -84,7 +87,8 @@ export class Report {
   async load() {
     const objCols = this.pick(['object_id', 'imported_path_short', 'object_volume', 'object_area', 'spatial_dims', 'mesh_geometry_file',
       'object_center_x', 'object_center_y', 'object_center_z', 'pixel_size_x', 'pixel_size_y', 'pixel_size_z', 'object_mask_name',
-      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge', 'file_geometry_file']);
+      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge', 'file_geometry_file',
+      'object_volume_edge_area_x', 'object_volume_edge_area_y', 'object_volume_edge_area_z']);
     const all = await query(`SELECT ${objCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'object' ORDER BY object_id`);
     // An object the run could not process has a row saying why, and nothing else.
     this.failed = all.filter(o => o.object_error != null);
@@ -92,8 +96,17 @@ export class Report {
     for (const o of this.objects) {
       o.group = o.imported_path_short != null ? String(o.imported_path_short) : '';
       o.size = o.object_volume ?? o.object_area;
-      // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report).
-      o.cut = o.object_at_volume_edge == null ? null : o.object_at_volume_edge !== '';
+      // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report). Where the report gives
+      // the area on the faces, an axis counts only when that area is at least EDGE_SHARE of the object's own cross-section (of a sphere,
+      // in 2D the diameter of a disc, of its size), so an object that only grazes the edge with a few voxels is not marked.
+      o.edgeAxes = o.object_at_volume_edge == null ? null : [...String(o.object_at_volume_edge)].filter(a => {
+        const area = o[`object_volume_edge_area_${a}`];
+        if (area == null || !(o.size > 0)) return true;
+        const section = o.object_volume != null ? Math.PI * (3 * o.size / (4 * Math.PI)) ** (2 / 3) : 2 * Math.sqrt(o.size / Math.PI);
+        return area >= EDGE_SHARE * section;
+      }).join('');
+      o.cut = o.edgeAxes == null ? null : o.edgeAxes !== '';
+      o.edge = o.cut ? [...o.edgeAxes].join(', ') : '';   // the axes along which it reaches the edge
       // The name drawn: the id without the group it already sits under.
       const id = String(o.object_id);
       o.name = o.group && id.startsWith(o.group + '-') ? id.slice(o.group.length + 1) : id;
@@ -169,11 +182,9 @@ export class Report {
    */
   async objectTable() {
     const M = this.metrics = [];      // { key, structure, label, kind, values: {object_id: v} }
-    // A value about the whole object is not known for an object the volume's edge cuts, so it is left out.
-    const whole = key => /^(own|share|ent|count|polar):/.test(key);
     const add = (key, structure, label, word, rows, field) => {
       const values = {};
-      for (const r of rows) if (r[field] != null && Number.isFinite(r[field]) && !(whole(key) && this.byId[r.object_id]?.cut)) values[r.object_id] = r[field];
+      for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
       if (Object.keys(values).length >= 2) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
@@ -229,14 +240,9 @@ export class Report {
 
   /** The object nearest the middle on every measurement at once, as ranked among these objects only. */
   typical(ids = this.objects.map(o => o.object_id)) {
-    // A piece of an object cut off by the volume's edge is not a fair example. Where the report says which objects reach the edge, only
-    // the others compete; where it does not, only objects at least half the size of the largest.
-    const whole = ids.filter(i => this.byId[i]?.cut === false);
-    if (whole.length) ids = whole;
-    else {
-      const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
-      if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
-    }
+    // A small piece of an object is not a fair example: only objects at least half the size of the largest compete.
+    const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
+    if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
     const R = this.ranks(new Set(ids));
     let best = null, bestD = Infinity;
     for (const id of ids) {
@@ -268,9 +274,9 @@ export class Report {
     return n.length > 0 && n[Math.floor(n.length / 2)] >= 3;
   }
 
-  /** What a caption says when the volume's edge cuts some objects: they have no value for the whole object. */
+  /** What a caption says when some objects reach the edge of the volume: they are measured like all the others. */
   get cutNote() {
-    return this.objects.some(o => o.cut) ? ` A ${this.noun} that the edge of the volume cuts off has no value for anything about the whole ${this.noun}: its ${this.sizeWord}, shape, shares, totals and counts.` : '';
+    return this.objects.some(o => o.cut) ? ` ${this.noun.charAt(0).toUpperCase() + this.noun.slice(1)}s that reach the edge of the image volume are included in all analyses.` : '';
   }
 
   units() {
@@ -419,6 +425,14 @@ export class Report {
 
 /** A measurement's name with its unit, read from the column it comes from. */
 export function withUnit(label, field, unit) {
-  const u = /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
+  const u = /soam/.test(field) ? `rad/${unit}` : /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
   return u ? `${label}, ${u}` : label;
 }
+
+/** The distance cap, in words: as a sentence for a caption, and as a note for an axis label. Empty when the run set none. */
+export function capNote(R) {
+  if (R.reach == null) return '';
+  const v = `${+(+R.reach).toPrecision(3)} ${R.unit}`;
+  return ` Distances to structures were measured up to ${v}; larger distances are recorded as ${v}.`;
+}
+export function capLabel(R) { return R.reach == null ? '' : `, capped at ${+(+R.reach).toPrecision(3)} ${R.unit}`; }

@@ -35,8 +35,9 @@ export async function calloutInk(R, s, spec, { x, y, w, h, id, colour }) {
     const k = spec.percent ? 100 : 1;
     const vals = R.objects.filter(o => spec.where.values[o.object_id] != null)
       .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id }));
-    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour });
-    ink += st.svg; yy += st.height + 4;
+    const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour, rowH: 11 });
+    // A clear gap between the two charts, so the lower one's top never meets the upper one's axis label.
+    ink += st.svg; yy += st.height + 14;
   }
   if (spec.sizeCol) {
     const rows = await R.instances(s.name, [spec.sizeCol]);
@@ -53,9 +54,12 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const shown = R.structures.filter(s => s.name !== R.mask).map(s => ({ s, spec: calloutSpec(R, s) }))
     .filter(c => c.spec.where || c.spec.sizeCol).slice(0, 8);
   const perSide = Math.ceil(shown.length / 2);
-  const heightOf = c => 30 + (c.spec.where ? 34 : 0) + (c.spec.sizeCol ? 58 : 0);
+  // Each callout: its name, the strip with its axis, a gap, the histogram with its axis, and a gap before the next callout.
+  const heightOf = c => 44 + (c.spec.where ? 40 + 11 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 78 : 0);
   const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
-  const fig = new Figure(host, { width: W, height: H, number, title: `One typical ${R.noun}` });
+  // The typical object is the representative one; another, picked in the sidebar, is named as itself.
+  const typical = id === R.typical(), title = plateTitle(R, id);
+  const fig = new Figure(host, { width: W, height: H, number, title });
   const shapes = await shapesOf(R, id);
   const rect = { x: COL + GAP, y: 4, w: W - 2 * (COL + GAP), h: H - 8 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
@@ -68,6 +72,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   placed.sort((a, b) => a.m[0] - b.m[0]);
   const sides = [['l', placed.slice(0, perSide)], ['r', placed.slice(perSide)]].map(([k, l]) => [k, l.sort((a, b) => a.m[1] - b.m[1])]);
 
+  const seenAt = panel.seenAt();
   let ink = '';
   const leaders = [];
   for (const [side, list] of sides) {
@@ -75,11 +80,12 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
     let y = Math.max(0, (H - 18 - total) / 2);
     for (const c of list) {
       const h = heightOf(c);
-      ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 8, id, colour: colours[c.s.name] });
+      ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 20, id, colour: colours[c.s.name] });
       const from = [side === 'l' ? COL + 2 : W - COL - 2, y + 7];
       const nameEnd = side === 'l' ? x0 + 13 + pretty(c.s.name).length * 5.9 : x0 - 2;
-      // The leader ends on the visible point of the structure nearest the callout.
-      const cand = anchors[c.s.name] || [];
+      // The leader ends on the point of the structure nearest the callout that the reader can actually see: one that is drawn
+      // and not hidden behind something else. Only if none is seen does it fall back to any point of the structure.
+      const all = anchors[c.s.name] || [], seen = all.filter(p => seenAt(p) === c.s.name), cand = seen.length ? seen : all;
       const at = cand.length ? cand.reduce((b, p) => { const q = panel.project(p), qb = panel.project(b);
         return Math.hypot(q[0] - from[0], (q[1] - from[1]) * 1.6) < Math.hypot(qb[0] - from[0], (qb[1] - from[1]) * 1.6) ? p : b; }, cand[0]) : null;
       if (at) leaders.push({ from, at, nameEnd, side });
@@ -99,8 +105,8 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   if (file && file.objects.length > 1) await inset(fig, { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
-  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)}${o.group ? ` (${esc(o.group)})` : ''} is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s across every measurement${R.dims === 3 ? `, cut open through its centre, with the instances in a slab behind the cut` : ''}.
-    Each callout places this ${esc(R.noun)} among the others. Above is one value per ${esc(R.noun)}, drawn as ${stripWords(R, R.noun, R.objects)}${splitGroups(R) ? ', with a row per group' : ''}, with this ${esc(R.noun)} ringed. Below is the distribution over single instances: bars for this ${esc(R.noun)}${splitGroups(R) ? ' and a line for each group' : ' and a line for all ' + esc(R.noun) + 's'}.`);
+  const many = R.objects.length > 1;
+  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances.`);
   return fig;
 }
 
@@ -129,4 +135,9 @@ async function inset(fig, r, R, file, id) {
   fig.ink(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#d9d6cf" stroke-width=".8"/>`
     + `<text class="tick" x="${r.x + r.w}" y="${r.y + r.h + 9}" text-anchor="end">in its file, ${esc(file.name)}, seen from above</text>`);
   p.draw();
+}
+
+/** The title of the figure for object id: the representative object when it is the typical one, else the object by its name. */
+export function plateTitle(R, id) {
+  return id === R.typical() ? `Representative ${R.noun}` : `${R.noun.charAt(0).toUpperCase() + R.noun.slice(1)} ${R.byId[id]?.name ?? id}`;
 }

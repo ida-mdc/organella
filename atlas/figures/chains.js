@@ -1,17 +1,24 @@
-// Contact groups: instances of one structure that chain together, each touching the next within a gap that the reader
-// sets. Left, the drawn object with its largest groups each in their own colour; right, how large the groups are in
-// every object, and how much of each object's instances sit in one.
+// Contact networks: instances of one structure that chain together, each touching the next within a gap the reader sets.
+//   left   the drawn object, cut open: every contact within the gap as a line between the two centres, and each instance
+//          shaded by the size of its network, alone pale
+//   a      the share of the instances in the largest network at each gap: per group, the median over its units and their middle half
+//   b      at the set gap, how the instances divide into networks by size: per group, the mean over its units, and the drawn object
+import * as THREE from 'three';
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
-import { boxes, boxScale, axis, strip, chip, groupKey, hist, GROUP_MARK } from '../kit/charts.js';
+import { scale, axis, chip, groupKey, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query } from '../kit/data.js';
-import { INK, MUTED, pretty, prose, fmt, fitName } from '../kit/style.js';
 import { quantile } from '../kit/stats.js';
+import { shade } from '../kit/values.js';
+import { INK, MUTED, pretty, prose, fmt, textHue, fitName } from '../kit/style.js';
 
-const W = 720, LW = 300, TOPN = 6;
-// The largest groups, told apart; the rest of the grouped instances share the structure's colour, lone ones are faint.
-const DISTINCT = ['#1b6f8f', '#c2571a', '#6a4c93', '#2f8f46', '#b0263b', '#8a6d1d'];
+const W = 720, H = 380, LW = 270, STEPS = 80, PALE = '#a9a49b';
+// Group sizes, from alone to large; the bars in b and the shading in 3D share them.
+const BINS = [{ lo: 1, hi: 1, name: 'alone' }, { lo: 2, hi: 2, name: '2' }, { lo: 3, hi: 5, name: '3–5' }, { lo: 6, hi: 20, name: '6–20' }, { lo: 21, hi: Infinity, name: 'more than 20' }];
+const binOf = n => BINS.findIndex(b => n >= b.lo && n <= b.hi);
+// An instance alone is grey; the network sizes from 2 up take even steps of plasma, the scale of every metric in the atlas.
+const binColour = i => i === 0 ? PALE : shade(i - 1, BINS.length - 1);
 
 export function canShowChains(R) { return R.has('contact_gap') && R.has('contact_label_a') && R.has('instance_entity'); }
 
@@ -24,13 +31,11 @@ export async function chains(host, R, { id, number, colours }) {
   host.appendChild(wrap);
   const draw = async () => {
     wrap.innerHTML = '';
-    const data = await load(R, s);
-    const L = layout(R);
-    const fig = new Figure(wrap, { width: W, height: L.H, number, title: 'Contact groups' });
-    let gap = Math.min(data.top, +chosen('chains', 'gap', data.top / 4)) || data.top / 4;
+    const data = await load(R, s, id);
+    const fig = new Figure(wrap, { width: W, height: H, number, title: 'Contact networks' });
+    let gap = Math.min(data.top, +chosen('chains', 'gap', 0) || data.voxel * 1.001 || data.top / 4);
     const shapes = await shapesOf(R, id, { structures: [R.mask, s].filter(Boolean) });
-    const redraw = () => { paint(fig, R, s, id, colours, data, gap, shapes, L, number); };
-    // The structure, and the gap within which two instances count as touching.
+    const redraw = () => paint(fig, R, { s, id, colours, data, gap, shapes, number });
     if (withContacts.length > 1) {
       const sel = document.createElement('select');
       sel.innerHTML = withContacts.map(x => `<option value="${esc(x)}" ${x === s ? 'selected' : ''}>${esc(pretty(x))}</option>`).join('');
@@ -43,119 +48,164 @@ export async function chains(host, R, { id, number, colours }) {
     out.textContent = `${fmt(gap)} ${R.unit}`;
     let t;
     range.oninput = () => { gap = +range.value; choose('chains', 'gap', gap.toPrecision(3)); out.textContent = `${fmt(gap)} ${R.unit}`; clearTimeout(t); t = setTimeout(redraw, 60); };
-    fig.controls.append(' within ', range, out);
+    // Touching: the gap runs between voxel centres, so two instances that share a voxel face are one side apart, and the longest
+    // side covers a shared face in every direction. The button sets the slider there, a hair above, so exactly one side counts.
+    const touch = document.createElement('button');
+    touch.textContent = 'touching';
+    if (data.voxel && data.voxel <= data.top) {
+      touch.title = `Sets the gap to the longest side of one voxel, ${fmt(data.voxel)} ${R.unit}: two instances that share a voxel face are this far apart.`;
+      touch.onclick = () => { range.value = data.voxel * 1.001; range.oninput(); };
+    } else touch.disabled = true;
+    // The contacts as lines between centres: off unless asked for, since in a dense cell they hide the instances.
+    const lines = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = chosen('chains', 'lines', '0') === '1';
+    box.onchange = () => { choose('chains', 'lines', box.checked ? '1' : null); redraw(); };
+    lines.append(box, ' contacts as lines');
+    fig.controls.append(' within ', range, out, ' ', touch, ' ', lines);
     redraw();
   };
   await draw();
 }
 
-/** Every contact of one structure, and every instance of it, by object. */
-async function load(R, s) {
+/** Every contact of one structure by object, sorted by gap; the drawn object's centres; and the longest side of a voxel. */
+async function load(R, s, id) {
   const c = await query(`SELECT object_id AS o, contact_label_a AS a, contact_label_b AS b, contact_gap AS g FROM ${R.src}
-    WHERE row_type = 'contact' AND contact_entity = ${q(s)} AND isfinite(contact_gap)`);
+    WHERE row_type = 'contact' AND contact_entity = ${q(s)} AND isfinite(contact_gap) ORDER BY contact_gap`);
   const inst = await query(`SELECT object_id AS o, instance_label AS l FROM ${R.src} WHERE row_type = 'instance' AND instance_entity = ${q(s)}`);
   const by = {};
-  for (const r of inst) (by[r.o] ??= { labels: [], edges: [] }).labels.push(r.l);
-  for (const r of c) by[r.o]?.edges.push(r);
-  const gaps = c.map(r => r.g).sort((x, y) => x - y);
-  return { by, top: gaps.at(-1) || 1 };
+  for (const r of inst) (by[r.o] ??= { labels: [], edges: [] }).labels.push(Number(r.l));
+  for (const r of c) by[r.o]?.edges.push({ a: Number(r.a), b: Number(r.b), g: r.g });
+  const top = c.length ? c.at(-1).g : 1;
+  const cols = ['instance_centroid_x', 'instance_centroid_y', 'instance_centroid_z'].filter(k => R.has(k));
+  const cen = cols.length >= 2 ? await query(`SELECT instance_label AS l, ${cols.map(k => `"${k}" AS ${k.at(-1)}`).join(', ')} FROM ${R.src}
+    WHERE row_type = 'instance' AND instance_entity = ${q(s)} AND object_id = ${q(id)}`) : [];
+  const centres = new Map(cen.map(r => [Number(r.l), [r.x, r.y, R.dims === 3 ? r.z ?? 0 : 0]]));
+  const vox = R.has('pixel_size_x') ? await query(`SELECT median(greatest(pixel_size_x, pixel_size_y, ${R.dims === 3 && R.has('pixel_size_z') ? 'coalesce(pixel_size_z, 0)' : '0'})) AS v
+    FROM ${R.src} WHERE row_type = 'object'`) : [];
+  // Per object, the largest network at every step of the gap, by joining the contacts in order of their gap.
+  const xs = Array.from({ length: STEPS + 1 }, (_, i) => i / STEPS * top);
+  for (const obj of Object.values(by)) {
+    const parent = new Map(obj.labels.map(l => [l, l])), size = new Map(obj.labels.map(l => [l, 1]));
+    const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    let largest = obj.labels.length ? 1 : 0, k = 0;
+    obj.largest = xs.map(x => {
+      for (; k < obj.edges.length && obj.edges[k].g <= x; k++) {
+        const e = obj.edges[k];
+        if (!parent.has(e.a) || !parent.has(e.b)) continue;
+        let ra = find(e.a), rb = find(e.b);
+        if (ra === rb) continue;
+        if (size.get(ra) < size.get(rb)) [ra, rb] = [rb, ra];
+        parent.set(rb, ra); size.set(ra, size.get(ra) + size.get(rb)); largest = Math.max(largest, size.get(ra));
+      }
+      return largest;
+    });
+  }
+  return { by, xs, top, centres, voxel: vox[0]?.v || null };
 }
 
-/** Groups at a gap: each instance's group, by union-find over the contacts no wider than the gap. */
-function groupsAt(obj, gap) {
+/** The network size of every instance of one object at a gap. */
+function sizesAt(obj, gap) {
   const parent = new Map(obj.labels.map(l => [l, l]));
   const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
-  for (const e of obj.edges) if (e.g <= gap && parent.has(e.a) && parent.has(e.b)) { const ra = find(e.a), rb = find(e.b); if (ra !== rb) parent.set(ra, rb); }
-  const members = new Map();
-  for (const l of obj.labels) { const r = find(l); members.set(r, (members.get(r) || 0) + 1); }
-  return { root: l => find(l), members };
+  for (const e of obj.edges) { if (e.g > gap) break; if (parent.has(e.a) && parent.has(e.b)) { const ra = find(e.a), rb = find(e.b); if (ra !== rb) parent.set(ra, rb); } }
+  const n = new Map();
+  for (const l of obj.labels) { const r = find(l); n.set(r, (n.get(r) || 0) + 1); }
+  return new Map(obj.labels.map(l => [l, n.get(find(l))]));
 }
 
-/** The rows the right side shares, a row per object by group, and the height they make. */
-function layout(R) {
-  const objs = R.objects.slice().sort((a, b) => R.groups.indexOf(a.group) - R.groups.indexOf(b.group));
-  // Past a few dozen objects a row is a group, its objects pooled.
-  if (objs.length > 48) {
-    const rowH = 12, top = R.groups.length > 1 ? 34 : 22;
-    const rows = R.groups.map((g, k) => ({ o: { group: g, name: g || 'all', object_id: null }, os: objs.filter(o => o.group === g).map(o => o.object_id), dy: k * rowH + rowH / 2 }));
-    const yy = R.groups.length * rowH;
-    return { rows, yy, top, many: false, pooled: true, rowH, H: Math.max(380, top + yy + 220) };
-  }
-  const many = objs.length > 24, rowH = objs.length <= 12 ? 10 : many ? 4 : 7;
-  const top = R.groups.length > 1 ? 34 : 22;
-  let yy = 0;
-  const rows = objs.map((o, k) => { if (k && o.group !== objs[k - 1].group) yy += 5; const r = { o, dy: yy + rowH / 2 }; yy += rowH; return r; });
-  return { rows, yy, top, many, rowH, H: Math.max(380, top + yy + 220) };
-}
+function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
+  const groups = R.groups.length > 1 ? R.groups : [R.groups[0]];
+  const noun = R.by === 'file' ? 'file' : R.noun, hue = colours[s];
+  const units = R.units().map(u => ({ ...u, objs: u.objects.map(o => data.by[o]).filter(Boolean), g: Math.max(0, groups.indexOf(u.group)) }))
+    .filter(u => u.objs.some(o => o.labels.length));
 
-function paint(fig, R, s, id, colours, data, gap, shapes, { rows, yy, top, many, pooled, rowH, H }, number) {
-  const view = { shapes };
-  // Per object: the members of each group of two or more, and the share of instances in one.
-  const per = Object.entries(data.by).map(([o, obj]) => {
-    const g = groupsAt(obj, gap), sizes = [...g.members.values()].filter(n => n > 1).sort((a, b) => a - b);
-    return { o, g, sizes, share: (sizes.at(-1) || 0) / Math.max(1, obj.labels.length) };
-  });
-
-  // Left: the drawn object, its largest groups each in a colour.
-  const mine = per.find(p => p.o === id);
-  const roots = mine ? [...mine.g.members.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, TOPN).map(([r]) => r) : [];
-  const parts = { lone: [], rest: [] }, cols = { lone: '#ddd9d0', rest: colours[s] };
-  roots.forEach((r, i) => { parts['g' + i] = []; cols['g' + i] = DISTINCT[i]; });
-  const src = view.shapes[s] || {};
+  // Left: the drawn object, each instance shaded by the size of its network, and its contacts within the gap as lines.
+  const mine = data.by[id], size = mine ? sizesAt(mine, gap) : new Map();
   const split = {};
-  for (const k of Object.keys(parts)) split[k] = { name: k, meshes: [], ellipsoids: [], tubes: [], outlines: [] };
-  for (const kind of ['meshes', 'ellipsoids', 'tubes', 'outlines']) for (const it of src[kind] || []) {
-    const r = mine?.g.root(it.label), i = roots.indexOf(r);
-    split[i >= 0 ? 'g' + i : (mine?.g.members.get(r) || 1) > 1 ? 'rest' : 'lone'][kind].push(it);
-  }
+  if (R.mask && shapes[R.mask]) split[R.mask] = shapes[R.mask];
+  BINS.forEach((_, i) => { split['b' + i] = { name: 'b' + i, meshes: [], ellipsoids: [], tubes: [], outlines: [] }; });
+  for (const kind of ['meshes', 'ellipsoids', 'tubes', 'outlines']) for (const it of shapes[s]?.[kind] || []) split['b' + Math.max(0, binOf(size.get(Number(it.label)) || 1))][kind].push(it);
+  const cols = { ...colours, ...Object.fromEntries(BINS.map((_, i) => ['b' + i, binColour(i)])) };
   const panelH = H - 24;
   if (!fig.p) {
-    const v = viewOf({ [R.mask]: view.shapes[R.mask], [s]: src }, R.mask, LW / panelH, { dims: R.dims, margin: 1.03 });
-    fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: R.dims === 3, slab: v.span * .16 });
+    const v = viewOf(shapes, R.mask, LW / panelH, { dims: R.dims, margin: 1.03 });
+    // The whole cell, not a section: a network runs through the cell, and a cut would break it apart.
+    fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: false });
     fig.p.lights = fig.p.scene.children.slice();
   }
   const p = fig.p;
   p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
   const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
-  drawShapes(p, { ...(R.mask ? { [R.mask]: view.shapes[R.mask] } : {}), ...split }, { mask: R.mask, colours: cols, dims: R.dims });
-
-  // Right: members per group, a row per object; and the share of instances in a group.
-  const x0 = LW + 24, lab = 66, bx = x0 + lab, bw = W - bx - 6;
-  const perOf = Object.fromEntries(per.map(x => [x.o, x]));
-  const boxRows = rows.map(r => { const sz = (r.os || [r.o.object_id]).flatMap(o => perOf[o]?.sizes || []).sort((a, b) => a - b);
-    return sz.length ? { q: [.05, .25, .5, .75, .95].map(f => quantile(sz, f)), y: top + 14 + r.dy, g: Math.max(0, R.groups.indexOf(r.o.group)), me: r.o.object_id === id } : null; }).filter(Boolean);
-  let ink = R.groups.length > 1 ? groupKey(x0, 12, R.groups) : '';
-  ink += `<text class="ptitle" x="${bx}" y="${top + 6}">Instances in each group</text>`;
-  if (boxRows.length) {
-    const xs = boxScale(boxRows, bx + 3, bx + bw - 3, { log: true, lo: 2 });
-    ink += boxes(boxRows, xs, { colour: colours[s], h: Math.min(6, rowH - 2) }) + axis(xs, null, 'instances', { y: top + 14 + yy + 2 });
+  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, whole: BINS.map((_, i) => 'b' + i), style: n => n === R.mask ? { opacity: .12 } : {} });
+  const seg = { in: [], out: [] };
+  if (chosen('chains', 'lines', '0') === '1') for (const e of mine?.edges || []) {
+    if (e.g > gap) break;
+    const a = data.centres.get(e.a), b = data.centres.get(e.b);
+    if (!a || !b) continue;
+    (p.inSection(a) && p.behindCut(a) && p.inSection(b) && p.behindCut(b) ? seg.in : seg.out).push(...a, ...b);
   }
-  if (!many) for (const r of rows) ink += `<text class="${r.o.object_id === id ? 'name' : 'tick'}" x="${bx - 6}" y="${top + 14 + r.dy + 2.5}" text-anchor="end">${esc(fitName(r.o.name, lab - 8, 4.8))}</text>`;
-  const sy = top + 14 + yy + 40;
-  ink += `<text class="ptitle" x="${bx}" y="${sy}">Share of the instances in the largest group</text>`;
-  ink += strip({ x: bx, y: sy + 8, w: bw, h: 20 }, { values: per.map(pp => ({ v: pp.share * 100, g: Math.max(0, R.groups.indexOf(R.byId[pp.o]?.group)), me: pp.o === id })),
-    groups: Math.max(1, R.groups.length > 1 ? R.groups.length : 1), lo: 0, hi: 100, label: `%, one per ${R.noun}`, colour: colours[s] }).svg;
-  // The colours' key, under the drawing.
-  let kx = 0;
-  ink += chip(kx, 12, colours[s], pretty(s)); kx += 14 + pretty(s).length * 6.4;
-  roots.forEach((r, i) => { ink += `<rect x="${kx}" y="${5}" width="7" height="7" rx="1.5" fill="${DISTINCT[i]}"/>`; kx += 10; });
-  ink += `<text class="sub" x="${kx + 2}" y="${11}">${roots.length ? 'the largest groups' : ''}</text>`
-    + `<rect x="${kx + (roots.length ? 84 : 2)}" y="5" width="7" height="7" rx="1.5" fill="#ddd9d0"/><text class="sub" x="${kx + (roots.length ? 94 : 12)}" y="11">alone</text>`;
-  // Neighbours: how many other instances lie within the gap of each instance, this object's as bars, each group's as a line.
-  const ny = sy + 58;
-  const degrees = o => { const obj = data.by[o]; if (!obj) return []; const d = new Map(obj.labels.map(l => [l, 0]));
-    for (const e of obj.edges) if (e.g <= gap) { if (d.has(e.a)) d.set(e.a, d.get(e.a) + 1); if (d.has(e.b)) d.set(e.b, d.get(e.b) + 1); } return [...d.values()]; };
-  const all = Object.keys(data.by).map(o => ({ o, d: degrees(o) }));
-  const top99 = Math.max(4, quantile(all.flatMap(x => x.d).sort((a, b) => a - b), .99) || 4);
-  ink += `<text class="ptitle" x="${bx}" y="${ny}">Neighbours of each instance within the gap</text>`;
-  ink += hist({ x: bx, y: ny + 8, w: bw, h: H - ny - 14 }, { bins: Math.min(30, Math.round(top99) + 1), lo: -.5, hi: Math.round(top99) + .5, label: 'other instances within the gap', ylabel: '% of instances',
-    series: [{ values: all.find(x => x.o === id)?.d || [], fill: colours[s], opacity: .6 },
-      ...(R.groups.length > 1 ? R.groups.map((g, i) => ({ values: all.filter(x => R.byId[x.o]?.group === g).flatMap(x => x.d), line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 })) : [])] }).svg;
+  for (const [k, v] of Object.entries(seg)) if (v.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: .5, depthTest: false }));
+    l.renderOrder = 10;
+    if (k === 'in') p.add(l); else p.addOutside(l);
+  }
+
+  // The key, over the drawing: the size classes, and the lines.
+  let ink = `<text class="sub" x="0" y="11">${esc(pretty(s))} in a network of</text>`, kx = 10 + (pretty(s).length + 14) * 4.7;
+  BINS.forEach((b, i) => { ink += `<rect x="${kx}" y="4" width="8" height="8" rx="1.5" fill="${binColour(i)}"/><text class="sub" x="${kx + 11}" y="11">${esc(b.name === 'alone' ? 'one, alone' : b.name)}</text>`; kx += 20 + (b.name === 'alone' ? 10 : b.name.length) * 4.7; });
+
+  // a: the share of the instances in the largest network, at each gap.
+  const x0 = LW + 44, x1 = W - 8;
+  if (R.groups.length > 1) ink += groupKey(x0 - 30, 30, R.groups, { width: x1 - x0 + 30 });
+  const ay = 76, ah = 130;
+  const shareOf = (u, i) => { const n = u.objs.reduce((a, o) => a + o.labels.length, 0); return 100 * u.objs.reduce((a, o) => a + o.largest[i], 0) / Math.max(1, n); };
+  const curves = groups.map((_, k) => { const mineU = units.filter(u => u.g === k);
+    return data.xs.map((_, i) => { const v = mineU.map(u => shareOf(u, i)).sort((a, b) => a - b); return v.length ? [quantile(v, .25), quantile(v, .5), quantile(v, .75)] : null; }); });
+  const X = scale(0, data.top, x0 + 4, x1), Y = scale(0, 100, ay + ah, ay);
+  ink += `<text class="pletter" x="${x0 - 30}" y="${ay - 18}">a</text><text class="ptitle" x="${x0 - 18}" y="${ay - 18}">Share of the ${esc(prose(s))} in the largest network, by contact gap</text>`;
+  curves.forEach((c, k) => {
+    const m = GROUP_MARK[k % GROUP_MARK.length], pts = f => data.xs.map((d, i) => c[i] && `${X(d).toFixed(1)},${Y(c[i][f]).toFixed(1)}`).filter(Boolean);
+    const band = pts(2).concat(pts(0).reverse());
+    if (band.length) ink += `<path d="M${band.join('L')}Z" fill="${k ? MUTED : hue}" fill-opacity="${groups.length > 1 ? .16 : .25}"/>`;
+    ink += `<path d="M${pts(1).join('L')}" fill="none" stroke="${INK}" stroke-width="1.3" stroke-dasharray="${m.dash}"/>`;
+  });
+  const right = X(gap) > (x0 + x1) / 2;
+  const atTouch = data.voxel && Math.abs(gap - data.voxel) < data.top / 150;
+  ink += `<line x1="${X(gap)}" x2="${X(gap)}" y1="${ay}" y2="${ay + ah}" stroke="${hue}" stroke-width="1.5"/>`
+    + `<text class="tick" x="${(X(gap) + (right ? -4 : 4)).toFixed(1)}" y="${ay - 3}" text-anchor="${right ? 'end' : 'start'}" style="fill:${textHue(hue)}">set gap, ${esc(fmt(gap))} ${esc(R.unit)}${atTouch ? ', touching' : ''}</text>`;
+  if (data.voxel && data.voxel <= data.top && !atTouch) ink += `<line x1="${X(data.voxel)}" x2="${X(data.voxel)}" y1="${ay + ah - 6}" y2="${ay + ah}" stroke="${INK}" stroke-width="1"/>`
+    + `<text class="tick" x="${X(data.voxel) + 3}" y="${ay + ah - 4}">touching</text>`;
+  ink += axis(X, null, `gap between two instances (${R.unit})`, { y: ay + ah + 2, ticks: 4 });
+  ink += `<line x1="${x0}" x2="${x0}" y1="${ay}" y2="${ay + ah}" stroke="${MUTED}" stroke-width=".6"/>`;
+  for (const v of [0, 50, 100]) ink += `<line x1="${x0 - 3}" x2="${x0}" y1="${Y(v)}" y2="${Y(v)}" stroke="${MUTED}" stroke-width=".6"/><text class="tick" x="${x0 - 5}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`;
+  ink += `<text class="tick" transform="translate(${x0 - 26},${ay + ah / 2}) rotate(-90)" text-anchor="middle">% of instances</text>`;
+
+  // b: at the set gap, the instances by the size of their network, as one stacked bar per group and one for the drawn object.
+  const by0 = ay + ah + 62, rowH = 18, bx = x0 + 74, bw = x1 - bx;
+  ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 14}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 14}">Network size distribution of the ${esc(prose(s))}</text>`;
+  const shares = objs => { const c = BINS.map(() => 0); let n = 0;
+    for (const o of objs) for (const v of sizesAt(o, gap).values()) { c[binOf(v)]++; n++; }
+    return n ? c.map(x => 100 * x / n) : null; };
+  const rows = groups.map((g, k) => { const per = units.filter(u => u.g === k).map(u => shares(u.objs)).filter(Boolean);
+    return { name: R.groups.length > 1 ? g : `every ${noun}`, mark: R.groups.length > 1 ? k : null, v: per.length ? BINS.map((_, i) => per.reduce((a, x) => a + x[i], 0) / per.length) : null }; });
+  if (mine) rows.push({ name: R.byId[id]?.name || 'this one', me: true, v: shares([mine]) });
+  rows.forEach((r, j) => {
+    const y = by0 + j * rowH + (r.me ? 6 : 0);
+    ink += `<text class="${r.me ? 'name' : 'tick'}" x="${bx - 6}" y="${y + 9}" text-anchor="end">${esc(fitName(r.name, 70, 4.8))}</text>`;
+    if (r.mark != null) { const m = GROUP_MARK[r.mark % GROUP_MARK.length]; ink += `<circle cx="${x0 - 22}" cy="${y + 6}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`; }
+    if (!r.v) return;
+    let x = bx;
+    r.v.forEach((v, i) => { const w = v / 100 * bw; if (w > 0) ink += `<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="12" fill="${binColour(i)}"/>`;
+      if (w > 22) ink += `<text class="tick" x="${(x + w / 2).toFixed(1)}" y="${y + 9}" text-anchor="middle" style="fill:${i >= 3 ? '#fff' : INK}">${Math.round(v)}</text>`; x += w; });
+  });
+  const ay2 = by0 + rows.length * rowH + 10;
+  ink += axis(scale(0, 100, bx, bx + bw), null, '% of instances', { y: ay2, ticks: 4 });
   fig.layers.static = ink;
   fig.paint();
   if (turned) p.setTurned(true);
   p.draw();
-  fig.setCaption(`<b>${esc(number)} | Contacts and contact groups of ${esc(prose(s))}.</b> Two instances of ${esc(prose(s))} are in contact when the distance between the centres of their closest voxels is at most the gap set with the slider. The run recorded every pair up to its contact distance${data.top ? ` (${esc(fmt(data.top))} ${esc(R.unit)}, the end of the slider)` : ''}. A contact group is a chain of instances, each in contact with the next.
-    On the left, ${esc(R.byId[id].name)}${R.dims === 3 ? ', cut open' : ''}: the largest groups each have their own colour, the other grouped instances have the colour of the structure, and instances without a contact are pale.
-    On the right, from the top: the number of instances in each group of two or more, ${pooled ? 'with a row for each group of ' + esc(R.noun) + 's' : `with a row for each ${esc(R.noun)}${R.groups.length > 1 ? ', by group' : ''}`}; the fraction of each ${esc(R.noun)}'s instances that lie in its largest group; and the number of other instances in contact with each instance (bars for ${esc(R.byId[id].name)}${R.groups.length > 1 ? ', lines for each group' : ''}). All three follow the slider.`);
+
+  const S = esc(prose(s)), N = esc(noun), V = R.dims === 2 ? 'pixel' : 'voxel';
+  fig.setCaption(`<b>${esc(number)} | Contact networks of the ${S}.</b> Two instances are in contact when the centres of their closest ${V}s are at most the set gap apart; “touching” sets the gap to the longest ${V} edge. A network is a set of instances connected through contacts. In the rendering, each instance of ${esc(R.byId[id]?.name || '')} is coloured by the size of its network; with “contacts as lines”, lines connect instances in contact. <b>a</b>, Median over the ${esc(R.noun)}s of each group, with the interquartile range shaded.`);
 }

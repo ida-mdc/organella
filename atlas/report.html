@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Organella atlas</title>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/" } }</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/", "3d-tiles-renderer/three": "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.4/build/index.three.js" } }</script>
 <style id="kitcss"></style>
 <style>
   :root { --zoom: 1; --ink: #1d232b; --muted: #6b7380; --paper: #fbfaf7; --rule: #d9d6cf; --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
           --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--sans); }
-  body { display: grid; grid-template-columns: 210px minmax(760px, 1fr); }
+  body { display: grid; grid-template-columns: 290px minmax(760px, 1fr); }
   nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 28px 18px 28px 24px; border-right: 1px solid var(--rule); font-size: 12.5px; }
   nav a.brand { display: block; border: 0; padding: 0; color: var(--ink); }
   nav .brand { font: 600 13px var(--sans); letter-spacing: .04em; text-transform: lowercase; margin-bottom: 22px; }
   nav .brand b { font-weight: 700; }
   nav h3 { font: 600 10.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 6px; }
-  nav a { display: block; color: var(--ink); text-decoration: none; padding: 3px 0 3px 8px; border-left: 2px solid transparent; }
+  nav a { display: block; color: var(--ink); text-decoration: none; padding: 3px 0 3px 8px; border-left: 2px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   nav a:hover { border-left-color: var(--rule); }
   nav a.on { border-left-color: var(--ink); }
   h2.parthead { font: italic 400 36px/1.15 var(--serif); color: var(--ink); width: calc(720px * var(--zoom)); margin: 72px auto 18px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
@@ -44,13 +44,13 @@
   .mast .chips { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; margin-top: 10px; }
   .mast .chips span { display: inline-flex; align-items: center; gap: 5px; }
   .mast .chips i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-  p.story { width: calc(720px * var(--zoom)); margin: 0 auto 18px; font: 17px/1.6 var(--serif); color: var(--ink); }
-  figure.fig, section.fig.table { background: #fff; border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 1px 2px rgba(29, 35, 43, .04), 0 8px 24px rgba(29, 35, 43, .05);
-                                  padding: 4px 24px 22px; width: calc(720px * var(--zoom) + 48px); margin: 0 auto 72px; }
-  figure.fig { margin: 0 auto 72px; }
-  figure.fig header { display: flex; align-items: baseline; gap: 10px; border-top: 1.5px solid var(--ink); padding-top: 6px; margin-bottom: 10px; }
-  figure.fig .fnum { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; }
-  figure.fig .ftitle { font: 400 19px var(--serif); flex: 1; }
+  p.story { width: calc(720px * var(--zoom)); margin: 0 auto 22px; font: 20px/1.55 var(--serif); color: var(--ink); }
+  /* A figure sits on a field a shade lighter than the page, with a faint shadow, so figure, narrative and headings read as separate regions. */
+  figure.fig, section.fig.table { width: calc(720px * var(--zoom) + 44px); margin: 0 auto 72px; padding: 14px 22px 18px; background: #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(29, 35, 43, .07); }
+  figure.fig header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  figure.fig header .fnum, figure.fig header .ftitle { display: none; }
+  figure.fig header .fcontrols { flex: 1; }
+  figure.fig figcaption b.chead { font: 600 14px/1.6 var(--sans); letter-spacing: 0; color: var(--ink); }
   figure.fig .fcontrols { display: flex; gap: 8px; font-size: 11.5px; color: var(--muted); }
   figure.fig .fcontrols select { font: 11.5px var(--sans); border: 1px solid var(--rule); background: #fff; border-radius: 3px; padding: 1px 4px; color: var(--ink); max-width: 190px; }
   figure.fig .fcontrols button { font: 11.5px var(--sans); border: 1px solid var(--rule); background: #fff; border-radius: 3px; padding: 1px 8px; color: var(--ink); cursor: pointer; }
@@ -63,9 +63,9 @@
   figure.fig .page svg.ink { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
   figure.fig .page svg.ink .hit { pointer-events: all; }
   figure.fig .page svg.ink .hit:hover { fill: rgba(29, 35, 43, .035); }
-  figure.fig figcaption { font: 14px/1.55 var(--serif); color: #3a414b; margin-top: 14px; max-width: 760px; }
+  figure.fig figcaption { font: 14px/1.6 var(--serif); color: #5d646e; margin-top: 14px; }
   figure.fig figcaption b { font-family: var(--sans); font-size: 11.5px; letter-spacing: .03em; }
-  section.fig.table header { display: flex; align-items: baseline; gap: 10px; border-top: 1.5px solid var(--ink); padding-top: 6px; margin-bottom: 10px; }
+  section.fig.table header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
   section.fig.table .fnum { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; }
   section.fig.table .ftitle { font: 400 19px var(--serif); flex: 1; }
   section.fig.table .fexport { display: flex; gap: 4px; }
@@ -91,7 +91,7 @@
   dl.facts dd { margin: 0; }
   section.fig.table tr.sect td { text-align: left; font-weight: 600; padding-top: 10px; border-bottom: 1px solid var(--rule); }
   section.fig.table tr.sect i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
-  section.fig.table figcaption { font: 14px/1.55 var(--serif); color: #3a414b; margin-top: 14px; max-width: 760px; }
+  section.fig.table figcaption { font: 14px/1.6 var(--serif); color: #5d646e; margin-top: 14px; }
   section.fig.table figcaption b { font-family: var(--sans); font-size: 11.5px; letter-spacing: .03em; }
   .wait { width: calc(720px * var(--zoom)); margin: 0 auto 64px; border-top: 1.5px solid var(--rule); padding-top: 8px; color: var(--muted); font-size: 12px; }
   .error { color: #a33; }

@@ -36,7 +36,8 @@ export async function coarseShapesOf(report, id, { structures = null, budget = 2
     const L = await tilesetLevel(t.url, each);
     if (!labels) {
       // The whole tileset as one mesh, cut with the section like a structure measured whole.
-      of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file' });
+      // stream: the tileset, so a panel opened large can read finer levels of it where the view needs them (stream.js).
+      of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file', stream: t.url });
       return;
     }
     // Only the asked instances: the triangles whose corners all belong to one of them.
@@ -99,7 +100,7 @@ export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) 
  * Returns where each structure can be pointed at.
  */
 // whole: the names of structures whose every instance is drawn, wherever it lies; the section applies to the rest.
-// small: a picture a few lines tall, whose ellipsoids need no more than a few faces each.
+// small: a picture a few lines tall, whose ellipsoids and tubes need no more than a few faces each.
 export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [], small = false }) {
   const anchors = {};
   // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
@@ -109,7 +110,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
     const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown, kept = p => all || panel.behindCut(p);
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
     if (!st.show) continue;
-    const isMask = s.name === mask;
+    const isMask = s.name === mask, before = new Set(panel.scene.children);
     if (dims === 2) {
       for (const o of s.outlines) {
         const { geos, loops } = outlineFill(o.d);
@@ -129,13 +130,15 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         // A structure of only a few instances here (a cell's one nucleus) is drawn as a whole structure is: present, and cut with the section.
         const c = m.rt === 'instance' && !few && centreOf(m.pos);
         const outside = c && !(shown(c) && kept(c));
-        const g = meshGeometry(m);
+        const g = meshGeometry(m), tag = o => { if (m.stream) o.userData.stream = m.stream; return o; };
         if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
-          const mat = panel.cut ? panel.material('#d9dcdf', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
-          const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
-        } else if (m.rt === 'instance' && !few) panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
-        else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
+          const mat = panel.cut ? panel.material('#eceae6', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
+          // The outline lit softly: half its colour glows, so its own shading stays faint and the structures inside keep their colour against it.
+          mat.emissive = new THREE.Color(panel.cut ? '#eceae6' : '#c9ced3').multiplyScalar(.5);
+          const o = tag(panel.add(new THREE.Mesh(g, mat))); o.renderOrder = -1;
+        } else if (m.rt === 'instance' && !few) tag(panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))));
+        else tag(panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide }))));
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
       for (const inside of [true, false]) {
@@ -158,11 +161,13 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         }
         for (const [inside, { seg, rad, caps }] of Object.entries(sets)) {
           const put = o => inside === 'true' ? panel.add(o) : panel.addOutside(o);
-          if (seg.length) put(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
-          if (caps.length) put(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), 1));
+          if (seg.length) put(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad, small ? 3 : 6), panel.material(st.colour, { opacity: st.opacity, clip: false })));
+          if (caps.length) put(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), small ? 0 : 1));
         }
       }
     }
+    // Everything drawn for this structure carries its name, so what is visible of it can be found again (Panel3D.seenAt).
+    for (const o of panel.scene.children) if (!before.has(o)) o.traverse(c => { c.userData.s = s.name; });
     // Points a label for this structure may lead to: what is visible of it, thinned to a few hundred.
     const pts = pointsOf(s, 3).filter(p => behind(p));
     if (pts.length) anchors[s.name] = pts.filter((_, i) => i % Math.ceil(pts.length / 400) === 0);
