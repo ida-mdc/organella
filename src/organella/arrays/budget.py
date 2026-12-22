@@ -30,20 +30,20 @@ def _cgroup_limit() -> int | None:
     """The memory limit of this process's control group (a Slurm job's, a container's), None where there is none."""
     limits = []
     try:
-        for line in Path("/proc/self/cgroup").read_text().splitlines():
+        for line in Path("/proc/self/cgroup").read_text(encoding="utf-8").splitlines():
             hierarchy, controllers, path = line.split(":", 2)
             if hierarchy == "0":                       # cgroup v2: the limit of the group and of every group above it
                 at = Path("/sys/fs/cgroup") / path.lstrip("/")
                 for group in (at, *at.parents):
                     if not str(group).startswith("/sys/fs/cgroup"):
                         break
-                    value = (group / "memory.max").read_text().strip() if (group / "memory.max").exists() else "max"
+                    value = (group / "memory.max").read_text(encoding="utf-8").strip() if (group / "memory.max").exists() else "max"
                     if value != "max":
                         limits.append(int(value))
             elif "memory" in controllers.split(","):   # cgroup v1
                 file = Path("/sys/fs/cgroup/memory", path.lstrip("/"), "memory.limit_in_bytes")
                 if file.exists():
-                    limits.append(int(file.read_text()))
+                    limits.append(int(file.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         pass
     return min(limits) if limits else None
@@ -98,7 +98,7 @@ class Budget:
 def resident_memory() -> int | None:
     """The memory this process holds now, None where that cannot be read."""
     try:
-        return int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        return int(Path("/proc/self/statm").read_text(encoding="utf-8").split()[1]) * os.sysconf("SC_PAGE_SIZE")
     except (OSError, ValueError, IndexError, AttributeError):
         return None
 
