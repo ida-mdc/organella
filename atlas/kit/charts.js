@@ -255,7 +255,8 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
   const H = r.h - 22, base = r.y + H;
   if (smooth) return smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor: floor || (!log && x.lo === 0 && pool.every(v => !(v < 0))) });
   const shares = series.map(s => { const c = s.counts || bin(s.values, x, bins), n = c.reduce((a, b) => a + b, 0) || 1; return c.map(v => v / n); });
-  const top = Math.max(1e-9, ...shares.flat());
+  // A series with scale: false does not set the height; it is cut at the top where it is taller.
+  const top = Math.max(1e-9, ...shares.filter((_, i) => series[i].scale !== false).flat());
   const bw = (r.w - 4) / bins;
   let svg = '';
   series.forEach((s, i) => {
@@ -265,9 +266,9 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
     if (s.fill) sh.forEach((v, k) => { if (v > 0) svg += `<rect x="${r.x + 2 + k * bw + .3}" y="${base - v / top * H}" width="${bw - .6}" height="${v / top * H}" fill="${s.fillAt ? s.fillAt(mid(k)) : s.fill}" fill-opacity="${s.opacity ?? .85}"/>`; });
     if (s.line) {
       let d = `M${r.x + 2},${base}`;
-      sh.forEach((v, k) => { const yy = base - v / top * H; d += `L${r.x + 2 + k * bw},${yy}L${r.x + 2 + (k + 1) * bw},${yy}`; });
+      sh.forEach((v, k) => { const yy = base - Math.min(v, top) / top * H; d += `L${r.x + 2 + k * bw},${yy}L${r.x + 2 + (k + 1) * bw},${yy}`; });
       d += `L${r.x + r.w - 2},${base}`;
-      svg += `<path d="${d}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
+      svg += `<path${s.cls ? ` class="${s.cls}"` : ''} d="${d}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
     }
   });
   for (const m of marks) {

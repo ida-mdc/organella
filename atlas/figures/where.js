@@ -110,6 +110,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const bH = !terr.length ? 0 : 26 + 2 * 46 + 96 + tRows * (disc + 60) + (disc < 120 ? 10 : 0);
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Spatial distribution of structures' });
+  if (R.manyPerFile) fig.toggle('where', 'perfile', 'a line per file');
   if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
   let ink = '';
   fig.heading(0, 0, 'a', `Radial depth distribution`);
@@ -146,7 +147,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       const ids = new Set(f.objects.map(o => o.object_id)), e = shares(rows.filter(r => r.s === s && r.out != null && ids.has(r.object_id)));
       if (!e) continue;
       const m = GROUP_MARK[Math.max(0, R.groups.indexOf(f.group)) % GROUP_MARK.length];
-      ink += `<path d="${e.map((v, i) => `${i ? 'L' : 'M'}${X((i + .5) / DEPTHS).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${groups.length > 1 ? '#a9a399' : colours[s]}" stroke-opacity="${groups.length > 1 ? 1 : .45}" stroke-width=".6" stroke-dasharray="${groups.length > 1 ? m.dash : ''}"/>`;
+      ink += `<path class="perfile" d="${e.map((v, i) => `${i ? 'L' : 'M'}${X((i + .5) / DEPTHS).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${groups.length > 1 ? '#a9a399' : colours[s]}" stroke-opacity="${groups.length > 1 ? 1 : .45}" stroke-width=".6" stroke-dasharray="${groups.length > 1 ? m.dash : ''}"/>`;
     }
     groups.forEach((g, gi) => {
       const mine = rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g));
@@ -226,7 +227,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
   const ring = dims === 3 ? 'shell' : 'ring';
-  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> <b>a</b>, Radial depth from the centre (0) to the boundary (1) of the ${esc(R.noun)}; grey bars show the fraction of the ${esc(R.noun)} at each depth${R.manyPerFile ? `; thin lines pool the ${esc(R.noun)}s of one file each` : ''}. ${terr.length ? `<b>b</b>, Each ${esc(R.noun)} is rotated to place the ${esc(prose(ref))} on the vertical axis above its centre; each region contains the densest half of a structure's instances. Dashed grey lines show the same region for an even distribution.` : ''}${rows.some(r => r.mask) ? ` Masks are counted ${R.dims === 2 ? 'pixel by pixel' : 'voxel by voxel'}, structures with instances by the centre of each instance.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> <b>a</b>, Radial depth from the centre (0) to the boundary (1) of the ${esc(R.noun)}; grey bars show the fraction of the ${esc(R.noun)} at each depth${R.manyPerFile ? `; the option “a line per file” adds thin lines that each pool the ${esc(R.noun)}s of one file` : ''}. ${terr.length ? `<b>b</b>, Each ${esc(R.noun)} is rotated to place the ${esc(prose(ref))} on the vertical axis above its centre; each region contains the densest half of a structure's instances. Dashed grey lines show the same region for an even distribution.` : ''}${rows.some(r => r.mask) ? ` Masks are counted ${R.dims === 2 ? 'pixel by pixel' : 'voxel by voxel'}, structures with instances by the centre of each instance.` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */

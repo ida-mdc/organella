@@ -2,6 +2,7 @@
 // Every 3D panel is drawn by one shared WebGL renderer and copied into a canvas of its own, so a page may hold
 // any number of them, each can be turned on its own, and exporting is copying canvases at a higher scale.
 import * as THREE from 'three';
+import { chosen, choose } from './state.js';
 import { INK, MUTED, PAPER, FONT, CSS, length, pretty } from './style.js';
 
 let shared = null;
@@ -113,7 +114,20 @@ export class Figure {
   /** Anything drawn in ink that does not move: charts, titles, rules. */
   ink(s) { this.layers.static += s; this.paint(); }
   paint() {
-    this.svg.innerHTML = this.layers.static + this.panels.map(p => p.overlay || '').join('');
+    // A layer switched off stays in the drawing but is not shown, on the page or in an exported copy.
+    const off = [...(this.off || [])].map(c => `<style>.${c}{display:none}</style>`).join('');
+    this.svg.innerHTML = off + this.layers.static + this.panels.map(p => p.overlay || '').join('');
+  }
+  /** A checkbox in the figure's controls that shows the ink of class cls; kept in the address as key.cls, off unless on. */
+  toggle(key, cls, label, on = false) {
+    const box = document.createElement('input'), lab = document.createElement('label');
+    box.type = 'checkbox'; box.checked = chosen(key, cls, on ? '1' : '0') === '1';
+    this.off ??= new Set();
+    const apply = () => { if (box.checked) this.off.delete(cls); else this.off.add(cls); this.paint(); };
+    box.onchange = () => { choose(key, cls, box.checked ? '1' : '0', on ? '1' : '0'); apply(); };
+    lab.append(box, ' ' + label);
+    this.controls.append(' ', lab);
+    apply();
   }
 
   heading(x, y, letter, title) {
