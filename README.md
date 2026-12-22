@@ -113,13 +113,16 @@ The report's footer (`organella_processing_stats`, key `resources`) records the 
 
 ## Versions
 
-| Page | Reads |
-|---|---|
-| <https://ida-mdc.github.io/organella/> | reports of this version |
-| <https://ida-mdc.github.io/organella/atlas/> | the same reports, as paper figures |
-| <https://ida-mdc.github.io/organella/versions.html> | every release's own page, frozen at `/v<version>/` |
+A report opens in the viewer of the Organella version that made it. Every release keeps its own viewer online.
 
-A report from an older release opens in that release's page. The current page says so when it is given one.
+| Link | Opens |
+|---|---|
+| <https://ida-mdc.github.io/organella/> | reports made with the latest Organella |
+| <https://ida-mdc.github.io/organella/atlas/> | the same reports, laid out as paper figures |
+| <https://ida-mdc.github.io/organella/v0.3.0/> | reports made with Organella 0.3.0 (every release has such a link) |
+| <https://ida-mdc.github.io/organella/versions.html> | the list of all release links |
+
+Opening an older report in the latest viewer shows a message with a link to that list.
 
 ## Open a report
 
