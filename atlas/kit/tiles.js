@@ -10,7 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/gltf/';
 let loader = null;
-const gltf = () => loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
+export const gltf = () => loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
 
 /** Bytes start..end (end exclusive) of a URL; a host that ignores Range sends it whole once. */
 function source(url) {
@@ -58,6 +58,16 @@ async function file(src, files, name) {
   const buf = await src.read(e.offset, e.offset + head + e.size), dv = new DataView(buf);
   const start = 30 + dv.getUint16(26, true) + dv.getUint16(28, true);
   return start + e.size <= buf.byteLength ? buf.slice(start, start + e.size) : src.read(e.offset + start, e.offset + start + e.size);
+}
+
+/** A reader of the archive at `url`: read(name) gives that file's bytes, or null when the archive has no such file. */
+const archives = new Map();
+export function archive(url) {
+  if (!archives.has(url)) {
+    const src = source(url), files = directory(src);
+    archives.set(url, async name => file(src, await files, name));
+  }
+  return archives.get(url);
 }
 
 const cache = new Map();

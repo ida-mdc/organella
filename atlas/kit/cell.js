@@ -36,7 +36,8 @@ export async function coarseShapesOf(report, id, { structures = null, budget = 2
     const L = await tilesetLevel(t.url, each);
     if (!labels) {
       // The whole tileset as one mesh, cut with the section like a structure measured whole.
-      of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file' });
+      // stream: the tileset, so a panel opened large can read finer levels of it where the view needs them (stream.js).
+      of(t.s).meshes.push({ pos: L.pos, idx: L.idx, label: 0, rt: 'file', stream: t.url });
       return;
     }
     // Only the asked instances: the triangles whose corners all belong to one of them.
@@ -129,15 +130,15 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         // A structure of only a few instances here (a cell's one nucleus) is drawn as a whole structure is: present, and cut with the section.
         const c = m.rt === 'instance' && !few && centreOf(m.pos);
         const outside = c && !(shown(c) && kept(c));
-        const g = meshGeometry(m);
+        const g = meshGeometry(m), tag = o => { if (m.stream) o.userData.stream = m.stream; return o; };
         if (outside) { panel.addOutside(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))); continue; }
         if (isMask) {
           const mat = panel.cut ? panel.material('#eceae6', { side: THREE.DoubleSide, slab: false }) : panel.material('#c9ced3', { opacity: st.opacity ?? .18, clip: false });
           // The outline lit softly: half its colour glows, so its own shading stays faint and the structures inside keep their colour against it.
           mat.emissive = new THREE.Color(panel.cut ? '#eceae6' : '#c9ced3').multiplyScalar(.5);
-          const o = panel.add(new THREE.Mesh(g, mat)); o.renderOrder = -1;
-        } else if (m.rt === 'instance' && !few) panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false })));
-        else panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide })));
+          const o = tag(panel.add(new THREE.Mesh(g, mat))); o.renderOrder = -1;
+        } else if (m.rt === 'instance' && !few) tag(panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, clip: false }))));
+        else tag(panel.add(new THREE.Mesh(g, panel.material(st.colour, { opacity: st.opacity, slab: false, side: panel.cut ? THREE.DoubleSide : THREE.FrontSide }))));
       }
       // Instances are kept whole: the ones whose centre lies in the section, so a cut face does not slice through them.
       for (const inside of [true, false]) {

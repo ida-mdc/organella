@@ -3,6 +3,7 @@
 // any number of them, each can be turned on its own, and exporting is copying canvases at a higher scale.
 import * as THREE from 'three';
 import { INK, MUTED, PAPER, FONT, CSS, length } from './style.js';
+import { streamTiles } from './stream.js';
 
 let shared = null;
 function renderer() {
@@ -288,9 +289,15 @@ export class Panel3D {
     if (this.cut) this.setTurned(true);
     const start = JSON.parse(JSON.stringify(keep.view));
     let view = JSON.parse(JSON.stringify(start));
+    // Finer levels of the meshes drawn from a tileset, read as the view needs them; drawn again as they come.
+    let stream = null, queued = false;
+    const again = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (box.isConnected) render(); }); };
+    streamTiles(this, again).then(s => { if (!box.isConnected) { s?.dispose(); return; } stream = s; if (s) render(); }).catch(e => console.warn('finer levels unavailable:', e));
     const render = () => {
       this.setView(view);
-      const out = this.draw((window.devicePixelRatio || 1), true);
+      const dpr = window.devicePixelRatio || 1;
+      stream?.update(Math.round(w * dpr), Math.round(h * dpr));
+      const out = this.draw(dpr, true);
       c.width = out.width; c.height = out.height; c.getContext('2d').drawImage(out, 0, 0);
       const want = w * .18 / this.pxPerUm, p = 10 ** Math.floor(Math.log10(want)), um = [1, 2, 5].map(k => k * p).filter(v => v <= want).pop() || p;
       bar.innerHTML = `<span style="display:inline-block;width:${um * this.pxPerUm}px;border-top:2px solid ${INK};vertical-align:middle;margin-right:6px"></span>${length(um, screen.unit)}`;
@@ -317,7 +324,7 @@ export class Panel3D {
     }, { passive: false });
     c.addEventListener('dblclick', () => { view = JSON.parse(JSON.stringify(start)); render(); });
     const close = () => {
-      removeEventListener('keydown', key); box.remove();
+      removeEventListener('keydown', key); box.remove(); stream?.dispose();
       this.r = keep.r; if (this.cut && !keep.turned) this.setTurned(false);
       this.setView(keep.view); this.draw(); this.fig.paint();
     };
