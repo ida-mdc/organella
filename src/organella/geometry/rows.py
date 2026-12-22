@@ -150,7 +150,7 @@ def object_rows(sample: Sample, settings: Settings, spill: Path | None = None) -
     if ndim == 2:
         drawn = outlines.outlines_of(sample.objects.map, ids, voxel)
         for row in rows:
-            row["outline"] = drawn.get(int(row["label_id"]), b"")
+            row["outline"] = drawn.get(int(str(row["label_id"])), b"")
         return rows, []
     levels, tiles = lazy_levels(sample.objects.map, ids, (0,) * ndim, voxel, memory_edge_for(settings.chunk_edge), settings.mesh_smooth_sigma, spill=spill)
     # Only the tileset: a file of thousands of objects is drawn from its coarse levels, never from a surface per row.
