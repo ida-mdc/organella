@@ -156,7 +156,7 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   const byG = Array.from({ length: rows }, (_, g) => values.filter(d => (d.g || 0) === g && Number.isFinite(d.v)).map(d => d.v).sort((a, b) => a - b));
   const boxed = byG.map(v => v.length > BOXED);
   const at = quantile;
-  const span = boxed.some(Boolean) ? byG.flatMap((v, g) => boxed[g] ? [at(v, .05), at(v, .95)] : v).concat(values.filter(d => d.me).map(d => d.v)) : values.map(d => d.v);
+  const span = boxed.some(Boolean) ? byG.flatMap((v, g) => boxed[g] ? [at(v, .05), at(v, .95)] : v).concat(values.filter(d => d.me || d.mate).map(d => d.v)) : values.map(d => d.v);
   const [l, h, , , tstep] = extent(span, log, false, 3);
   const x = scale(lo ?? l, hi ?? h, r.x + 3, r.x + r.w - 3, log);
   if (lo == null && hi == null) x.step = tstep;
@@ -182,9 +182,11 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   values.forEach(d => {
     if (!Number.isFinite(d.v)) return;
     const g = d.g || 0;
-    if (boxed[g] && !d.me) return;
+    // A box stands for the many; the drawn object and those that share its file (mate) stay dots over it, the latter dark.
+    if (boxed[g] && !d.me && !d.mate) return;
     const m = GROUP_MARK[(d.g || 0) % GROUP_MARK.length], gy = r.y + 4 + (d.g || 0) * rowH + lane(g, x(d.v));
-    s += `<circle cx="${x(d.v)}" cy="${gy}" r="2.3" fill="${rows > 1 ? m.fill : colour}" stroke="${rows > 1 ? m.stroke : colour}" stroke-width=".8" fill-opacity="${rows > 1 ? 1 : .55}"/>`;
+    s += d.mate ? `<circle cx="${x(d.v)}" cy="${gy}" r="2.1" fill="${INK}" stroke="${PAPER_FILL}" stroke-width=".6"/>`
+      : `<circle cx="${x(d.v)}" cy="${gy}" r="2.3" fill="${rows > 1 ? m.fill : colour}" stroke="${rows > 1 ? m.stroke : colour}" stroke-width=".8" fill-opacity="${rows > 1 ? 1 : .55}"/>`;
     if (d.me) s += `<circle cx="${x(d.v)}" cy="${gy}" r="4.6" fill="none" stroke="${INK}" stroke-width="1"/>`;
   });
   if (mark != null) s += `<line x1="${x(mark)}" x2="${x(mark)}" y1="${r.y}" y2="${r.y + rows * rowH + 2}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`;

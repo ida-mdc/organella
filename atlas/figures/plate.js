@@ -33,8 +33,10 @@ export async function calloutInk(R, s, spec, { x, y, w, h, id, colour }) {
   let ink = chip(x, y + 10, colour, pretty(s.name)), yy = y + 18;
   if (spec.where) {
     const k = spec.percent ? 100 : 1;
+    // The objects of the drawn one's file, where it shares one, are marked: the others of its volume.
+    const file = R.byId[id]?.object_file;
     const vals = R.objects.filter(o => spec.where.values[o.object_id] != null)
-      .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id }));
+      .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id, mate: o.object_id !== id && o.object_file === file && o.group === R.byId[id]?.group }));
     const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour, rowH: 11 });
     // A clear gap between the two charts, so the lower one's top never meets the upper one's axis label.
     ink += st.svg; yy += st.height + 14;
@@ -56,7 +58,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const perSide = Math.ceil(shown.length / 2);
   // Each callout: its name, the strip with its axis, a gap, the histogram with its axis, and a gap before the next callout.
   const heightOf = c => 44 + (c.spec.where ? 40 + 11 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 78 : 0);
-  const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
+  const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 46);
   // The typical object is the representative one; another, picked in the sidebar, is named as itself.
   const typical = id === R.typical(), title = plateTitle(R, id);
   const fig = new Figure(host, { width: W, height: H, number, title });
@@ -77,7 +79,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const leaders = [];
   for (const [side, list] of sides) {
     const x0 = side === 'l' ? 0 : W - COL, total = list.reduce((a, c) => a + heightOf(c), 0);
-    let y = Math.max(0, (H - 18 - total) / 2);
+    let y = Math.max(0, (H - 34 - total) / 2);
     for (const c of list) {
       const h = heightOf(c);
       ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 20, id, colour: colours[c.s.name] });
@@ -93,7 +95,11 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
       y += h;
     }
   }
-  if (splitGroups(R)) ink += groupKey(0, H - 2, R.groups, { width: COL });
+  // The keys sit in the bottom right corner, under the right column, clear of the callouts' axes.
+  const mates = R.manyPerFile;
+  if (splitGroups(R)) ink += groupKey(W - COL, H - (mates ? 16 : 2), R.groups, { width: COL });
+  // The other objects of the drawn one's file are dark dots in every per-object plot.
+  if (mates) ink += `<circle cx="${W - COL + 3}" cy="${H - 5}" r="2.1" fill="${INK}"/><text class="sub" x="${W - COL + 9}" y="${H - 2}">other ${esc(R.noun)}s of the same file</text>`;
   fig.ink(ink);
   panel.extra = () => leaders.map(L => {
     const [px, py] = panel.project(L.at);
@@ -106,7 +112,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances (bars, this ${esc(R.noun)}${R.groups.length > 1 ? '; lines, the groups' : ''}).${R.dims === 3 ? ` The rendering shows a slab through the centre of the ${esc(R.noun)}.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled${R.manyPerFile ? ` and the other ${esc(R.noun)}s of its file as dark dots` : ''}, and the lower plot shows the distribution over single instances (bars, this ${esc(R.noun)}${R.groups.length > 1 ? '; lines, the groups' : ''}).${R.dims === 3 ? ` The rendering shows a slab through the centre of the ${esc(R.noun)}.` : ''}`);
   return fig;
 }
 
