@@ -14,12 +14,14 @@ from organella.core.voxel import VoxelSize
 @dataclass(frozen=True)
 class Cells:
     """The objects a sample holds: a map of them on its grid (0 where there is none), their ids, and the axes along which each reaches
-    the edge of the volume ('' for none), and the box of each: from its first voxel to one past its last along each axis. A sample without an object mask is one
+    the edge of the volume ('' for none), how much of it lies on the volume's faces across each axis (both faces together, in the
+    square of the unit; in 2D a length), and the box of each: from its first voxel to one past its last along each axis. A sample without an object mask is one
     object, the whole volume; with a mask whose voxels are all one value, one object; with a label map as its mask, one object per label."""
 
     map: da.Array
     ids: tuple[int, ...]
     at_edge: Mapping[int, str]
+    edge_area: Mapping[int, tuple[float, ...]]
     boxes: Mapping[int, tuple[slice, ...]]
 
 

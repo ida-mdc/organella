@@ -31,6 +31,9 @@ The report table has these columns on every row.
 | `object_file` | The input this object was measured in: the name of its sample. Objects with the same value lie in one volume. |
 | `object_mask_name` | Name of the structure whose mask bounds the object; every measurement is relative to it. |
 | `object_volume` | Volume in unit³ enclosed by the object mask. |
+| `object_volume_edge_area_x` | How much of the object lies on the two faces of the volume across X, in unit² (unit in 2D): its voxels there times the area of one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. |
+| `object_volume_edge_area_y` | How much of the object lies on the two faces of the volume across Y, in unit² (unit in 2D): its voxels there times the area of one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. |
+| `object_volume_edge_area_z` | How much of the object lies on the two faces of the volume across Z, in unit² (unit in 2D): its voxels there times the area of one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. Null for a 2D object. |
 | `path` | Path of the object folder, relative to the batch root. |
 | `polar_mask_counts` | Where a mask's voxels (pixels in a plane) lie in its object, as counts by direction from the object's centre and by depth: 72 angles by 16 depths for a plane, 16 z bins by 16 azimuths by 16 depths for a volume. Depth is the distance from the centre divided by the object's reach in that direction (polar_shape_reach), so the edge is at 1 in every direction. |
 | `polar_shape_counts` | How many of the object's own voxels (pixels in a plane) lie in each direction from its centre, on a grid of equal shares of all directions: 360 angles for a plane, 32 z bins by 32 azimuths for a volume. It describes the structure's shape across all directional angles. |

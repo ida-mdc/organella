@@ -48,6 +48,18 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'The axes along which the object reaches the edge of the volume it was measured in, as letters (e.g. "zx"); empty when it '
             'lies wholly inside. Of an object at the edge, only the part inside the volume is measured.'
         ),
+        'object_volume_edge_area_x': (
+            'How much of the object lies on the two faces of the volume across X, in µm² (µm in 2D): its voxels there times the area of '
+            'one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge.'
+        ),
+        'object_volume_edge_area_y': (
+            'How much of the object lies on the two faces of the volume across Y, in µm² (µm in 2D): its voxels there times the area of '
+            'one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge.'
+        ),
+        'object_volume_edge_area_z': (
+            'How much of the object lies on the two faces of the volume across Z, in µm² (µm in 2D): its voxels there times the area of '
+            'one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. Null for a 2D object.'
+        ),
         'object_file': (
             'The input this object was measured in: the name of its sample. Objects with the same value lie in one volume.'
         ),

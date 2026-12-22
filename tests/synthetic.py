@@ -492,6 +492,9 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
     L.equal("object", "contact_count", [object_row["contact_count"]], [mine(of("contact")).height], name)
     at_edge = "".join(a for i, a in enumerate(axes) if pm.take(0, axis=i).any() or pm.take(-1, axis=i).any())
     L.equal("object", "object_at_volume_edge", [object_row["object_at_volume_edge"]], [at_edge], name)
+    for i, a in enumerate(axes):
+        face = np.prod([v for j, v in enumerate(voxel) if j != i])
+        L.close("object", f"object_volume_edge_area_{a}", object_row[f"object_volume_edge_area_{a}"], (pm.take(0, axis=i).sum() + pm.take(-1, axis=i).sum()) * face, name, atol=1e-9)
     counts, reach = _direction_grid((np.argwhere(pm) * voxel) - centre)
     L.equal("object", "polar_shape_counts", json.loads(object_row["polar_shape_counts"]), counts.tolist(), name)
     L.close("object", "polar_shape_reach", np.array(json.loads(object_row["polar_shape_reach"])), reach, name, atol=6e-4)

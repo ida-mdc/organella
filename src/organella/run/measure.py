@@ -71,7 +71,8 @@ def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geome
     for cell in cells:
         stamped = {row_type: _stamped(rows, row_type, sample.object_id(cell)) for row_type, rows in tables[cell].items() if rows.width}
         if RowType.OBJECT in stamped:
-            stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(object_file=pl.lit(sample.id), object_at_volume_edge=pl.lit(sample.objects.at_edge[cell]))
+            stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(object_file=pl.lit(sample.id), object_at_volume_edge=pl.lit(sample.objects.at_edge[cell]),
+                **{f'object_volume_edge_area_{a}': pl.lit(area) for a, area in zip(sample.voxel_size.axes, sample.objects.edge_area[cell], strict=True)})
             if geometry is not None and where is not None:
                 stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(geometry.reference(sample.object_id(cell))))
             if geometry is not None and together is not None:

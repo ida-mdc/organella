@@ -33,12 +33,12 @@ def _with_cells(sample: Sample) -> Sample:
     like = sample._any.data
     if sample.object_mask is None:
         whole = tuple(slice(0, n) for n in like.shape)
-        return replace(sample, cells=Cells(da.ones(like.shape, np.uint8, chunks=like.chunks), (1,), {1: ""}, {1: whole}))
+        return replace(sample, cells=Cells(da.ones(like.shape, np.uint8, chunks=like.chunks), (1,), {1: ""}, {1: (0.0,) * like.ndim}, {1: whole}))
     data = sample.structures[sample.object_mask].data
     cells = data if np.issubdtype(data.dtype, np.integer) and data.dtype != bool else data.astype(np.uint32)
     # The objects are the mask's values, found chunk by chunk; one reaches the volume's edge along an axis where it is on either face
-    # across that axis.
-    faces = [da.unique(cells[(slice(None),) * axis + (end,)]) for axis in range(cells.ndim) for end in (0, -1)]
+    # across that axis, and the voxels it has there, times the area of one voxel's face across that axis, are how much of it the edge cuts.
+    faces = [da.unique(cells[(slice(None),) * axis + (end,)], return_counts=True) for axis in range(cells.ndim) for end in (0, -1)]
     blocks = cells.to_delayed()
     starts = [np.concatenate([[0], np.cumsum(c)]) for c in cells.chunks]
     per_block = [dask.delayed(_extents)(blocks[index], tuple(int(s[i]) for s, i in zip(starts, index, strict=True))) for index in np.ndindex(blocks.shape)]
@@ -54,8 +54,11 @@ def _with_cells(sample: Sample) -> Sample:
     if not ids:
         raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
     axes = sample.voxel_size.axes
-    at_edge = {cell: "".join(a for i, a in enumerate(axes) if cell in on_faces[2 * i] or cell in on_faces[2 * i + 1]) for cell in ids}
-    return replace(sample, cells=Cells(cells, ids, at_edge, boxes))
+    on_face = [dict(zip(values.tolist(), counts.tolist(), strict=True)) for values, counts in on_faces]
+    face = [float(np.prod([e for j, e in enumerate(sample.voxel_size.size) if j != i])) for i in range(cells.ndim)]
+    edge_area = {cell: tuple((on_face[2 * i].get(cell, 0) + on_face[2 * i + 1].get(cell, 0)) * face[i] for i in range(cells.ndim)) for cell in ids}
+    at_edge = {cell: "".join(a for a, area in zip(axes, edge_area[cell], strict=True) if area) for cell in ids}
+    return replace(sample, cells=Cells(cells, ids, at_edge, edge_area, boxes))
 
 
 def _extents(block: np.ndarray, origin: tuple[int, ...]) -> dict[int, tuple[tuple[int, ...], tuple[int, ...]]]:
