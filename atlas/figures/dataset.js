@@ -239,7 +239,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.${R.objects.some(o => o.cut) ? ` Those cut off by the edge of the volume are left pale.` : ''}`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> In <b>a</b>, all files are drawn at one scale${R.groups.length > 1 ? ' and grouped by condition' : ''}${some ? ', and each group shows a sample of its files spread evenly over their sizes' : ''}. ${shares.length && R.mask ? 'In <b>c</b>, each bar is the median over the ' + esc(R.noun) + 's of a group.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${shares.length && R.mask ? ' <b>c</b>, Median over the ' + esc(R.noun) + 's of each group.' : ''}`);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

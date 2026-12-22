@@ -126,7 +126,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Differences between groups.</b> At the top is the ${esc(R.noun)} closest to the median of each group. Below are the measurements on which the groups differ most, ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}. Clicking a row colours its structure by that measurement.` + (rows.some(d => /^dist:/.test(d.m.key)) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | Differences between groups.</b> Renderings show the ${esc(R.noun)} closest to the median of each group. Metrics are ranked by ${rows.some(d => d.test) ? `Kruskal–Wallis ε²${tested ? ', with Holm-adjusted p values' : ''}` : 'the difference between the group medians relative to their spread'}. Selecting a row colours its structure by that metric.` + (rows.some(d => /^dist:/.test(d.m.key)) ? capNote(R) : ''));
   return fig;
 }
 
@@ -175,7 +175,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Differences between groups.</b> Each square shows how far the median of a group lies from the median of all ${unit}s, in interquartile ranges (blue, lower; red, higher). The rows are ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}.` + (rows.some(d => /^dist:/.test(d.m.key)) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | Differences between groups.</b> Each square shows the difference between the group median and the median of all ${unit}s, in interquartile ranges (blue, lower; red, higher). Rows are ranked by ${rows.some(d => d.test) ? `Kruskal–Wallis ε²${tested ? ', with Holm-adjusted p values' : ''}` : 'the difference between the group medians relative to their spread'}.` + (rows.some(d => /^dist:/.test(d.m.key)) ? capNote(R) : ''));
   await fig.drawAll?.();
   return fig;
 }

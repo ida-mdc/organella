@@ -104,7 +104,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | Representative ${esc(R.noun)}.</b> ${esc(o.name)} ${many ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}. For each structure, the upper chart gives one value per ${esc(R.noun)}, with this one ringed, and the lower chart gives the distribution over single instances.`);
+  fig.setCaption(`<b>${esc(number)} | Representative ${esc(R.noun)}.</b> ${esc(o.name)} ${many ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances.`);
   return fig;
 }
 

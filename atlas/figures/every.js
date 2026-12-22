@@ -118,7 +118,7 @@ async function build(host, R, { number, colours, typical, by }) {
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> There is one row per ${esc(N)}, ${some ? 'spaced evenly along' : 'ordered by'} the measurement chosen in the menu. The first column shows the whole ${esc(N)}, and each further column shows one structure at the same scale.`);
+  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> One row per ${esc(N)}, ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. The first column shows the whole ${esc(N)}; each further column shows one structure, all at the same scale.`);
   return fig;
 }
 

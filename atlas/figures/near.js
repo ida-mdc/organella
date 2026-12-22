@@ -125,6 +125,6 @@ export async function near(host, R, { number, colours }) {
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Voxel proximity between structures.</b> Each panel gives the distribution of distances from the ${V}s of a structure to one target${groups.length > 1 ? ' (solid and dashed lines, the groups)' : ''}, against the same for every ${V} of the ${esc(R.noun)}s (grey).${capped ? ' The column after the dashed break gives the share that lies beyond the end of the axis.' : ''}` + capNote(R));
+  fig.setCaption(`<b>${esc(number)} | Voxel proximity between structures.</b> Each panel shows the distribution of distances from the ${V}s of a structure to one target structure${groups.length > 1 ? ' (solid and dashed lines: groups)' : ''}, compared with the distribution for all ${V}s of the ${esc(R.noun)}s (grey).${capped ? ' The column right of the dashed line gives the fraction beyond the axis range.' : ''}` + capNote(R));
   return fig;
 }

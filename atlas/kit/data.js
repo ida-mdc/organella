@@ -427,6 +427,6 @@ export function withUnit(label, field, unit) {
 export function capNote(R) {
   if (R.reach == null) return '';
   const v = `${+(+R.reach).toPrecision(3)} ${R.unit}`;
-  return ` Distances to a structure were measured up to ${v}; a structure further away is counted at ${v}.`;
+  return ` Distances to structures were measured up to ${v}; larger distances are recorded as ${v}.`;
 }
 export function capLabel(R) { return R.reach == null ? '' : `, capped at ${+(+R.reach).toPrecision(3)} ${R.unit}`; }

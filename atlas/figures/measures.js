@@ -138,7 +138,7 @@ function buildStrips(host, R, { structure, number, id, panels }) {
   }
   fig.ink(ink);
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> Each panel gives one measurement of the ${named} per ${esc(R.noun)}${R.groups.length > 1 ? ', with a row per group' : ''}, and ${cell} is ringed.` + (panels.some(p => p.distance) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> Each panel shows one metric of the ${named} per ${esc(R.noun)}${R.groups.length > 1 ? ', with one row per group' : ''}; ${cell} is circled.` + (panels.some(p => p.distance) ? capNote(R) : ''));
   return fig;
 }
 
@@ -197,6 +197,6 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   }
   fig.ink(ink + placed.map(pl => pl.hit || '').join(''));
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${isMask ? `Each panel gives one measurement of the ${named} per ${esc(R.noun)}.` : `Each panel gives one measurement over the instances of the ${named}, with ${byGroup ? `a row per group and a row for ${cell}` : `a row per ${esc(R.noun)}`}. Clicking a panel shows that measurement in the figure for the ${named}.`}` + (panels.some(p => p.distance) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${isMask ? `Each panel shows one metric of the ${named} per ${esc(R.noun)}.` : `Each panel shows one metric over the instances of the ${named}, with ${byGroup ? `one row per group and one for ${cell}` : `one row per ${esc(R.noun)}`}. Selecting a panel shows that metric in the instance figure of the ${named}.`}` + (panels.some(p => p.distance) ? capNote(R) : ''));
   return fig;
 }

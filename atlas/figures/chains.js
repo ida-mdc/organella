@@ -203,5 +203,5 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   p.draw();
 
   const S = esc(prose(s)), N = esc(noun), V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Contact networks of the ${S}.</b> Two instances are in contact when the centres of their closest ${V}s are at most the set gap apart, and “touching” sets the gap to the longest side of one ${V}. A network is a chain of instances in which each one is in contact with the next. In the drawing, each instance of ${esc(R.byId[id]?.name || '')} is shaded by the size of its network, and lines join the instances in contact. In <b>a</b>, the line is the median over the ${esc(R.noun)}s of a group and the band the interquartile range.`);
+  fig.setCaption(`<b>${esc(number)} | Contact networks of the ${S}.</b> Two instances are in contact when the centres of their closest ${V}s are at most the set gap apart; “touching” sets the gap to the longest ${V} edge. A network is a set of instances connected through contacts. In the rendering, each instance of ${esc(R.byId[id]?.name || '')} is coloured by the size of its network, and lines connect instances in contact. <b>a</b>, Median over the ${esc(R.noun)}s of each group, with the interquartile range shaded.`);
 }

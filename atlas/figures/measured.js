@@ -322,7 +322,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     svg += p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(fy + 11 + (p.method.length + i) * LH)}">${esc(t)}</text>`).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card shows one measurement on a made-up shape, with what is measured in black and what it is compared with in grey.`);
+  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey.`);
   return fig;
 }
 let k0 = 0;

@@ -4,38 +4,36 @@ import { pretty, prose } from './style.js';
 
 export function story(key, R) {
   const n = R.noun, mask = R.mask, two = R.groups.length > 1;
-  const structure = key.slice(2), S = prose(structure);
-  const Ns = n[0].toUpperCase() + n.slice(1) + 's';
   const vox = R.dims === 2 ? 'pixels' : 'voxels';
   switch (true) {
     case key === 'dataset':
-      return `We start with what was imaged: how many ${n}s there are${two ? ' in each group' : ''} and how they compare in size.`;
+      return `We first give an overview of the dataset: the number of ${n}s${two ? ' per group' : ''} and their size distribution.`;
     case key === 'cell':
-      return `Next we look at one ${n} closely, the one most like all the others, and see what it is made of.`;
+      return `A representative ${n}, the one closest to the median on all metrics, shows which structures were segmented and how they are arranged.`;
     case key === 'measured':
-      return `Before reading any numbers, we state how each of them is measured.`;
+      return `All metrics in this report are defined below, together with the method used to compute each.`;
     case key === 'groups':
-      return two ? `We now compare the groups, measurement by measurement, and ask where they differ and by how much.` : '';
-    case key === 'every':
-      return `The supplement starts with all ${n}s side by side, since one representative ${n} hides how much they vary.`;
+      return two ? `We compared all metrics between the groups to identify which differ significantly, and by how much.` : '';
     case key === 'where':
-      return `Amounts are only part of the picture. We now ask where each structure sits inside the ${n}: near the centre or near the edge, and on which side.`;
+      return `Beyond amount and morphology, we analysed the spatial distribution of each structure within the ${n}: its radial depth and its position relative to the ${n} axis.`;
     case key === 'polarity':
-      return `If structures gather on one side, the ${n} is polarised. We measure how strongly each structure leans towards a chosen reference.`;
+      return `To quantify polarisation, we measured how strongly each structure is oriented towards a reference structure.`;
     case key === 'orient':
-      return `In a tissue, neighbouring ${n}s may share a direction. We ask whether they point the same way.`;
+      return `In tissue, we tested whether neighbouring ${n}s share a common orientation.`;
     case key === 'near':
-      return `Structures that work together often lie close to each other. We ask which structures lie closer to each other than to the rest of the ${n}.`;
+      return `To identify spatial associations between structures, we compared the distances between their ${vox} with those of all ${vox} of the ${n}.`;
     case key === 'connected':
-      return `We then count how many instances of a structure lie within a given distance of another structure, starting with those that touch it.`;
+      return `At the level of single instances, we determined the fraction of each structure that lies within a given distance of another structure, or in contact with it.`;
     case key === 'chains':
-      return `Instances of one structure can lie apart from each other, or touch and join into larger networks. We now ask how far a structure is joined up, and whether this differs between the groups.`;
+      return `Instances of the same structure can be isolated or connected through contacts. We quantified the resulting contact networks${two ? ' and compared them between groups' : ''}.`;
     case key === 'structures':
-      return `The rest of the report goes through the structures one at a time, first the ${n} as a whole and then each structure inside it, down to its single instances.`;
+      return `The following figures report the metrics of each structure individually: first for the ${n} as a whole, then for each structure per instance and per ${n}.`;
+    case key === 'every':
+      return `The supplement shows all ${n}s of the dataset at the same scale, followed by the full measurement table and the run parameters.`;
     case key === 'numbers':
-      return `Every number behind the figures is listed here for further analysis.`;
+      return `The measurement table lists every value shown in the figures.`;
     case key === 'run':
-      return `Finally, we record what was read and whether anything could not be processed.`;
+      return `The run parameters document the input files, the settings used and any file that could not be processed.`;
   }
   return '';
 }

@@ -142,7 +142,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   fig.ink(ink);
   await fig.drawAll();
   const withSkel = R.metrics.some(x => x.key === `inst:${structure}:instance_length`);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: instance metrics.</b> In the drawing, each instance in ${esc(R.byId[id].name)} is shaded by its ${esc(word)}.${R.groups.length > 1 ? ' In the distribution, the lines give the groups.' : ''}${zeros ? ` Instances of ${esc(word)} zero are left out of it.` : ''} The instances at the 5th, 25th, 50th, 75th and 95th percentiles are lettered a to e.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: instance metrics.</b> In the rendering, each instance in ${esc(R.byId[id].name)} is coloured by its ${esc(word)}.${R.groups.length > 1 ? ' In the distribution, lines show the groups.' : ''}${zeros ? ` Instances with a ${esc(word)} of zero are excluded from the distribution.` : ''} Instances at the 5th, 25th, 50th, 75th and 95th percentiles are labelled a–e.`);
   return fig;
 }
 
@@ -187,7 +187,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `Selected ${esc(R.noun)}s` : `All ${esc(R.noun)}s`}, same scale, sorted by value</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is ringed.${lettered ? ` The ${esc(R.noun)}s drawn are eight at even steps along the strip.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is circled.${lettered ? ` Eight ${esc(R.noun)}s evenly spaced along the distribution are shown.` : ''}`);
   return fig;
 }
 

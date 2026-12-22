@@ -223,6 +223,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> In <b>a</b>, the structure of the picked row is shaded by cos θ. In <b>c</b>, each group is a line over grey bars for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. V and R in <b>d</b> and <b>e</b> are as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in <b>a</b>.`);
+  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>c</b>, One line per group; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.`);
   return fig;
 }
