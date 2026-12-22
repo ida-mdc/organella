@@ -4,8 +4,8 @@ import { chosen, choose } from '../kit/state.js';
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
-import { decode, meshGeometry, outlineFill } from '../kit/geometry.js';
-import { tilesetLevel, levelMesh } from '../kit/tiles.js';
+import { meshGeometry, outlineFill } from '../kit/geometry.js';
+import { volumeDrawing } from '../kit/volume.js';
 import { INK, MUTED, RULE, pretty, fmt, fitName, textHue } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { quantile } from '../kit/stats.js';
@@ -59,17 +59,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
 
   // What each file is drawn from, and the points that frame it.
   const drawn = await inParallel(files, 8, async f => {
-    const geo = R.manyPerFile ? await R.fileGeometry(f) : null;
-    if (geo?.tileset) {
-      const L = await tilesetLevel(geo.tileset, BUDGET / Math.max(1, files.length));
-      const pts = []; for (let i = 0; i < L.pos.length; i += 3 * 23) pts.push([L.pos[i], L.pos[i + 1], L.pos[i + 2]]);
-      return { f, kind: 'tiles', L, geo, pts };
-    }
-    if (geo?.outlines) {
-      const outs = geo.outlines.map(o => ({ object: o.object, d: decode(o.bytes, 2) })).filter(o => o.d);
-      const pts = []; for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) pts.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]);
-      return { f, kind: 'outlines', outs, pts };
-    }
+    const vd = R.manyPerFile ? await volumeDrawing(R, f, BUDGET / Math.max(1, files.length)) : null;
+    if (vd) return { f, kind: 'volume', vd, pts: vd.pts };
     // A file of one object: every structure it holds; the points that frame it are its outline's, where it has one.
     const only = f.objects[0], shapes = await coarseShapesOf(R, only.object_id, { structures: R.dims === 2 && R.mask ? [R.mask] : null, budget: BUDGET / Math.max(1, files.length) });
     const frame = R.mask && shapes[R.mask] ? [shapes[R.mask]] : Object.values(shapes);
@@ -115,18 +106,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
     const x = col * (tw + GAP), y = 18 + rowTop[row] + headed(row);
     const p = fig.panel3d({ x, y, w: tw, h: th }, { view: { ...views[k], span }, cut: false, bar: k === 0, enlarge: true });
     const mat = () => new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, side: THREE.DoubleSide });
-    if (d.kind === 'tiles') {
-      p.add(levelMesh(d.L, id => shade(R.byId[d.geo.objectOf.get(id)]), mat()));
-    } else if (d.kind === 'outlines') {
-      for (const o of d.outs) {
-        const c = shade(R.byId[o.object]); if (!c) continue;
-        const { geos, loops } = outlineFill(o.d);
-        for (const g of geos) p.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, depthTest: false })));
-        const seg = [];
-        for (const loop of loops) for (let j = 0; j < loop.length; j++) seg.push(...loop[j], ...loop[(j + 1) % loop.length]);
-        const line = new THREE.Mesh(edges(seg, span), new THREE.MeshBasicMaterial({ color: '#fbfaf7', depthTest: false }));
-        line.renderOrder = 5; p.add(line);
-      }
+    if (d.kind === 'volume') {
+      d.vd.add(p, id => shade(R.byId[id]), { span });
     } else {
       const o = d.f.objects[0];
       // In a volume the object is drawn whole with what it holds, its outline see-through and shaded by its size.
@@ -273,14 +254,3 @@ function edgeMark(x, y, axes, dims) {
   return s;
 }
 
-function edges(seg, span) {
-  const n = seg.length / 6, w = span * .004, pos = new Float32Array(n * 12), idx = [];
-  for (let i = 0; i < n; i++) {
-    const [ax, ay, az, bx, by] = seg.slice(6 * i, 6 * i + 5), dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l * w, ny = dx / l * w;
-    pos.set([ax + nx, ay + ny, az, ax - nx, ay - ny, az, bx + nx, by + ny, az, bx - nx, by - ny, az], 12 * i);
-    idx.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 1, 4 * i + 3, 4 * i + 2);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-  return g;
-}

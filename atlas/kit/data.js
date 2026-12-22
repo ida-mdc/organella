@@ -89,7 +89,7 @@ export class Report {
     const objCols = this.pick(['object_id', 'imported_path_short', 'object_volume', 'object_area', 'spatial_dims', 'mesh_geometry_file',
       'object_center_x', 'object_center_y', 'object_center_z', 'pixel_size_x', 'pixel_size_y', 'pixel_size_z', 'object_mask_name',
       'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge', 'file_geometry_file',
-      'object_volume_edge_area_x', 'object_volume_edge_area_y', 'object_volume_edge_area_z']);
+      'object_volume_edge_area_x', 'object_volume_edge_area_y', 'object_volume_edge_area_z', 'object_offset_x', 'object_offset_y', 'object_offset_z']);
     const all = await query(`SELECT ${objCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'object' ORDER BY object_id`);
     // An object the run could not process has a row saying why, and nothing else.
     this.failed = all.filter(o => o.object_error != null);
@@ -97,6 +97,8 @@ export class Report {
     for (const o of this.objects) {
       o.group = o.imported_path_short != null ? String(o.imported_path_short) : '';
       o.size = o.object_volume ?? o.object_area;
+      // Where its input starts in the file's volume (x, y, z): non-zero for a cell cut out of a larger volume and measured alone.
+      o.offset = [o.object_offset_x ?? 0, o.object_offset_y ?? 0, o.object_offset_z ?? 0];
       // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report). Where the report gives
       // the area on the faces, an axis counts only when that area is at least EDGE_SHARE of the object's own cross-section (of a sphere,
       // in 2D the diameter of a disc, of its size), so an object that only grazes the edge with a few voxels is not marked.
