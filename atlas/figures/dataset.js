@@ -92,7 +92,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
 
   // Group headings sit over their files; a file's tile carries its name and how many objects it holds.
   const anyEdge = !R.manyPerFile && R.objects.some(o => o.cut);
-  const below = R.manyPerFile || anyEdge ? 30 : 18, head = R.groups.length > 1 ? 16 : 0;
+  const below = R.manyPerFile ? 40 : anyEdge ? 30 : 18, head = R.groups.length > 1 ? 16 : 0;
   // Groups in order, each starting a row only where it does not fit in what is left of the current one.
   const slots = byGroup ? packByGroup(drawn, cols, d => d.f.group).map(s => ({ ...s, d: s.item }))
     : drawn.map((d, k) => ({ d, col: k % cols, row: Math.floor(k / cols), first: k === 0 || d.f.group !== drawn[k - 1].f.group, group: d.f.group }));
@@ -108,7 +108,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const H = 18 + aH + 12 + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Dataset overview' });
   fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Files, with their structures'
-    : R.manyPerFile ? `Files, ${R.noun}s shaded by ${R.sizeWord}` : `All ${R.noun}s, sorted by size`);
+    : R.manyPerFile ? `Files, ${R.noun}s shaded by ${R.sizeWord}` : `${Object.keys(left).length ? R.noun.charAt(0).toUpperCase() + R.noun.slice(1) : 'All ' + R.noun}s, sorted by size`);
   let ink = '';
 
   slots.forEach(({ d, col, row, first }, k) => {
@@ -132,7 +132,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
       // In a volume the object is drawn whole with what it holds, its outline see-through and shaded by its size.
       if (R.dims === 3) {
         drawShapes(p, d.shapes, { mask: R.mask, colours, dims: 3, whole: Object.keys(d.shapes), small: true,
-          style: name => name === R.mask ? { opacity: .3 } : {} });
+          // Without an object mask, the largest structure (cells in a volume) is drawn see-through, so what it holds shows.
+          style: name => name === (R.mask || R.structures[0]?.name) ? { opacity: .3 } : {} });
       } else for (const s of Object.values(d.shapes)) {
         const c = R.mask ? shade(o) : new THREE.Color(colours[s.name] || MUTED);
         if (R.dims === 2) {
@@ -151,7 +152,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
     ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(fitName(label, tw, 5))}</text>`;
     if (R.manyPerFile) {
       const cut = d.f.objects.filter(o => o.cut).length;
-      ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s${cut ? `, ${cut.toLocaleString('en')} at the edge` : ''}`))}</text>`;
+      ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s`))}</text>`;
+      if (cut) ink += `<text class="sub" x="${x}" y="${y + th + 32}">${esc(fitText(`${cut.toLocaleString('en')} at the edge`))}</text>`;
     } else if (d.f.objects[0].cut) ink += edgeMark(x, y + th + 15, d.f.objects[0].edgeAxes, R.dims);
   });
 
@@ -172,13 +174,13 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   // b: what each group holds, as a table whose numbers carry a bar of their size within the column.
   const by = R.groups.length ? R.groups : [''];
   const yb = 18 + aH + 24;
-  fig.heading(0, yb - 14, 'b', 'Group composition');
+  fig.heading(0, yb - 14, 'b', by.length > 1 ? 'Group composition' : 'Composition');
   const inst = R.instanceStructures.filter(x => x.s !== R.mask).slice(0, 5);
   const counts = await instanceCounts(R);
   const columns = [...(R.manyPerFile ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
     ...inst.map(x => [pretty(x.s), g => counts[g]?.[x.s] ?? 0, colours[x.s]])];
   const cw = Math.min(70, (380 - 60) / columns.length), x0 = 60;
-  columns.forEach(([name, , c], j) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(name.length > 12 ? name.slice(0, 11) + '…' : name)}</text>`; });
+  columns.forEach(([name, , c], j) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(fitName(name, cw - 4, 4.4))}</text>`; });
   by.forEach((g, r) => {
     const y = yb + 24 + r * 18;
     ink += `<text class="lab" x="0" y="${y}" style="font-size:9.5px">${esc(g || 'all')}</text>`;
@@ -238,7 +240,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''}${shares.length && R.mask ? ' <b>c</b>, Median over the ' + esc(R.noun) + 's of each group.' : ''}` + R.cutNote);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

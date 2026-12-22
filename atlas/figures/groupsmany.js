@@ -105,7 +105,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
       s += chip(x0, y + 6, colours[st], pretty(st), { cls: 'name' }) + `<text class="sub" x="${x0 + 11}" y="${y + 17}">${esc(label(R, d))}</text>`;
       const vals = [];
       R.units().forEach(u => { const gi = R.groups.indexOf(u.group), v = R.unitValue(d.m, u); if (gi >= 0 && v != null) vals.push({ v: v * (d.m.word === 'share' ? 100 : 1), g: gi, me: u.objects.some(i => ids.includes(i)) }); });
-      s += strip({ x: sx, y: y - 2, w: sw, h: G * 8 }, { values: vals, groups: G, rowH: 8 }).svg;
+      s += strip({ x: sx, y: y - 2, w: sw, h: G * 8 }, { values: vals, groups: G, rowH: 8, names: R.groups }).svg;
       s += effect(W - ew, y + 4, ew, d, eTop);
       s += `<rect class="hit" data-s="${esc(st)}" x="${x0 - 4}" y="${y - 4}" width="${W + 4}" height="${rowH - 2}" fill="transparent" style="cursor:pointer"/>`;
     });
@@ -141,7 +141,7 @@ function shiftColour(z) {
 
 export async function groupsMatrix(host, R, { number, colours, all = false, onAll }) {
   const G = R.groups.length, diffs = ranked(R), rows = all ? diffs : shortList(diffs, 4), top = topOf(rows);
-  const labW = 170, ew = 80, cw = Math.max(8, Math.min(40, (W - labW - ew - 20) / G)), mw = cw * G;
+  const labW = 196, ew = 80, cw = Math.max(8, Math.min(40, (W - labW - ew - 20) / G)), mw = cw * G;
   const head = 64, rh = 27, H = head + rows.length * rh + 62;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Differences between groups' });
   const n = document.createElement('select');
@@ -159,7 +159,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     const y = head + k * rh, pooled = d.per.flat().sort((a, b) => a - b);
     const mid = quantile(pooled, .5), spread = (quantile(pooled, .75) - quantile(pooled, .25)) || 1;
     s += chip(0, y + 9, colours[d.m.structure], pretty(d.m.structure), { cls: 'name' })
-      + `<text class="sub" x="${11}" y="${y + 19}">${esc(label(R, d).length > 34 ? label(R, d).slice(0, 33) + '…' : label(R, d))}</text>`;
+      + `<text class="sub" x="${11}" y="${y + 19}">${esc(fitName(label(R, d), labW - 16, 4.5))}</text>`;
     d.per.forEach((v, i) => {
       const med = quantile(v.slice().sort((a, b) => a - b), .5), z = (med - mid) / spread;
       s += `<rect x="${mx + i * cw + .5}" y="${y + 1}" width="${cw - 1}" height="${rh - 3}" fill="${shiftColour(z)}" stroke="${RULE}" stroke-width=".5"><title>${esc(R.groups[i])}: median ${fmt(med)}</title></rect>`;
@@ -169,8 +169,14 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
   // The key: from below to above the median of all, in its middle half's width.
   const ky = head + rows.length * rh + 18, kw = 150;
   for (let i = 0; i < 30; i++) s += `<rect x="${mx + i * kw / 30}" y="${ky}" width="${kw / 30 + .5}" height="7" fill="${shiftColour(-1.5 + 3 * (i + .5) / 30)}"/>`;
-  s += `<text class="tick" x="${mx}" y="${ky + 17}">lower</text><text class="tick" x="${mx + kw / 2}" y="${ky + 17}" text-anchor="middle">as all</text><text class="tick" x="${mx + kw}" y="${ky + 17}" text-anchor="end">higher</text>`
-    + `<text class="sub" x="${mx}" y="${ky + 31}">the group's median against that of all, in steps of the middle half of all</text>`
+  // Ticks at whole and half interquartile ranges; the ends hold everything past them.
+  for (const v of [-1.5, -1, -.5, 0, .5, 1, 1.5]) {
+    const tx = mx + (v + 1.5) / 3 * kw;
+    s += `<line x1="${tx}" x2="${tx}" y1="${ky + 7}" y2="${ky + 10}" stroke="${MUTED}" stroke-width=".6"/>`
+      + `<text class="tick" x="${tx}" y="${ky + 18}" text-anchor="middle">${v === -1.5 ? '≤ −1.5' : v === 1.5 ? '≥ 1.5' : v > 0 ? '+' + v : String(v).replace('-', '−')}</text>`;
+  }
+  s += `<text class="tick" x="${mx + kw + 8}" y="${ky + 7}">blue, lower; red, higher</text>`
+    + `<text class="sub" x="${mx}" y="${ky + 31}">group median minus the median of all, in interquartile ranges of all</text>`
     + (rows.some(d => d.test) ? `<text class="axis" x="${mx + mw + 14}" y="${head - 8}">explained by the groups</text>`
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);

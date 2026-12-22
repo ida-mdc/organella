@@ -1,15 +1,25 @@
 // Small charts in ink, as SVG strings, laid out in page pixels. Colour is kept for structures:
 // groups are told apart by filled and open marks and by solid and dashed lines.
-import { INK, MUTED, RULE, FAINT, fmt } from './style.js';
+import { INK, MUTED, RULE, FAINT, fmt, fitName } from './style.js';
 import { esc } from './figure.js';
 import { quantile } from './stats.js';
 
-export const GROUP_MARK = [
-  { fill: INK, stroke: INK, dash: '' },
-  { fill: '#fbfaf7', stroke: INK, dash: '3 2' },
-  { fill: MUTED, stroke: MUTED, dash: '1 2' },
-  { fill: '#fbfaf7', stroke: MUTED, dash: '5 2 1 2' },
+// How a group is drawn: a dot's fill and edge, a line's dash and colour. Four groups are told apart in ink by fill and dash.
+const INK_MARKS = [
+  { fill: INK, stroke: INK, dash: '', line: INK },
+  { fill: '#fbfaf7', stroke: INK, dash: '3 2', line: INK },
+  { fill: MUTED, stroke: MUTED, dash: '1 2', line: INK },
+  { fill: '#fbfaf7', stroke: MUTED, dash: '5 2 1 2', line: INK },
 ];
+// More groups than that: a colour each, solid (Okabe–Ito, then Tableau's darker hues), so ten groups stay apart.
+const MANY = ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#7a6a00', '#4e5a65', '#8c564b', '#9467bd', '#17becf', '#bcbd22'];
+export const GROUP_MARK = INK_MARKS.slice();
+/** Sets the group marks for a report with n groups; called once when the report opens. */
+export function markGroups(n) {
+  GROUP_MARK.length = 0;
+  if (n <= INK_MARKS.length) GROUP_MARK.push(...INK_MARKS);
+  else for (let i = 0; i < Math.min(n, MANY.length); i++) GROUP_MARK.push({ fill: MANY[i], stroke: MANY[i], dash: '', line: MANY[i] });
+}
 
 /** A scale from values to page x, linear or log, with round ticks. */
 /** How many decimals a tick step is written with, so that a step of 0.25 reads 0.25 and neighbouring ticks never read the same. */
@@ -22,19 +32,25 @@ export function scale(lo, hi, x0, x1, log = false) {
                 : v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
   f.lo = lo; f.hi = hi; f.log = log;
   f.ticks = (n = 3) => {
-    if (log && hi / lo < 3) {
-      // A narrow range on a log axis: round steps as on a linear one, placed on the log scale.
-      return linearTicks(Math.max(2, n));
-    }
     if (log) {
-      // 1, 2 and 5 in each decade when they fit, else the powers of ten alone; each written as short as it reads (0.01, 1, 100).
-      const fits = 3 * Math.log10(hi / lo) <= n + 2, out = [];
-      for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
-        for (const m of fits ? [1, 2, 5] : [1]) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
-      // Fewer than three such values in range (1 to 3.5 holds only 1 and 2): round linear steps instead, placed on the log scale.
-      if (out.length < 3) return linearTicks(Math.max(3, n));
+      // Values of the form m × 10^e, with the mantissas made finer until at least three fall in range, so a log axis keeps log spacing:
+      // 1 alone over many decades, then 1, 2, 5, then 1, 2, 3, 5, then 1, 1.5, 2, 3, 5, 7.
+      const sets = [[1], [1, 2, 5], [1, 2, 3, 5], [1, 1.5, 2, 3, 5, 7]];
+      const within = ms => {
+        const out = [];
+        for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)); e++)
+          for (const m of ms) { const v = +(m * 10 ** e).toPrecision(6); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); }
+        return out;
+      };
+      let out = [];
+      for (const ms of sets) { out = within(ms); if (out.length >= Math.min(n, 3)) break; }
+      // Labels closer than 26 px on screen are thinned, from the low end.
+      const kept = [];
+      for (const v of out) if (!kept.length || Math.abs(f(v) - f(kept[kept.length - 1])) >= 26) kept.push(v);
+      // A range too narrow for any of these (1.05 to 1.4): round linear steps, placed on the log scale.
+      if (kept.length < 2) return linearTicks(Math.max(3, n));
       f.dec = null;
-      return out;
+      return kept;
     }
     return linearTicks(n);
   };
@@ -54,11 +70,11 @@ export function scale(lo, hi, x0, x1, log = false) {
   return f;
 }
 
-/** lo and hi widened to the nearest tick values outside them: 1, 2 or 5 times a power of ten on a log axis, a multiple of a round step on a linear one. */
+/** lo and hi widened to the nearest round values outside them: 1, 2, 3 or 5 times a power of ten on a log axis, a multiple of a round step on a linear one. */
 export function niceRange(lo, hi, log = false, n = 4) {
   if (log && lo > 0 && hi / lo >= 3) {
-    const down = v => { const p = 10 ** Math.floor(Math.log10(v)); return [5, 2, 1].map(m => m * p).find(t => t <= v * (1 + 1e-9)); };
-    const up = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(m => m * p).find(t => t >= v * (1 - 1e-9)); };
+    const down = v => { const p = 10 ** Math.floor(Math.log10(v)); return [5, 3, 2, 1].map(m => m * p).find(t => t <= v * (1 + 1e-9)); };
+    const up = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 3, 5, 10].map(m => m * p).find(t => t >= v * (1 - 1e-9)); };
     return { lo: +down(lo).toPrecision(6), hi: +up(hi).toPrecision(6) };
   }
   // The step is chosen so that the rounded range holds at most n steps, and the ticks then fall on both ends.
@@ -101,7 +117,7 @@ function extent(vals, log, trim = true, n = 3) {
   if (short) hi = p99;
   if (shortLo) lo = p1;
   if (!log) { const pad = (hi - lo) * .06 || Math.abs(hi) * .1 || 1; if (!shortLo) lo = lo >= 0 && lo - pad < 0 ? 0 : lo - pad; if (!short) hi += pad; }
-  else { lo /= shortLo ? 1 : 1.3; hi *= short ? 1 : 1.3; }
+  else { lo /= shortLo ? 1 : 1.1; hi *= short ? 1 : 1.1; }
   // The ends that are not cut short end on round values, with ticks on both.
   const r = niceRange(lo, hi, log, n);
   if (!shortLo && !(log && r.lo <= 0)) lo = r.lo;
@@ -126,8 +142,15 @@ export function stripWords(R, unit = R.noun, items = R.units()) {
   return Math.min(...counts) > BOXED ? `box plots ${legend}` : `one dot per ${unit}, or box plots for groups of more than ${BOXED} ${unit}s ${legend}`;
 }
 
-export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 9, mark = null }) {
+export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, colour = INK, rowH = 9, mark = null, names = null }) {
   const rows = Math.max(1, groups);
+  // Past four groups the marks repeat, so each row is named, in a margin taken from the left of the strip.
+  let named = '';
+  if (names && rows > 4) {
+    const LB = 36;
+    for (let g = 0; g < rows; g++) named += `<text class="tick" x="${r.x + LB - 4}" y="${r.y + 4 + g * rowH + 2.5}" text-anchor="end">${esc(fitName(String(names[g] ?? ''), LB - 4, 4.4))}</text>`;
+    r = { ...r, x: r.x + LB, w: r.w - LB };
+  }
   // A box: its middle half, whiskers to the 5th and 95th percentiles, the median a stroke; so many dots alone would merge into a bar.
   // Its axis then spans the whiskers, so one far value does not squeeze the rest.
   const byG = Array.from({ length: rows }, (_, g) => values.filter(d => (d.g || 0) === g && Number.isFinite(d.v)).map(d => d.v).sort((a, b) => a - b));
@@ -166,7 +189,7 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   });
   if (mark != null) s += `<line x1="${x(mark)}" x2="${x(mark)}" y1="${r.y}" y2="${r.y + rows * rowH + 2}" stroke="${MUTED}" stroke-dasharray="2 2" stroke-width=".7"/>`;
   s += axis(x, null, label, { y: r.y + rows * rowH + 3 });
-  return { svg: s, x, height: rows * rowH + 3 + 20 };
+  return { svg: named + s, x, height: rows * rowH + 3 + 20 };
 }
 
 /** Bin counts for values between lo and hi. */
@@ -303,7 +326,14 @@ export function chip(x, y, colour, name, { size = 7, cls = 'name' } = {}) {
 }
 
 /** Group key: the marks for each group, by name. With a width, entries that would pass it start a row above. */
-export function groupKey(x, y, names, { width = Infinity } = {}) {
+/** How many lines groupKey takes for these names in this width. */
+export function groupKeyLines(names, width) {
+  let lines = 1, used = 0;
+  for (const n of names) { const w = 32 + n.length * 5; if (used && used + w > width) { lines++; used = 0; } used += w; }
+  return lines;
+}
+
+export function groupKey(x, y, names, { width = Infinity, down = false } = {}) {
   const rows = [[]];
   let used = 0;
   for (const [i, n] of names.entries()) {
@@ -312,7 +342,8 @@ export function groupKey(x, y, names, { width = Infinity } = {}) {
     rows[0].push([i, n]); used += w;
   }
   if (rows.length > 1) rows.reverse();
-  return rows.map((r, k) => keyRow(x, y - (rows.length - 1 - k) * 11, r)).join('');
+  // Rows that do not fit go above the first (the default, for a key under a heading) or below it.
+  return rows.map((r, k) => keyRow(x, down ? y + k * 11 : y - (rows.length - 1 - k) * 11, r)).join('');
 }
 
 function keyRow(x, y, entries) {

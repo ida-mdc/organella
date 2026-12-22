@@ -106,7 +106,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances (bars, this ${esc(R.noun)}${R.groups.length > 1 ? '; lines, the groups' : ''}).${R.dims === 3 ? ` The rendering shows a slab through the centre of the ${esc(R.noun)}.` : ''}`);
   return fig;
 }
 

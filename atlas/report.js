@@ -110,7 +110,7 @@ async function build() {
   // The lean follows the depth figure directly: both turn every object so its axis points up, and share one reference.
   if (canShowPolarity(R)) plan.push(['polarity', 'Polarity']);
   if (canShowOrient(R)) plan.push(['orient', `${Noun} orientation`]);
-  if (canShowNear(R)) plan.push(['near', 'Voxel proximity between structures']);
+  if (canShowNear(R)) plan.push(['near', `${R.dims === 2 ? 'Pixel' : 'Voxel'} proximity between structures`]);
   if (canShowConnected(R)) plan.push(['connected', 'Instance proximity to structures']);
   if (canShowChains(R)) plan.push(['chains', 'Contact networks']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.

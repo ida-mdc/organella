@@ -35,12 +35,17 @@ export function palette(names, mask) {
 // Short names that segmentation files use, in full.
 const NAMES = { er: 'ER', ld: 'lipid droplets', mito: 'mitochondria', mito_mem: 'mitochondrial membrane', nuc: 'nucleus',
   nuc_mem: 'nuclear envelope', endo: 'endosomes', lyso: 'lysosomes', cent: 'centrosome', er_sheets: 'ER sheets',
-  er_tubules: 'ER tubules', mtoc_cilium: 'MTOC and cilium', ves: 'vesicles', pm: 'plasma membrane', golgi: 'Golgi' };
+  er_tubules: 'ER tubules', mtoc_cilium: 'MTOC and cilium', ves: 'vesicles', pm: 'plasma membrane', golgi: 'Golgi',
+  granule: 'granules', vesicle: 'vesicles', microtubule: 'microtubules', centriole: 'centrioles' };
+
+// The structure that is the object itself (the cell's own mask) goes by the object's noun: set once a report is open.
+const OBJECT = { key: null, noun: null };
+export function nameObjectMask(mask, noun) { OBJECT.key = mask == null ? null : String(mask).toLowerCase().replace(/[-\s]+/g, '_').replace(/_seg$/, ''); OBJECT.noun = noun; }
 
 /** A structure's name as prose: short names in full, underscores to spaces, first letter up. */
 export const pretty = n => {
   const key = String(n).toLowerCase().replace(/[-\s]+/g, '_').replace(/_seg$/, '');
-  const s = (NAMES[key] ?? key.replace(/_+/g, ' ')).trim();
+  const s = (key === OBJECT.key && OBJECT.noun ? OBJECT.noun : NAMES[key] ?? key.replace(/_+/g, ' ')).trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
@@ -101,3 +106,9 @@ export function commonEnd(names) {
   const left = names.map(n => String(n).slice(0, -end.length));
   return left.every(Boolean) && new Set(left).size === left.length ? end : '';
 }
+
+/** Ink for text set on a fill: white on a dark colour, the page's ink on a light one (relative luminance below 0.35 counts as dark). */
+export const inkOn = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  return .2126 * r + .7152 * g + .0722 * b < .35 ? '#fff' : INK;
+};

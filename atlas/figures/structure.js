@@ -4,7 +4,7 @@ import { chosen, choose } from '../kit/state.js';
 import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { decode, tube, segmentTubes, tubeSegments, ellipsoidMesh } from '../kit/geometry.js';
-import { hist, strip, GROUP_MARK, groupKey, stripWords } from '../kit/charts.js';
+import { hist, strip, GROUP_MARK, groupKey, groupKeyLines, stripWords } from '../kit/charts.js';
 import { shapesOf, coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
 import { INSTANCE_METRICS, withUnit } from '../kit/data.js';
 import { INK, PAPER, MUTED, pretty, prose, fitName } from '../kit/style.js';
@@ -104,18 +104,21 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
 
   // Right top: every instance of every object, by group, this object's filled, the picks lettered.
   const x0 = LW + 22, rw = W - x0;
-  const series = R.groups.map((g, i) => ({ values: all.filter(r => R.byId[r.object_id]?.group === g).map(r => r[mcol]).filter(onAxis), line: INK, dash: GROUP_MARK[i % 4].dash, weight: .9 }));
+  const series = R.groups.map((g, i) => ({ values: all.filter(r => R.byId[r.object_id]?.group === g).map(r => r[mcol]).filter(onAxis), line: GROUP_MARK[i % GROUP_MARK.length].line, dash: GROUP_MARK[i % GROUP_MARK.length].dash, weight: .9 }));
   // This object's own instances filled, each bar in the shade of its value.
   series.unshift({ values: mine.map(r => r[mcol]).filter(onAxis), fill: hue, fillAt: v => shade(classOf(classes, v), classes.length), opacity: 1 });
   // A ratio of a length to a shorter one is never below 1: its axis starts there.
   const ratio = /tortuosity|aspect/.test(mcol);
-  const h = hist({ x: x0, y: 36, w: rw, h: 112 }, { series, log, bins: 36, lo: ratio ? 1 : undefined, floor: ratio,
+  // Past four groups the key takes lines of its own under the title, and the histogram starts under them.
+  const kl = R.groups.length > 4 ? groupKeyLines(R.groups, rw) : 0;
+  const h = hist({ x: x0, y: 36 + 11 * kl, w: rw, h: 112 - 11 * kl }, { series, log, bins: 36, lo: ratio ? 1 : undefined, floor: ratio,
     label: unitLabel(R, mcol, word), ylabel: classes.scale ? 'share of instances' : '% of instances', smooth: !!classes.scale,
     marks: picks.map((r, i) => ({ v: r[mcol], t: LETTERS[i] })).filter(m => onAxis(m.v)) });
   let ink = h.svg + `<text class="ptitle" x="${x0}" y="11">${esc(pretty(word))} per instance</text>` 
     + (classes.scale ? gradientKey(0, 2, classes.scale, withUnit(`${pretty(word)} of each instance`, mcol, R.unit), 200)
       : rampKey(0, 2, classes, withUnit(`${pretty(word)} of each instance`, mcol, R.unit) + ':').svg);
-  if (R.groups.length > 1) ink += groupKey(x0 + rw - R.groups.reduce((a, g) => a + 32 + g.length * 5, 0), 11, R.groups);
+  if (R.groups.length > 4) ink += groupKey(x0, 25, R.groups, { width: rw, down: true });
+  else if (R.groups.length > 1) ink += groupKey(x0 + rw - R.groups.reduce((a, g) => a + 32 + g.length * 5, 0), 11, R.groups);
 
   // Right bottom: the picks on their own, at one scale, each turned to show its longest side.
   const gy = 176, gh = H - gy - 4, gw = (rw - 4 * 8) / 5;
@@ -165,7 +168,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   const sh = R.groups.length * rowH + 30, gy = sy + sh + 26, H2 = gy + GH + 30;
   const fig = new Figure(host, { width: W, height: H2, number, title: pretty(structure) });
   // Top: a dot per object, a row per group, the drawn ones lettered (all are drawn when there are eight or fewer).
-  const st = strip({ x: 90, y: sy, w: W - 100, h: sh }, { values: units.map(u => ({ v: u.v, g: u.g, me: u.id === id })), groups: R.groups.length, rowH, label: unitLabel(R, mcol, word) });
+  const st = strip({ x: 90, y: sy, w: W - 100, h: sh }, { values: units.map(u => ({ v: u.v, g: u.g, me: u.id === id })), groups: R.groups.length, rowH, names: R.groups, label: unitLabel(R, mcol, word) });
   let ink = `<text class="ptitle" x="0" y="11">${esc(pretty(word))} of the ${esc(prose(structure))} per ${esc(R.noun)}</text>` + st.svg;
   R.groups.forEach((g, i) => { ink += `<text class="sub" x="84" y="${sy + 7 + i * rowH}" text-anchor="end">${esc(fitName(g, 80, 4.6))}</text>`; });
   if (lettered) picks.forEach((u, i) => { ink += `<text class="lab" x="${st.x(u.v)}" y="${sy - 4}" text-anchor="middle" style="font-size:9px">${'abcdefgh'[i]}</text>`; });

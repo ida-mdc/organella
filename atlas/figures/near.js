@@ -33,6 +33,7 @@ export async function near(host, R, { number, colours }) {
 
   // Each target's distance axis: out to where 99% of every voxel of the objects has fallen; marked when the run capped distances there.
   const axisOf = {};
+  const vox = Math.max(0, ...R.objects.flatMap(o => [o.pixel_size_x, o.pixel_size_y, R.dims === 3 ? o.pixel_size_z : 0]).filter(Number.isFinite));
   for (const t of colsT) {
     const bs = base.filter(b => b.t === t);
     let hi = Math.max(...pairs.filter(p => p.t === t).map(p => p.hi), ...bs.map(b => b.hi));
@@ -48,7 +49,9 @@ export async function near(host, R, { number, colours }) {
     // Capped, the last source bin holds the distances recorded at the cap and goes to the column beside the panel; the axis ends
     // where the bin before it ends, so the panel's last bin is never left half empty.
     if (capped) hi = Math.min(hi, R.reach - Math.max(...widths, ...bs.map(b => (b.hi - b.lo) / b.counts.length), 0));
-    const n = Math.max(6, Math.min(40, Math.round(hi / Math.max(...widths, hi / 40))));
+    // Bins at least one voxel edge wide: distances on a voxel grid take few distinct values, and finer bins alternate between holding
+    // one of them and none.
+    const n = Math.max(6, Math.min(20, Math.floor(hi / Math.max(...widths, vox, hi / 20))));
     axisOf[t] = { hi, capped, n };
   }
   // Counts onto the panel's bins as shares of their total; what lies past the panel's axis, the cap's bin with it, apart.
@@ -72,14 +75,17 @@ export async function near(host, R, { number, colours }) {
   // Each structure has a heading and under it a panel for each of its own targets only, three to a line, so no space stands empty.
   const PER = 3, GAP = 26, YL = 14, PW = (W - YL - (PER - 1) * GAP) / PER, PT = 16, PLOT = 96, PB = 30, PANEL = PT + PLOT + PB, HEADH = 22;
   const top = groups.length > 1 ? 44 : 30;
-  const targetsOf = s => colsT.filter(t => pairs.some(p => p.s === s && p.t === t));
+  // A target that holds the structure (every voxel of it at distance zero, as for a filled cell mask) has nothing to show.
+  const inside = (s, t) => { const p = pooledShare(pairs.filter(r => r.s === s && r.t === t), t); return p && p.sh[0] >= .98; };
+  const targetsOf = s => colsT.filter(t => pairs.some(p => p.s === s && p.t === t) && !inside(s, t));
   const blocks = []; let yy = top;
-  for (const s of rowsS) { const n = targetsOf(s).length; blocks.push({ s, y: yy }); yy += HEADH + Math.ceil(n / PER) * PANEL + 6; }
+  for (const s of rowsS) { const n = targetsOf(s).length; if (!n) continue; blocks.push({ s, y: yy }); yy += HEADH + Math.ceil(n / PER) * PANEL + 6; }
   const H = yy + 4;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Voxel proximity between structures' });
-  const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
+  const fig = new Figure(host, { width: W, height: H, number, title: `${R.dims === 2 ? 'Pixel' : 'Voxel'} proximity between structures` });
+  const VX = R.dims === 2 ? 'pixel' : 'voxel';
+  const greyText = `every ${VX} of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
   let ink = `<rect x="0" y="4" width="14" height="7" fill="${FAINT}"/><text class="sub" x="18" y="11">${esc(greyText)}</text>`
-    + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own voxels</text>`;
+    + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own ${VX}s</text>`;
   if (groups.length > 1) ink += groupKey(0, 26, R.groups);
 
   blocks.forEach(({ s, y: by }) => {
@@ -89,7 +95,7 @@ export async function near(host, R, { number, colours }) {
       const x0 = YL + (j % PER) * (PW + GAP), y = by + HEADH + Math.floor(j / PER) * PANEL + PT, h = PLOT;
       ink += `<text class="lab" x="${x0}" y="${y - 4}">to ${esc(prose(t))}</text>`;
       ink += `<line x1="${x0}" x2="${x0}" y1="${y}" y2="${y + h}" stroke="${RULE}" stroke-width=".8"/>`
-        + `<text class="tick" transform="translate(${x0 - 4},${y + h / 2}) rotate(-90)" text-anchor="middle">share of voxels</text>`;
+        + `<text class="tick" transform="translate(${x0 - 9},${y + h / 2}) rotate(-90)" text-anchor="middle">share of ${VX}s</text>`;
       const mine = pairs.filter(p => p.s === s && p.t === t);
       const { hi, capped } = axisOf[t], CW = capped ? 40 : 0;
       const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 6 : 0));
@@ -98,28 +104,34 @@ export async function near(host, R, { number, colours }) {
       const peak = Math.max(...lines.filter(Boolean).flatMap(l => l.sh), ...(ref?.sh || [0])) || 1, bw = (x(hi) - x(0)) / axisOf[t].n;
       const path = (sh, close) => { let d = `M${x(0)},${y + h}`; sh.forEach((v, k) => { const yy = y + h - v / peak * h; d += `L${x(0) + k * bw},${yy}L${x(0) + (k + 1) * bw},${yy}`; }); return d + (close ? `L${x(hi)},${y + h}Z` : ''); };
       if (ref) ink += `<path d="${path(ref.sh, true)}" fill="${FAINT}"/>`;
-      lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
+      // The y axis: zero and the tallest bin, as a percentage of the voxels.
+      for (const v of [0, peak]) ink += `<line x1="${x0 - 2}" x2="${x0}" y1="${y + h - v / peak * h}" y2="${y + h - v / peak * h}" stroke="${MUTED}" stroke-width=".6"/>`
+        + `<text class="tick" x="${x0 + 2}" y="${y + h - v / peak * h + (v ? 7 : -2)}" style="font-size:7px">${v ? `${+(100 * v).toPrecision(2)}%` : ''}</text>`;
+      lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${groups.length > 4 ? GROUP_MARK[k % GROUP_MARK.length].line : colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % GROUP_MARK.length].dash}"/>`; });
       ink += axis(x, null, '', { y: y + h, ticks: 3 }) + `<text class="tick" x="${x(hi)}" y="${y + h + 22}" text-anchor="end">distance to ${esc(prose(t))}, ${esc(R.unit)}${esc(capLabel(R))}</text>`;
       if (capped) {
         // Past the axis the distances are not shown, only how much lies farther: a column set apart by a dashed break, headed by the
         // distance it starts at, with the share of the voxels for every voxel (grey) and for the structure in each group, as a small
         // bar from 0 to 100% under its number.
-        const cx = x(hi) + 8, pct = v => `${v >= .095 ? Math.round(100 * v) : (100 * v).toPrecision(1)}%`;
+        const cx = x(hi) + 8, pct = v => v < .005 ? '0%' : `${v >= .095 ? Math.round(100 * v) : (100 * v).toPrecision(1)}%`;
         ink += `<line x1="${cx - 4}" x2="${cx - 4}" y1="${y - 6}" y2="${y + h}" stroke="${MUTED}" stroke-width=".6" stroke-dasharray="2 2"/>`
           + `<text class="tick" x="${cx}" y="${y - 6}">farther</text><text class="tick" x="${cx}" y="${y + 2}">than ${esc(fmt(hi))} ${esc(R.unit)}</text>`;
         // Each row: its key and number, and under them a bar from 0 to 100% of the column's width.
+        // Rows close up to fit every group in the panel's height; packed tight, a row is its bar alone.
         let ty = y + 13;
+        const nrow = lines.filter(Boolean).length + (ref ? 1 : 0), step = Math.min(15, (h + 4 - 13) / nrow), words = step >= 12;
         const row = (key, v, fill, stroke, colour) => {
+          if (!words) { ink += key(ty + 3) + `<rect x="${cx + 9}" y="${ty - 1}" width="${CW - 9}" height="3" fill="#eeebe5"/><rect x="${cx + 9}" y="${ty - 1}" width="${Math.max(.6, (CW - 9) * v)}" height="3" fill="${fill}" stroke="${stroke}" stroke-width=".5"/>`; ty += step; return; }
           ink += key(ty) + `<text class="tick" x="${cx + 9}" y="${ty}" style="fill:${colour}">${pct(v)}</text>`
             + `<rect x="${cx}" y="${ty + 2}" width="${CW}" height="3.5" fill="#eeebe5"/><rect x="${cx}" y="${ty + 2}" width="${Math.max(.6, CW * v)}" height="3.5" fill="${fill}" stroke="${stroke}" stroke-width=".6"/>`;
-          ty += 15;
+          ty += step;
         };
         if (ref) row(yy => `<rect x="${cx}" y="${yy - 6}" width="6" height="6" fill="${FAINT}"/>`, ref.far, '#c9c4ba', 'none', MUTED);
         lines.forEach((l, k) => {
           if (!l) return;
           const m = GROUP_MARK[k % GROUP_MARK.length];
           row(yy => groups.length > 1 ? `<circle cx="${cx + 3}" cy="${yy - 3}" r="2.3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>` : `<rect x="${cx}" y="${yy - 4}" width="6" height="2" fill="${colours[s]}"/>`,
-            l.far, k === 0 || groups.length === 1 ? colours[s] : '#fff', colours[s], textHue(colours[s]));
+            l.far, groups.length > 4 ? m.line : k === 0 || groups.length === 1 ? colours[s] : '#fff', groups.length > 4 ? m.line : colours[s], textHue(colours[s]));
         });
       }
     });
@@ -128,6 +140,6 @@ export async function near(host, R, { number, colours }) {
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Voxel proximity between structures.</b> Each panel shows the distribution of distances from the ${V}s of a structure to one target structure${groups.length > 1 ? ' (solid and dashed lines: groups)' : ''}, compared with the distribution for all ${V}s of the ${esc(R.noun)}s (grey).${capped ? ' The column right of the dashed line gives the fraction beyond the axis range.' : ''}` + capNote(R));
+  fig.setCaption(`<b>${esc(number)} | ${R.dims === 2 ? 'Pixel' : 'Voxel'} proximity between structures.</b> Each panel shows the distribution of distances from the ${V}s of a structure to one target structure${groups.length > 4 ? ' (a line of its own colour per group)' : groups.length > 1 ? ' (solid and dashed lines: groups)' : ''}, compared with the distribution for all ${V}s of the ${esc(R.noun)}s (grey).${capped ? ' The column right of the dashed line gives the fraction beyond the axis range.' : ''}` + capNote(R));
   return fig;
 }

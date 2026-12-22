@@ -1,7 +1,8 @@
 // A report, read with DuckDB in the browser: the file is read by byte range, so only the columns and rows asked for travel.
 import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
-import { pretty, prose, commonEnd } from './style.js';
+import { pretty, prose, commonEnd, nameObjectMask } from './style.js';
 import { screen } from './figure.js';
+import { markGroups } from './charts.js';
 
 /** An object counts as cut along an axis when it has at least this share of its own cross-section on the volume's faces there. */
 const EDGE_SHARE = .01;
@@ -52,7 +53,7 @@ export const INSTANCE_METRICS = {
   instance_sphericity: 'sphericity', instance_circularity: 'circularity',
   instance_aspect_ratio_major_minor: 'aspect ratio',
   instance_length: 'length', instance_tortuosity: 'tortuosity', instance_soam: 'turning (SOAM)', instance_excess_length: 'excess length', instance_branches: 'branches',
-  instance_distance_to_closest_same_type: 'nearest of the same structure',
+  instance_distance_to_closest_same_type: 'nearest neighbour distance',
   instance_polar_dist: 'distance from the centre',
 };
 
@@ -123,6 +124,10 @@ export class Report {
       const id = String(o.object_id);
       if (f && filesIn[o.group].size === 1 && id.startsWith(f + '_')) o.name = `${this.noun} ${id.slice(f.length + 1)}`;
     }
+    // A name that more than one group uses (field_1_2 in control and in treated) carries its group in front.
+    const seen = {};
+    for (const o of this.objects) (seen[o.name] ??= new Set()).add(o.group);
+    for (const o of this.objects) if (seen[o.name].size > 1) o.name = `${o.group} ${o.name}`;
     // The files read, in group order: each with its objects. A file of one object is that object.
     this.files = [];
     const fileOf = {};
@@ -150,12 +155,14 @@ export class Report {
     this.dims = this.objects[0]?.spatial_dims ?? 3;
     this.sizeWord = this.dims === 2 ? 'area' : 'volume';
     this.groups = [...new Set(this.objects.map(o => o.group))];
+    markGroups(this.groups.length);
     this.byId = Object.fromEntries(this.objects.map(o => [o.object_id, o]));
     const entCols = this.pick(['object_id', 'entity_name', 'entity_kind', 'total_volume', 'total_area', 'instance_count', 'volume', 'area',
       'surface_area', 'perimeter', 'sphericity', 'circularity', 'aspect_ratio_major_minor', 'polar_dist', 'polar_depth']);
     this.entities = await query(`SELECT ${entCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'entity'`);
     // The object mask is the structure that is the object; everything else is inside it.
     this.mask = this.objects[0]?.object_mask_name || null;
+    nameObjectMask(this.mask, this.noun);
     const names = {};
     for (const e of this.entities) {
       const n = names[e.entity_name] ??= { name: e.entity_name, kind: e.entity_kind, total: 0 };
@@ -202,7 +209,7 @@ export class Report {
       const skin = this.dims === 2 ? 'perimeter' : 'surface_area';
       add(`ent:${s.name}:${skin}`, s.name, `total ${OWN_METRICS[skin]}`, `total ${OWN_METRICS[skin]}`, rows, skin);
       if (s.kind === 'label') add(`count:${s.name}`, s.name, 'instances', 'count', rows, 'instance_count');
-      add(`polar:${s.name}`, s.name, 'offset from the centre', 'offset', rows, 'polar_dist');
+      if (this.mask) add(`polar:${s.name}`, s.name, 'offset from the centre', 'offset', rows, 'polar_dist');
     }
     if (this.instMetrics.length) {
       const med = this.instMetrics.filter(m => m !== 'instance_polar_dist')
@@ -243,6 +250,8 @@ export class Report {
     // A small piece of an object is not a fair example: only objects at least half the size of the largest compete.
     const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
     if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
+    // Nor is one cut off by the edge of the image, while any whole one is left.
+    if (ids.some(i => !this.byId[i]?.cut)) ids = ids.filter(i => !this.byId[i]?.cut);
     const R = this.ranks(new Set(ids));
     let best = null, bestD = Infinity;
     for (const id of ids) {
@@ -425,7 +434,7 @@ export class Report {
 
 /** A measurement's name with its unit, read from the column it comes from. */
 export function withUnit(label, field, unit) {
-  const u = /soam/.test(field) ? `rad/${unit}` : /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
+  const u = /soam/.test(field) ? `rad/${unit}` : /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist|polar_depth/.test(field) ? unit : '';
   return u ? `${label}, ${u}` : label;
 }
 

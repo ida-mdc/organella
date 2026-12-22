@@ -5,13 +5,16 @@
 //   b      the same at the chosen distance, one value per unit by group, with the two-sided Mann–Whitney U test between two groups
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
-import { scale, axis, strip, stripWords, chip, groupKey, GROUP_MARK } from '../kit/charts.js';
+import { scale, axis, strip, stripWords, chip, groupKey, groupKeyLines, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query, capNote, capLabel } from '../kit/data.js';
 import { mannWhitney, pText, quantile } from '../kit/stats.js';
 import { INK, MUTED, pretty, prose, fmt, textHue } from '../kit/style.js';
 
-const W = 720, H = 400, LW = 270, STEPS = 60, PALE = '#a9a49b';
+const W = 720, LW = 270, STEPS = 60, PALE = '#a9a49b';
+// Taller with more groups: b takes a row each, and the group key may take more than one line.
+const keyLines = R => R.groups.length > 1 ? groupKeyLines(R.groups, W - 8 - LW - 14) : 1;
+const heightOf = R => 400 + Math.max(0, R.groups.length - 2) * 14 + 11 * (keyLines(R) - 1);
 
 const pairsOf = R => (R.targets || []).filter(p => p.t !== p.s && R.manyInstances(p.s));
 export function canShowConnected(R) { return R.has('distance_target') && pairsOf(R).length > 0; }
@@ -33,7 +36,7 @@ export async function connected(host, R, { id, number, colours }) {
     // The figure opens at the touching distance, one voxel, when the report gives the voxel size.
     let within = Math.min(data.top, +chosen('connected', 'within', 0) || (data.voxel ? data.voxel * 1.001 : data.top / 5));
     const shapes = await shapesOf(R, id, { structures: [R.mask, s, t].filter(Boolean) });
-    const fig = new Figure(wrap, { width: W, height: H, number, title: 'Instance proximity to structures' });
+    const fig = new Figure(wrap, { width: W, height: heightOf(R), number, title: 'Instance proximity to structures' });
     const redraw = () => paint(fig, R, { s, t, data, within, as, shapes, colours, id, number });
     const sel = (options, value, onPick) => {
       const e = document.createElement('select');
@@ -108,7 +111,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
     part(d != null && d <= within ? 'within' : 'beyond')[kind].push(it);
   }
   const cols = { ...colours, within: colours[s], beyond: PALE };
-  const panelH = H - 24;
+  const H = heightOf(R), panelH = H - 24, KL = 11 * (keyLines(R) - 1);
   if (!fig.p) {
     const v = viewOf(shapes, R.mask, LW / panelH, { dims: R.dims, margin: 1.03 });
     fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: false });
@@ -127,8 +130,8 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   // a: within each distance, per group, the median over its units and their middle half.
   const x0 = LW + 44, x1 = W - 8;
-  if (R.groups.length > 1) ink += groupKey(x0 - 30, 12, R.groups, { width: x1 - x0 + 30 });
-  const ay = 50, ah = 150;
+  if (R.groups.length > 1) ink += groupKey(x0 - 30, 26, R.groups, { width: x1 - x0 + 30, down: true });
+  const ay = 50 + KL, ah = 150;
   const xs = Array.from({ length: STEPS + 1 }, (_, i) => i / STEPS * data.top);
   const curves = groups.map((_, k) => {
     const mine = units.filter(u => u.g === k);
@@ -142,8 +145,9 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   curves.forEach((c, k) => {
     const m = GROUP_MARK[k % GROUP_MARK.length], pts = f => xs.map((d, i) => c[i] && `${X(d).toFixed(1)},${Y(c[i][f]).toFixed(1)}`).filter(Boolean);
     const band = pts(2).concat(pts(0).reverse());
-    if (band.length) ink += `<path d="M${band.join('L')}Z" fill="${k ? MUTED : colours[s]}" fill-opacity="${groups.length > 1 ? .16 : .25}"/>`;
-    ink += `<path d="M${pts(1).join('L')}" fill="none" stroke="${INK}" stroke-width="1.3" stroke-dasharray="${m.dash}"/>`;
+    // Past four groups the bands would cover each other: the medians alone.
+    if (band.length && groups.length <= 4) ink += `<path d="M${band.join('L')}Z" fill="${colours[s]}" fill-opacity="${groups.length > 1 ? .12 : .25}"/>`;
+    ink += `<path d="M${pts(1).join('L')}" fill="none" stroke="${m.line}" stroke-width="1.3" stroke-dasharray="${m.dash}"/>`;
   });
   ink += `<line x1="${X(within)}" x2="${X(within)}" y1="${ay - 2}" y2="${ay + ah}" stroke="${colours[s]}" stroke-width="1.5"/>`
     + `<text class="tick" x="${(X(within) + (X(within) > (x0 + x1) / 2 ? -4 : 4)).toFixed(1)}" y="${ay + 8}" text-anchor="${X(within) > (x0 + x1) / 2 ? 'end' : 'start'}" style="fill:${textHue(colours[s])}">set distance, ${esc(fmt(within))} ${esc(R.unit)}</text>`;
@@ -158,11 +162,11 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   const by0 = ay + ah + 62, rowH = 14;
   ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 12}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 12}">${word} within ${esc(fmt(within))} ${esc(R.unit)} per ${esc(noun)}</text>`;
   const vals = units.map(u => ({ v: value(u.d, within), g: u.g, me: u.objects.includes(id) }));
-  ink += strip({ x: x0, y: by0, w: x1 - x0, h: groups.length * rowH }, { values: vals, groups: groups.length, rowH, colour: colours[s],
-    lo: 0, hi: as === 'number' ? undefined : 100, label: as === 'number' ? `instances per ${noun}` : '% of instances' }).svg;
+  ink += strip({ x: x0, y: by0, w: x1 - x0, h: groups.length * rowH }, { values: vals, groups: groups.length, rowH, colour: colours[s], names: R.groups,
+    lo: 0, label: as === 'number' ? `instances per ${noun}` : '% of instances' }).svg;
   if (R.groups.length === 2) {
     const pt = pText(mannWhitney(vals.filter(d => d.g === 0).map(d => d.v), vals.filter(d => d.g === 1).map(d => d.v)));
-    if (pt) ink += `<text class="tick" x="${x1}" y="${by0 - 12}" text-anchor="end">${esc(pt)}</text>`;
+    if (pt) ink += `<text class="tick" x="${x1}" y="${by0 - 12}" text-anchor="end">${esc(pt.replace(/^[*ns]+ · /, ""))}</text>`;
   }
   fig.layers.static = ink;
   fig.paint();
@@ -171,5 +175,5 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Proximity of the ${esc(prose(s))} to the ${T}.</b> An instance counts as within distance when its closest ${V} lies at most the set distance from the ${T}. The initial distance is the longest ${V} edge, at which two ${V}s share a face, so the figure opens with the instances in contact with the ${T}. <b>a</b>, Median over the ${esc(R.noun)}s of each group, with the interquartile range shaded.${R.groups.length === 2 ? ' <b>b</b>, Two-sided Mann–Whitney U test.' : ''}` + capNote(R));
+  fig.setCaption(`<b>${esc(number)} | Proximity of the ${esc(prose(s))} to the ${T}.</b> An instance counts as within distance when its closest ${V} lies at most the set distance from the ${T}. The initial distance is the longest ${V} edge, at which two ${V}s share ${R.dims === 2 ? 'an edge' : 'a face'}, so the figure opens with the instances in contact with the ${T}. <b>a</b>, Median over the ${esc(R.noun)}s of each group${groups.length <= 4 ? ', with the interquartile range shaded' : ''}. <b>b</b>, The value at the set distance, one per ${esc(R.noun)}${R.groups.length === 2 ? '; two-sided Mann–Whitney U test' : ''}.` + capNote(R));
 }

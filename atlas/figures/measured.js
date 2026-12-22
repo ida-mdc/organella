@@ -196,11 +196,11 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
       s += line(far, fp, { c: MUTED, dash: '3 2.5', w: 1 }) + line(near, np, { c: MUTED, dash: '3 2.5', w: 1 });
       s += tube(pts, S, 11) + polyline(pts, { c: darker(S, .6), w: 1.2 }) + dot(near, 2) + dot(far, 2) + measure(close, cp);
       s += label(x + 2, y + 4, 'from each tip', 'nearest and farthest', { to: mid(far, fp) });
-      s += label(x + 2, y + h - 10, 'distance d', 'closest voxels', { to: mid(close, cp) });
+      s += label(x + 2, y + h - 10, 'distance d', `closest ${vox}s`, { to: mid(close, cp) });
     } else {
       const b = blob(x + 38, y + h * .56, 22), p = nearest(b.pts, tc), e = toEdge(p);
       s += shape(b, lighter(A, .35), { stroke: darker(A), w: 1.6 }) + measure(p, e);
-      s += label(x + 2, y + 4, 'distance d', 'closest voxels', { to: mid(p, e) });
+      s += label(x + 2, y + 4, 'distance d', `closest ${vox}s`, { to: mid(p, e) });
     }
     return s + label(x + w - 2, y + h - 10, 'target', '', { anchor: 'end' });
   }});
@@ -288,7 +288,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     'Aspect ratio': [`Longest ÷ shortest principal axis, by PCA of the ${vox} positions`, ['instance_aspect_ratio_major_minor']],
     Skeleton: [flat ? 'Zhang–Suen thinning (scikit-image), Laplacian-smoothed; length summed over branches' : 'TEASAR (Sato et al., 2000; kimimaro), Laplacian-smoothed; length summed over branches', ['instance_length', 'instance_branches']],
     Tortuosity: ['Arc–chord ratio per branch, mean weighted by branch length', ['instance_tortuosity']],
-    'Sum of angles': ['Sum of angles metric (Bullitt et al., 2003): turning angles between steps of three voxels, summed over branches ÷ length; tips excluded', ['instance_soam']],
+    'Sum of angles': [`Sum of angles metric (Bullitt et al., 2003): turning angles between steps of three ${vox}s, summed over branches ÷ length; tips excluded`, ['instance_soam']],
     'Distance to a structure': [`Exact Euclidean distance transform (Maurer et al., 2003; ITK) between the nearest ${vox}s of instance and target`, ['distance', ...(tips ? ['distance_end_min', 'distance_end_max'] : [])]],
     Contact: [`Distance between the nearest ${vox} centres of two instances, by k-d tree search (SciPy)`, ['contact_gap']],
     Baseline: [`Distance transform (Maurer et al., 2003; ITK) from every ${vox} of the ${noun} to the target`, ['baseline_hist_counts', 'distance_hist_counts']],
@@ -306,8 +306,9 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const MTOP = 32, nrow = Math.ceil(P.length / COLS), rowH = [], dtop = [];
   // The table columns as small grey chips in monospace, flowing over as many lines as they need.
   const CH = 12, CHAR = 4.6;
-  P.forEach(p => { let cx = 0, line = 0; p.chips = p.cols.map(t => { const w = t.length * CHAR + 8;
-    if (cx && cx + w > CW - 2 * PAD) { cx = 0; line++; } const c = { t, x: cx, line, w }; cx += w + 4; return c; });
+  // A name longer than the card is wide is set smaller to fit on one line.
+  P.forEach(p => { let cx = 0, line = 0; p.chips = p.cols.map(t => { const full = t.length * CHAR + 8, room = CW - 2 * PAD, w = Math.min(full, room);
+    if (cx && cx + w > room) { cx = 0; line++; } const c = { t, x: cx, line, w, fs: full > room ? 7.6 * (room - 8) / (full - 8) : null }; cx += w + 4; return c; });
     p.chipLines = p.cols.length ? line + 1 : 0; });
   for (let r = 0; r < nrow; r++) {
     const row = P.slice(r * COLS, r * COLS + COLS);
@@ -320,7 +321,8 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   let svg = '';
   P.forEach((p, k) => {
     const r = Math.floor(k / COLS), x = (k % COLS) * (CW + CG), y = rowTop[r], h = rowH[r], id = `mcard${k0++}`;
-    svg += `<defs><clipPath id="${id}"><rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6"/></clipPath></defs>`;
+    // The drawing is clipped to its own area inside the card's padding, so a shape that runs off it (a large target) ends at that edge.
+    svg += `<defs><clipPath id="${id}"><rect x="${f1(x + PAD - 2)}" y="${f1(y + dtop[r] - 2)}" width="${f1(CW - 2 * PAD + 4)}" height="${f1(DH + 4)}"/></clipPath></defs>`;
     svg += `<rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6" fill="#ffffff" stroke="${RULE}" stroke-width="1"/>`;
     svg += `<text class="pletter" x="${f1(x + PAD)}" y="${y + 18}">${letters[k]}</text><text class="ptitle" x="${f1(x + PAD + 14)}" y="${y + 18}">${esc(p.title)}</text>`;
     svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(y + MTOP + i * LH)}">${esc(t)}</text>`).join('');
@@ -330,7 +332,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     const cy = fy + 10;
     svg += p.chips.map(c => { const cx = x + PAD + c.x, ty = cy + c.line * (CH + 3);
       return `<rect x="${f1(cx)}" y="${f1(ty - 2)}" width="${f1(c.w)}" height="${CH}" rx="2.5" fill="#f1eee8"/>`
-        + `<text class="mcol" x="${f1(cx + 4)}" y="${f1(ty + 7)}">${esc(c.t)}</text>`; }).join('');
+        + `<text class="mcol" x="${f1(cx + 4)}" y="${f1(ty + 7)}"${c.fs ? ` style="font-size:${c.fs.toFixed(2)}px"` : ''}>${esc(c.t)}</text>`; }).join('');
   });
   fig.ink(svg);
   fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape. The method is given under each title, and the columns of the report table that hold the metric under each drawing.`);

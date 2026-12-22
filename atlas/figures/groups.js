@@ -87,7 +87,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   // The list: every measurement that differs at p < 0.05 after adjustment; when none does, the best few of each kind.
   const sig = diffs.filter(d => d.test && d.test.pMin <= .05 && d.test.p <= .05);
   const shown = all ? diffs.slice() : sig.length ? sig : shortList(diffs);
-  const SECTIONS = [['own', `The ${R.noun} itself`], ['whole', 'Structures as a whole'], ['inst', 'Instances, the median per ' + R.noun], ['dist', 'Distances, the median per ' + R.noun]];
+  const SECTIONS = [['own', `The ${R.noun} itself`], ['whole', 'Structures as a whole'], ['inst', 'Instances, the median per ' + (R.by === 'file' ? 'file' : R.noun)], ['dist', 'Distances, the median per ' + (R.by === 'file' ? 'file' : R.noun)]];
   const tested = shown.some(d => pText(d.test));
   const sections = SECTIONS.map(([k, t]) => ({ k, t, rows: shown.filter(d => kindOf(d) === k) })).filter(x => x.rows.length);
   const unit = R.by === 'file' ? 'file' : R.noun;
@@ -178,6 +178,8 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1);
     const log = lo > 0 && hi / lo > 8;
     ({ lo, hi } = niceRange(lo, hi, log));
+    // A distance never reads past the cap it was measured up to.
+    if (R.reach != null && /dist/.test(d.m.key) && all.at(-1) <= R.reach * 1.001) hi = Math.min(hi, +R.reach);
     const X = scale(lo, hi, x0 + 4, x0 + DW - 4, log);
 
     // Two rows: the curve above a base line, the dots in a band under it.
@@ -273,6 +275,6 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   await redraw();
   fig.gA = gA; fig.gB = gB;
   const inst = row && /^(inst|dist):/.test(row.m.key);
-  fig.setCaption(`<b>${esc(number)} | Differences between ${esc(gA)} and ${esc(gB)}.</b> Renderings show the ${esc(R.noun)} closest to the median of each group. In the raincloud plot, each dot is one ${esc(unit)}, shown with the density curve and the median. ${few ? `The list shows, for each type of metric, the metrics with the largest difference between the group medians.` : `Each row gives Cliff's delta and the p value of a two-sided Mann–Whitney U test with Holm adjustment.`} Selecting a row shows that metric at the top.` + (place.some(x => /^dist:/.test(x.d.m.key)) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | Differences between ${esc(gA)} and ${esc(gB)}.</b> Renderings show the ${esc(R.noun)} closest to the median of each group. In the raincloud plot, each dot is one ${esc(unit)}, shown with the density curve and the median. ${few ? `The list shows, for each type of metric, the metrics with the largest difference between the group medians.` : `Each row gives Cliff's delta and the p value of a two-sided Mann–Whitney U test with Holm adjustment over ${diffs.length} metrics.${sig.length ? '' : ' No metric reaches p < 0.05 after adjustment, so the metrics with the largest differences are shown.'}`} Selecting a row shows that metric at the top.` + (place.some(x => /^dist:/.test(x.d.m.key)) ? capNote(R) : ''));
   return fig;
 }

@@ -46,7 +46,7 @@ async function build(host, R, { number, colours, typical, by }) {
   // Columns: every structure the object holds on its own, its outline faint behind it, largest first, then the territories of its structures around
   // its axis, as in the spatial distribution figure.
   const parts = R.structures.filter(s => s.name !== R.mask).map(s => s.name);
-  const terr = await cellTerritories(R, colours);
+  const terr = R.mask ? await cellTerritories(R, colours) : null;
   // A narrow column on the left names each object; the pictures follow, one per column.
   const LEFT = 112, ncol = parts.length + (terr ? 1 : 0), tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
   const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, ROWGAP = 14, RH = tile + BELOW + ROWGAP;
@@ -73,7 +73,7 @@ async function build(host, R, { number, colours, typical, by }) {
       ink += `<circle cx="4" cy="${y + 10}" r="3.2" fill="${mark.fill}" stroke="${mark.stroke}" stroke-width=".9"/>`
         + `<text class="lab" x="12" y="${y + 14}">${esc(g)}</text>`
         + `<line x1="${16 + String(g).length * 7}" x2="${W}" y1="${y + 10}" y2="${y + 10}" stroke="${RULE}" stroke-width=".8"/>`
-        + `<rect x="${W - more.length * 4.8 - 10}" y="${y + 3}" width="${more.length * 4.8 + 10}" height="12" fill="#fbfaf7"/>`
+        + `<rect x="${W - more.length * 4.8 - 10}" y="${y + 3}" width="${more.length * 4.8 + 10}" height="12" fill="#fff"/>`
         + `<text class="sub" x="${W}" y="${y + 13}" text-anchor="end">${esc(more)}</text>`;
       y += GH;
     }
@@ -121,7 +121,7 @@ async function build(host, R, { number, colours, typical, by }) {
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> One row per ${esc(N)}, ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. Each column shows one structure, all at the same scale.${terr ? ` The last column shows the territories of the structures in that ${esc(N)}, as in the spatial distribution figure: the ${esc(N)} is rotated to place the ${esc(prose(terr.ref))} on the vertical axis above its centre, each region contains the densest half of a structure, and the dashed grey line shows that region for an even distribution.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> One row per ${esc(N)}, ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. Each column shows one structure, all at the same scale. Under each drawing are the number of instances, where a structure has several, and the share of the ${esc(N)} that the structure takes up.${terr ? ` The last column shows the territories of the structures in that ${esc(N)}, as in the spatial distribution figure: the ${esc(N)} is rotated to place the ${esc(prose(terr.ref))} on the vertical axis above its centre, each region contains the densest half of a structure, and the dashed grey line shows that region for an even distribution.` : ''}`);
   return fig;
 }
 

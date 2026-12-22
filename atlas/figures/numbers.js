@@ -25,12 +25,15 @@ export function numbers(host, R, { number, colours, typical }) {
     ids: objs.filter(o => o.group === g).map(o => o.object_id) }))
     : objs.map(o => ({ key: o.object_id, me: o.object_id === typical, title: o.object_id, ids: [o.object_id],
       head: `${groups ? `<span class="g">${esc(o.group)}</span>` : ''}${esc(o.name)}` }));
+  // A distance at the cap was recorded as the cap: it reads as at least that.
+  const capped = (m, v) => R.reach != null && /dist/.test(m.key) && v >= R.reach * .999;
+  const num = (m, v) => capped(m, v) ? `≥ ${sig(R.reach)}` : sig(v);
   const cell = (m, c) => {
     const v = c.ids.map(id => val(m, id)).filter(x => x != null && Number.isFinite(x));
-    if (!many) return sig(v[0]);
+    if (!many) return num(m, v[0]);
     if (!v.length) return '';
     const f = fiveOf(v);
-    return `${sig(f.q[2])}<small>${sig(f.q[1])}–${sig(f.q[3])}</small>`;
+    return `${num(m, f.q[2])}<small>${num(m, f.q[1])}–${num(m, f.q[3])}</small>`;
   };
   let head = `<tr><th></th>${cols.map(c => `<th class="${c.me ? 'me' : ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${c.head}</th>`).join('')}</tr>`;
   let body = '', last = null;

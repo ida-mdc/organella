@@ -5,7 +5,7 @@ import { plateTitle } from './plate.js';
 import { chosen, choose } from '../kit/state.js';
 import { axesOf, referencesOf, chosenReference, referenceMenu, follow, axisSketch } from '../kit/axis.js';
 import { Figure, esc } from '../kit/figure.js';
-import { hist, strip, axis, scale, GROUP_MARK, groupKey, stripWords } from '../kit/charts.js';
+import { hist, strip, axis, scale, GROUP_MARK, groupKey, groupKeyLines, stripWords } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { query, q } from '../kit/data.js';
 import { INK, MUTED, PAPER, RULE, pretty, prose } from '../kit/style.js';
@@ -16,7 +16,8 @@ const W = 720, LW = 300, TOPH = 268, BINS = 12;
 const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
 
 /** A reference needs a centre off the object's centre in most objects. */
-export function canShowPolarity(R) { return R.has('polar_dist') && R.objects.length >= 1; }
+// Only with an object mask: directions from the centre of an image of many cells describe nothing biological.
+export function canShowPolarity(R) { return !!R.mask && R.has('polar_dist') && R.objects.length >= 1; }
 
 export async function polarityFigure(host, R, { number, colours, id, reference = null }) {
   const off = await axesOf(R);
@@ -55,7 +56,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   const values = ids.map(o => `(${q(o)}, ${axes[o].u.join(', ')})`).join(', ');
   // Where along the axis each instance points: 0 straight away, 1 straight towards. In a volume the cosine is used,
   // so directions spread evenly over a sphere fill the bins evenly; in a plane the angle is.
-  const t = R.dims === 3 ? `(c + 1) / 2` : `1 - acos(greatest(-1.0::DOUBLE, least(1.0::DOUBLE, c::DOUBLE))) / pi()`;
+  const t = R.dims === 3 ? `(c + 1) / 2` : `(1 - acos(greatest(-1.0::DOUBLE, least(1.0::DOUBLE, c::DOUBLE))) / pi())`;
   const rows = labelled.size && R.has('instance_polar_nx') ? await query(`WITH ax(object_id, ax, ay, az) AS (VALUES ${values}),
       d AS (SELECT i.object_id, i.instance_entity AS s, i.${w} AS w, i.instance_polar_nx * ax + i.instance_polar_ny * ay + ${nz} * az AS c,
             i.instance_polar_nx AS nx, i.instance_polar_ny AS ny, ${nz} AS nz
@@ -128,7 +129,9 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   const SR = dense ? 11 : 6, G1 = Math.max(1, R.groups.length);
   // A structure with instances: a tall histogram; a whole structure: its V alone, in a short row.
   const HH = 96, tall = s => binned.has(s.name), rowOf = s => 22 + (tall(s) ? Math.max(HH + 26, G1 * SR + 40) : Math.max(34, G1 * SR + 30));
-  const top = TOPH + 48;
+  // The group key may need more than one line; the rows start under it.
+  const keyW = W - (14 + 10 + (base ? 250 : 0)), keyLines = R.groups.length > 1 ? groupKeyLines(R.groups, keyW) : 1;
+  const top = TOPH + 48 + 11 * (keyLines - 1);
   let yy = top;
   const ys = show.map(s => { const y = yy; yy += rowOf(s) + 8; return y; });
   const H = yy + 4;
@@ -182,7 +185,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     const ky = TOPH + 34;
     let kx = hx + 10;
     if (base) { ink += `<rect x="${kx}" y="${ky - 7}" width="10" height="9" fill="${MUTED}" fill-opacity=".3"/><text class="sub" x="${kx + 14}" y="${ky + 1}">the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, mean over all ${esc(R.noun)}s</text>`; kx += 250; }
-    if (R.groups.length > 1) ink += groupKey(kx, ky, R.groups);
+    if (R.groups.length > 1) ink += groupKey(kx, ky, R.groups, { width: keyW, down: true });
   }
   ink += `<line x1="0" x2="${W}" y1="${TOPH}" y2="${TOPH}" stroke="${RULE}" stroke-width=".6"/>`;
   fig.heading(0, 0, 'a', `${plateTitle(R, id)}, shaded by cos θ`);
@@ -210,7 +213,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
         if (!mine.length) return;
         const avg = new Array(BINS).fill(0);
         for (const oid of mine) P[oid].h.forEach((v, b) => { avg[b] += v / P[oid].w / mine.length; });
-        series.push({ counts: avg, line: INK, dash: GROUP_MARK[i % 4].dash, weight: 1.3 });
+        series.push({ counts: avg, line: GROUP_MARK[i % GROUP_MARK.length].line, dash: GROUP_MARK[i % GROUP_MARK.length].dash, weight: 1.3 });
       });
       // The bars over a row's height, with a y axis; under them, which end is which.
       const hh = HH;
@@ -228,8 +231,8 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     const groups = R.groups.length > 1 ? R.groups.length : 1;
     // Centred on the histogram's height, so the three charts of a row read side by side.
     const sy = y0 + (tall(s) ? Math.max(6, 4 + (HH - (G1 * SR + 23)) / 2) : 6);
-    ink += strip({ x: vx, y: sy, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR }).svg;
-    if (Rv) ink += strip({ x: rx, y: sy, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR }).svg;
+    ink += strip({ x: vx, y: sy, w: vw, h: 20 }, { values: V, groups, lo: -1, hi: 1, mark: 0, colour: colours[name], rowH: SR, names: R.groups }).svg;
+    if (Rv) ink += strip({ x: rx, y: sy, w: vw, h: 20 }, { values: Rv, groups, lo: 0, hi: 1, colour: colours[name], rowH: SR, names: R.groups }).svg;
   });
   // How θ is taken, in the frame the depth figure draws: the axis to the reference turned up, one instance and the angle between.
   {
@@ -249,6 +252,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>c</b>, One line per group; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.${[...binned].some(n => !labelled.has(n)) ? ' Masks are counted voxel by voxel, structures with instances by the volume of each instance.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>b</b>, θ is the angle between the direction from the ${esc(R.noun)} centre to the ${esc(prose(ref))} and the direction to each part of a structure. <b>c</b>, One line per group; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.${[...binned].some(n => !labelled.has(n)) ? ` Masks are counted ${R.dims === 2 ? 'pixel by pixel' : 'voxel by voxel'}, structures with instances by the ${R.sizeWord} of each instance.` : ''}`);
   return fig;
 }

@@ -23,8 +23,9 @@ function cellOf(nz, ny, nx, dims) {
   return [zb, ab];
 }
 
+// Only with an object mask: without one, the centre and the boundary are those of the image, which say nothing of where a structure lies.
 export function canShowWhere(R) {
-  return R.has('polar_shape_reach') && (R.has('polar_mask_counts') || R.has('instance_polar_nx') && R.has('instance_polar_dist') && R.instanceStructures.length > 0);
+  return !!R.mask && R.has('polar_shape_reach') && (R.has('polar_mask_counts') || R.has('instance_polar_nx') && R.has('instance_polar_dist') && R.instanceStructures.length > 0);
 }
 
 /**
@@ -101,18 +102,18 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const SK = 96, aH = 30 + SK + aRows * (ch + 46);
   // The territories of every structure but the one the axis points to: that one would only show where the axis was put.
   const placed = structures.filter(s => s !== ref);
-  // A disc per group up to eight, in two rows past four; more groups are laid over each other in one disc.
-  const terr = !ref || !placed.length ? [] : groups.length <= 8 ? groups : [''];
+  // A disc per group up to twelve, in two rows past four; more groups are laid over each other in one disc.
+  const terr = !ref || !placed.length ? [] : groups.length <= 12 ? groups : [''];
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
   const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30);
   // A row of three steps that explain the territories, then the discs with the key beside them.
-  const bH = !terr.length ? 0 : 26 + 2 * 46 + 96 + tRows * (disc + 60);
+  const bH = !terr.length ? 0 : 26 + 2 * 46 + 96 + tRows * (disc + 60) + (disc < 120 ? 10 : 0);
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Spatial distribution of structures' });
   if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
   let ink = '';
   fig.heading(0, 0, 'a', `Radial depth distribution`);
-  if (R.groups.length > 1 && R.groups.length <= 4) ink += groupKey(W - 170, 11, R.groups);
+  if (R.groups.length > 1) ink += R.groups.length <= 4 ? groupKey(W - 170, 11, R.groups) : groupKey(W - 340, 4, R.groups, { width: 340, down: true });
   // The share of a structure's volume in each of eight rings from the centre to the edge, with the share of the cell's own volume in each:
   // the outer rings hold more of the cell, so a structure spread evenly through it has the grey bars' shape.
   const own = Array.from({ length: DEPTHS }, (_, i) => ((i + 1) / DEPTHS) ** dims - (i / DEPTHS) ** dims);
@@ -128,7 +129,9 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     ink += axisSketch(46, 30 + SK / 2, 34, { instColour: colours[s0], mode: 'depth' })
       + wrapText(`Depth places an instance between the centre and the edge of its ${R.noun}. It is the distance a from the centre to the instance, divided by the distance a + b from the centre to the edge in the same direction, so the edge lies at 1 in every direction, whatever the size and shape of the ${R.noun}.`, 300).map((l, k) => `<text class="sub" x="${330}" y="${30 + SK / 2 - 18 + k * 11}">${esc(l)}</text>`).join('');
   }
-  ink += `<rect x="${W - 345}" y="3" width="9" height="9" fill="${OWN}"/><text class="tick" x="${W - 332}" y="11">the ${esc(R.noun)}'s own ${esc(R.sizeWord)}</text>`;
+  // The grey bars' key; past four groups it moves left, as the group key then takes the right of the line.
+  const ox = R.groups.length > 4 ? 220 : W - 345;
+  ink += `<rect x="${ox}" y="3" width="9" height="9" fill="${OWN}"/><text class="tick" x="${ox + 13}" y="11">the ${esc(R.noun)}'s own ${esc(R.sizeWord)}</text>`;
   structures.forEach((s, k) => {
     const x0 = (k % cols) * (cw + gap), y0 = 30 + SK + Math.floor(k / cols) * (ch + 46) + 20;
     ink += `<text class="name" x="${x0}" y="${y0 - 12}" style="fill:${textHue(colours[s])}">${esc(pretty(s))}</text>`;
@@ -138,18 +141,14 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     for (const t of [0, hi]) ink += `<text class="tick" x="${x0 + 30}" y="${Y(t) + 3}" text-anchor="end">${Math.round(t * 100)}%</text>`;
     ink += `<text class="axis" transform="translate(${x0 + 7},${y0 + ch / 2}) rotate(-90)" text-anchor="middle">share of the structure</text>`;
     ink += `<text class="tick" x="${X(0)}" y="${y0 + ch + 10}" text-anchor="start">centre</text><text class="tick" x="${X(1)}" y="${y0 + ch + 10}" text-anchor="end">edge</text>`;
-    // Past four groups, each is a thin grey line behind all of them together in the structure's colour.
-    const many = groups.length > 4;
-    (many ? [...groups, ''] : groups).forEach((g, gi) => {
+    groups.forEach((g, gi) => {
       const mine = rows.filter(r => r.s === s && r.out != null && (g === '' || R.byId[r.object_id]?.group === g));
       const e = shares(mine);
       if (!e) return;
       const m = GROUP_MARK[gi % GROUP_MARK.length];
       const pts = e.map((v, i) => [X((i + .5) / DEPTHS), Y(v)]);
-      if (many && g !== '') { ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${MUTED}" stroke-opacity=".55" stroke-width=".8"/>`; return; }
-      if (many) { ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${colours[s]}" stroke-width="1.8"/>`; return; }
       // A depth with nothing of it drawn at the floor of the scale, so the line shows it as empty.
-      ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${groups.length > 1 ? INK : colours[s]}" stroke-width="1.3" stroke-dasharray="${groups.length > 1 ? m.dash : ''}"/>`
+      ink += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${groups.length > 1 ? m.line : colours[s]}" stroke-width="1.3" stroke-dasharray="${groups.length > 1 ? m.dash : ''}"/>`
         + pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="1.8" fill="${groups.length > 1 ? m.fill : colours[s]}" stroke="${groups.length > 1 ? m.stroke : colours[s]}" stroke-width=".8"/>`).join('');
     });
   });
@@ -194,14 +193,16 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     });
 
     // A disc per group, each with the even spread for comparison.
-    const yd = sy + stepH;
+    const yd = sy + stepH + (disc < 120 ? 10 : 0);
     terr.forEach((g, gi) => {
       const cx = 16 + (gi % perRow) * (disc + 40) + (half ? disc * .2 : disc / 2), cy = yd + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
       const f = frame(cx, cy, r);
       ink += f.open + evenRegion(cx, cy, r);
       for (const st of placed) { const pts = ptsOf(st, id => g === '' || R.byId[id]?.group === g); if (pts.length >= 8) ink += territory(pts, cx, cy, r, colours[st]); }
       ink += f.close;
-      if (gi % perRow === 0) ink += half
+      // Large discs name the axis along their side; small ones (many groups) above, where there is room.
+      if (disc < 120) ink += `<text class="tick" x="${half ? cx + 5 : cx}" y="${cy - r - 6}" text-anchor="${half ? 'start' : 'middle'}">towards the ${esc(prose(ref))}</text>`;
+      else if (gi % perRow === 0) ink += half
         ? `<text class="axis" transform="translate(${cx - 6},${cy}) rotate(-90)" text-anchor="middle">along the axis, towards the ${esc(prose(ref))} →</text>`
         : `<text class="axis" transform="translate(${cx - r - 6},${cy}) rotate(-90)" text-anchor="middle">towards the ${esc(prose(ref))} →</text>`;
       if (half) ink += `<text class="tick" x="${cx + r / 2}" y="${cy + r + 10}" text-anchor="middle">distance from the axis →</text>`;
@@ -218,7 +219,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
   const ring = dims === 3 ? 'shell' : 'ring';
-  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> <b>a</b>, Radial depth from the centre (0) to the boundary (1) of the ${esc(R.noun)}; grey bars show the fraction of the ${esc(R.noun)} at each depth. ${terr.length ? `<b>b</b>, Each ${esc(R.noun)} is rotated to place the ${esc(prose(ref))} on the vertical axis above its centre; each region contains the densest half of a structure's instances. Dashed grey lines show the same region for an even distribution.` : ''}${rows.some(r => r.mask) ? ' Masks are counted voxel by voxel, structures with instances by the centre of each instance.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> <b>a</b>, Radial depth from the centre (0) to the boundary (1) of the ${esc(R.noun)}; grey bars show the fraction of the ${esc(R.noun)} at each depth. ${terr.length ? `<b>b</b>, Each ${esc(R.noun)} is rotated to place the ${esc(prose(ref))} on the vertical axis above its centre; each region contains the densest half of a structure's instances. Dashed grey lines show the same region for an even distribution.` : ''}${rows.some(r => r.mask) ? ` Masks are counted ${R.dims === 2 ? 'pixel by pixel' : 'voxel by voxel'}, structures with instances by the centre of each instance.` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */

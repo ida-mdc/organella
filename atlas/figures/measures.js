@@ -103,6 +103,10 @@ async function maskPanels(R, s) {
   const mine = R.entities.filter(e => e.entity_name === s);
   const out = [];
   for (const [m, word] of Object.entries(MASK_METRICS)) {
+    // The object's own mask has no offset from its own centre or depth below its own boundary worth showing.
+    if ((s === R.mask || !R.mask) && (m === 'polar_dist' || m === 'polar_depth')) continue;
+    // Without an object mask a whole structure pools the pieces of many cells, whose shape together is no shape of anything.
+    if (!R.mask && (m === 'sphericity' || m === 'circularity' || m === 'aspect_ratio_major_minor')) continue;
     const rows = mine.filter(e => Number.isFinite(e[m])).map(e => ({ id: e.object_id, q: [e[m], e[m], e[m], e[m], e[m]], single: true }));
     if (rows.length < 2) continue;
     out.push({ part: `The whole ${prose(s)}, once per ${R.noun}`, title: withUnit(word, m, R.unit), rows, groups: pooledOf(R, rows), log: false, key: m });
@@ -149,7 +153,7 @@ function buildStrips(host, R, { structure, number, id, panels, colours, shapes }
   for (const { p, x, y } of placed) {
     const values = p.rows.map(r => ({ v: r.q[2], g: Math.max(0, R.groups.indexOf(R.byId[r.id]?.group)), me: r.id === id }));
     ink += `<text class="lab" x="${x}" y="${y + 9}">${esc(p.title)}</text>`;
-    ink += strip({ x, y: y + 16, w: cw, h: G * rowH }, { values, groups: G, rowH, lo: p.distance ? 0 : undefined }).svg;
+    ink += strip({ x, y: y + 16, w: cw, h: G * rowH }, { values, groups: G, rowH, lo: p.distance ? 0 : undefined, names: R.groups }).svg;
   }
   fig.ink(ink);
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');

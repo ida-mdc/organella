@@ -198,7 +198,7 @@ function agreementChart(r, pairs, groups, unit) {
       if (inBin.length >= 3) pts.push([x((k + .5) * dmax / nb), y(inBin.reduce((t, p) => t + p.c, 0) / inBin.length)]);
     }
     const m = GROUP_MARK[gi % GROUP_MARK.length];
-    if (pts.length) s += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ')}" fill="none" stroke="${INK}" stroke-width="1.1" stroke-dasharray="${m.dash}"/>`
+    if (pts.length) s += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ')}" fill="none" stroke="${m.line}" stroke-width="1.1" stroke-dasharray="${m.dash}"/>`
       + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="2" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".8"/>`).join('');
   });
   s += axis(x, null, `distance between centres, ${unit}`, { y: r.y + r.h + 2, ticks: 3 });

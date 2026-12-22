@@ -7,13 +7,13 @@ export function story(key, R) {
   const vox = R.dims === 2 ? 'pixels' : 'voxels';
   switch (true) {
     case key === 'dataset':
-      return `The report starts with an overview of the dataset: the number of ${n}s${two ? ' per group' : ''} and their size distribution.`;
+      return `The report starts with an overview of the dataset: the number of ${n}s${two ? ' per group' : ''}${R.objects.some(o => o.size != null) ? ' and their size distribution' : ''}.`;
     case key === 'cell':
       return `Based on one ${n}, the individual segmented structures can be inspected. The ${n} that is drawn can be changed in the left sidebar.`;
     case key === 'measured':
       return `All metrics in this report are defined below, together with the method used to compute them. The figure also lists the columns of the Organella output table that hold each metric.`;
     case key === 'groups':
-      return two ? `All metrics that differ significantly between the groups are listed below. A comparison can be selected to show it in 3D.` : '';
+      return two ? `The groups are compared metric by metric, and the metrics in which they differ most are listed.${R.groups.length === 2 ? ' Selecting a metric shows it on a representative ' + n + ' of each group.' : ''}` : '';
     case key === 'where':
       return `Beyond amount and morphology, the spatial distribution of each structure within the ${n} is analysed. This includes its radial depth and its position relative to the ${n} axis.`;
     case key === 'polarity':
