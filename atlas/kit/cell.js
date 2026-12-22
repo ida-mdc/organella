@@ -100,7 +100,7 @@ export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) 
  * Returns where each structure can be pointed at.
  */
 // whole: the names of structures whose every instance is drawn, wherever it lies; the section applies to the rest.
-// small: a picture a few lines tall, whose ellipsoids need no more than a few faces each.
+// small: a picture a few lines tall, whose ellipsoids and tubes need no more than a few faces each.
 export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [], small = false }) {
   const anchors = {};
   // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
@@ -161,8 +161,8 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         }
         for (const [inside, { seg, rad, caps }] of Object.entries(sets)) {
           const put = o => inside === 'true' ? panel.add(o) : panel.addOutside(o);
-          if (seg.length) put(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad), panel.material(st.colour, { opacity: st.opacity, clip: false })));
-          if (caps.length) put(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), 1));
+          if (seg.length) put(new THREE.Mesh(segmentTubes(new Float32Array(seg), rad, small ? 3 : 6), panel.material(st.colour, { opacity: st.opacity, clip: false })));
+          if (caps.length) put(ellipsoidMesh(caps, panel.material(st.colour, { opacity: st.opacity, clip: false }), small ? 0 : 1));
         }
       }
     }

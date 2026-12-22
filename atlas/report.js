@@ -57,7 +57,7 @@ const slot = (key, title) => {
   // The page carries the same part headings as the contents beside it.
   const part = PARTS[key] || 'Structures';
   if (part !== pagePart && !P.get('only')) { const h = document.createElement('h2'); h.className = 'parthead'; h.textContent = part; figs.appendChild(h); pagePart = part; }
-  const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
+  const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; d.style.minHeight = '420px'; figs.appendChild(d); return d;
 };
 let tocPart = null;
 const PARTS = { dataset: 'Data and metrics', cell: 'Data and metrics', measured: 'Data and metrics', groups: 'Data and metrics', every: 'Supplementary', where: 'Relations', orient: 'Relations', polarity: 'Relations',
@@ -140,8 +140,32 @@ async function build() {
     await structureFigure(host, R, { structure: s, number: numberOf['s:' + s], colours, id: typical, metric });
     host.scrollIntoView({ behavior: 'smooth' });
   };
-  let storyOfStructures = false;
-  for (const [k] of wanted) {
+  // The structures share one paragraph, above the first of their figures.
+  const firstOfStructures = wanted.map(w => w[0]).find(k => /^[sm]:/.test(k));
+  // Figures are built one at a time, the ones on or near the screen first and the rest in page order, so a figure jumped to does not
+  // wait for all those above it.
+  const onScreen = new Set();
+  const watch = new IntersectionObserver(es => { for (const e of es) (e.isIntersecting ? onScreen.add(e.target.id.slice(4)) : onScreen.delete(e.target.id.slice(4))); }, { rootMargin: '600px 0px' });
+  Object.values(slots).forEach(el => watch.observe(el));
+  // A link to one figure goes there at once, so that figure is the first built.
+  if (location.hash.startsWith('#fig-')) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  const todo = wanted.map(w => w[0]);
+  // The observer reports what is on screen after the first frame.
+  await new Promise(r => setTimeout(r, 60));
+  while (todo.length) {
+    await new Promise(r => requestAnimationFrame(r));
+    const i = Math.max(0, todo.findIndex(k => onScreen.has(k)));
+    const [k] = todo.splice(i, 1);
+    watch.unobserve(slots[k]);
+    await buildOne(k);
+  }
+  watch.disconnect();
+  renumber(wanted.map(w => w[0]).filter(k => k in numberOf), numberOf);
+  // For a script driving the page: which figures failed, and why.
+  window.__out = JSON.stringify({ report: reportParam, failed: [...document.querySelectorAll('#figs .error')].map(e => e.textContent) });
+  window.__ready = true;
+
+  async function buildOne(k) {
     const host = document.createElement('div'); host.id = 'fig-' + k;
     const number = numberOf[k];
     let result;
@@ -162,24 +186,17 @@ async function build() {
       else if (k.startsWith('m:')) result = await measures(host, R, { structure: k.slice(2), number, colours, id: typical, onPick: m => showMetric(k.slice(2), m) });
       else if (k.startsWith('s:')) result = await structureFigure(host, R, { structure: k.slice(2), number, colours, id: typical });
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
-      if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; continue; }
+      if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; return; }
       slots[k].replaceWith(host);
-      // The structures share one paragraph, above the first of their figures.
-      const perStructure = /^[sm]:/.test(k);
-      const text = perStructure ? (storyOfStructures ? '' : story('structures', R)) : story(k, R);
-      if (perStructure) storyOfStructures = true;
+      const text = /^[sm]:/.test(k) ? (k === firstOfStructures ? story('structures', R) : '') : story(k, R);
       if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
       if (decodeURIComponent(location.hash) === '#fig-' + k) host.scrollIntoView();
     } catch (err) {
       console.error(err);
-      slots[k].innerHTML = `<span class="error">${k}: ${err.message}</span>`;
+      slots[k].innerHTML = `<span class="error">${k}: ${err.message}</span>`; slots[k].style.minHeight = '';
     }
   }
-  renumber(wanted.map(w => w[0]).filter(k => k in numberOf), numberOf);
-  // For a script driving the page: which figures failed, and why.
-  window.__out = JSON.stringify({ report: reportParam, failed: [...document.querySelectorAll('#figs .error')].map(e => e.textContent) });
-  window.__ready = true;
 }
 
 build().catch(err => { console.error(err); mast.innerHTML += `<p class="error">${err.message}</p>`; window.__ready = true; window.__debug = String(err.stack); });

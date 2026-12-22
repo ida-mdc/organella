@@ -131,7 +131,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
       const o = d.f.objects[0];
       // In a volume the object is drawn whole with what it holds, its outline see-through and shaded by its size.
       if (R.dims === 3) {
-        drawShapes(p, d.shapes, { mask: R.mask, colours, dims: 3, whole: Object.keys(d.shapes), small: n > 8,
+        drawShapes(p, d.shapes, { mask: R.mask, colours, dims: 3, whole: Object.keys(d.shapes), small: true,
           style: name => name === R.mask ? { opacity: .3 } : {} });
       } else for (const s of Object.values(d.shapes)) {
         const c = R.mask ? shade(o) : new THREE.Color(colours[s.name] || MUTED);

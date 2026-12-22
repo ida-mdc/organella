@@ -29,8 +29,9 @@ export async function measures(host, R, { structure, number, colours, id, by = n
     if (!v.length || Math.max(...v) - Math.min(...v) <= 1e-9 * Math.max(1, Math.abs(v[0]))) panels.splice(i, 1);
   }
   if (!panels.length) return null;
-  const many = R.objects.length > 24;
-  let mode = by || chosen('m:' + structure, 'rows') || (many ? 'group' : 'object');
+  // By default the groups pooled, with the drawn object under them; each object a row of its own when asked for, or when there are no groups.
+  const many = R.objects.length > 24, home = R.groups.length > 1 ? 'group' : 'object';
+  let mode = by || chosen('m:' + structure, 'rows') || home;
   const wrap = document.createElement('div');
   host.appendChild(wrap);
   const draw = async () => {
@@ -44,7 +45,7 @@ export async function measures(host, R, { structure, number, colours, id, by = n
     if (R.groups.length > 1 && !isMask && !many && !single) {
       const sel = document.createElement('select');
       sel.innerHTML = `<option value="object" ${mode === 'object' ? 'selected' : ''}>each ${esc(R.noun)}</option><option value="group" ${mode === 'group' ? 'selected' : ''}>each group, pooled</option>`;
-      sel.onchange = () => { mode = sel.value; choose('m:' + structure, 'rows', mode, many ? 'group' : 'object'); draw(); };
+      sel.onchange = () => { mode = sel.value; choose('m:' + structure, 'rows', mode, home); draw(); };
       fig.controls.append('rows: ', sel);
     }
     // A size or shape panel clicked shows that measurement in the structure's lettered figure.
