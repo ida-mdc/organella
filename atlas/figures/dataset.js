@@ -152,7 +152,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
     if (R.manyPerFile) {
       const cut = d.f.objects.filter(o => o.cut).length;
       ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s${cut ? `, ${cut.toLocaleString('en')} at the edge` : ''}`))}</text>`;
-    } else if (d.f.objects[0].cut) ink += edgeMark(x, y + th + 15, d.f.objects[0].object_at_volume_edge, R.dims);
+    } else if (d.f.objects[0].cut) ink += edgeMark(x, y + th + 15, d.f.objects[0].edgeAxes, R.dims);
   });
 
   // The key to the shading, in one line at the top right: the smallest size, the ramp, the largest size and its unit.
@@ -238,7 +238,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where it reaches the first or last plane of the image volume along that axis.` : ''}${shares.length && R.mask ? ' <b>c</b>, Median over the ' + esc(R.noun) + 's of each group.' : ''}` + R.cutNote);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''}${shares.length && R.mask ? ' <b>c</b>, Median over the ' + esc(R.noun) + 's of each group.' : ''}` + R.cutNote);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

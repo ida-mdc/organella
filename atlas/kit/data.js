@@ -3,6 +3,9 @@ import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0
 import { pretty, prose, commonEnd } from './style.js';
 import { screen } from './figure.js';
 
+/** An object counts as cut along an axis when it has at least this share of its own cross-section on the volume's faces there. */
+const EDGE_SHARE = .01;
+
 let dbPromise = null;
 function db() {
   if (!dbPromise) dbPromise = (async () => {
@@ -84,7 +87,8 @@ export class Report {
   async load() {
     const objCols = this.pick(['object_id', 'imported_path_short', 'object_volume', 'object_area', 'spatial_dims', 'mesh_geometry_file',
       'object_center_x', 'object_center_y', 'object_center_z', 'pixel_size_x', 'pixel_size_y', 'pixel_size_z', 'object_mask_name',
-      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge', 'file_geometry_file']);
+      'size_x', 'size_y', 'size_z', 'object_error', 'object_file', 'object_at_volume_edge', 'file_geometry_file',
+      'object_volume_edge_area_x', 'object_volume_edge_area_y', 'object_volume_edge_area_z']);
     const all = await query(`SELECT ${objCols.map(col).join(', ')} FROM ${this.src} WHERE row_type = 'object' ORDER BY object_id`);
     // An object the run could not process has a row saying why, and nothing else.
     this.failed = all.filter(o => o.object_error != null);
@@ -92,9 +96,17 @@ export class Report {
     for (const o of this.objects) {
       o.group = o.imported_path_short != null ? String(o.imported_path_short) : '';
       o.size = o.object_volume ?? o.object_area;
-      // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report).
-      o.cut = o.object_at_volume_edge == null ? null : o.object_at_volume_edge !== '';
-      o.edge = o.cut ? [...o.object_at_volume_edge].join(', ') : '';   // the axes along which it reaches the edge
+      // Cut by the volume's edge: the axes along which it reaches it ('' for none; unknown in an older report). Where the report gives
+      // the area on the faces, an axis counts only when that area is at least EDGE_SHARE of the object's own cross-section (of a sphere,
+      // in 2D the diameter of a disc, of its size), so an object that only grazes the edge with a few voxels is not marked.
+      o.edgeAxes = o.object_at_volume_edge == null ? null : [...String(o.object_at_volume_edge)].filter(a => {
+        const area = o[`object_volume_edge_area_${a}`];
+        if (area == null || !(o.size > 0)) return true;
+        const section = o.object_volume != null ? Math.PI * (3 * o.size / (4 * Math.PI)) ** (2 / 3) : 2 * Math.sqrt(o.size / Math.PI);
+        return area >= EDGE_SHARE * section;
+      }).join('');
+      o.cut = o.edgeAxes == null ? null : o.edgeAxes !== '';
+      o.edge = o.cut ? [...o.edgeAxes].join(', ') : '';   // the axes along which it reaches the edge
       // The name drawn: the id without the group it already sits under.
       const id = String(o.object_id);
       o.name = o.group && id.startsWith(o.group + '-') ? id.slice(o.group.length + 1) : id;
