@@ -20,15 +20,15 @@ export const SETS = [
 export const setOf = key => SETS.find(s => s.key === key);
 export const setTitle = s => s.title + (s.sub ? `, ${s.sub}` : '');
 
-// Made-up data in every shape a report can take (tests/synthetic.py, data/synthetic_cases/make.sh); ?cases=<URL> says where they are.
+// Generated data in every layout a report can take (tests/synthetic.py, data/synthetic_cases/make.sh); ?cases=<URL> says where they are.
 export const CASES_BASE = BASE + 'synthetic/';
 export const CASES = [
-  { key: 'cells-3d', title: 'Cells, one to a file', sub: 'in a volume', what: 'Two groups of six files, each one cell and its outline.' },
-  { key: 'cells-2d', title: 'Cells, one to a file', sub: 'in a section', what: 'The same in a plane: two groups of six sections.' },
-  { key: 'tissue-3d', title: 'Tissue, many cells to a file', sub: 'in a volume', what: 'Two groups of four files, each a label map of four to seven cells, some cut by the edge.' },
-  { key: 'tissue-2d', title: 'Tissue, many cells to a file', sub: 'in a section', what: 'The same in a plane.' },
-  { key: 'volume-3d', title: 'Whole volumes, no outline', sub: 'in a volume', what: 'Four files of one group, each file the object as a whole.' },
-  { key: 'cells-3d-60', title: 'Many cells, one to a file', sub: 'in a volume', what: 'Two groups of thirty files, each one cell and its outline.' },
-  { key: 'groups-3d', title: 'Many groups', sub: 'in a volume', what: 'Ten groups of six files, each one cell and its outline.' },
-  { key: 'tissue-3d-12', title: 'Many files of tissue', sub: 'in a volume', what: 'Two groups of twelve files, each a label map of four to seven cells.' },
+  { key: 'cells-3d', title: 'One cell per file', sub: '3D', what: 'Two groups of six files with one cell each.' },
+  { key: 'cells-2d', title: 'One cell per file', sub: '2D', what: 'Two groups of six 2D images with one cell each.' },
+  { key: 'tissue-3d', title: 'Several cells per file', sub: '3D', what: 'Two groups of four files with four to seven cells each, some cut by the image edge.' },
+  { key: 'tissue-2d', title: 'Several cells per file', sub: '2D', what: 'Two groups of four 2D images with several cells each.' },
+  { key: 'volume-3d', title: 'No cell mask', sub: '3D', what: 'Four files without a cell mask; each file is one object.' },
+  { key: 'cells-3d-60', title: 'Sixty cells, one per file', sub: '3D', what: 'Two groups of thirty files with one cell each.' },
+  { key: 'groups-3d', title: 'Ten groups', sub: '3D', what: 'Ten groups of six files with one cell each.' },
+  { key: 'tissue-3d-12', title: 'Twenty-four files, several cells each', sub: '3D', what: 'Two groups of twelve files with four to seven cells each.' },
 ];
