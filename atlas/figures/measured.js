@@ -80,7 +80,12 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const labelled = R.instanceStructures.map(x => x.s).filter(s => s !== R.mask);
   const hasM = (s, m) => R.metrics.some(x => x.key === `inst:${s}:${m}`);
   const skelS = labelled.find(s => hasM(s, 'instance_length'));
-  const shapeS = labelled.find(s => hasM(s, round) && s !== skelS) || labelled.find(s => hasM(s, round)) || labelled[0];
+  // Shape is drawn on a structure with instances; a report of whole structures only (masks) draws it on its first structure.
+  const shapeS = labelled.find(s => hasM(s, round) && s !== skelS) || labelled.find(s => hasM(s, round)) || labelled[0]
+    || R.structures.find(s => s.name !== R.mask)?.name;
+  // A size or shape measured of whole structures counts as much as one measured of instances.
+  const whole = col => R.entities.some(e => e.entity_name !== R.mask && Number.isFinite(e[col]));
+  const one = labelled.length ? 'instance' : 'structure';
   const pairs = R.targets.filter(t => t.s !== R.mask && t.t !== R.mask && labelled.includes(t.s) && t.s !== t.t);
   const dpair = pairs.find(t => t.s === shapeS) || pairs[0];
   const hue = n => colours[n] || '#b5a33a';
@@ -92,14 +97,14 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const P = [];   // { title, formula, draw(x, y, w, h) -> svg, text }
 
   // Volume: the voxels inside an instance, counted.
-  if (shapeS && hasM(shapeS, size)) P.push({ title: flat ? 'Area' : 'Volume', draw(x, y, w, h) {
+  if (shapeS && (hasM(shapeS, size) || whole(flat ? 'area' : 'volume'))) P.push({ title: flat ? 'Area' : 'Volume', draw(x, y, w, h) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2;
     return squares(voxels(x, y, w, h, s, b), s, lighter(A, .35)) + shape(b, 'none', { stroke: darker(A), w: 1 })
       + label(x + w - 2, y + 4, `n ${vox}s`, 'inside, counted', { anchor: 'end', to: [x + w * .42 + 6, y + h * .5] });
   }});
 
   // Surface area: ITK's Crofton estimate, a weight for each block of neighbouring voxels on the boundary, by the pattern it holds.
-  if (shapeS && R.has(flat ? 'instance_perimeter' : 'instance_surface_area')) P.push({ title: flat ? 'Perimeter' : 'Surface area', draw(x, y, w, h) {
+  if (shapeS && (R.has(flat ? 'instance_perimeter' : 'instance_surface_area') || whole(flat ? 'perimeter' : 'surface_area'))) P.push({ title: flat ? 'Perimeter' : 'Surface area', draw(x, y, w, h) {
     const b = blob(x + w * .42, y + h * .54, 44), s = 7.2, cells = voxels(x, y, w, h, s, b);
     const inside = new Set(cells.map(c => c.map(f1).join()));
     const has = (gx, gy) => inside.has([gx, gy].map(f1).join());
@@ -118,17 +123,17 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Roundness: the boundary of the sphere holding the same volume against the instance's own.
-  if (shapeS && hasM(shapeS, round)) P.push({ title: flat ? 'Circularity' : 'Sphericity', draw(x, y, w, h) {
+  if (shapeS && (hasM(shapeS, round) || whole(flat ? 'circularity' : 'sphericity'))) P.push({ title: flat ? 'Circularity' : 'Sphericity', draw(x, y, w, h) {
     const sl = 'abcdefghijklmnop'[P.findIndex(q => q.title === (flat ? 'Perimeter' : 'Surface area'))];
     const cx = x + w * .42, cy = y + h * .54, b = blob(cx, cy, 44), r = Math.sqrt(b.area / Math.PI);
     return shape(b, lighter(A, .35), { stroke: darker(A), w: 1.8 })
       + `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="none" stroke="${INK}" stroke-width="1.1" stroke-dasharray="3 2.5"/>`
       + label(x + w - 2, y + 4, `${solid}, same ${vol}`, `its ${surf}: numerator`, { anchor: 'end', to: [cx + r * Math.cos(-.75), cy + r * Math.sin(-.75)] })
-      + label(x + w - 2, y + h - 10, 'instance', `its ${surf}${sl ? ` (${sl})` : ''}: denominator`, { anchor: 'end', to: b.at(.08) });
+      + label(x + w - 2, y + h - 10, one, `its ${surf}${sl ? ` (${sl})` : ''}: denominator`, { anchor: 'end', to: b.at(.08) });
   }});
 
   // Aspect ratio: the longest principal axis against the shortest.
-  if (shapeS && hasM(shapeS, 'instance_aspect_ratio_major_minor')) P.push({ title: 'Aspect ratio', draw(x, y, w, h) {
+  if (shapeS && (hasM(shapeS, 'instance_aspect_ratio_major_minor') || whole('aspect_ratio_major_minor'))) P.push({ title: 'Aspect ratio', draw(x, y, w, h) {
     const cx = x + w * .46, cy = y + h * .56, a = 58, bb = 27, rot = -.35, c = Math.cos(rot), s = Math.sin(rot);
     const b = blob(cx, cy, 1, { k: [.04, .03, .02], sx: a, sy: bb, rot });
     const L0 = [cx - a * c, cy - a * s], L1 = [cx + a * c, cy + a * s], S0 = [cx + bb * s, cy - bb * c], S1 = [cx - bb * s, cy + bb * c];
@@ -283,9 +288,9 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     Volume: [`Voxel count × voxel volume`, ['instance_volume', 'volume']], Area: [`Pixel count × pixel area`, ['instance_area', 'area']],
     'Surface area': [`Crofton formula (Lehmann and Legland, 2012; ITK): weighted sum over the boundary ${block} ${vox} blocks`, ['instance_surface_area', 'surface_area']],
     Perimeter: [`Crofton formula (Lehmann and Legland, 2012; ITK): weighted sum over the boundary ${block} ${vox} blocks`, ['instance_perimeter', 'perimeter']],
-    Sphericity: ['Wadell sphericity: surface area of a sphere of equal volume ÷ surface area of the instance (1 for a sphere)', ['instance_sphericity', 'sphericity']],
-    Circularity: ['Perimeter of a circle of equal area ÷ perimeter of the instance (1 for a circle)', ['instance_circularity', 'circularity']],
-    'Aspect ratio': [`Longest ÷ shortest principal axis, by PCA of the ${vox} positions`, ['instance_aspect_ratio_major_minor']],
+    Sphericity: [`Wadell sphericity: surface area of a sphere of equal volume ÷ surface area of the ${one} (1 for a sphere)`, ['instance_sphericity', 'sphericity']],
+    Circularity: [`Perimeter of a circle of equal area ÷ perimeter of the ${one} (1 for a circle)`, ['instance_circularity', 'circularity']],
+    'Aspect ratio': [`Longest ÷ shortest principal axis, by PCA of the ${vox} positions`, ['instance_aspect_ratio_major_minor', 'aspect_ratio_major_minor']],
     Skeleton: [flat ? 'Zhang–Suen thinning (scikit-image), Laplacian-smoothed; length summed over branches' : 'TEASAR (Sato et al., 2000; kimimaro), Laplacian-smoothed; length summed over branches', ['instance_length', 'instance_branches']],
     Tortuosity: ['Arc–chord ratio per branch, mean weighted by branch length', ['instance_tortuosity']],
     'Sum of angles': [`Sum of angles metric (Bullitt et al., 2003): turning angles between steps of three ${vox}s, summed over branches ÷ length; tips excluded`, ['instance_soam']],
@@ -321,8 +326,9 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   let svg = '';
   P.forEach((p, k) => {
     const r = Math.floor(k / COLS), x = (k % COLS) * (CW + CG), y = rowTop[r], h = rowH[r], id = `mcard${k0++}`;
-    // The drawing is clipped to its own area inside the card's padding, so a shape that runs off it (a large target) ends at that edge.
-    svg += `<defs><clipPath id="${id}"><rect x="${f1(x + PAD - 2)}" y="${f1(y + dtop[r] - 2)}" width="${f1(CW - 2 * PAD + 4)}" height="${f1(DH + 4)}"/></clipPath></defs>`;
+    // The drawing is clipped to its own area inside the card's padding, so a shape that runs off it (a large target) ends at that edge;
+    // the clip reaches up into the space left above the drawing, where the labels at its top stand.
+    svg += `<defs><clipPath id="${id}"><rect x="${f1(x + PAD - 2)}" y="${f1(y + dtop[r] - 16)}" width="${f1(CW - 2 * PAD + 4)}" height="${f1(DH + 18)}"/></clipPath></defs>`;
     svg += `<rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6" fill="#ffffff" stroke="${RULE}" stroke-width="1"/>`;
     svg += `<text class="pletter" x="${f1(x + PAD)}" y="${y + 18}">${letters[k]}</text><text class="ptitle" x="${f1(x + PAD + 14)}" y="${y + 18}">${esc(p.title)}</text>`;
     svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(y + MTOP + i * LH)}">${esc(t)}</text>`).join('');
