@@ -12,21 +12,35 @@ const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/drac
 let loader = null;
 export const gltf = () => loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
 
-/** Bytes start..end (end exclusive) of a URL; a host that ignores Range sends it whole once. */
+/**
+ * Bytes start..end (end exclusive) of a URL; a host that ignores Range sends it whole once. Only ranges with a start are asked for: a
+ * range from the end ("bytes=-n") is not a simple request, so another origin would first be asked to allow it, and a store such as
+ * dCache does not answer that. The size comes from a HEAD, whose Content-Length every origin may read.
+ */
 function source(url) {
-  let whole = null;
+  let whole = null, size = null;
   const get = async range => {
     if (whole) return { whole };
     const r = await fetch(url, { headers: { Range: range } });
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
     const buffer = await r.arrayBuffer();
-    if (r.status === 206) return { buffer, size: Number(/\/(\d+)\s*$/.exec(r.headers.get('Content-Range') || '')?.[1]) };
+    if (r.status === 206) return { buffer };
     whole = buffer; return { whole };
+  };
+  const sizeOf = async () => {
+    if (size == null) {
+      const r = await fetch(url, { method: 'HEAD' });
+      if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+      size = Number(r.headers.get('Content-Length'));
+    }
+    return size;
   };
   return {
     async tail(n) {
-      const g = await get(`bytes=-${n}`);
-      return g.whole ? { buffer: g.whole.slice(Math.max(0, g.whole.byteLength - n)), size: g.whole.byteLength } : g;
+      const total = await sizeOf();
+      if (!(total > 0)) { const g = await get('bytes=0-'); const all = g.whole ?? g.buffer; return { buffer: all.slice(Math.max(0, all.byteLength - n)), size: all.byteLength }; }
+      const start = Math.max(0, total - n), g = await get(`bytes=${start}-${total - 1}`);
+      return g.whole ? { buffer: g.whole.slice(start), size: g.whole.byteLength } : { buffer: g.buffer, size: total };
     },
     async read(a, b) { const g = await get(`bytes=${a}-${b - 1}`); return g.whole ? g.whole.slice(a, b) : g.buffer; },
   };

@@ -55,7 +55,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   const values = ids.map(o => `(${q(o)}, ${axes[o].u.join(', ')})`).join(', ');
   // Where along the axis each instance points: 0 straight away, 1 straight towards. In a volume the cosine is used,
   // so directions spread evenly over a sphere fill the bins evenly; in a plane the angle is.
-  const t = R.dims === 3 ? `(c + 1) / 2` : `1 - acos(greatest(-1, least(1, c))) / pi()`;
+  const t = R.dims === 3 ? `(c + 1) / 2` : `1 - acos(greatest(-1.0::DOUBLE, least(1.0::DOUBLE, c::DOUBLE))) / pi()`;
   const rows = labelled.size && R.has('instance_polar_nx') ? await query(`WITH ax(object_id, ax, ay, az) AS (VALUES ${values}),
       d AS (SELECT i.object_id, i.instance_entity AS s, i.${w} AS w, i.instance_polar_nx * ax + i.instance_polar_ny * ay + ${nz} * az AS c,
             i.instance_polar_nx AS nx, i.instance_polar_ny AS ny, ${nz} AS nz
