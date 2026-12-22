@@ -44,9 +44,12 @@ export async function near(host, R, { number, colours }) {
     }
     // As many bins as the coarsest histogram has over the axis, so no bin is made of a different number of source bins than its neighbours.
     const widths = pairs.filter(p => p.t === t).map(p => (p.hi - p.lo) / p.counts.length);
-    const n = Math.max(6, Math.min(40, Math.round(hi / Math.max(...widths, hi / 40))));
     const capped = R.reach != null && (pairs.some(p => p.t === t && p.hi >= R.reach * .999) || bs.some(b => b.hi >= R.reach * .999));
-    axisOf[t] = { hi: capped ? Math.min(hi, R.reach) : hi, capped, n };
+    // Capped, the last source bin holds the distances recorded at the cap and goes to the column beside the panel; the axis ends
+    // where the bin before it ends, so the panel's last bin is never left half empty.
+    if (capped) hi = Math.min(hi, R.reach - Math.max(...widths, ...bs.map(b => (b.hi - b.lo) / b.counts.length), 0));
+    const n = Math.max(6, Math.min(40, Math.round(hi / Math.max(...widths, hi / 40))));
+    axisOf[t] = { hi, capped, n };
   }
   // Counts onto the panel's bins as shares of their total; what lies past the panel's axis, the cap's bin with it, apart.
   const share = (counts, lo, hiR, t) => {
