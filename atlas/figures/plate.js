@@ -57,7 +57,9 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   // Each callout: its name, the strip with its axis, a gap, the histogram with its axis, and a gap before the next callout.
   const heightOf = c => 44 + (c.spec.where ? 40 + 11 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 78 : 0);
   const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
-  const fig = new Figure(host, { width: W, height: H, number, title: `Representative ${R.noun}` });
+  // The typical object is the representative one; another, picked in the sidebar, is named as itself.
+  const typical = id === R.typical(), title = plateTitle(R, id);
+  const fig = new Figure(host, { width: W, height: H, number, title });
   const shapes = await shapesOf(R, id);
   const rect = { x: COL + GAP, y: 4, w: W - 2 * (COL + GAP), h: H - 8 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
@@ -104,7 +106,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | Representative ${esc(R.noun)}.</b> ${esc(o.name)} ${many ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled, and the lower plot shows the distribution over single instances.`);
   return fig;
 }
 
@@ -133,4 +135,9 @@ async function inset(fig, r, R, file, id) {
   fig.ink(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#d9d6cf" stroke-width=".8"/>`
     + `<text class="tick" x="${r.x + r.w}" y="${r.y + r.h + 9}" text-anchor="end">in its file, ${esc(file.name)}, seen from above</text>`);
   p.draw();
+}
+
+/** The title of the figure for object id: the representative object when it is the typical one, else the object by its name. */
+export function plateTitle(R, id) {
+  return id === R.typical() ? `Representative ${R.noun}` : `${R.noun.charAt(0).toUpperCase() + R.noun.slice(1)} ${R.byId[id]?.name ?? id}`;
 }

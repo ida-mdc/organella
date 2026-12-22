@@ -1,4 +1,4 @@
-// The story of the report, a sentence or two above each figure: what we look at next and which question it answers. It does
+// The story of the report, a sentence or two above each figure, in neutral voice: what comes next and which question it answers. It does
 // not describe the figure; the caption does that.
 import { pretty, prose } from './style.js';
 
@@ -7,33 +7,33 @@ export function story(key, R) {
   const vox = R.dims === 2 ? 'pixels' : 'voxels';
   switch (true) {
     case key === 'dataset':
-      return `We first give an overview of the dataset: the number of ${n}s${two ? ' per group' : ''} and their size distribution.`;
+      return `The report starts with an overview of the dataset: the number of ${n}s${two ? ' per group' : ''} and their size distribution.`;
     case key === 'cell':
-      return `A representative ${n}, the one closest to the median on all metrics, shows which structures were segmented and how they are arranged.`;
+      return `Based on one ${n}, the individual segmented structures can be inspected. The ${n} that is drawn can be changed in the left sidebar.`;
     case key === 'measured':
-      return `All metrics in this report are defined below, together with the method used to compute each.`;
+      return `All metrics in this report are defined below, together with the method used to compute them. The figure also lists the columns of the Organella output table that hold each metric.`;
     case key === 'groups':
-      return two ? `We compared all metrics between the groups to identify which differ significantly, and by how much.` : '';
+      return two ? `All metrics that differ significantly between the groups are listed below. A comparison can be selected to show it in 3D.` : '';
     case key === 'where':
-      return `Beyond amount and morphology, we analysed the spatial distribution of each structure within the ${n}: its radial depth and its position relative to the ${n} axis.`;
+      return `Beyond amount and morphology, the spatial distribution of each structure within the ${n} is analysed. This includes its radial depth and its position relative to the ${n} axis.`;
     case key === 'polarity':
-      return `To quantify polarisation, we measured how strongly each structure is oriented towards a reference structure.`;
+      return `Polarisation is quantified as how strongly each structure is oriented towards a reference structure.`;
     case key === 'orient':
-      return `In tissue, we tested whether neighbouring ${n}s share a common orientation.`;
+      return `In tissue, the orientations of neighbouring ${n}s are compared to test whether they share a common direction.`;
     case key === 'near':
-      return `To identify spatial associations between structures, we compared the distances between their ${vox} with those of all ${vox} of the ${n}.`;
+      return `Spatial associations between structures are identified by comparing the distances between their ${vox} with those of all ${vox} of the ${n}.`;
     case key === 'connected':
-      return `At the level of single instances, we determined the fraction of each structure that lies within a given distance of another structure, or in contact with it.`;
+      return `At the level of single instances, the fraction of each structure that lies within a given distance of another structure, or in contact with it, is determined.`;
     case key === 'chains':
-      return `Instances of the same structure can be isolated or connected through contacts. We quantified the resulting contact networks${two ? ' and compared them between groups' : ''}.`;
+      return `Instances of the same structure can be isolated or connected through contacts. The resulting contact networks are quantified${two ? ' and compared between groups' : ''}.`;
     case key === 'structures':
-      return `The following figures report the metrics of each structure individually: first for the ${n} as a whole, then for each structure per instance and per ${n}.`;
+      return `The following figures report the metrics of each structure individually: first for the whole ${n}, then for each structure per instance and per ${n}.`;
     case key === 'every':
-      return `The supplement shows all ${n}s of the dataset at the same scale, followed by the full measurement table and the run parameters.`;
+      return `The supplement provides an overview of all structures in all ${n}s of the dataset, followed by the full measurement table and the processing parameters.`;
     case key === 'numbers':
-      return `The measurement table lists every value shown in the figures.`;
+      return `The measurement table provides an overview of all values shown in the figures.`;
     case key === 'run':
-      return `The run parameters document the input files, the settings used and any file that could not be processed.`;
+      return `The processing parameters document the input files and the settings used, and list any file that could not be processed.`;
   }
   return '';
 }

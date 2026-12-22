@@ -333,7 +333,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
         + `<text class="mcol" x="${f1(cx + 4)}" y="${f1(ty + 7)}">${esc(c.t)}</text>`; }).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey. The method is given under each title, and the columns of the report table that hold the metric under each drawing.`);
+  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape. The method is given under each title, and the columns of the report table that hold the metric under each drawing.`);
   return fig;
 }
 let k0 = 0;

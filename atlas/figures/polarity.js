@@ -1,6 +1,7 @@
 // Which way things lean: an axis from the object's centre towards one structure (the reference), and every other
 // structure's directions against it. Left, the drawn object with its axis; right, a row per structure: where its
 // volume lies from away to towards, and the polarity indices V and R, one dot per object.
+import { plateTitle } from './plate.js';
 import { chosen, choose } from '../kit/state.js';
 import { axesOf, referencesOf, chosenReference, referenceMenu, follow, axisSketch } from '../kit/axis.js';
 import { Figure, esc } from '../kit/figure.js';
@@ -184,7 +185,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     if (R.groups.length > 1) ink += groupKey(kx, ky, R.groups);
   }
   ink += `<line x1="0" x2="${W}" y1="${TOPH}" y2="${TOPH}" stroke="${RULE}" stroke-width=".6"/>`;
-  fig.heading(0, 0, 'a', `Representative ${R.noun}, shaded by cos θ`);
+  fig.heading(0, 0, 'a', `${plateTitle(R, id)}, shaded by cos θ`);
   fig.heading(ex, 0, 'b', 'Definition of θ, V and R');
   fig.heading(0, TOPH + 6, 'c', `${R.dims === 3 ? 'Volume' : 'Area'} distribution by θ`);
   fig.heading(vx - 12, TOPH + 6, 'd', `V per ${R.noun}`);
