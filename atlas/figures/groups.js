@@ -1,5 +1,5 @@
 // What differs between two groups: the typical object of each group side by side at one scale, beside them the chosen
-// measurement in full, and under them a list of the measurements that differ, in two aligned columns. A row picked becomes the chosen measurement.
+// measurement in full, and under them a list of the measurements that differ, in one aligned column. A row picked becomes the chosen measurement.
 import { capNote } from '../kit/data.js';
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
@@ -94,20 +94,18 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   const vals = d => R.units().filter(u => (u.group === gA || u.group === gB) && R.unitValue(d.m, u) != null)
     .map(u => ({ v: R.unitValue(d.m, u) * (d.m.word === 'share' ? 100 : 1), g: u.group === gA ? 0 : 1, me: u.objects.some(i => ids.includes(i)) }));
 
-  // Layout: the two objects and the chosen measurement on top; under them the measurements as an aligned list in two columns, each
-  // row its name, the two groups as a strip, Cliff's delta as a bar on one scale for every row, and the p value.
+  // Layout: the two objects and the chosen measurement on top; under them the measurements as one aligned list, each row its name,
+  // the two groups as a strip, Cliff's delta as a bar on one scale for every row, and the p value. One column, so every bar sits on
+  // the same scale straight under the one above it, and the direction reads down the list.
   const pw = 214, ph = 262, TOP = 30 + ph + 44, DX = 2 * pw + 26, DW = W - DX;
-  const CG = 24, CW = (W - CG) / 2, RH = 42, HEAD = 40;
-  // Within a column: the name, the strip, the bar and the p value, left to right.
-  const LX = 0, SX = 120, SW = 108, BX = SX + SW + 14, BW = 64, PX = CW;
-  let y = TOP + 22;
+  const CW = W, RH = 40, HEAD = 24, KEYH = 34;
+  const LX = 0, SX = 190, SW = 220, BX = SX + SW + 40, BW = 190, PX = CW;
+  let y = TOP + 22 + (few ? 0 : KEYH);
   const place = [];
   for (const sct of sections) {
-    y += HEAD; sct.y = y - 28;
-    const n = sct.rows.length, down = Math.ceil(n / 2);
-    // Down the left column first, then the right, so the list reads in its order.
-    sct.rows.forEach((d, i) => place.push({ d, x: i < down ? 0 : CW + CG, y: y + (i % down) * RH }));
-    y += down * RH;
+    y += HEAD; sct.y = y - 12;
+    sct.rows.forEach((d, i) => place.push({ d, x: 0, y: y + i * RH }));
+    y += sct.rows.length * RH;
   }
   const H = y + 4;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Differences between groups' });
@@ -237,16 +235,17 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     });
     s += detail;
     s += `<text class="ptitle" x="0" y="${TOP + 12}">${all ? 'All metrics' : sig.length ? 'Significant differences (adjusted p < 0.05)' : 'Largest differences'}</text>`;
-    for (const sct of sections) {
-      s += `<text class="axis" x="0" y="${sct.y}" style="font-style:italic">${esc(sct.t)}</text><line x1="0" x2="${W}" y1="${sct.y + 3}" y2="${sct.y + 3}" stroke="${RULE}" stroke-width=".6"/>`;
-      // Over each column, what the bar and the number are, and which way the bar points.
-      if (!few) for (const cx of [0, CW + CG]) {
-        const bx = scale(-1, 1, cx + BX, cx + BX + BW);
-        s += `<text class="tick" x="${bx(0)}" y="${sct.y + 13}" text-anchor="middle">Cliff's delta</text>`
-          + `<text class="tick" x="${bx(-1)}" y="${sct.y + 22}" text-anchor="middle">−1</text><text class="tick" x="${bx(0)}" y="${sct.y + 22}" text-anchor="middle">0</text><text class="tick" x="${bx(1)}" y="${sct.y + 22}" text-anchor="middle">+1</text>`
-          + (tested ? `<text class="tick" x="${cx + PX}" y="${sct.y + 22}" text-anchor="end">p</text>` : '');
-      }
+    // Once over the list: what the bar is, and which group each side of it stands for, in that group's mark.
+    if (!few) {
+      const bx = scale(-1, 1, BX, BX + BW), ky = TOP + 30;
+      s += `<text class="tick" x="${bx(0)}" y="${ky}" text-anchor="middle">Cliff's delta</text>`
+        + `<rect x="${bx(-1)}" y="${ky + 6}" width="9" height="6" fill="${GROUP_MARK[1].fill}" stroke="${GROUP_MARK[1].stroke}" stroke-width=".9"/><text class="sub" x="${bx(-1) + 13}" y="${ky + 12}">higher in ${esc(gB)}</text>`
+        + `<rect x="${bx(1) - 9}" y="${ky + 6}" width="9" height="6" fill="${INK}"/><text class="sub" x="${bx(1) - 13}" y="${ky + 12}" text-anchor="end">higher in ${esc(gA)}</text>`
+        + `<text class="tick" x="${bx(-1)}" y="${ky + 24}" text-anchor="middle">−1</text><text class="tick" x="${bx(0)}" y="${ky + 24}" text-anchor="middle">0</text><text class="tick" x="${bx(1)}" y="${ky + 24}" text-anchor="middle">+1</text>`
+        + (tested ? `<text class="tick" x="${PX}" y="${ky + 24}" text-anchor="end">p</text>` : '');
     }
+    for (const sct of sections)
+      s += `<text class="axis" x="0" y="${sct.y}" style="font-style:italic">${esc(sct.t)}</text><line x1="0" x2="${W}" y1="${sct.y + 3}" y2="${sct.y + 3}" stroke="${RULE}" stroke-width=".6"/>`;
     place.forEach(({ d, x, y }, k) => {
       const st = d.m.structure, on = d === row;
       if (on) s += `<rect x="${x - 4}" y="${y - 2}" width="${CW + 8}" height="${RH - 4}" rx="3" fill="#ece8df"/>`;
@@ -257,7 +256,8 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       if (!few) {
         const bx = scale(-1, 1, x + BX, x + BX + BW), m0 = bx(0), by = y + 8;
         s += `<line x1="${bx(-1)}" x2="${bx(1)}" y1="${by + 3}" y2="${by + 3}" stroke="${RULE}"/><line x1="${m0}" x2="${m0}" y1="${by - 3}" y2="${by + 9}" stroke="${MUTED}" stroke-width=".6"/>`
-          + `<rect x="${Math.min(m0, bx(d.delta))}" y="${by}" width="${Math.abs(bx(d.delta) - m0)}" height="6" fill="${INK}"/>`;
+          // Filled towards the first group, open towards the second: the marks of the dots in the strip.
+          + `<rect x="${Math.min(m0, bx(d.delta))}" y="${by}" width="${Math.abs(bx(d.delta) - m0)}" height="6" fill="${d.delta >= 0 ? INK : GROUP_MARK[1].fill}" stroke="${INK}" stroke-width=".9"/>`;
         const pt = pText(d.test);
         if (pt) s += `<text class="tick" x="${x + PX}" y="${by + 6}" text-anchor="end">${esc(pt.replace(/^\*+ · /, ''))}</text>`;
       }
