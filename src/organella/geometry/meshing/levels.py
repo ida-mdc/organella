@@ -128,7 +128,7 @@ def lazy_levels(data: da.Array, labels: Sequence[int], origin_voxels: Sequence[f
     counts = [tuple(-(-n // memory_edge) for n in shape) for shape in shapes]
     grids = [Grid(tuple(spacing), step, shift, viewer_edge, memory_edge, position, here, halo_for(here), spill)
              for step in steps for here in [tuple(b / s for b, s in zip(blur, step, strict=True))]]
-    rises = [tuple(a // b for a, b in zip(above, here, strict=True)) for here, above in zip(steps, steps[1:])]   # how each level is pooled into the next
+    rises = [tuple(a // b for a, b in zip(above, here, strict=True)) for here, above in zip(steps, steps[1:], strict=False)]   # how each level is pooled into the next
     factors: list[tuple[int, ...] | None] = [*rises, None]
     # The halo read round a chunk of the finest level along each axis: once pooled, enough for every level with more than one chunk along it.
     reach = tuple(max([grids[k].halo * steps[k][a] for k in range(len(steps)) if counts[k][a] > 1], default=0) for a in range(len(steps[0])))
