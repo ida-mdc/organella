@@ -2,7 +2,7 @@
 export const BASE = 'https://hifis-storage.desy.de/Helmholtz/HIP/collaborations/Organella/reports/';
 
 export const SETS = [
-  { key: 'betacells_published', title: 'Beta cells', sub: 'two glucose conditions', source: 'FIB-SEM, Müller et al.' },
+  { key: 'betacells_20261222', title: 'Beta cells', sub: 'two glucose conditions', source: 'FIB-SEM, Müller et al.' },
   { key: 'jrc_hela-2', title: 'HeLa cells', sub: 'first volume', source: 'FIB-SEM, OpenOrganelle' },
   { key: 'jrc_hela-3', title: 'HeLa cells', sub: 'second volume', source: 'FIB-SEM, OpenOrganelle' },
   { key: 'jrc_mus-liver-6', title: 'Mouse liver', sub: 'first volume', source: 'FIB-SEM, OpenOrganelle' },
