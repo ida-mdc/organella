@@ -48,8 +48,8 @@ def _with_cells(sample: Sample) -> Sample:
     for extents in found:
         for value, (low, high) in extents.items():
             was = boxes.get(value)
-            boxes[value] = tuple(slice(lo, hi) if was is None else slice(min(lo, w.start), max(hi, w.stop))
-                                 for lo, hi, w in zip(low, high, was or [None] * len(low), strict=True))
+            boxes[value] = tuple(slice(lo, hi) for lo, hi in zip(low, high, strict=True)) if was is None else \
+                tuple(slice(min(lo, w.start), max(hi, w.stop)) for lo, hi, w in zip(low, high, was, strict=True))
     ids = tuple(sorted(boxes))
     if not ids:
         raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
