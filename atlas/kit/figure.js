@@ -14,6 +14,54 @@ function renderer() {
   return shared;
 }
 
+// The enlarged view is lit as the report viewer lights its stage: a key light that rides with the camera, 35° to its side and
+// raking from above, casting a shadow when the scene is small enough to draw twice; a weak fill from the other side, a rim from
+// behind, and a low ambient and sky light. The panel's own two lights are off meanwhile; remove() puts everything back.
+function stageLights(panel) {
+  const R = renderer(), scene = panel.scene, group = new THREE.Group();
+  // On the light page less ambient than the report viewer's dark stage needs, so the form still reads.
+  const ambient = new THREE.AmbientLight(0xffffff, .35), sky = new THREE.HemisphereLight(0xffffff, 0x9c9caa, .55);
+  const key = new THREE.DirectionalLight(0xffffff, 2.6), fill = new THREE.DirectionalLight(0xffffff, .45), rim = new THREE.DirectionalLight(0xffffff, .6);
+  const target = new THREE.Object3D();
+  for (const l of [key, fill, rim]) l.target = target;
+  group.add(ambient, sky, key, fill, rim, target);
+  scene.add(group);
+  panel.hemi.visible = false; panel.sun.visible = false;
+  // A shadow costs a second pass over every triangle: only below a few million.
+  let tris = 0;
+  const meshes = [];
+  scene.traverse(o => { if (o.isMesh) { meshes.push([o, o.castShadow, o.receiveShadow]); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position?.count || 0) / 3; } });
+  const shadows = tris < 3e6, wasShadow = R.shadowMap.enabled;
+  if (shadows) {
+    R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+    for (const [o] of meshes) { o.castShadow = true; o.receiveShadow = true; }
+  }
+  return {
+    place() {
+      const c = new THREE.Vector3(...panel.view.centre), size = panel.view.span * 2;
+      const toCam = panel.cam.position.clone().sub(c).normalize(), up = panel.up.clone().normalize(), right = panel.right.clone().normalize();
+      const a = 35 * Math.PI / 180, side = toCam.clone().multiplyScalar(Math.cos(a)).addScaledVector(right, Math.sin(a));
+      target.position.copy(c);
+      key.position.copy(c).addScaledVector(side, size * 2).addScaledVector(up, size * 1.4);
+      fill.position.copy(c).addScaledVector(right, -size).addScaledVector(up, -size * .5).addScaledVector(toCam, size * .5);
+      rim.position.copy(c).addScaledVector(toCam, -size * 1.6).addScaledVector(up, size * .4).addScaledVector(right, -size * .6);
+      if (shadows) {
+        const sc = key.shadow.camera;
+        sc.left = -size; sc.right = size; sc.top = size; sc.bottom = -size; sc.near = size * .05; sc.far = size * 6;
+        sc.updateProjectionMatrix();
+        key.shadow.bias = -.0008; key.shadow.normalBias = size * .002;
+      }
+    },
+    remove() {
+      scene.remove(group); key.dispose?.(); key.shadow?.map?.dispose();
+      panel.hemi.visible = true; panel.sun.visible = true;
+      for (const [o, cs, rs] of meshes) { o.castShadow = cs; o.receiveShadow = rs; }
+      R.shadowMap.enabled = wasShadow;
+    },
+  };
+}
+
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export { esc };
 
@@ -129,7 +177,7 @@ export class Panel3D {
     this.canvas.className = 'p3d';
     Object.assign(this.canvas.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
     fig.page.insertBefore(this.canvas, fig.svg);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a6, 1.6));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xb8b2a6, 1.6); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 1.6); this.scene.add(this.sun);
     this.clip = new THREE.Plane(); this.back = new THREE.Plane();
     this.setView(view || { centre: [0, 0, 0], dir: [0, 0, 1], up: [0, 1, 0], span: 1 });
@@ -318,6 +366,7 @@ export class Panel3D {
     };
     fit();
     if (this.cut) this.setTurned(true);
+    const stage = stageLights(this);
     const start = JSON.parse(JSON.stringify(keep.view));
     let view = JSON.parse(JSON.stringify(start));
     // Finer levels of the meshes drawn from a tileset, read as the view needs them; drawn again as they come.
@@ -326,6 +375,7 @@ export class Panel3D {
     import('./stream.js').then(m => m.streamTiles(this, again)).then(s => { if (!box.isConnected) { s?.dispose(); return; } stream = s; if (s) render(); }).catch(e => console.warn('finer levels unavailable:', e));
     const render = () => {
       this.setView(view);
+      stage.place();
       const dpr = window.devicePixelRatio || 1;
       stream?.update(Math.round(w * dpr), Math.round(h * dpr));
       const out = this.draw(dpr, true);
@@ -355,7 +405,7 @@ export class Panel3D {
     }, { passive: false });
     c.addEventListener('dblclick', () => { view = JSON.parse(JSON.stringify(start)); render(); });
     const close = () => {
-      removeEventListener('keydown', key); removeEventListener('resize', resized); box.remove(); stream?.dispose();
+      removeEventListener('keydown', key); removeEventListener('resize', resized); box.remove(); stream?.dispose(); stage.remove();
       for (const [m, h] of home) { Object.assign(m, h); m.needsUpdate = true; }
       this.r = keep.r; if (this.cut && !keep.turned) this.setTurned(false);
       this.setView(keep.view); this.draw(); this.fig.paint();
