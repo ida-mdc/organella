@@ -2,7 +2,7 @@
 // Every 3D panel is drawn by one shared WebGL renderer and copied into a canvas of its own, so a page may hold
 // any number of them, each can be turned on its own, and exporting is copying canvases at a higher scale.
 import * as THREE from 'three';
-import { INK, MUTED, PAPER, FONT, CSS, length } from './style.js';
+import { INK, MUTED, PAPER, FONT, CSS, length, pretty } from './style.js';
 
 let shared = null;
 function renderer() {
@@ -265,8 +265,9 @@ export class Panel3D {
   addOutside(o) { o.visible = this.turned; this.outside.push(o); return this.add(o); }
 
   /**
-   * The panel drawn large over the page: drag turns it, the wheel zooms towards the pointer, a double click goes back to the view it
-   * opened with, and Escape or a click outside closes it. The panel in the figure is left as it was.
+   * The panel drawn over the whole window: drag turns it, the wheel zooms towards the pointer, a double click goes back to the view it
+   * opened with, and Escape or the close button closes it. It keeps the panel's height of view and shows more to the sides when the
+   * window is wider. The panel in the figure is left as it was.
    */
   enlarge() {
     const keep = { r: this.r, view: JSON.parse(JSON.stringify(this.view)), turned: this.turned };
@@ -279,12 +280,43 @@ export class Panel3D {
     hint.textContent = 'Drag to turn it, scroll to zoom, and double-click to go back to the first view. Press Escape to close.';
     Object.assign(shut.style, { position: 'fixed', right: '20px', top: '16px', font: `22px ${FONT}`, background: 'none', border: 'none', cursor: 'pointer', color: INK });
     shut.textContent = '×'; shut.title = 'Close';
-    box.append(c, bar, hint, shut); document.body.appendChild(box);
-    const a = this.r.w / this.r.h;
-    let w = innerWidth * .9, h = w / a;
-    if (h > innerHeight * .84) { h = innerHeight * .84; w = h * a; }
-    c.style.width = w + 'px'; c.style.height = h + 'px';
-    this.r = { x: 0, y: 0, w, h };
+    Object.assign(c.style, { position: 'absolute', inset: '0' });
+    // One row per structure drawn: shown as drawn, see-through, or hidden. Its material is shared with the finer tiles streamed for it.
+    const looks = new Map();
+    this.scene.traverse(o => {
+      const name = o.userData.s, m = o.material;
+      if (!name || !m || Array.isArray(m)) return;
+      if (!looks.has(name)) looks.set(name, { mats: new Set(), colour: m.color ? '#' + m.color.getHexString() : MUTED });
+      looks.get(name).mats.add(m);
+    });
+    const home = new Map([...looks.values()].flatMap(l => [...l.mats].map(m => [m, { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, visible: m.visible }])));
+    const panelBox = document.createElement('div');
+    Object.assign(panelBox.style, { position: 'fixed', left: '20px', top: '16px', font: `12px ${FONT}`, color: INK, background: 'rgba(255,255,255,.88)',
+      borderRadius: '3px', boxShadow: '0 1px 4px rgba(29,35,43,.12)', padding: '8px 10px', zIndex: 1, display: looks.size ? 'block' : 'none' });
+    const MODES = [['shown', 'Shown'], ['see', 'See-through'], ['hidden', 'Hidden']];
+    const setLook = (l, mode) => {
+      for (const m of l.mats) {
+        const h = home.get(m);
+        Object.assign(m, mode === 'shown' ? h : mode === 'see'
+          ? { visible: true, transparent: true, opacity: Math.min(h.opacity, .25), depthWrite: false }
+          : { visible: false });
+        m.needsUpdate = true;
+      }
+    };
+    panelBox.innerHTML = `<div style="color:${MUTED};margin-bottom:4px">Structures</div>` + [...looks].map(([name, l], i) =>
+      `<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span style="width:10px;height:10px;border-radius:2px;background:${l.colour}"></span>`
+      + `<span style="min-width:110px">${esc(pretty(name))}</span>`
+      + MODES.map(([k, t]) => `<label style="cursor:pointer;color:${MUTED}"><input type="radio" name="look${i}" value="${k}"${k === 'shown' ? ' checked' : ''} style="margin:0 3px 0 0;vertical-align:-1px">${t}</label>`).join('')
+      + `</div>`).join('');
+    [...looks.values()].forEach((l, i) => panelBox.querySelectorAll(`input[name=look${i}]`).forEach(r => r.addEventListener('change', () => { setLook(l, r.value); render(); })));
+    box.append(c, bar, hint, shut, panelBox); document.body.appendChild(box);
+    let w, h, a;
+    const fit = () => {
+      w = innerWidth; h = innerHeight; a = w / h;
+      c.style.width = w + 'px'; c.style.height = h + 'px';
+      this.r = { x: 0, y: 0, w, h };
+    };
+    fit();
     if (this.cut) this.setTurned(true);
     const start = JSON.parse(JSON.stringify(keep.view));
     let view = JSON.parse(JSON.stringify(start));
@@ -323,14 +355,16 @@ export class Panel3D {
     }, { passive: false });
     c.addEventListener('dblclick', () => { view = JSON.parse(JSON.stringify(start)); render(); });
     const close = () => {
-      removeEventListener('keydown', key); box.remove(); stream?.dispose();
+      removeEventListener('keydown', key); removeEventListener('resize', resized); box.remove(); stream?.dispose();
+      for (const [m, h] of home) { Object.assign(m, h); m.needsUpdate = true; }
       this.r = keep.r; if (this.cut && !keep.turned) this.setTurned(false);
       this.setView(keep.view); this.draw(); this.fig.paint();
     };
     const key = e => { if (e.key === 'Escape') close(); };
+    const resized = () => { fit(); render(); };
     addEventListener('keydown', key);
+    addEventListener('resize', resized);
     shut.addEventListener('click', close);
-    box.addEventListener('pointerdown', e => { if (e.target === box) close(); });
     render();
   }
 
