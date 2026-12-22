@@ -150,6 +150,7 @@ def mask_depths(offsets_phys: np.ndarray, reach: np.ndarray) -> np.ndarray:
     far = reach.reshape(-1)[bins]
     keep = far > 0
     depth = np.clip((dist[dist > 0][keep] / far[keep] * MASK_DEPTHS).astype(int), 0, MASK_DEPTHS - 1)
+    shape: tuple[int, ...]
     if ndim == 2:
         coarse = bins[keep] * MASK_PLANE_BINS // PLANE_BINS
         shape = (MASK_PLANE_BINS, MASK_DEPTHS)
@@ -166,7 +167,7 @@ def _block_mask_depths(read: Read, block: np.ndarray, voxel_edge: np.ndarray, ce
         start = np.array(read.origin)
         start[0] += first
         parts.append(mask_depths((np.argwhere(block[first:first + SLAB]) + start) * voxel_edge - centre_phys, reach))
-    return sum(parts)
+    return np.sum(parts, axis=0)
 
 
 MASK_PROFILE = Aggregation(_block_mask_depths, sum)
