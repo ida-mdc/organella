@@ -71,8 +71,13 @@ def measure(sample: Sample, metrics: Sequence[Metric], settings: Settings, geome
     for cell in cells:
         stamped = {row_type: _stamped(rows, row_type, sample.object_id(cell)) for row_type, rows in tables[cell].items() if rows.width}
         if RowType.OBJECT in stamped:
-            stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(object_file=pl.lit(sample.id), object_at_volume_edge=pl.lit(sample.objects.at_edge[cell]),
-                **{f'object_volume_edge_area_{a}': pl.lit(area) for a, area in zip(sample.voxel_size.axes, sample.objects.edge_area[cell], strict=True)})
+            # A sample cut out of a larger volume is filed under that volume, with where its first voxel lies in it.
+            within = sample.within
+            corner = within.corner if within is not None else (0,) * len(sample.shape)
+            stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(object_file=pl.lit(within.name if within is not None else sample.id),
+                object_at_volume_edge=pl.lit(sample.objects.at_edge[cell]),
+                **{f'object_volume_edge_area_{a}': pl.lit(area) for a, area in zip(sample.voxel_size.axes, sample.objects.edge_area[cell], strict=True)},
+                **{f'object_offset_{a}': pl.lit(float(c * e)) for a, c, e in zip(sample.voxel_size.axes, corner, sample.voxel_size.size, strict=True)})
             if geometry is not None and where is not None:
                 stamped[RowType.OBJECT] = stamped[RowType.OBJECT].with_columns(mesh_geometry_file=pl.lit(geometry.reference(sample.object_id(cell))))
             if geometry is not None and together is not None:

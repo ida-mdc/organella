@@ -495,6 +495,8 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
     for i, a in enumerate(axes):
         face = np.prod([v for j, v in enumerate(voxel) if j != i])
         L.close("object", f"object_volume_edge_area_{a}", object_row[f"object_volume_edge_area_{a}"], (pm.take(0, axis=i).sum() + pm.take(-1, axis=i).sum()) * face, name, atol=1e-9)
+        # The synthetic inputs are whole volumes, so each one starts at the volume's origin.
+        L.close("object", f"object_offset_{a}", object_row[f"object_offset_{a}"], 0.0, name, atol=0)
     counts, reach = _direction_grid((np.argwhere(pm) * voxel) - centre)
     L.equal("object", "polar_shape_counts", json.loads(object_row["polar_shape_counts"]), counts.tolist(), name)
     L.close("object", "polar_shape_reach", np.array(json.loads(object_row["polar_shape_reach"])), reach, name, atol=6e-4)

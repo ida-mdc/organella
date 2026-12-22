@@ -55,6 +55,9 @@ def _with_cells(sample: Sample) -> Sample:
         raise ValueError(f"{sample.id}: the object mask '{sample.object_mask}' is empty")
     axes = sample.voxel_size.axes
     on_face = [dict(zip(values.tolist(), counts.tolist(), strict=True)) for values, counts in on_faces]
+    # A sample cut out of a larger volume reaches that volume's edge only on the faces it shares with it.
+    if sample.within is not None:
+        on_face = [counts if shared else {} for counts, shared in zip(on_face, sample.within.faces, strict=True)]
     face = [float(np.prod([e for j, e in enumerate(sample.voxel_size.size) if j != i])) for i in range(cells.ndim)]
     edge_area = {cell: tuple((on_face[2 * i].get(cell, 0) + on_face[2 * i + 1].get(cell, 0)) * face[i] for i in range(cells.ndim)) for cell in ids}
     at_edge = {cell: "".join(a for a, area in zip(axes, edge_area[cell], strict=True) if area) for cell in ids}

@@ -28,8 +28,11 @@ The report table has these columns on every row.
 | `object_center_y` | Y coordinate in unit of the object centre. |
 | `object_center_z` | Z coordinate in unit of the object centre. Null for a 2D object. |
 | `object_error` | Why this object could not be measured. Every other column of its row is empty. Null for an object that was measured. |
-| `object_file` | The input this object was measured in: the name of its sample. Objects with the same value lie in one volume. |
+| `object_file` | The volume this object lies in: the name of its input, or, for an input cut out of a larger volume, the name of that volume. Objects with the same value lie in one volume. |
 | `object_mask_name` | Name of the structure whose mask bounds the object; every measurement is relative to it. |
+| `object_offset_x` | Where along X the input this object was measured in starts within its volume (object_file), in unit. 0 unless the input was cut out of a larger volume. Every other position of the object and its instances, and its geometry, is relative to that start. |
+| `object_offset_y` | Where along Y the input this object was measured in starts within its volume (object_file), in unit. 0 unless the input was cut out of a larger volume. |
+| `object_offset_z` | Where along Z the input this object was measured in starts within its volume (object_file), in unit. 0 unless the input was cut out of a larger volume. Null for a 2D object. |
 | `object_volume` | Volume in unit³ enclosed by the object mask. |
 | `object_volume_edge_area_x` | How much of the object lies on the two faces of the volume across X, in unit² (unit in 2D): its voxels there times the area of one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. |
 | `object_volume_edge_area_y` | How much of the object lies on the two faces of the volume across Y, in unit² (unit in 2D): its voxels there times the area of one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. |

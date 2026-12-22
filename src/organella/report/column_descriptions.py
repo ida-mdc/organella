@@ -61,7 +61,20 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'one voxel face. 0 when it does not reach them; a few voxels mean it only grazes the edge. Null for a 2D object.'
         ),
         'object_file': (
-            'The input this object was measured in: the name of its sample. Objects with the same value lie in one volume.'
+            'The volume this object lies in: the name of its input, or, for an input cut out of a larger volume, the name of that volume. '
+            'Objects with the same value lie in one volume.'
+        ),
+        'object_offset_x': (
+            'Where along X the input this object was measured in starts within its volume (object_file), in µm. 0 unless the input was '
+            'cut out of a larger volume. Every other position of the object and its instances, and its geometry, is relative to that start.'
+        ),
+        'object_offset_y': (
+            'Where along Y the input this object was measured in starts within its volume (object_file), in µm. 0 unless the input was '
+            'cut out of a larger volume.'
+        ),
+        'object_offset_z': (
+            'Where along Z the input this object was measured in starts within its volume (object_file), in µm. 0 unless the input was '
+            'cut out of a larger volume. Null for a 2D object.'
         ),
         'object_center_x': (
             'X coordinate in µm of the object centre.'

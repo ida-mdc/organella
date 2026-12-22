@@ -212,3 +212,31 @@ def test_a_voxel_size_and_unit_given_on_the_command_line_replace_the_stores_own(
     assert own.open().voxel_size.size == pytest.approx((0.02, 0.01, 0.01)) and own.open().voxel_size.unit == "um"
     assert given.open().voxel_size.size == (40.0, 16.0, 16.0) and given.open().voxel_size.unit == "nm"
     assert own.signature != given.signature
+
+
+def test_cells_cut_from_one_volume_are_filed_under_it_and_placed_in_it(tmp_path):
+    """Two crops of one 12 x 16 x 16 volume, each a whole cell filling its crop: both are filed under the volume, each with where its crop
+    starts, and a cell reaches the volume's edge only on the faces its crop shares with the volume."""
+    root = zarr.open_group(tmp_path / "cell.zarr", mode="w")
+    array = root.create_array("labels/mito/s1", data=np.zeros((12, 16, 16), np.uint16), chunks=(6, 8, 8))
+    array.attrs["transform"] = {"axes": ["z", "y", "x"], "scale": [20.0, 10.0, 10.0], "units": ["nm", "nm", "nm"]}
+    crops = {"cell_a": ((0, 6), (0, 8), (0, 16)), "cell_b": ((6, 12), (8, 16), (4, 10))}
+    for name, crop in crops.items():
+        folder = tmp_path / "cells" / name
+        folder.mkdir(parents=True)
+        tifffile.imwrite(folder / "cell_mask.tif", np.ones(tuple(hi - lo for lo, hi in crop), np.uint8))
+        (folder / "source.json").write_text(json.dumps({
+            "store": str(tmp_path / "cell.zarr"), "scale": "s1", "crop": ",".join(f"{lo}:{hi}" for lo, hi in crop),
+            "entities": {"mito": {"array": "labels/mito", "kind": "label"}}, "masks": {"cell": "cell_mask.tif"}, "object_mask": "cell",
+            "volume": {"name": "tissue", "shape": [12, 16, 16]}}))
+        result = CliRunner().invoke(main, ["process", str(folder / "source.json"), "-o", str(tmp_path / "reports" / f"{name}.parquet"), "--no-contacts"])
+        assert result.exit_code == 0, result.output
+    rows, _ = read_report(tmp_path / "reports" / "cell_b.parquet")
+    b = rows.filter(rows["row_type"] == "object").row(0, named=True)
+    assert b["object_file"] == "tissue"
+    assert (b["object_offset_z"], b["object_offset_y"], b["object_offset_x"]) == pytest.approx((0.12, 0.08, 0.04))
+    # cell_b ends on the volume's upper z and y faces, its x faces lie inside the volume.
+    assert b["object_at_volume_edge"] == "zy" and b["object_volume_edge_area_x"] == 0
+    rows, _ = read_report(tmp_path / "reports" / "cell_a.parquet")
+    a = rows.filter(rows["row_type"] == "object").row(0, named=True)
+    assert a["object_file"] == "tissue" and a["object_at_volume_edge"] == "zyx"

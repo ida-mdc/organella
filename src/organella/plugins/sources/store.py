@@ -18,6 +18,7 @@ from typing import ClassVar, Iterator
 from organella.core.source import SampleRef, SourceOptions
 from organella.core.settings import DEFAULT_CHUNK_EDGE
 from organella.core import Kind, Sample, Structure, VoxelSize
+from organella.core.sample import Within
 from organella.plugins.sources.label_map import selected
 from organella.plugins.sources.readers import DEFAULT_CACHE_BYTES, cache_context, open_store_array, open_tiff
 from organella.plugins.sources.cell_mask import open_cell_mask
@@ -32,6 +33,21 @@ def _crop(spec: str | None) -> tuple[slice, ...]:
     if any(s.step not in (None, 1) for s in window):
         raise ValueError(f"crop '{spec}' has a step: the voxel size would no longer match")
     return window
+
+
+def _within(volume: dict | None, window: tuple[slice, ...], ndim: int) -> Within | None:
+    """The volume the crop was cut out of, from the manifest's ``"volume": {"name": ..., "shape": [...]}``: where the crop starts in it
+    and which of the crop's faces are faces of the volume. None without one."""
+    if not volume:
+        return None
+    shape = volume.get("shape")
+    window = (*window, *[slice(None)] * (ndim - len(window)))     # axes the crop does not name are whole
+    corner = tuple(int(s.start or 0) for s in window)
+    if corner and any(c < 0 for c in corner):
+        raise ValueError("a crop counted from the end cannot be placed in its volume")
+    faces = tuple(shared for i, s in enumerate(window) for shared in
+                  (corner[i] == 0, shape is None or s.stop is None or int(s.stop) >= int(shape[i])))
+    return Within(str(volume["name"]), corner, faces)
 
 
 def _manifests(root: Path) -> list[Path]:
@@ -100,6 +116,7 @@ class StoreSource:
                                for name, file in masks.items()})
         mask_name = self.object_mask or spec.get("object_mask")
         return Sample(
+            within=_within(spec.get("volume"), window, next(iter(structures.values())).data.ndim),
             id=sample_id,
             group=spec.get("group"),
             voxel_size=VoxelSize(self.voxel_size, self.unit) if self.voxel_size is not None else self._voxel_size(spec, arrays),

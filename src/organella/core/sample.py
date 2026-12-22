@@ -26,6 +26,16 @@ class Cells:
 
 
 @dataclass(frozen=True)
+class Within:
+    """The volume a sample was cut out of: its name, where the sample's first voxel lies in it, and, per axis, whether the sample's
+    lower and upper face are faces of that volume too (in that order, axis by axis)."""
+
+    name: str
+    corner: tuple[int, ...]
+    faces: tuple[bool, ...]
+
+
+@dataclass(frozen=True)
 class Sample:
     """The structures of one measured object, aligned on one voxel grid."""
 
@@ -36,6 +46,7 @@ class Sample:
     object_mask: str | None = None
     cells: Cells | None = None     # set when the sample is prepared for measuring (``run.prepare``)
     origin: tuple[int, ...] | None = None    # where the first voxel is in the volume this sample was cut from (``only``); None for that volume itself
+    within: Within | None = None    # the larger volume the input was cut from before it was read; None when the input is a whole volume
 
     def __post_init__(self) -> None:
         shapes = {s.data.shape for s in self.structures.values()}
