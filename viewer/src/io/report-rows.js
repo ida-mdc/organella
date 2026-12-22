@@ -61,7 +61,10 @@ function checkReadable(rows, label) {
   }
   // The unit is a footer field; a column that carries it (volume_um3) comes from a version this page does not read.
   if (cols.some(function(c){ return /_um[23]?$/.test(c); })) {
-    throw new Error(label + ' was made by an older version of Organella, which this page does not read. Measure it again with: organella process');
+    // The site keeps every released page (versions.html beside this one); an older report opens in the page of its own version.
+    var versions = new URL('versions.html', location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')).href;
+    throw new Error(label + ' was made by an older version of Organella, which this page does not read. Open it in the page of that '
+      + 'version, listed at ' + versions + ', or measure it again with: organella process');
   }
 }
 
