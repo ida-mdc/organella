@@ -1,7 +1,7 @@
 name: Deploy the report page to GitHub Pages
 
 # Two pages read a report in the browser: the classic report page (served at / and /organella_report.html) and the atlas
-# (/atlas/, its landing page and report.html). tools/build_site.py assembles both from this checkout and, from git, a frozen copy of
+# (/atlas/, report.html). tools/build_site.py assembles both from this checkout and, from git, a frozen copy of
 # every released version at /v<version>/, so a link to the page a report was made with keeps working. /versions.html lists them.
 
 on:

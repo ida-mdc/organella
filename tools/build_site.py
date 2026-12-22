@@ -3,7 +3,7 @@
     python tools/build_site.py OUT [--ref NAME=GITREF ...]
 
 OUT/                      the classic report page of this checkout (index.html and organella_report.html), so ?data= links keep working
-OUT/atlas/                the atlas of this checkout: its landing page (index.html) and report.html
+OUT/atlas/                the atlas of this checkout: report.html, also served as the folder's index.html
 OUT/v<version>/           the classic page as released in that version (every git tag v*), and its atlas under atlas/ where it had one
 OUT/versions.html         a list of every version with links, newest first; versions.json for scripts
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # The files of the atlas that are served; its tools and notes stay behind.
-ATLAS_FILES = ["index.html", "landing.js", "report.html", "report.js", "kit", "figures", "landing"]
+ATLAS_FILES = ["report.html", "report.js", "kit", "figures"]
 
 
 def classic_page(src: Path) -> str | None:
@@ -49,6 +49,9 @@ def copy_atlas(src: Path, out: Path) -> bool:
             shutil.copytree(p, out / name, dirs_exist_ok=True)
         elif p.is_file():
             shutil.copy2(p, out / name)
+    # The folder itself opens the report page.
+    if (out / "report.html").is_file():
+        shutil.copy2(out / "report.html", out / "index.html")
     return True
 
 

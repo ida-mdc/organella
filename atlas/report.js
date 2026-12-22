@@ -39,8 +39,6 @@ const go = r => { const p = new URLSearchParams(location.search); p.set('report'
 pick.onchange = () => go(pick.value);
 document.getElementById('url').onkeydown = e => { if (e.key === 'Enter' && e.target.value) go(e.target.value.trim()); };
 if (P.get('print')) document.body.classList.add('print');
-const home = document.getElementById('home');
-if (home && P.get('base')) home.href = 'index.html?base=' + encodeURIComponent(P.get('base'));
 
 // Figures are laid out at print size and shown larger, up to about 970 px, so a caption as wide as its figure still reads.
 const main = document.querySelector('main');
