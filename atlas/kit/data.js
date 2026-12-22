@@ -70,7 +70,7 @@ export class Report {
     const dec = v => typeof v === 'string' ? v : new TextDecoder().decode(v);
     r.meta = Object.fromEntries(kv.map(x => [dec(x.key), dec(x.value)]));
     r.name = r.meta.organella_project_name || url.split('/').pop().replace(/\.parquet$/, '');
-    r.noun = r.meta.organella_object_noun || 'object';
+    r.noun = r.meta.organella_object_noun || 'cell';
     r.unit = r.meta.organella_unit === 'um' ? 'µm' : (r.meta.organella_unit || 'µm');
     screen.unit = r.unit;      // the unit scale bars are read in: one report per page
     // How far a distance is exact: one further reads as this cap.
