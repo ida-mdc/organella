@@ -11,6 +11,7 @@ import { story } from './kit/story.js';
 import { SETS, BASE as DEFAULT_BASE, setOf, setTitle } from './kit/sets.js';
 import { plate, plateTitle } from './figures/plate.js';
 import { dataset } from './figures/dataset.js';
+import { volumes, canShowVolumes } from './figures/volumes.js';
 import { measured } from './figures/measured.js';
 import { groupsFigure } from './figures/groups.js';
 import { every } from './figures/every.js';
@@ -60,7 +61,7 @@ const slot = (key, title) => {
   const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; d.style.minHeight = '420px'; figs.appendChild(d); return d;
 };
 let tocPart = null;
-const PARTS = { dataset: 'Data and metrics', cell: 'Data and metrics', measured: 'Data and metrics', groups: 'Data and metrics', every: 'Supplementary', where: 'Relations', orient: 'Relations', polarity: 'Relations',
+const PARTS = { dataset: 'Data and metrics', volumes: 'Data and metrics', cell: 'Data and metrics', measured: 'Data and metrics', groups: 'Data and metrics', every: 'Supplementary', where: 'Relations', orient: 'Relations', polarity: 'Relations',
   near: 'Relations', connected: 'Relations', chains: 'Relations', numbers: 'Supplementary', run: 'Supplementary' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
@@ -104,7 +105,9 @@ async function build() {
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
   cellPicker(R, typical, typicalId);
   const Noun = R.noun.charAt(0).toUpperCase() + R.noun.slice(1);
-  const plan = [['dataset', 'Dataset overview'], ['cell', plateTitle(R, typical)], ['measured', 'Metric overview']];
+  const plan = [['dataset', 'Dataset overview']];
+  if (canShowVolumes(R)) plan.push(['volumes', `${Noun}s in their volume`]);
+  plan.push(['cell', plateTitle(R, typical)], ['measured', 'Metric overview']);
   if (R.groups.length > 1) plan.push(['groups', 'Differences between groups']);
   if (canShowWhere(R)) plan.push(['where', 'Spatial distribution of structures']);
   // The lean follows the depth figure directly: both turn every object so its axis points up, and share one reference.
@@ -171,6 +174,7 @@ async function build() {
     let result;
     try {
       if (k === 'dataset') await dataset(host, R, { number, colours });
+      else if (k === 'volumes') result = await volumes(host, R, { number, id: typical });
       else if (k === 'cell') await plate(host, R, { id: typical, number, colours, onPick: jump });
       else if (k === 'measured') await measured(host, R, { id: typical, number, colours });
       else if (k === 'groups') await groupsFigure(host, R, { number, colours });

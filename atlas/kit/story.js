@@ -8,6 +8,8 @@ export function story(key, R) {
   switch (true) {
     case key === 'dataset':
       return `The report starts with an overview of the dataset: the number of ${n}s${two ? ' per group' : ''}${R.objects.some(o => o.size != null) ? ' and their size distribution' : ''}.`;
+    case key === 'volumes':
+      return `Where one image holds several ${n}s, the ${n}s of each volume are also looked at together: where they lie, and how a metric varies within and between volumes.`;
     case key === 'cell':
       return `Based on one ${n}, the individual segmented structures can be inspected. The ${n} that is drawn can be changed in the left sidebar.`;
     case key === 'measured':
