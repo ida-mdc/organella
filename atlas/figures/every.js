@@ -49,7 +49,7 @@ async function build(host, R, { number, colours, typical, by }) {
   const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, RH = tile + BELOW;
   const colX = c => LEFT + c * (tile + GAP);
   const H = HEAD + rows.reduce((s, r) => s + GH + r.ids.length * RH, 0);
-  const fig = new Figure(host, { width: W, height: H, number, title: `Every ${R.noun}` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `Overview of all ${R.noun}s` });
 
   const ids = rows.flatMap(r => r.ids);
   const shapes = await inParallel(ids, 6, id => coarseShapesOf(R, id, { budget: 60000 }));
@@ -118,7 +118,7 @@ async function build(host, R, { number, colours, typical, by }) {
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | Every ${esc(N)}.</b> There is one row per ${esc(N)}, ${some ? 'spaced evenly along' : 'ordered by'} the measurement chosen in the menu. The first column shows the whole ${esc(N)}, and each further column shows one structure at the same scale.`);
+  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> There is one row per ${esc(N)}, ${some ? 'spaced evenly along' : 'ordered by'} the measurement chosen in the menu. The first column shows the whole ${esc(N)}, and each further column shows one structure at the same scale.`);
   return fig;
 }
 

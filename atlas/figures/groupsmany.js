@@ -4,6 +4,7 @@
 //   matrix  (more than eight) a measurement per row and a group per column, each square in how far the group's median lies from the
 //           median of all, in the spread of all; ranked the same way
 // Two groups are figures/groups.js: there a measurement can say which group is higher.
+import { capNote } from '../kit/data.js';
 import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, GROUP_MARK, scale, BOXED } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
@@ -72,7 +73,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   const pw = W / G, ph = Math.min(170, Math.max(110, pw * .9)), top = 30;
   const rowH = 14 + G * 8, y0 = top + ph + 40;
   const H = y0 + rows.length * rowH + 34;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Differences between groups' });
   const n = document.createElement('select');
   n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
   n.onchange = () => onAll(!!n.value);
@@ -125,7 +126,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) { focus = focus === s ? null : s; redraw(); } });
   redraw();
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> At the top is the ${esc(R.noun)} closest to the median of each group. Below are the measurements on which the groups differ most, ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}. Clicking a row colours its structure by that measurement.`);
+  fig.setCaption(`<b>${esc(number)} | Differences between groups.</b> At the top is the ${esc(R.noun)} closest to the median of each group. Below are the measurements on which the groups differ most, ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}. Clicking a row colours its structure by that measurement.` + (rows.some(d => /^dist:/.test(d.m.key)) ? capNote(R) : ''));
   return fig;
 }
 
@@ -142,7 +143,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
   const G = R.groups.length, diffs = ranked(R), rows = all ? diffs : shortList(diffs, 4), top = topOf(rows);
   const labW = 170, ew = 80, cw = Math.max(8, Math.min(40, (W - labW - ew - 20) / G)), mw = cw * G;
   const head = 64, rh = 27, H = head + rows.length * rh + 62;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Differences between groups' });
   const n = document.createElement('select');
   n.innerHTML = `<option value="">the largest differences</option><option value="all" ${all ? 'selected' : ''}>every measurement</option>`;
   n.onchange = () => onAll(!!n.value);
@@ -174,7 +175,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     + `<text class="tick" x="${mx + mw + 14}" y="${ky + 7}">0</text><text class="tick" x="${mx + mw + ew}" y="${ky + 7}" text-anchor="end">ε² ${top}</text>` : '');
   fig.ink(s);
   const tested = rows.some(d => pText(d.test)), unit = R.by === 'file' ? 'file' : esc(R.noun);
-  fig.setCaption(`<b>${esc(number)} | Where the groups differ.</b> Each square shows how far the median of a group lies from the median of all ${unit}s, in interquartile ranges (blue, lower; red, higher). The rows are ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}.`);
+  fig.setCaption(`<b>${esc(number)} | Differences between groups.</b> Each square shows how far the median of a group lies from the median of all ${unit}s, in interquartile ranges (blue, lower; red, higher). The rows are ranked by ${rows.some(d => d.test) ? `ε² from a Kruskal–Wallis test${tested ? ', with p values adjusted with the Holm method' : ''}` : 'the distance between the group medians relative to their spread'}.` + (rows.some(d => /^dist:/.test(d.m.key)) ? capNote(R) : ''));
   await fig.drawAll?.();
   return fig;
 }

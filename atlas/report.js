@@ -60,8 +60,8 @@ const slot = (key, title) => {
   const d = document.createElement('div'); d.className = 'wait'; d.id = 'fig-' + key; d.textContent = title + ' …'; figs.appendChild(d); return d;
 };
 let tocPart = null;
-const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'The data', where: 'Relations', orient: 'Relations', polarity: 'Relations',
-  near: 'Relations', connected: 'Relations', chains: 'Relations', numbers: 'Numbers', run: 'Numbers' };
+const PARTS = { dataset: 'The data', cell: 'The data', measured: 'The data', groups: 'The data', every: 'Supplementary', where: 'Relations', orient: 'Relations', polarity: 'Relations',
+  near: 'Relations', connected: 'Relations', chains: 'Relations', numbers: 'Supplementary', run: 'Supplementary' };
 const tocEntry = (key, n, title) => {
   const part = PARTS[key] || 'Structures';
   if (part !== tocPart) { const h = document.createElement('div'); h.className = 'part'; h.textContent = part; toc.appendChild(h); tocPart = part; }
@@ -69,7 +69,7 @@ const tocEntry = (key, n, title) => {
   // A structure's per-object figure sits under its own name when the lettered one is just above it, with the rest of its title.
   const sub = key.startsWith('m:') && toc.lastElementChild?.dataset?.k === 's:' + key.slice(2);
   if (sub) a.className = 'sub';
-  a.innerHTML = `<span class="n">${n}</span>${sub ? esc(title.slice(title.indexOf(' per ') + 1)) : title}`;
+  a.innerHTML = `<span class="n">${n}</span>${sub ? esc(title.slice(title.indexOf(': ') + 2)) : title}`;
   toc.appendChild(a);
 };
 
@@ -103,33 +103,32 @@ async function build() {
   const typicalId = R.typical();
   const typical = R.byId[P.get('object')] ? P.get('object') : typicalId;
   cellPicker(R, typical, typicalId);
-  const plan = [['dataset', 'The dataset'], ['cell', `One typical ${R.noun}`], ['measured', 'How the numbers are made']];
-  if (R.groups.length > 1) plan.push(['groups', 'Where the groups differ']);
-  plan.push(['every', `Every ${R.noun}`]);
-  if (canShowWhere(R)) plan.push(['where', 'Where each structure lies']);
+  const Noun = R.noun.charAt(0).toUpperCase() + R.noun.slice(1);
+  const plan = [['dataset', 'Dataset overview'], ['cell', `Representative ${R.noun}`], ['measured', 'Metric overview']];
+  if (R.groups.length > 1) plan.push(['groups', 'Differences between groups']);
+  if (canShowWhere(R)) plan.push(['where', 'Spatial distribution of structures']);
   // The lean follows the depth figure directly: both turn every object so its axis points up, and share one reference.
-  if (canShowPolarity(R)) plan.push(['polarity', 'Which way each structure leans']);
-  if (canShowOrient(R)) plan.push(['orient', `Which way each ${R.noun} points`]);
-  if (canShowNear(R)) plan.push(['near', 'Which structures lie near which']);
-  if (canShowConnected(R)) plan.push(['connected', 'Within reach of a structure']);
-  if (canShowChains(R)) plan.push(['chains', 'Contacts and contact networks']);
+  if (canShowPolarity(R)) plan.push(['polarity', 'Polarity']);
+  if (canShowOrient(R)) plan.push(['orient', `${Noun} orientation`]);
+  if (canShowNear(R)) plan.push(['near', 'Voxel proximity between structures']);
+  if (canShowConnected(R)) plan.push(['connected', 'Instance proximity to structures']);
+  if (canShowChains(R)) plan.push(['chains', 'Contact networks']);
   // Every structure: one with instances gets its lettered figure and its measurements, a whole structure its measurements.
   const inst = new Set(R.instanceStructures.map(x => x.s));
   // The object itself first: its own size and shape.
-  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)} per ${R.noun}`]);
+  if (R.mask && canShowMeasures(R, R.mask)) plan.push(['m:' + R.mask, `${pretty(R.mask)}: metrics per ${R.noun}`]);
   for (const s of R.structures) {
     if (s.name === R.mask) continue;
-    if (inst.has(s.name)) plan.push(['s:' + s.name, pretty(s.name)]);
-    if (canShowMeasures(R, s.name)) plan.push(['m:' + s.name, `${pretty(s.name)} per ${R.noun}`]);
+    if (inst.has(s.name)) plan.push(['s:' + s.name, `${pretty(s.name)}: instance metrics`]);
+    if (canShowMeasures(R, s.name)) plan.push(['m:' + s.name, `${pretty(s.name)}: metrics per ${R.noun}`]);
   }
-  plan.push(['numbers', 'Every number'], ['run', 'The run']);
+  // The supplement: every object side by side, then the two tables.
+  plan.push(['every', `Overview of all ${R.noun}s`], ['numbers', 'Measurement table'], ['run', 'Run parameters']);
   const wanted = only ? plan.filter(p => only.split(',').includes(p[0])) : plan;
   const slots = {};
-  // Figures are numbered as they come; the two tables after them.
-  let fn = 0, tn = 0;
   const numberOf = {};
-  for (const [k] of wanted) numberOf[k] = k === 'numbers' || k === 'run' ? `Table ${++tn}` : `Figure ${++fn}`;
-  wanted.forEach(([k, t]) => { slots[k] = slot(k, t); tocEntry(k, numberOf[k].replace(/^\D+/, ''), t); });
+  numberAll(wanted.map(w => w[0]), numberOf);
+  wanted.forEach(([k, t]) => { slots[k] = slot(k, t); tocEntry(k, short(numberOf[k]), t); });
   findIndex(R, wanted);
 
   const jump = s => document.getElementById('fig-' + (inst.has(s) ? 's:' : 'm:') + s)?.scrollIntoView({ behavior: 'smooth' });
@@ -261,16 +260,24 @@ function factsLine(R) {
   return `<p class="facts">${parts.map(esc).join(' · ')} · <a href="#fig-run">the run</a></p>`;
 }
 
-/** Figures and tables numbered in order again once the ones with nothing to draw are gone: header and contents. */
+/** Main figures are numbered as they come; the supplement has its own figures and tables. */
+const SUPPLEMENT = new Set(['every']), TABLES = new Set(['numbers', 'run']);
+function numberAll(keys, numberOf) {
+  let f = 0, sf = 0, t = 0;
+  for (const k of keys) numberOf[k] = TABLES.has(k) ? `Supplementary Table ${++t}` : SUPPLEMENT.has(k) ? `Supplementary Figure ${++sf}` : `Figure ${++f}`;
+}
+/** The short number in the contents: 4 for Figure 4, S1 for Supplementary Figure 1, T1 for Supplementary Table 1. */
+const short = num => (/Table/.test(num) ? 'T' : /^Supp/.test(num) ? 'S' : '') + num.replace(/^\D+/, '');
+
+/** Figures and tables numbered in order again once the ones with nothing to draw are gone: caption and contents. */
 function renumber(keys, numberOf) {
-  let f = 0, t = 0;
+  const now = {};
+  numberAll(keys, now);
   for (const k of keys) {
-    const was = numberOf[k], now = /^Table/.test(was) ? `Table ${++t}` : `Figure ${++f}`;
-    if (was === now) continue;
-    const el = document.getElementById('fig-' + k);
-    el?.querySelectorAll('.fnum').forEach(x => { x.textContent = now; });
+    if (numberOf[k] === now[k]) continue;
+    document.getElementById('fig-' + k)?.querySelectorAll('.fnum').forEach(x => { x.textContent = now[k]; });
     const a = [...toc.querySelectorAll('a')].find(x => x.dataset.k === k);
-    if (a) a.querySelector('.n').textContent = now.replace(/^\D+/, '');
-    numberOf[k] = now;
+    if (a) a.querySelector('.n').textContent = short(now[k]);
+    numberOf[k] = now[k];
   }
 }

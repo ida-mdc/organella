@@ -106,7 +106,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   let yy = top;
   const ys = show.map(s => { const y = yy; yy += rowOf(s) + 8; return y; });
   const H = yy + 4;
-  const fig = new Figure(host, { width: W, height: H, number, title: `Which way each structure leans, towards the ${prose(ref)}` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `Polarity towards the ${prose(ref)}` });
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
   const rect = { x: 0, y: 20, w: LW, h: TOPH - 70 };
@@ -159,11 +159,11 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     if (R.groups.length > 1) ink += groupKey(kx, ky, R.groups);
   }
   ink += `<line x1="0" x2="${W}" y1="${TOPH}" y2="${TOPH}" stroke="${RULE}" stroke-width=".6"/>`;
-  fig.heading(0, 0, 'a', `The typical ${R.noun}, shaded by cos θ`);
-  fig.heading(ex, 0, 'b', 'How θ, V and R are taken');
-  fig.heading(0, TOPH + 6, 'c', `Where its ${R.dims === 3 ? 'volume' : 'area'} lies, by θ`);
-  fig.heading(vx - 12, TOPH + 6, 'd', `V, one per ${R.noun}`);
-  fig.heading(rx - 12, TOPH + 6, 'e', `R, one per ${R.noun}`);
+  fig.heading(0, 0, 'a', `Representative ${R.noun}, shaded by cos θ`);
+  fig.heading(ex, 0, 'b', 'Definition of θ, V and R');
+  fig.heading(0, TOPH + 6, 'c', `${R.dims === 3 ? 'Volume' : 'Area'} distribution by θ`);
+  fig.heading(vx - 12, TOPH + 6, 'd', `V per ${R.noun}`);
+  fig.heading(rx - 12, TOPH + 6, 'e', `R per ${R.noun}`);
   const gi = oid => Math.max(0, R.groups.indexOf(R.byId[oid]?.group));
   const noTicks = svg => svg.replace(/<text class="tick"[^>]*>[^<]*<\/text>/g, '');
   show.forEach((s, k) => {
@@ -223,6 +223,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Which way each structure leans, towards the ${esc(prose(ref))}.</b> In <b>a</b>, the structure of the picked row is shaded by cos θ. In <b>c</b>, each group is a line over grey bars for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. V and R in <b>d</b> and <b>e</b> are as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in <b>a</b>.`);
+  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> In <b>a</b>, the structure of the picked row is shaded by cos θ. In <b>c</b>, each group is a line over grey bars for the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which a structure spread evenly through the ${esc(R.noun)} would follow. V and R in <b>d</b> and <b>e</b> are as in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Clicking a row shades that structure in <b>a</b>.`);
   return fig;
 }

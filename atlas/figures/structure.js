@@ -112,7 +112,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const h = hist({ x: x0, y: 36, w: rw, h: 112 }, { series, log, bins: 36, lo: ratio ? 1 : undefined, floor: ratio,
     label: unitLabel(R, mcol, word), ylabel: classes.scale ? 'share of instances' : '% of instances', smooth: !!classes.scale,
     marks: picks.map((r, i) => ({ v: r[mcol], t: LETTERS[i] })).filter(m => onAxis(m.v)) });
-  let ink = h.svg + `<text class="ptitle" x="${x0}" y="11">${esc(pretty(word))} of each instance</text>` 
+  let ink = h.svg + `<text class="ptitle" x="${x0}" y="11">${esc(pretty(word))} per instance</text>` 
     + (classes.scale ? gradientKey(0, 2, classes.scale, withUnit(`${pretty(word)} of each instance`, mcol, R.unit), 200)
       : rampKey(0, 2, classes, withUnit(`${pretty(word)} of each instance`, mcol, R.unit) + ':').svg);
   if (R.groups.length > 1) ink += groupKey(x0 + rw - R.groups.reduce((a, g) => a + 32 + g.length * 5, 0), 11, R.groups);
@@ -138,11 +138,11 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
     if (skel) drawSkeletons(p, [skel], span * .008);
     ink += `<text class="lab" x="${r.x + 2}" y="${r.y + 9}">${LETTERS[i]}</text>`;
   });
-  ink += `<text class="ptitle" x="${x0}" y="${gy - 8}">The lettered instances, at one scale</text>`;
+  ink += `<text class="ptitle" x="${x0}" y="${gy - 8}">Selected instances, same scale</text>`;
   fig.ink(ink);
   await fig.drawAll();
   const withSkel = R.metrics.some(x => x.key === `inst:${structure}:instance_length`);
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, instance by instance.</b> In the drawing, each instance in ${esc(R.byId[id].name)} is shaded by its ${esc(word)}.${R.groups.length > 1 ? ' In the distribution, the lines give the groups.' : ''}${zeros ? ` Instances of ${esc(word)} zero are left out of it.` : ''} The instances at the 5th, 25th, 50th, 75th and 95th percentiles are lettered a to e.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: instance metrics.</b> In the drawing, each instance in ${esc(R.byId[id].name)} is shaded by its ${esc(word)}.${R.groups.length > 1 ? ' In the distribution, the lines give the groups.' : ''}${zeros ? ` Instances of ${esc(word)} zero are left out of it.` : ''} The instances at the 5th, 25th, 50th, 75th and 95th percentiles are lettered a to e.`);
   return fig;
 }
 
@@ -166,7 +166,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   const fig = new Figure(host, { width: W, height: H2, number, title: pretty(structure) });
   // Top: a dot per object, a row per group, the drawn ones lettered (all are drawn when there are eight or fewer).
   const st = strip({ x: 90, y: sy, w: W - 100, h: sh }, { values: units.map(u => ({ v: u.v, g: u.g, me: u.id === id })), groups: R.groups.length, rowH, label: unitLabel(R, mcol, word) });
-  let ink = `<text class="ptitle" x="0" y="11">${esc(pretty(word))} of the ${esc(prose(structure))}, one per ${esc(R.noun)}</text>` + st.svg;
+  let ink = `<text class="ptitle" x="0" y="11">${esc(pretty(word))} of the ${esc(prose(structure))} per ${esc(R.noun)}</text>` + st.svg;
   R.groups.forEach((g, i) => { ink += `<text class="sub" x="84" y="${sy + 7 + i * rowH}" text-anchor="end">${esc(fitName(g, 80, 4.6))}</text>`; });
   if (lettered) picks.forEach((u, i) => { ink += `<text class="lab" x="${st.x(u.v)}" y="${sy - 4}" text-anchor="middle" style="font-size:9px">${'abcdefgh'[i]}</text>`; });
   // Bottom: each drawn object's structure whole, at one scale, in the shade of its value.
@@ -184,10 +184,10 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
       + `<circle cx="${r.x + 4}" cy="${r.y + GH + 12}" r="2.6" fill="${mk.fill}" stroke="${mk.stroke}" stroke-width=".8"/>`
       + `<text class="sub" x="${r.x + 10}" y="${r.y + GH + 15}" ${picks[i].id === id ? 'style="font-weight:600;fill:#1d232b"' : ''}>${esc(fitName(name, cw - 12, 4.6))}</text>`;
   });
-  ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `The lettered ${esc(R.noun)}s' ${esc(prose(structure))}` : `Each ${esc(R.noun)}'s ${esc(prose(structure))}`}, at one scale, lowest to highest</text>`;
+  ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `Selected ${esc(R.noun)}s` : `All ${esc(R.noun)}s`}, same scale, sorted by value</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}, one value per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is ringed.${lettered ? ` The ${esc(R.noun)}s drawn are eight at even steps along the strip.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is ringed.${lettered ? ` The ${esc(R.noun)}s drawn are eight at even steps along the strip.` : ''}`);
   return fig;
 }
 

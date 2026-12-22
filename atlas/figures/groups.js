@@ -1,5 +1,6 @@
 // What differs between two groups: the typical object of each group side by side at one scale, beside them the chosen
 // measurement in full, and under them a list of the measurements that differ, in two aligned columns. A row picked becomes the chosen measurement.
+import { capNote } from '../kit/data.js';
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { niceRange, strip, chip, axis, GROUP_MARK, scale, stripWords } from '../kit/charts.js';
@@ -109,7 +110,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
     y += down * RH;
   }
   const H = y + 4;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Where the groups differ' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Differences between groups' });
   const ids = [gA, gB].map(g => R.typical(R.objects.filter(o => o.group === g).map(o => o.object_id)));
   const shapes = await Promise.all(ids.map(id => shapesOf(R, id)));
 
@@ -228,7 +229,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
         + `<text class="ptitle" x="${i * (pw + 10) + 12}" y="${14}">${esc(g)}</text><text class="sub" x="${i * (pw + 10) + 12}" y="${25}">${esc(fitName(R.byId[ids[i]].name, pw - 14, 5))}</text>`;
     });
     s += detail;
-    s += `<text class="ptitle" x="0" y="${TOP + 12}">${all ? 'Every measurement' : sig.length ? 'The measurements that differ, p < 0.05 after adjustment' : 'The measurements that differ most'}</text>`;
+    s += `<text class="ptitle" x="0" y="${TOP + 12}">${all ? 'All metrics' : sig.length ? 'Significant differences (adjusted p < 0.05)' : 'Largest differences'}</text>`;
     for (const sct of sections) {
       s += `<text class="axis" x="0" y="${sct.y}" style="font-style:italic">${esc(sct.t)}</text><line x1="0" x2="${W}" y1="${sct.y + 3}" y2="${sct.y + 3}" stroke="${RULE}" stroke-width=".6"/>`;
       // Over each column, what the bar and the number are, and which way the bar points.
@@ -265,6 +266,6 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
   await redraw();
   fig.gA = gA; fig.gB = gB;
   const inst = row && /^(inst|dist):/.test(row.m.key);
-  fig.setCaption(`<b>${esc(number)} | Where ${esc(gA)} and ${esc(gB)} differ.</b> The drawings show the ${esc(R.noun)} closest to the median of each group. In the raincloud plot, each dot is one ${esc(unit)}, the curve is the density and the line the median. ${few ? `The list shows the measurements of each kind on which the group medians lie furthest apart.` : `Each row gives Cliff's delta and the p value of a two-sided Mann–Whitney U test, adjusted with the Holm method.`} Clicking a row shows that measurement at the top.`);
+  fig.setCaption(`<b>${esc(number)} | Differences between ${esc(gA)} and ${esc(gB)}.</b> The drawings show the ${esc(R.noun)} closest to the median of each group. In the raincloud plot, each dot is one ${esc(unit)}, the curve is the density and the line the median. ${few ? `The list shows the measurements of each kind on which the group medians lie furthest apart.` : `Each row gives Cliff's delta and the p value of a two-sided Mann–Whitney U test, adjusted with the Holm method.`} Clicking a row shows that measurement at the top.` + (place.some(x => /^dist:/.test(x.d.m.key)) ? capNote(R) : ''));
   return fig;
 }

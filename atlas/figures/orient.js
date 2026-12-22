@@ -75,7 +75,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const mapN = Math.min(4, groups.length), mapW = (W - (mapN - 1) * 10) / mapN;
   const bH = Math.min(300, mapW + 30);
   const H = 18 + topH + 26 + bH + 8;
-  const fig = new Figure(host, { width: W, height: H, number, title: `Which way each ${R.noun} points` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `${R.noun.charAt(0).toUpperCase() + R.noun.slice(1)} orientation` });
   const sel = document.createElement('select');
   sel.innerHTML = choices.map(c => `<option value="${esc(c)}" ${c === s ? 'selected' : ''}>towards ${esc(prose(c))}</option>`).join('');
   sel.onchange = () => onPick(sel.value);
@@ -83,7 +83,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   let ink = '';
 
   // a: a schematic of one object: its outline, its centre, the structure, and the arrow between them in the colour of its direction.
-  fig.heading(0, 0, 'a', `The direction of a ${R.noun}`);
+  fig.heading(0, 0, 'a', `${R.noun.charAt(0).toUpperCase() + R.noun.slice(1)} direction`);
   {
     const cx = aW / 2, cy = 26 + 70, r = 62;
     ink += `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r * .8}" fill="#e9e6df" stroke="#a9a59d"/>`
@@ -95,7 +95,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   }
 
   // b: a rose per group.
-  fig.heading(bX, 0, 'b', `How many point each way`);
+  fig.heading(bX, 0, 'b', `Direction distribution`);
   groups.forEach((g, i) => {
     const cx = bX + (i % perRow) * rw + rw / 2, cy = 26 + roseR + 6 + Math.floor(i / perRow) * roseH;
     ink += rose(cx, cy, roseR, objs.filter(o => o.group === g).map(angle), g, R.noun);
@@ -103,13 +103,13 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
 
   // c: how alike two objects of a file point, by how far apart they are.
   const xc = W - cW;
-  fig.heading(xc, 0, 'c', `Do neighbours point alike?`);
+  fig.heading(xc, 0, 'c', `Neighbour alignment`);
   ink += agreementChart({ x: xc + 22, y: 34, w: cW - 26, h: 120 }, await agreement(R, objs, dirs), groups, R.unit);
   if (groups.length > 1) ink += groupKey(xc, 34 + 120 + 40, groups, { width: cW });
 
   // d: for each group, its file with the most objects, each object pointing in place.
   const yb = 18 + topH + 18;
-  fig.heading(0, yb - 14, 'd', `Where they point, in place`);
+  fig.heading(0, yb - 14, 'd', `Directions in the tissue`);
   const shown = groups.slice(0, 4).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
   const fw = (W - (shown.length - 1) * 10) / shown.length;
   for (const [k, f] of shown.entries()) {
@@ -122,7 +122,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   await fig.drawAll();
   const dense = R.files.some(f => f.objects.length > DENSE);
   const N = esc(R.noun), S = esc(prose(s));
-  fig.setCaption(`<b>${esc(number)} | Which way each ${N} points.</b> In <b>a</b>, the arrow runs from the ${N}'s centre to its ${S}. In <b>b</b>, the arrow of each rose gives the mean direction and its length the mean resultant length R. In <b>c</b>, two ${N}s of one file are compared by how alike they point, against the distance between them. In <b>d</b>, ${dense ? `each box shows the mean direction of the ${N}s in it` : `each ${N} is coloured by its direction`}.`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(N.charAt(0).toUpperCase() + N.slice(1))} orientation.</b> In <b>a</b>, the arrow runs from the ${N}'s centre to its ${S}. In <b>b</b>, the arrow of each rose gives the mean direction and its length the mean resultant length R. In <b>c</b>, two ${N}s of one file are compared by how alike they point, against the distance between them. In <b>d</b>, ${dense ? `each box shows the mean direction of the ${N}s in it` : `each ${N} is coloured by its direction`}.`);
 }
 
 /** The key to direction colours: a ring of them, as seen from above. */

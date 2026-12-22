@@ -17,7 +17,7 @@ export function story(key, R) {
     case key === 'groups':
       return two ? `We now compare the groups, measurement by measurement, and ask where they differ and by how much.` : '';
     case key === 'every':
-      return `A typical ${n} hides the variation between ${n}s, so we look at all of them side by side.`;
+      return `The supplement starts with all ${n}s side by side, since one representative ${n} hides how much they vary.`;
     case key === 'where':
       return `Amounts are only part of the picture. We now ask where each structure sits inside the ${n}: near the centre or near the edge, and on which side.`;
     case key === 'polarity':

@@ -3,7 +3,7 @@
 // of the objects lies from it (grey): where the line rises above the grey near zero, the structure gathers by its target.
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, rebin, GROUP_MARK, groupKey } from '../kit/charts.js';
-import { query } from '../kit/data.js';
+import { query, capNote, capLabel } from '../kit/data.js';
 import { RULE, FAINT, pretty, prose, fmt, textHue, MUTED } from '../kit/style.js';
 
 const W = 720;
@@ -73,7 +73,7 @@ export async function near(host, R, { number, colours }) {
   const blocks = []; let yy = top;
   for (const s of rowsS) { const n = targetsOf(s).length; blocks.push({ s, y: yy }); yy += HEADH + Math.ceil(n / PER) * PANEL + 6; }
   const H = yy + 4;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Which structures lie near which' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Voxel proximity between structures' });
   const greyText = `every voxel of the ${R.noun}s${excluded ? ` outside the ${prose(excluded)}` : ''}`;
   let ink = `<rect x="0" y="4" width="14" height="7" fill="${FAINT}"/><text class="sub" x="18" y="11">${esc(greyText)}</text>`
     + `<line x1="${30 + greyText.length * 4.6}" x2="${44 + greyText.length * 4.6}" y1="7.5" y2="7.5" stroke="#6b7380" stroke-width="1.3"/><text class="sub" x="${48 + greyText.length * 4.6}" y="11">the structure's own voxels</text>`;
@@ -96,7 +96,7 @@ export async function near(host, R, { number, colours }) {
       const path = (sh, close) => { let d = `M${x(0)},${y + h}`; sh.forEach((v, k) => { const yy = y + h - v / peak * h; d += `L${x(0) + k * bw},${yy}L${x(0) + (k + 1) * bw},${yy}`; }); return d + (close ? `L${x(hi)},${y + h}Z` : ''); };
       if (ref) ink += `<path d="${path(ref.sh, true)}" fill="${FAINT}"/>`;
       lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % 4].dash}"/>`; });
-      ink += axis(x, null, '', { y: y + h, ticks: 3 }) + `<text class="tick" x="${x(hi)}" y="${y + h + 22}" text-anchor="end">distance to ${esc(prose(t))}, ${esc(R.unit)}</text>`;
+      ink += axis(x, null, '', { y: y + h, ticks: 3 }) + `<text class="tick" x="${x(hi)}" y="${y + h + 22}" text-anchor="end">distance to ${esc(prose(t))}, ${esc(R.unit)}${esc(capLabel(R))}</text>`;
       if (capped) {
         // Past the axis the distances are not shown, only how much lies farther: a column set apart by a dashed break, headed by the
         // distance it starts at, with the share of the voxels for every voxel (grey) and for the structure in each group, as a small
@@ -125,6 +125,6 @@ export async function near(host, R, { number, colours }) {
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Which structures lie near which.</b> Each panel gives the distribution of distances from the ${V}s of a structure to one target${groups.length > 1 ? ' (solid and dashed lines, the groups)' : ''}, against the same for every ${V} of the ${esc(R.noun)}s (grey).${capped ? ' The column after the dashed break gives the share that lies beyond the end of the axis.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Voxel proximity between structures.</b> Each panel gives the distribution of distances from the ${V}s of a structure to one target${groups.length > 1 ? ' (solid and dashed lines, the groups)' : ''}, against the same for every ${V} of the ${esc(R.noun)}s (grey).${capped ? ' The column after the dashed break gives the share that lies beyond the end of the axis.' : ''}` + capNote(R));
   return fig;
 }

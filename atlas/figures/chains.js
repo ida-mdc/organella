@@ -159,7 +159,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   const curves = groups.map((_, k) => { const mineU = units.filter(u => u.g === k);
     return data.xs.map((_, i) => { const v = mineU.map(u => shareOf(u, i)).sort((a, b) => a - b); return v.length ? [quantile(v, .25), quantile(v, .5), quantile(v, .75)] : null; }); });
   const X = scale(0, data.top, x0 + 4, x1), Y = scale(0, 100, ay + ah, ay);
-  ink += `<text class="pletter" x="${x0 - 30}" y="${ay - 18}">a</text><text class="ptitle" x="${x0 - 18}" y="${ay - 18}">Share of the ${esc(prose(s))} in the largest network, as the gap grows</text>`;
+  ink += `<text class="pletter" x="${x0 - 30}" y="${ay - 18}">a</text><text class="ptitle" x="${x0 - 18}" y="${ay - 18}">Share of the ${esc(prose(s))} in the largest network, by contact gap</text>`;
   curves.forEach((c, k) => {
     const m = GROUP_MARK[k % GROUP_MARK.length], pts = f => data.xs.map((d, i) => c[i] && `${X(d).toFixed(1)},${Y(c[i][f]).toFixed(1)}`).filter(Boolean);
     const band = pts(2).concat(pts(0).reverse());
@@ -179,7 +179,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
 
   // b: at the set gap, the instances by the size of their network, as one stacked bar per group and one for the drawn object.
   const by0 = ay + ah + 62, rowH = 18, bx = x0 + 74, bw = x1 - bx;
-  ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 14}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 14}">The ${esc(prose(s))} by the size of their network, at the set gap</text>`;
+  ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 14}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 14}">Network size distribution of the ${esc(prose(s))}</text>`;
   const shares = objs => { const c = BINS.map(() => 0); let n = 0;
     for (const o of objs) for (const v of sizesAt(o, gap).values()) { c[binOf(v)]++; n++; }
     return n ? c.map(x => 100 * x / n) : null; };

@@ -41,10 +41,10 @@ export function numbers(host, R, { number, colours, typical }) {
     }
     body += `<tr><td class="m">${esc(label(m))}</td>${cols.map(c => `<td class="${c.me ? 'me' : ''}">${cell(m, c)}</td>`).join('')}</tr>`;
   }
-  el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">Every number</span>
+  el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">Measurement table</span>
       <span class="fexport"><button data-x="csv">CSV</button><a class="btn" href="${esc(R.url)}" download>Report</a></span></header>
     <div class="scroll"><table class="${many ? 'pooled' : ''}">${head}${body}</table></div>
-    <figcaption><b>${esc(number)}.</b> ${many
+    <figcaption><b><span class="fnum">${esc(number)}</span>.</b> ${many
       ? `Each measurement of the ${esc(R.noun)}s, sorted by structure. For each ${groups ? 'group' : 'report'}, the table gives the median over its ${esc(R.noun)}s and, in small type, the range of the middle half of them. The number under each heading is the number of ${esc(R.noun)}s it holds. For measurements of single instances, the median is first taken within each ${esc(R.noun)}. The CSV file has a column for every ${esc(R.noun)}.`
       : `Each measurement of each ${esc(R.noun)}, sorted by structure. For measurements of single instances, the value is the median over the instances in that ${esc(R.noun)}. The ${esc(R.noun)} that the figures are drawn on is shaded.`}
     The link leads to the report file that every figure is read from, which has one row per ${esc(R.noun)}, structure, instance, distance and contact.${esc(R.cutNote)}</figcaption>`;

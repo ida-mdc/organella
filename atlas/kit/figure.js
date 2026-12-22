@@ -23,7 +23,7 @@ export const screen = { zoom: 1, figures: [], unit: 'µm' };
 export class Figure {
   /** host: element to add to. width/height in page px. */
   constructor(host, { width = 720, height = 400, number = '', title = '', caption = '' } = {}) {
-    this.w = width; this.h = height; this.panels = []; this.layers = { static: '' };
+    this.w = width; this.h = height; this.panels = []; this.layers = { static: '' }; this.title = title;
     this.el = document.createElement('figure');
     this.el.className = 'fig';
     this.el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">${esc(title)}</span>
@@ -44,18 +44,21 @@ export class Figure {
   }
 
   /**
-   * The caption under the figure says how to read it. The figure's title is in the header above it, so a caption that starts with
-   * the journal form "<b>Figure n | Title.</b>" is shown without that part; paperCaption() puts it back for a paper.
+   * The caption under the figure opens with its number and title in bold, as in a journal, then says how to read it.
+   * A caption written with its own "<b>Figure n | Title.</b>" opening keeps that title; the number is always the figure's own.
    */
   setCaption(html) {
     const m = /^\s*<b>[^<|]*\|\s*([^<]*?)\.?<\/b>\s*/.exec(html || '');
-    this.title = m ? m[1] : this.el.querySelector('.ftitle').textContent;
-    this.el.querySelector('figcaption').innerHTML = m ? html.slice(m[0].length) : html;
+    if (m) this.title = m[1].replace(/&amp;/g, '&');
+    else this.title = this.title || this.el.querySelector('.ftitle').textContent;
+    const num = this.el.querySelector('.fnum').textContent;
+    this.el.querySelector('figcaption').innerHTML = `<b class="chead"><span class="fnum">${esc(num)}</span> | ${esc(this.title)}.</b> `
+      + `<span class="cbody">${m ? html.slice(m[0].length) : html || ''}</span>`;
   }
   /** The caption as it goes into a paper: the figure's current number and its title in bold, then the caption, as plain text. */
   paperCaption() {
-    const num = this.el.querySelector('.fnum').textContent, body = this.el.querySelector('figcaption').textContent.trim();
-    return `${num} | ${this.title || this.el.querySelector('.ftitle').textContent}. ${body}`;
+    const num = this.el.querySelector('.fnum').textContent, body = this.el.querySelector('figcaption .cbody').textContent.trim();
+    return `${num} | ${this.title}. ${body}`;
   }
   setHeight(h) { this.h = h; this.page.style.height = h + 'px'; this.svg.setAttribute('height', h); this.svg.setAttribute('viewBox', `0 0 ${this.w} ${h}`); }
 

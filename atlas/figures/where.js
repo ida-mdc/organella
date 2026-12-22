@@ -74,10 +74,10 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   // A row of three steps that explain the territories, then the discs with the key beside them.
   const bH = !terr.length ? 0 : 26 + 2 * 46 + 96 + tRows * (disc + 60);
   const H = aH + bH;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'Where each structure lies' });
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Spatial distribution of structures' });
   if (choices.length) fig.controls.appendChild(referenceMenu(choices, ref));
   let ink = '';
-  fig.heading(0, 0, 'a', `How deep each structure lies`);
+  fig.heading(0, 0, 'a', `Radial depth distribution`);
   if (R.groups.length > 1 && R.groups.length <= 4) ink += groupKey(W - 170, 11, R.groups);
   // The share of a structure's volume in each of eight rings from the centre to the edge, with the share of the cell's own volume in each:
   // the outer rings hold more of the cell, so a structure spread evenly through it has the grey bars' shape.
@@ -123,7 +123,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   // b: the territories. A row of three small steps first explains how they are made, then a disc per group.
   if (terr.length) {
     const yb = aH + 12, half = dims === 3;
-    fig.heading(0, yb - 12, 'b', 'Territories: where each structure gathers around the axis');
+    fig.heading(0, yb - 12, 'b', `Territories around the ${R.noun} axis`);
     // The instances of a structure in the turned frame: along the axis (up) and across it, both as shares of the way to the edge.
     // In a volume an instance has no side, so for a density each point is also mirrored to the other side of the axis.
     const ptsOf = (s, keep, mirror = true) => {
@@ -208,7 +208,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
   const ring = dims === 3 ? 'shell' : 'ring';
-  fig.setCaption(`<b>${esc(number)} | Where each structure lies.</b> In <b>a</b>, depth runs from the centre (0) to the edge (1) of the ${esc(R.noun)}, and the grey bars give the share of the ${esc(R.noun)} itself at each depth. ${terr.length ? `In <b>b</b>, every ${esc(R.noun)} is turned so that its ${esc(prose(ref))} points up, and each region holds the densest half of a structure's instances. The grey dashes give the same region for an even spread.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> In <b>a</b>, depth runs from the centre (0) to the edge (1) of the ${esc(R.noun)}, and the grey bars give the share of the ${esc(R.noun)} itself at each depth. ${terr.length ? `In <b>b</b>, every ${esc(R.noun)} is turned so that its ${esc(prose(ref))} points up, and each region holds the densest half of a structure's instances. The grey dashes give the same region for an even spread.` : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */

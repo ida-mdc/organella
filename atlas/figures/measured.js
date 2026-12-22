@@ -306,7 +306,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   const nrow = Math.ceil(P.length / COLS), rowH = [];
   for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => (p.method.length + p.cols.length) * LH)) + 6);
   const rowTop = rowH.reduce((acc, h, i) => (acc.push(i ? acc[i - 1] + rowH[i - 1] + CG : 0), acc), []);
-  const fig = new Figure(host, { width: W, height: rowTop[nrow - 1] + rowH[nrow - 1] + 2, number, title: 'How the numbers are made' });
+  const fig = new Figure(host, { width: W, height: rowTop[nrow - 1] + rowH[nrow - 1] + 2, number, title: 'Metric overview' });
   const letters = 'abcdefghijklmnop';
   let svg = '';
   P.forEach((p, k) => {
@@ -322,7 +322,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     svg += p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(fy + 11 + (p.method.length + i) * LH)}">${esc(t)}</text>`).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | How the numbers are made.</b> Each card shows one measurement on a made-up shape, with what is measured in black and what it is compared with in grey.`);
+  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card shows one measurement on a made-up shape, with what is measured in black and what it is compared with in grey.`);
   return fig;
 }
 let k0 = 0;

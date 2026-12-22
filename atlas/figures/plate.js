@@ -57,7 +57,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   // Each callout: its name, the strip with its axis, a gap, the histogram with its axis, and a gap before the next callout.
   const heightOf = c => 44 + (c.spec.where ? 40 + 11 * (splitGroups(R) ? R.groups.length : 1) : 0) + (c.spec.sizeCol ? 78 : 0);
   const H = Math.max(340, Math.max(...[0, 1].map(k => shown.slice(k * perSide, (k + 1) * perSide).reduce((a, c) => a + heightOf(c), 0))) + 30);
-  const fig = new Figure(host, { width: W, height: H, number, title: `One typical ${R.noun}` });
+  const fig = new Figure(host, { width: W, height: H, number, title: `Representative ${R.noun}` });
   const shapes = await shapesOf(R, id);
   const rect = { x: COL + GAP, y: 4, w: W - 2 * (COL + GAP), h: H - 8 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
@@ -104,7 +104,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | A typical ${esc(R.noun)}.</b> ${esc(o.name)} ${many ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}. For each structure, the upper chart gives one value per ${esc(R.noun)}, with this one ringed, and the lower chart gives the distribution over single instances.`);
+  fig.setCaption(`<b>${esc(number)} | Representative ${esc(R.noun)}.</b> ${esc(o.name)} ${many ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the only ${esc(R.noun)} in the report`}. For each structure, the upper chart gives one value per ${esc(R.noun)}, with this one ringed, and the lower chart gives the distribution over single instances.`);
   return fig;
 }
 

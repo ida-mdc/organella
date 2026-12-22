@@ -105,9 +105,9 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const sizeH = sized.length > 1 ? 44 + lower * 14 + 24 : 0;
   const bH = Math.max(40 + lower * 18 + 52, 40 + lower * 18 + sizeH + 10);
   const H = 18 + aH + 12 + bH;
-  const fig = new Figure(host, { width: W, height: H, number, title: 'The dataset' });
-  fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Every file, drawn whole, each structure in its colour'
-    : R.manyPerFile ? `Every file, each ${R.noun} in it shaded by its ${R.sizeWord}` : `Every ${R.noun}, small to large`);
+  const fig = new Figure(host, { width: W, height: H, number, title: 'Dataset overview' });
+  fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Files, with their structures'
+    : R.manyPerFile ? `Files, ${R.noun}s shaded by ${R.sizeWord}` : `All ${R.noun}s, sorted by size`);
   let ink = '';
 
   slots.forEach(({ d, col, row, first }, k) => {
@@ -173,7 +173,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   // b: what each group holds, as a table whose numbers carry a bar of their size within the column.
   const by = R.groups.length ? R.groups : [''];
   const yb = 18 + aH + 24;
-  fig.heading(0, yb - 14, 'b', 'What each group holds');
+  fig.heading(0, yb - 14, 'b', 'Group composition');
   const inst = R.instanceStructures.filter(x => x.s !== R.mask).slice(0, 5);
   const counts = await instanceCounts(R);
   const columns = [...(R.manyPerFile ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
@@ -195,7 +195,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
     // Its own panel, d, under b: read row by row, b and c side by side, then d.
     const ys = yb + 24 + (by.length - 1) * 18 + 40, gi = Object.fromEntries(by.map((g, i) => [g, i]));
     const hasShares = !!R.mask && R.structures.some(x => x.name !== R.mask && R.metrics.some(m => m.key === `share:${x.name}`));
-    fig.heading(0, ys - 14, hasShares ? 'd' : 'c', `How large each ${R.noun} is`);
+    fig.heading(0, ys - 14, hasShares ? 'd' : 'c', `${R.noun.charAt(0).toUpperCase() + R.noun.slice(1)} ${R.sizeWord}`);
     const vals = sized.map(o => ({ v: o.size, g: gi[o.group] ?? 0 }));
     const st = strip({ x: x0, y: ys + 8, w: 380 - x0, h: 20 }, { values: vals, groups: by.length, label: `${R.sizeWord}, ${R.unit}${R.dims === 2 ? '²' : '³'}`, rowH: 14,
       log: Math.max(...vals.map(d => d.v)) / Math.max(1e-12, Math.min(...vals.map(d => d.v))) > 20 });
@@ -207,7 +207,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const shares = R.structures.filter(s => s.name !== R.mask).map(s => ({ s, m: R.metrics.find(m => m.key === `share:${s.name}`) })).filter(x => x.m);
   if (shares.length && R.mask) {
     const xc = 400, wc = W - xc;
-    fig.heading(xc, yb - 14, 'c', `What each structure takes up of a ${R.noun}`);
+    fig.heading(xc, yb - 14, 'c', `Structure fraction per ${R.noun}`);
     const med = (g, m) => { const v = R.objects.filter(o => o.group === g).map(o => m.values[o.object_id]).filter(Number.isFinite).sort((a, b) => a - b); return v.length ? quantile(v, .5) : 0; };
     const totals = by.map(g => shares.reduce((a, x) => a + med(g, x.m), 0));
     // The axis runs to a round share at or above the largest total, so it ends on a labelled tick.
@@ -239,7 +239,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const shading = `is shaded from light to dark by its ${esc(R.sizeWord)}, relative to all of them.${R.objects.some(o => o.cut) ? ` Those cut off by the edge of the volume are left pale.` : ''}`;
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | The dataset.</b> In <b>a</b>, all files are drawn at one scale${R.groups.length > 1 ? ' and grouped by condition' : ''}${some ? ', and each group shows a sample of its files spread evenly over their sizes' : ''}. ${shares.length && R.mask ? 'In <b>c</b>, each bar is the median over the ' + esc(R.noun) + 's of a group.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> In <b>a</b>, all files are drawn at one scale${R.groups.length > 1 ? ' and grouped by condition' : ''}${some ? ', and each group shows a sample of its files spread evenly over their sizes' : ''}. ${shares.length && R.mask ? 'In <b>c</b>, each bar is the median over the ' + esc(R.noun) + 's of a group.' : ''}`);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

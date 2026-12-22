@@ -7,7 +7,7 @@ import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, strip, stripWords, chip, groupKey, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
-import { q, query } from '../kit/data.js';
+import { q, query, capNote, capLabel } from '../kit/data.js';
 import { mannWhitney, pText, quantile } from '../kit/stats.js';
 import { INK, MUTED, pretty, prose, fmt, textHue } from '../kit/style.js';
 
@@ -33,7 +33,7 @@ export async function connected(host, R, { id, number, colours }) {
     // The figure opens at the touching distance, one voxel, when the report gives the voxel size.
     let within = Math.min(data.top, +chosen('connected', 'within', 0) || (data.voxel ? data.voxel * 1.001 : data.top / 5));
     const shapes = await shapesOf(R, id, { structures: [R.mask, s, t].filter(Boolean) });
-    const fig = new Figure(wrap, { width: W, height: H, number, title: 'Within reach of a structure' });
+    const fig = new Figure(wrap, { width: W, height: H, number, title: 'Instance proximity to structures' });
     const redraw = () => paint(fig, R, { s, t, data, within, as, shapes, colours, id, number });
     const sel = (options, value, onPick) => {
       const e = document.createElement('select');
@@ -138,7 +138,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   const ymax = as === 'number' ? Math.max(1, ...curves.flat().filter(Boolean).map(c => c[2])) : 100;
   const X = scale(0, data.top, x0 + 4, x1), Y = scale(0, ymax, ay + ah, ay);
   const word = as === 'number' ? 'Number' : 'Share';
-  ink += `<text class="pletter" x="${x0 - 30}" y="${ay - 12}">a</text><text class="ptitle" x="${x0 - 18}" y="${ay - 12}">${word} of ${esc(prose(s))} within each distance of ${esc(prose(t))}</text>`;
+  ink += `<text class="pletter" x="${x0 - 30}" y="${ay - 12}">a</text><text class="ptitle" x="${x0 - 18}" y="${ay - 12}">${word} of ${esc(prose(s))} within distance of the ${esc(prose(t))}</text>`;
   curves.forEach((c, k) => {
     const m = GROUP_MARK[k % GROUP_MARK.length], pts = f => xs.map((d, i) => c[i] && `${X(d).toFixed(1)},${Y(c[i][f]).toFixed(1)}`).filter(Boolean);
     const band = pts(2).concat(pts(0).reverse());
@@ -147,7 +147,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   });
   ink += `<line x1="${X(within)}" x2="${X(within)}" y1="${ay - 2}" y2="${ay + ah}" stroke="${colours[s]}" stroke-width="1.5"/>`
     + `<text class="tick" x="${(X(within) + (X(within) > (x0 + x1) / 2 ? -4 : 4)).toFixed(1)}" y="${ay + 8}" text-anchor="${X(within) > (x0 + x1) / 2 ? 'end' : 'start'}" style="fill:${textHue(colours[s])}">set distance, ${esc(fmt(within))} ${esc(R.unit)}</text>`;
-  ink += axis(X, null, `distance from ${prose(s)} to ${prose(t)} (${R.unit})`, { y: ay + ah + 2, ticks: 4 });
+  ink += axis(X, null, `distance from ${prose(s)} to ${prose(t)} (${R.unit}${capLabel(R)})`, { y: ay + ah + 2, ticks: 4 });
   // The y axis, with its ticks and what it counts.
   ink += `<line x1="${x0}" x2="${x0}" y1="${ay}" y2="${ay + ah}" stroke="${MUTED}" stroke-width=".6"/>`;
   for (const v of [0, ymax / 2, ymax]) ink += `<line x1="${x0 - 3}" x2="${x0}" y1="${Y(v)}" y2="${Y(v)}" stroke="${MUTED}" stroke-width=".6"/>`
@@ -156,7 +156,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   // b: at the set distance, one value per unit, and the test between two groups.
   const by0 = ay + ah + 62, rowH = 14;
-  ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 12}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 12}">${word} within ${esc(fmt(within))} ${esc(R.unit)}, one value per ${esc(noun)}</text>`;
+  ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 12}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 12}">${word} within ${esc(fmt(within))} ${esc(R.unit)} per ${esc(noun)}</text>`;
   const vals = units.map(u => ({ v: value(u.d, within), g: u.g, me: u.objects.includes(id) }));
   ink += strip({ x: x0, y: by0, w: x1 - x0, h: groups.length * rowH }, { values: vals, groups: groups.length, rowH, colour: colours[s],
     lo: 0, hi: as === 'number' ? undefined : 100, label: as === 'number' ? `instances per ${noun}` : '% of instances' }).svg;
@@ -171,5 +171,5 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(s))} within reach of the ${T}.</b> An instance is within reach when its closest ${V} lies at most the set distance from the ${T}. The figure opens at the longest side of one ${V}, where two ${V}s share a face, so it first counts the instances that touch the ${T}. In <b>a</b>, the line is the median over the ${esc(R.noun)}s of a group and the band the interquartile range.${R.groups.length === 2 ? ' In <b>b</b>, the p value is from a two-sided Mann–Whitney U test.' : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Proximity of the ${esc(prose(s))} to the ${T}.</b> An instance is within reach when its closest ${V} lies at most the set distance from the ${T}. The figure opens at the longest side of one ${V}, where two ${V}s share a face, so it first counts the instances that touch the ${T}. In <b>a</b>, the line is the median over the ${esc(R.noun)}s of a group and the band the interquartile range.${R.groups.length === 2 ? ' In <b>b</b>, the p value is from a two-sided Mann–Whitney U test.' : ''}` + capNote(R));
 }

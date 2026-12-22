@@ -422,3 +422,11 @@ export function withUnit(label, field, unit) {
   const u = /soam/.test(field) ? `rad/${unit}` : /volume/.test(field) ? `${unit}³` : /area/.test(field) ? `${unit}²` : /length|perimeter|distance|polar_dist/.test(field) ? unit : '';
   return u ? `${label}, ${u}` : label;
 }
+
+/** The distance cap, in words: as a sentence for a caption, and as a note for an axis label. Empty when the run set none. */
+export function capNote(R) {
+  if (R.reach == null) return '';
+  const v = `${+(+R.reach).toPrecision(3)} ${R.unit}`;
+  return ` Distances to a structure were measured up to ${v}; a structure further away is counted at ${v}.`;
+}
+export function capLabel(R) { return R.reach == null ? '' : `, capped at ${+(+R.reach).toPrecision(3)} ${R.unit}`; }
