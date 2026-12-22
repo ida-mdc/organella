@@ -11,7 +11,11 @@ Status: alpha. MIT licence. Organella is a command line tool: the report and geo
 
 Drop a local report on it. Nothing is uploaded; the page runs in your browser.
 
-### Example report: **[seven mouse β cells, from Müller et al.](https://ida-mdc.github.io/organella/?data=https%3A%2F%2Fdcache-doma-door01.desy.de%2FHelmholtz%2FHIP%2Fcollaborations%2FOrganella%2Freports%2Fmueller-betacells.parquet)**
+### Example report: seven mouse β cells, from Müller et al.
+
+- **[As figures (atlas)](https://ida-mdc.github.io/organella/atlas/report.html?report=betacells_20261222)**: the report laid out as paper figures.
+- **[In the viewer](https://ida-mdc.github.io/organella/?data=https%3A%2F%2Fhifis-storage.desy.de%2FHelmholtz%2FHIP%2Fcollaborations%2FOrganella%2Freports%2Fbetacells_20261222.parquet)**: the same report, section by section.
+- [The earlier report](https://ida-mdc.github.io/organella/v0.3.0/?data=https%3A%2F%2Fdcache-doma-door01.desy.de%2FHelmholtz%2FHIP%2Fcollaborations%2FOrganella%2Freports%2Fmueller-betacells.parquet), in the page of the release that made it.
 
 FIB-SEM, seven cells grouped in two conditions (stimulated with low and high glucose) and
 segmented into plasma membrane, nucleus, Golgi apparatus, mitochondria, insulin secretory
@@ -106,6 +110,16 @@ treated/object_d
 ## What a run cost
 
 The report's footer (`organella_processing_stats`, key `resources`) records the wall and CPU time of the run, the peak memory of its largest process, the cores and memory of the machine, the seconds of each step, and the versions. The page prints them at the bottom. Merged reports add the runs up: the longest wall time, the CPU time and step times summed, the largest peak. Peak memory covers this machine's processes, not a `--scheduler` cluster's workers.
+
+## Versions
+
+| Page | Reads |
+|---|---|
+| <https://ida-mdc.github.io/organella/> | reports of this version |
+| <https://ida-mdc.github.io/organella/atlas/> | the same reports, as paper figures |
+| <https://ida-mdc.github.io/organella/versions.html> | every release's own page, frozen at `/v<version>/` |
+
+A report from an older release opens in that release's page. The current page says so when it is given one.
 
 ## Open a report
 
