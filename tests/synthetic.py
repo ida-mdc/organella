@@ -337,6 +337,25 @@ def _direction_grid(offsets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return counts.reshape(shape), reach.reshape(shape)
 
 
+def _mask_grid(offsets: np.ndarray, reach: np.ndarray) -> np.ndarray:
+    """Where a mask's voxels lie by direction and depth: the direction on half as fine a grid as `_direction_grid` in a volume (16 by 16)
+    and a fifth as fine in a plane (72 angles), the depth as the distance over the object's reach in the voxel's own fine direction
+    bin, in 16 steps from 0 to 1."""
+    dist = np.linalg.norm(offsets, axis=1)
+    offsets, dist = offsets[dist > 0], dist[dist > 0]
+    unit = offsets / dist[:, None]
+    if offsets.shape[1] == 2:
+        fine = np.minimum(((np.arctan2(unit[:, 0], unit[:, 1]) + np.pi) / (2 * np.pi) * PLANE_ANGLES).astype(int), PLANE_ANGLES - 1)
+        far, coarse, shape = reach[fine], fine // (PLANE_ANGLES // 72), (72, 16)
+    else:
+        z = np.minimum(((unit[:, 0] + 1) / 2 * VOLUME_BINS).astype(int), VOLUME_BINS - 1)
+        azimuth = np.minimum(((np.arctan2(unit[:, 1], unit[:, 2]) + np.pi) / (2 * np.pi) * VOLUME_BINS).astype(int), VOLUME_BINS - 1)
+        far, coarse, shape = reach[z, azimuth], (z // 2) * 16 + azimuth // 2, (16, 16, 16)
+    keep = far > 0
+    depth = np.minimum((dist[keep] / far[keep] * 16).astype(int), 15)
+    return np.bincount(coarse[keep] * 16 + depth, minlength=int(np.prod(shape))).reshape(shape)
+
+
 def _angular_spread(points: np.ndarray, voxel: np.ndarray, centre: np.ndarray) -> float:
     """The standard deviation, in degrees, of the angle between the direction of each voxel from the centre and their mean direction."""
     offsets = points * voxel - centre
@@ -495,6 +514,11 @@ def _check_object(L: _Ledger, ndim: int, name: str, arrays: dict[str, np.ndarray
         for column, want in polar.items():
             L.close("entity", column, row[column], want, at)
         L.close("entity", "polar_depth", row["polar_depth"], _depth(pm, where, voxel), at, atol=1e-5)
+        # Where its voxels lie by direction and depth: a voxel at a bin's edge may fall either side of it, so the counts may move by
+        # a few voxels between neighbouring bins, never in their total.
+        grid, want = np.array(json.loads(row["polar_mask_counts"])), _mask_grid(np.argwhere(binary) * voxel - centre, reach)
+        L.equal("entity", "polar_mask_counts", [int(grid.sum())], [int(want.sum())], at)
+        L.close("entity", "polar_mask_counts", [np.abs(grid - want).sum() / max(1, want.sum())], [0.0], at, atol=5e-3)
     for structure, labels in labelled.items():
         row = entities.filter(pl.col("entity_name") == structure).row(0, named=True)
         L.equal("entity", "instance_count", [row["instance_count"]], [len(np.unique(labels)) - 1], f"{name}/{structure}")

@@ -10,7 +10,7 @@ from scipy import ndimage
 
 from organella.core import Kind, Sample, Structure, VoxelSize
 from organella.core.settings import Settings
-from organella.plugins.metrics.polarity import direction_counts, direction_reach
+from organella.plugins.metrics.polarity import MASK_DEPTHS, direction_counts, direction_reach, mask_depths
 from organella.plugins.registry import metrics
 from organella.run.measure import measure
 from organella.run.prepare import prepared
@@ -248,6 +248,27 @@ def test_object_row_has_voxel_directions():
     reach = np.array(json.loads(measure_all(sample, Settings(contacts=False)).filter(pl.col("row_type") == "object")["polar_shape_reach"][0]))
     assert reach.shape == (32, 32) and np.isclose(reach.max(), np.sqrt(30 ** 2 + 4 ** 2 + 4 ** 2), atol=1.0)   # the corner of the long box
     assert np.allclose(direction_reach(np.array([[0.0, 3.0], [0.0, 1.0], [-2.0, 0.0]])).max(), 3.0)
+
+
+def test_mask_counts_say_where_a_mask_lies_by_depth():
+    # A ball cell with a mask that fills its inner half (by radius) and one that fills its outer shell.
+    z, y, x = np.mgrid[:41, :41, :41] - 20
+    r = np.sqrt(z * z + y * y + x * x)
+    cell = r <= 18
+    sample = sample_of({"cell": cell, "core": r <= 9, "shell": (r > 12) & cell}, {"cell": Kind.MASK, "core": Kind.MASK, "shell": Kind.MASK},
+                       (1.0, 1.0, 1.0), mask="cell")
+    rows = measure_all(sample, Settings(contacts=False)).filter(pl.col("row_type") == "entity")
+    counts = {n: np.array(json.loads(c)) for n, c in zip(rows["entity_name"], rows["polar_mask_counts"]) if c}
+    assert counts["core"].shape == (16, 16, MASK_DEPTHS)
+    assert counts["core"].sum() == (r <= 9).sum() - 1 and counts["shell"].sum() == ((r > 12) & cell).sum()   # every voxel but the centre
+    by_depth = {n: c.sum(axis=(0, 1)) for n, c in counts.items()}
+    half = MASK_DEPTHS // 2
+    assert by_depth["core"][half + 1:].sum() == 0 and by_depth["shell"][:half + 2].sum() == 0               # depth 0.5 is radius 9 of 18
+    # The whole cell as its own mask: its depths follow the volume of each shell, d³, so the outer half of the depths holds most of it.
+    whole = mask_depths(np.argwhere(cell).astype(float) - 20, np.full((32, 32), 18.0))
+    assert whole.sum(axis=(0, 1))[half:].sum() > .8 * whole.sum()
+    plane = mask_depths(np.array([[0.0, 1.0], [0.0, 3.0]]), np.full(360, 4.0))
+    assert plane.shape == (72, MASK_DEPTHS) and plane.sum() == 2
 
 
 def test_no_instances_keeps_structure_rows():

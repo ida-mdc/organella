@@ -2,7 +2,7 @@
 and which directions the object itself fills.
 
     object rows    polar_shape_counts, polar_shape_reach: how many of the object's voxels lie in each direction, and how far out
-    entity rows    polar_* (of a mask): direction and distance of its centroid
+    entity rows    polar_* (of a mask): direction and distance of its centroid; polar_mask_counts: where its voxels lie, by direction and depth
     instance rows  instance_polar_*: direction and distance of the centroid; instance_polar_spread_deg with --polarity-spread
 """
 from __future__ import annotations
@@ -36,13 +36,17 @@ class Polarity:
         edge, centre = np.array(sample.voxel_size.size), PerCell(centres)
         cells = _only(sample.objects.map, centres)
         profiles = dask.compute(direction_profile(sample.centre_region, edge, centre, cells))[0]
+        reaches = PerCell({cell: reach for cell, (_, reach) in profiles.items()})
+        masks_of = [s for s in sample.structures.values() if s.kind is Kind.MASK]
+        mask_spread = dict(zip((s.name for s in masks_of), dask.compute(*[mask_depth_profile(s.data, edge, centre, reaches, cells) for s in masks_of]), strict=True))
         spreads = {s.name: _spreads(s.data, edge, centre, cells) for s in sample.labelled()} if settings.polarity_spread and settings.instances else {}
         results = {}
         for cell, at in centres.items():
             stats, (counts, reach) = found[cell]["stats"], profiles[cell]
             shape = {"polar_shape_counts": json.dumps(counts.astype(int).tolist()), "polar_shape_reach": json.dumps(np.round(reach, 3).tolist())}
-            masks = [{"entity_name": s.name, **{k: float(v[0]) for k, v in polarity((found[cell]["centroids"][s.name] * edge - at)[None, :]).items()}}
-                     for s in sample.structures.values() if s.kind is Kind.MASK and stats[s.name].height]
+            masks = [{"entity_name": s.name, **{k: float(v[0]) for k, v in polarity((found[cell]["centroids"][s.name] * edge - at)[None, :]).items()},
+                      "polar_mask_counts": json.dumps(mask_spread[s.name][cell].astype(int).tolist()) if cell in mask_spread[s.name] else None}
+                     for s in masks_of if stats[s.name].height]
             instances = []
             for s in sample.labelled():
                 if not (settings.instances and stats[s.name].height):
@@ -127,6 +131,51 @@ def direction_profile(region: da.Array, voxel_edge: np.ndarray, centre_phys: np.
     This is what a structure scattered anywhere in the object would be spread over.
     The two grids are stacked: the counts, then the reach in µm."""
     return aggregate(PROFILE, region, voxel_edge, centre_phys, cells=cells)
+
+
+# Where a mask lies is counted on a coarser grid than the object's outline: this many direction bins (a plane: angles; a volume: z by
+# azimuth, each twice the outline's bin), by this many depths from the object's centre (0) to its edge (1).
+MASK_PLANE_BINS = 72
+MASK_VOLUME_BINS = 16
+MASK_DEPTHS = 16
+
+
+def mask_depths(offsets_phys: np.ndarray, reach: np.ndarray) -> np.ndarray:
+    """How many of a mask's voxels, given as offsets ``(n, ndim)`` from the object's centre in µm, lie in each direction and at each
+    depth: ``(72, 16)`` for a plane, ``(16, 16, 16)`` (z, azimuth, depth) for a volume. A voxel's depth is its distance from the centre
+    divided by the object's reach in its direction (``direction_reach`` of the object), so the edge is at 1 in every direction, as for
+    an instance's centroid. Voxels at the centre, or in a direction the object does not reach, are not counted."""
+    ndim = offsets_phys.shape[1]
+    dist, bins, _ = _binned(offsets_phys)
+    far = reach.reshape(-1)[bins]
+    keep = far > 0
+    depth = np.clip((dist[dist > 0][keep] / far[keep] * MASK_DEPTHS).astype(int), 0, MASK_DEPTHS - 1)
+    if ndim == 2:
+        coarse = bins[keep] * MASK_PLANE_BINS // PLANE_BINS
+        shape = (MASK_PLANE_BINS, MASK_DEPTHS)
+    else:
+        step = VOLUME_BINS // MASK_VOLUME_BINS
+        coarse = (bins[keep] // VOLUME_BINS // step) * MASK_VOLUME_BINS + (bins[keep] % VOLUME_BINS) // step
+        shape = (MASK_VOLUME_BINS, MASK_VOLUME_BINS, MASK_DEPTHS)
+    return np.bincount(coarse * MASK_DEPTHS + depth, minlength=int(np.prod(shape))).reshape(shape)
+
+
+def _block_mask_depths(read: Read, block: np.ndarray, voxel_edge: np.ndarray, centre_phys: np.ndarray, reach: np.ndarray) -> np.ndarray:
+    parts = []
+    for first in range(0, block.shape[0], SLAB):
+        start = np.array(read.origin)
+        start[0] += first
+        parts.append(mask_depths((np.argwhere(block[first:first + SLAB]) + start) * voxel_edge - centre_phys, reach))
+    return sum(parts)
+
+
+MASK_PROFILE = Aggregation(_block_mask_depths, sum)
+
+
+def mask_depth_profile(mask: da.Array, voxel_edge: np.ndarray, centre_phys: PerCell, reach: PerCell, cells: da.Array) -> Delayed:
+    """``mask_depths`` of a mask's voxels, per object, each from its own centre and against its own reach: where the mask lies, as a
+    summary that does not list its voxels."""
+    return aggregate(MASK_PROFILE, mask, voxel_edge, centre_phys, reach, cells=cells)
 
 
 def polarity(offsets_phys: np.ndarray) -> dict[str, np.ndarray]:

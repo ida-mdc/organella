@@ -74,6 +74,11 @@ SECTIONS: list[tuple[RowType | None, str, str, dict[str, str]]] = [
             'grid of equal shares of all directions: 360 angles for a plane, 32 z bins by 32 azimuths for a volume. '
             "It describes the structure's shape across all directional angles."
         ),
+        'polar_mask_counts': (
+            "Where a mask's voxels (pixels in a plane) lie in its object, as counts by direction from the object's centre and by depth: "
+            '72 angles by 16 depths for a plane, 16 z bins by 16 azimuths by 16 depths for a volume. Depth is the distance from the centre '
+            "divided by the object's reach in that direction (polar_shape_reach), so the edge is at 1 in every direction."
+        ),
         'polar_shape_reach': (
             "How far out the object's own voxels reach in each direction from its centre, in µm, on the same grid as "
             "polar_shape_counts (0 where a direction holds no voxel): the object's outline, which the polarity "
