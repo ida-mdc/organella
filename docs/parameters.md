@@ -117,5 +117,5 @@ Accepted by `organella cells` but not listed in its `--help`: the defaults are m
 | `organella edit REPORT` | `--description` and `--colours` as for `process`; at least one. |
 | `organella merge REPORTS... -o FILE` | `-o` only. |
 | `organella pyramids FOLDER...` | `-j, --jobs N`: objects worked on at once. Default 1. `--remake`: make the merged levels of every tileset again, also where they pass the check. `--check`: list what is wrong with the levels (a level under a twentieth of the vertices of the one below, or with less error) and change nothing; exit 1 if anything is. |
-| `organella view REPORT` | `--port N`, default 8052; `--no-browser`; `--version2` opens the atlas page. |
+| `organella view REPORT` | `--port N`, default 8052; `--no-browser`; `--atlas` opens the atlas page. |
 | `organella -v` | Before any command: a traceback for every failed object. Also `ORGANELLA_VERBOSE=1`. |

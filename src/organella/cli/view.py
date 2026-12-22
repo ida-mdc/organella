@@ -14,10 +14,10 @@ from organella.viewer.server import serve
 @click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("--port", default=8052, show_default=True, help="The port the local server listens on.")
 @click.option("--no-browser", is_flag=True, help="Print the address instead of opening a browser.")
-@click.option("--version2", is_flag=True, help="Open the atlas, the newer page that reads a report as a short illustrated paper about its data.")
-def view_command(report: Path, port: int, no_browser: bool, version2: bool) -> None:
+@click.option("--atlas", is_flag=True, help="Open the atlas, the newer page that reads a report as a short illustrated paper about its data.")
+def view_command(report: Path, port: int, no_browser: bool, atlas: bool) -> None:
     """Serve a report, its geometry and the page, and open it."""
-    serve(report, port, open_browser=not no_browser, atlas=version2)
+    serve(report, port, open_browser=not no_browser, atlas=atlas)
 
 
 @main.command("page")

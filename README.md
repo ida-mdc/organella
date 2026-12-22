@@ -253,7 +253,7 @@ report_meshes/<object>/settings.json           # fingerprint for --reuse-geometr
 | `organella cells STORE OUTDIR` | Label every cell of a chunked volume, in one object folder. |
 | `organella dry-run DIR` | What would be analysed, reading image headers only. |
 | `organella process DIR -o REPORT` | Analyse a batch, write the report. `--geometry-only` redoes just the 3D geometry of a report you already have. |
-| `organella view REPORT` | Serve the report, its geometry and the page, and open it. `--port N` (default 8052), `--no-browser`, `--version2` for the atlas page. |
+| `organella view REPORT` | Serve the report, its geometry and the page, and open it. `--port N` (default 8052), `--no-browser`, `--atlas` for the atlas page. |
 | `organella page [FILE]` | Write the standalone page (default `organella_report.html`) and print its path. |
 
 **Advanced**
