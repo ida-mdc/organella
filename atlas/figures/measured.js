@@ -263,7 +263,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   }});
 
   // Lean: which way instances lie from the centre, against an axis towards a reference structure.
-  if (R.has('instance_polar_nx')) P.push({ title: 'Lean to a structure', draw(x, y, w, h) {
+  if (R.has('instance_polar_nx')) P.push({ title: 'Polarity', draw(x, y, w, h) {
     const C = [x + w * .5, y + h * .6], rc = 52;
     let s = `<circle cx="${C[0]}" cy="${C[1]}" r="${rc}" fill="${CELL}" stroke="${GREY}" stroke-width="1.4"/>`;
     s += `<ellipse cx="${C[0]}" cy="${C[1] - 38}" rx="14" ry="7" fill="${lighter(T, .3)}" stroke="${darker(T)}" stroke-width="1.1"/>`;
@@ -292,7 +292,7 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     'Distance to a structure': [`Exact Euclidean distance transform (Maurer et al., 2003; ITK) between the nearest ${vox}s of instance and target`, ['distance', ...(tips ? ['distance_end_min', 'distance_end_max'] : [])]],
     Contact: [`Distance between the nearest ${vox} centres of two instances, by k-d tree search (SciPy)`, ['contact_gap']],
     Baseline: [`Distance transform (Maurer et al., 2003; ITK) from every ${vox} of the ${noun} to the target`, ['baseline_hist_counts', 'distance_hist_counts']],
-    'Lean to a structure': [`Cosine of the angle between centre → reference and centre → instance; weighted mean (V) and mean resultant length (R)`, ['instance_polar_nx', 'instance_polar_ny', ...(flat ? [] : ['instance_polar_nz'])]],
+    Polarity: [`Cosine of the angle between centre → reference and centre → instance; polarity index V (weighted mean) and mean resultant length R, as in Polarity-JaM (Giese et al., 2025)`, ['instance_polar_nx', 'instance_polar_ny', ...(flat ? [] : ['instance_polar_nz'])]],
   };
   META[`Position in the ${noun}`] = [`Centre-to-centre distance; depth below the boundary by k-d tree search (SciPy)`, ['instance_polar_dist', 'polar_dist', 'polar_depth']];
   // Words cut into lines of about n characters.
@@ -301,15 +301,19 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
 
   // Cards in a grid: each its own white card, the drawing clipped to it; the cards of a row share their height.
   const CG = 10, CW = (W - (COLS - 1) * CG) / COLS, PAD = 9, KC = (CW - 2 * PAD) / FW, DH = FH * KC, LH = 10.5;
-  // The drawing starts under the title, with room for the labels at its top; the method and the table columns follow below it.
-  const DTOP = 44;
-  const nrow = Math.ceil(P.length / COLS), rowH = [];
+  // The method sits under the title; the drawing follows, at the same height across a row, with room for the labels at its top; the
+  // table columns come below it.
+  const MTOP = 32, nrow = Math.ceil(P.length / COLS), rowH = [], dtop = [];
   // The table columns as small grey chips in monospace, flowing over as many lines as they need.
   const CH = 12, CHAR = 4.6;
   P.forEach(p => { let cx = 0, line = 0; p.chips = p.cols.map(t => { const w = t.length * CHAR + 8;
     if (cx && cx + w > CW - 2 * PAD) { cx = 0; line++; } const c = { t, x: cx, line, w }; cx += w + 4; return c; });
     p.chipLines = p.cols.length ? line + 1 : 0; });
-  for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => p.method.length * LH + p.chipLines * (CH + 3) + 6)) + 6);
+  for (let r = 0; r < nrow; r++) {
+    const row = P.slice(r * COLS, r * COLS + COLS);
+    dtop.push(MTOP + Math.max(...row.map(p => p.method.length)) * LH + 22);
+    rowH.push(dtop[r] + DH + 14 + Math.max(...row.map(p => p.chipLines * (CH + 3))) + 6);
+  }
   const rowTop = rowH.reduce((acc, h, i) => (acc.push(i ? acc[i - 1] + rowH[i - 1] + CG : 0), acc), []);
   const fig = new Figure(host, { width: W, height: rowTop[nrow - 1] + rowH[nrow - 1] + 2, number, title: 'Metric overview' });
   const letters = 'abcdefghijklmnop';
@@ -319,17 +323,17 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     svg += `<defs><clipPath id="${id}"><rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6"/></clipPath></defs>`;
     svg += `<rect x="${f1(x + .5)}" y="${f1(y + .5)}" width="${f1(CW - 1)}" height="${f1(h - 1)}" rx="6" fill="#ffffff" stroke="${RULE}" stroke-width="1"/>`;
     svg += `<text class="pletter" x="${f1(x + PAD)}" y="${y + 18}">${letters[k]}</text><text class="ptitle" x="${f1(x + PAD + 14)}" y="${y + 18}">${esc(p.title)}</text>`;
-    svg += `<g clip-path="url(#${id})"><g transform="translate(${f1(x + PAD)},${y + DTOP}) scale(${KC.toFixed(4)})">${p.draw(0, 0, FW, FH).replace(/style="font-size:([\d.]+)px/g, (m, v) => `style="font-size:${(v * K / KC).toFixed(2)}px`)}</g></g>`;
-    const fy = y + DTOP + DH + 8;
+    svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(y + MTOP + i * LH)}">${esc(t)}</text>`).join('');
+    svg += `<g clip-path="url(#${id})"><g transform="translate(${f1(x + PAD)},${y + dtop[r]}) scale(${KC.toFixed(4)})">${p.draw(0, 0, FW, FH).replace(/style="font-size:([\d.]+)px/g, (m, v) => `style="font-size:${(v * K / KC).toFixed(2)}px`)}</g></g>`;
+    const fy = y + dtop[r] + DH + 8;
     svg += `<line x1="${f1(x + PAD)}" x2="${f1(x + CW - PAD)}" y1="${f1(fy)}" y2="${f1(fy)}" stroke="${FAINT}" stroke-width="1"/>`;
-    svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(fy + 11 + i * LH)}">${esc(t)}</text>`).join('');
-    const cy = fy + 6 + p.method.length * LH + 4;
+    const cy = fy + 10;
     svg += p.chips.map(c => { const cx = x + PAD + c.x, ty = cy + c.line * (CH + 3);
       return `<rect x="${f1(cx)}" y="${f1(ty - 2)}" width="${f1(c.w)}" height="${CH}" rx="2.5" fill="#f1eee8"/>`
         + `<text class="mcol" x="${f1(cx + 4)}" y="${f1(ty + 7)}">${esc(c.t)}</text>`; }).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey. Below each drawing, the method is followed by the columns of the report table that hold the metric.`);
+  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey. The method is given under each title, and the columns of the report table that hold the metric under each drawing.`);
   return fig;
 }
 let k0 = 0;
