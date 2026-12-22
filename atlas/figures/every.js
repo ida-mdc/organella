@@ -5,6 +5,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
 import { INK, RULE, pretty, prose, fmt, fitName, textHue } from '../kit/style.js';
+import { cellTerritories } from './where.js';
 
 const W = 720, GAP = 6, MAXROWS = 8, MAXTILE = 110;
 // From WIDE objects in a group on, the steps run from its 5th to its 95th percentile, so the ends are not pieces and strays.
@@ -42,10 +43,12 @@ async function build(host, R, { number, colours, typical, by }) {
   const rows = groups.map(g => ({ g, ids: evenly(R.objects.filter(o => o.group === g).map(o => o.object_id), sortM.values, per) }));
   const nIn = g => R.objects.filter(o => o.group === g).length;
 
-  // Columns: the object whole, then every structure it holds on its own, largest first.
+  // Columns: the object whole, then every structure it holds on its own, largest first, then the territories of its structures around
+  // its axis, as in the spatial distribution figure.
   const parts = R.structures.filter(s => s.name !== R.mask).map(s => s.name);
+  const terr = await cellTerritories(R, colours);
   // A narrow column on the left names each object; the pictures follow, one per column.
-  const LEFT = 112, ncol = 1 + parts.length, tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
+  const LEFT = 112, ncol = 1 + parts.length + (terr ? 1 : 0), tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
   const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, RH = tile + BELOW;
   const colX = c => LEFT + c * (tile + GAP);
   const H = HEAD + rows.reduce((s, r) => s + GH + r.ids.length * RH, 0);
@@ -61,6 +64,7 @@ async function build(host, R, { number, colours, typical, by }) {
   // Column heads: the object, then each structure in its colour.
   ink += `<text class="lab" x="${colX(0)}" y="12">${esc(pretty(R.noun))}, whole</text>`;
   parts.forEach((s, c) => { ink += `<text class="lab" x="${colX(c + 1)}" y="12" style="fill:${textHue(colours[s])}">${esc(fitName(pretty(s), tile, 6))}</text>`; });
+  if (terr) ink += `<text class="lab" x="${colX(parts.length + 1) + 4}" y="12">Territories</text>`;
 
   let y = HEAD, k = 0;
   for (const { g, ids: gIds } of rows) {
@@ -112,13 +116,18 @@ async function build(host, R, { number, colours, typical, by }) {
         const many = R.manyInstances(s);
         ink += `<text class="tick" x="${x}" y="${ty + tile + 9}">${e ? [many && count != null ? esc(fmt(count)) : '', Number.isFinite(size) ? `${esc(fmt(100 * share))}%` : ''].filter(Boolean).join(' · ') : 'none'}</text>`;
       });
+      // Its territories, the axis up towards the reference; the densest half of an even spread dashed.
+      if (terr?.has(id)) {
+        const x = colX(parts.length + 1), r = (tile + BELOW) / 2 * .86, cx = R.dims === 3 ? x + 6 : x + tile / 2, cy = ty + (tile + BELOW) / 2;
+        ink += terr.draw(id, cx, cy, r);
+      }
       y += RH; k++;
     }
   }
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> One row per ${esc(N)}, ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. The first column shows the whole ${esc(N)}; each further column shows one structure, all at the same scale.`);
+  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> One row per ${esc(N)}, ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. The first column shows the whole ${esc(N)}; each further column shows one structure, all at the same scale.${terr ? ` The last column shows the territories of the structures in that ${esc(N)}, as in the spatial distribution figure: the ${esc(N)} is rotated to place the ${esc(prose(terr.ref))} on the vertical axis above its centre, each region contains the densest half of a structure, and the dashed grey line shows that region for an even distribution.` : ''}`);
   return fig;
 }
 

@@ -47,7 +47,9 @@ function maskRows(e, dims) {
   return out;
 }
 
-export async function where(host, R, { number, colours, towards = null }) {
+/** What the depth charts and territories are drawn from: a point per instance (or per bin of a mask's voxels) with its direction and
+ *  depth, the structures that have enough of them, and each object's axis towards each reference. Null when there is nothing to draw. */
+async function placesOf(R) {
   const dims = R.dims;
   const reachRows = await query(`SELECT object_id, polar_shape_reach AS reach FROM ${R.src} WHERE row_type = 'object' AND polar_shape_reach IS NOT NULL`);
   const reachOf = Object.fromEntries(reachRows.map(r => [r.object_id, JSON.parse(r.reach)]));
@@ -73,11 +75,16 @@ export async function where(host, R, { number, colours, towards = null }) {
   const structures = R.structures.map(s => s.name).filter(s => s !== R.mask && rows.some(r => r.s === s && r.out != null)
     && (masked.has(s) || R.instanceStructures.some(x => x.s === s) && R.manyInstances(s))).slice(0, 10);
   if (!structures.length) return null;
-  const groups = R.groups.length ? R.groups : [''];
-
   // Each object's axis, towards the reference the two relation figures share.
   const axes = await axesOf(R);
-  const choices = referencesOf(R, axes);
+  return { rows, structures, axes, choices: referencesOf(R, axes) };
+}
+
+export async function where(host, R, { number, colours, towards = null }) {
+  const found = await placesOf(R);
+  if (!found) return null;
+  const { rows, structures, axes, choices } = found;
+  const groups = R.groups.length ? R.groups : [''];
 
   const wrap = document.createElement('div'); host.appendChild(wrap);
   const draw = ref => { wrap.innerHTML = ''; drawFigure(wrap, R, { number, colours, rows, structures, groups, axes, ref, choices }); };
@@ -151,37 +158,12 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   if (terr.length) {
     const yb = aH + 12, half = dims === 3;
     fig.heading(0, yb - 12, 'b', `Territories around the ${R.noun} axis`);
-    // The instances of a structure in the turned frame: along the axis (up) and across it, both as shares of the way to the edge.
-    // In a volume an instance has no side, so for a density each point is also mirrored to the other side of the axis.
-    const ptsOf = (s, keep, mirror = true) => {
-      const pts = [];
-      for (const o of rows) {
-        if (o.s !== s || o.out == null || !keep(o.object_id)) continue;
-        const a = axes[ref]?.[o.object_id]; if (!a) continue;
-        const u = [o.nx, o.ny, o.nz], along = u[0] * a.u[0] + u[1] * a.u[1] + u[2] * a.u[2];
-        const side = dims === 2 ? Math.sign(a.u[0] * u[1] - a.u[1] * u[0]) || 1 : 1;
-        const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
-        const w = o.mask ? o.v : 1;
-        pts.push([o.out * across, o.out * along, w]);
-        if (dims === 3 && mirror) pts.push([-o.out * across, o.out * along, w]);
-      }
-      return pts;
-    };
+    const ptsOf = (st, keep, mirror = true) => pointsIn(rows, axes[ref], dims, st, keep, mirror);
     const even = evenPoints(dims);
     // The densest half of an even spread, smoothed exactly as the territories are, from a regular grid so that it carries no noise.
     const evenDensity = density(evenGrid(dims));
     const evenRegion = (cx, cy, r) => region(evenDensity, cx, cy, r, MUTED, true);
-    // The frame of one disc: a half disc in a volume (right of the axis), a full disc in a plane, the axis arrow up.
-    let clipN = 0;
-    const frame = (cx, cy, r) => {
-      const id = `terr${clipN++}`;
-      const open = half
-        ? `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/><defs><clipPath id="${id}"><rect x="${cx}" y="${cy - r - 2}" width="${r + 2}" height="${2 * r + 4}"/></clipPath></defs>`
-          + `<line x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/><g clip-path="url(#${id})">`
-        : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
-          + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/><g>`;
-      return { open, close: `</g><circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>` };
-    };
+    const frame = (cx, cy, r) => discFrame(cx, cy, r, half);
     const dot = (p, cx, cy, r, colour, o = 1) => `<circle cx="${(cx + p[0] * r).toFixed(1)}" cy="${(cy - p[1] * r).toFixed(1)}" r="1.5" fill="${colour}" fill-opacity="${o}"/>`;
 
     // The three steps.
@@ -315,6 +297,60 @@ function chains(segs) {
     out.push(c);
   }
   return out;
+}
+
+/** The points of structure s in the turned frame of the objects `keep` accepts: across the axis and along it, both as shares of the way
+ *  to the edge. In a volume a point has no side, so for a density each is also mirrored to the other side of the axis. */
+function pointsIn(rows, axisOf, dims, s, keep, mirror = true) {
+  const pts = [];
+  for (const o of rows) {
+    if (o.s !== s || o.out == null || !keep(o.object_id)) continue;
+    const a = axisOf?.[o.object_id]; if (!a) continue;
+    const u = [o.nx, o.ny, o.nz], along = u[0] * a.u[0] + u[1] * a.u[1] + u[2] * a.u[2];
+    const side = dims === 2 ? Math.sign(a.u[0] * u[1] - a.u[1] * u[0]) || 1 : 1;
+    const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
+    const w = o.mask ? o.v : 1;
+    pts.push([o.out * across, o.out * along, w]);
+    if (dims === 3 && mirror) pts.push([-o.out * across, o.out * along, w]);
+  }
+  return pts;
+}
+
+/** The frame of one disc: a half disc in a volume (right of the axis), a full disc in a plane, the axis arrow up. What is drawn between
+ *  open and close is clipped to it. */
+let clipN = 0;
+function discFrame(cx, cy, r, half) {
+  const id = `terr${clipN++}`;
+  const open = half
+    ? `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/><defs><clipPath id="${id}"><rect x="${cx}" y="${cy - r - 2}" width="${r + 2}" height="${2 * r + 4}"/></clipPath></defs>`
+      + `<line x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/><g clip-path="url(#${id})">`
+    : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PAPER}" stroke="${RULE}" stroke-width="1"/>`
+      + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 8}" stroke="${MUTED}" stroke-width=".7"/><path d="M${cx},${cy - r - 11} l-3,5 l6,0 Z" fill="${MUTED}"/><g>`;
+  return { open, close: `</g><circle cx="${cx}" cy="${cy}" r="1.8" fill="${INK}"/>` };
+}
+
+/**
+ * Territories one object at a time, for the overview of all objects: the reference the territory figure uses, and a function that draws
+ * the territories of one object in a disc at cx, cy of radius r, with the even spread dashed. Null when there are none.
+ */
+export async function cellTerritories(R, colours) {
+  const found = await placesOf(R);
+  if (!found) return null;
+  const { rows, structures, axes, choices } = found;
+  const ref = chosenReference(choices);
+  const placed = structures.filter(s => s !== ref);
+  if (!ref || !placed.length) return null;
+  const half = R.dims === 3, even = density(evenGrid(R.dims));
+  return {
+    ref, placed,
+    has: id => !!axes[ref]?.[id],
+    draw(id, cx, cy, r) {
+      const f = discFrame(cx, cy, r, half);
+      let s = f.open + region(even, cx, cy, r, MUTED, true);
+      for (const st of placed) { const pts = pointsIn(rows, axes[ref], R.dims, st, o => o === id); if (pts.length >= 8) s += territory(pts, cx, cy, r, colours[st]); }
+      return s + f.close;
+    },
+  };
 }
 
 /** The territory of a structure: the densest half of its instances. */
