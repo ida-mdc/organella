@@ -441,7 +441,9 @@ def _traced(gathered: dict[int, list[Fragment]], voxel_edge: tuple[float, ...], 
     out: dict[int, Traced] = {}
     for label, fragments in gathered.items():
         if len(voxel_edge) == 2:      # a plane is thinned whole, so one fragment
-            skeleton = prune_spurs(_Polyline(fragments[0][0] * np.asarray(voxel_edge, dtype=float), fragments[0][1], fragments[0][2]), params.prune)
+            vertices, edges, radii = fragments[0]
+            assert radii is not None   # a plane's fragment always carries its radii
+            skeleton = prune_spurs(_Polyline(vertices * np.asarray(voxel_edge, dtype=float), edges, radii), params.prune)
         else:
             skeleton = prune_spurs(_joined(fragments, voxel_edge), params.prune)
         skeleton = _smoothed(skeleton)
