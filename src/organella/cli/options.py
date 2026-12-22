@@ -140,7 +140,8 @@ geometry_options = _group(
 )
 
 report_options = _group(
-    click.option("--object-noun", help="The word the report uses for one measured thing, e.g. cell; give an irregular plural as nucleus/nuclei."),
+    click.option("--object-noun", default="cell", show_default=True,
+                 help="The word the report uses for one measured thing; give an irregular plural as nucleus/nuclei."),
     click.option("--description", default="", help="Text shown at the top of the report: what the data is, who made it, how to cite it."),
     click.option("--colours", "--colors", "colours", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                  help='JSON like {"mito": "#d62728"} that fixes a colour per structure; every chart and the 3D view then draw it that way.'),
