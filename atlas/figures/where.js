@@ -24,7 +24,27 @@ function cellOf(nz, ny, nx, dims) {
 }
 
 export function canShowWhere(R) {
-  return R.has('polar_shape_reach') && R.has('instance_polar_nx') && R.has('instance_polar_dist') && R.instanceStructures.length > 0;
+  return R.has('polar_shape_reach') && (R.has('polar_mask_counts') || R.has('instance_polar_nx') && R.has('instance_polar_dist') && R.instanceStructures.length > 0);
+}
+
+/**
+ * A mask as weighted points: one per direction and depth bin of its polar_mask_counts that holds voxels, at the bin's centre, weighted
+ * by its voxel count; in the same form as an instance row (direction nx, ny, nz; depth out; weight v).
+ */
+function maskRows(e, dims) {
+  const c = JSON.parse(e.counts), out = [];
+  if (dims === 2) c.forEach((depths, a) => {
+    const t = -Math.PI + (a + .5) * 2 * Math.PI / c.length;
+    depths.forEach((v, k) => { if (v > 0) out.push({ object_id: e.object_id, s: e.s, nx: Math.cos(t), ny: Math.sin(t), nz: 0, out: (k + .5) / depths.length, v, mask: true }); });
+  });
+  else c.forEach((row, i) => {
+    const nz = -1 + (i + .5) * 2 / c.length, rho = Math.sqrt(Math.max(0, 1 - nz * nz));
+    row.forEach((depths, j) => {
+      const t = -Math.PI + (j + .5) * 2 * Math.PI / row.length;
+      depths.forEach((v, k) => { if (v > 0) out.push({ object_id: e.object_id, s: e.s, nx: rho * Math.cos(t), ny: rho * Math.sin(t), nz, out: (k + .5) / depths.length, v, mask: true }); });
+    });
+  });
+  return out;
 }
 
 export async function where(host, R, { number, colours, towards = null }) {
@@ -32,7 +52,7 @@ export async function where(host, R, { number, colours, towards = null }) {
   const reachRows = await query(`SELECT object_id, polar_shape_reach AS reach FROM ${R.src} WHERE row_type = 'object' AND polar_shape_reach IS NOT NULL`);
   const reachOf = Object.fromEntries(reachRows.map(r => [r.object_id, JSON.parse(r.reach)]));
   const size = R.pick([dims === 2 ? 'instance_area' : 'instance_volume'])[0];
-  const rows = await query(`SELECT object_id, instance_entity AS s, instance_polar_nx AS nx, instance_polar_ny AS ny,
+  const rows = !R.has('instance_polar_nx') ? [] : await query(`SELECT object_id, instance_entity AS s, instance_polar_nx AS nx, instance_polar_ny AS ny,
       ${R.has('instance_polar_nz') ? 'coalesce(instance_polar_nz, 0)' : '0'} AS nz, instance_polar_dist AS d${size ? `, ${col(size)} AS v` : ''}
     FROM ${R.src} WHERE row_type = 'instance' AND instance_polar_dist IS NOT NULL AND isfinite(instance_polar_nx)`);
   // Depth: the share of the way out, the instance's distance over the object's reach in its direction.
@@ -42,9 +62,16 @@ export async function where(host, R, { number, colours, towards = null }) {
     const c = cellOf(r.nz, r.ny, r.nx, dims), reach = dims === 2 ? g[c] : g[c[0]]?.[c[1]];
     r.out = reach > 0 ? Math.min(1, r.d / reach) : null;
   }
-  // Depths and territories need many instances an object: a nucleus alone would draw one point a cell.
-  // In the order of the report's structures, as in the lean figure that follows.
-  const structures = R.structures.map(s => s.name).filter(s => s !== R.mask && R.instanceStructures.some(x => x.s === s) && R.manyInstances(s) && rows.some(r => r.s === s && r.out != null)).slice(0, 8);
+  // A mask comes in as its voxels, summed by direction and depth: its depth already counted against the object's reach.
+  const masked = new Set();
+  if (R.has('polar_mask_counts')) {
+    const ents = await query(`SELECT object_id, entity_name AS s, polar_mask_counts AS counts FROM ${R.src} WHERE row_type = 'entity' AND polar_mask_counts IS NOT NULL`);
+    for (const e of ents) if (e.s !== R.mask) { masked.add(e.s); for (const r of maskRows(e, dims)) rows.push(r); }
+  }
+  // Depths and territories need many points an object: instances of a structure that has many, or the voxels of a mask; a nucleus
+  // segmented as one instance alone would draw one point a cell. In the order of the report's structures, as in the lean figure.
+  const structures = R.structures.map(s => s.name).filter(s => s !== R.mask && rows.some(r => r.s === s && r.out != null)
+    && (masked.has(s) || R.instanceStructures.some(x => x.s === s) && R.manyInstances(s))).slice(0, 10);
   if (!structures.length) return null;
   const groups = R.groups.length ? R.groups : [''];
 
@@ -134,8 +161,9 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
         const u = [o.nx, o.ny, o.nz], along = u[0] * a.u[0] + u[1] * a.u[1] + u[2] * a.u[2];
         const side = dims === 2 ? Math.sign(a.u[0] * u[1] - a.u[1] * u[0]) || 1 : 1;
         const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
-        pts.push([o.out * across, o.out * along]);
-        if (dims === 3 && mirror) pts.push([-o.out * across, o.out * along]);
+        const w = o.mask ? o.v : 1;
+        pts.push([o.out * across, o.out * along, w]);
+        if (dims === 3 && mirror) pts.push([-o.out * across, o.out * along, w]);
       }
       return pts;
     };
@@ -208,7 +236,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   fig.drawAll();
   const unitOf = esc(R.sizeWord);
   const ring = dims === 3 ? 'shell' : 'ring';
-  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> <b>a</b>, Radial depth from the centre (0) to the boundary (1) of the ${esc(R.noun)}; grey bars show the fraction of the ${esc(R.noun)} at each depth. ${terr.length ? `<b>b</b>, Each ${esc(R.noun)} is rotated to place the ${esc(prose(ref))} on the vertical axis above its centre; each region contains the densest half of a structure's instances. Dashed grey lines show the same region for an even distribution.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Spatial distribution of structures.</b> <b>a</b>, Radial depth from the centre (0) to the boundary (1) of the ${esc(R.noun)}; grey bars show the fraction of the ${esc(R.noun)} at each depth. ${terr.length ? `<b>b</b>, Each ${esc(R.noun)} is rotated to place the ${esc(prose(ref))} on the vertical axis above its centre; each region contains the densest half of a structure's instances. Dashed grey lines show the same region for an even distribution.` : ''}${rows.some(r => r.mask) ? ' Masks are counted voxel by voxel, structures with instances by the centre of each instance.' : ''}`);
 }
 
 /** The share of the instances' size at each of the eight depths, each instance in the ring of its centre; null with fewer than five instances. */

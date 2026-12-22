@@ -44,7 +44,8 @@ const LEAN = Array.from({ length: STEPS }, (_, k) => ({ lo: -1 + 2 * k / STEPS, 
 async function build(host, R, { number, colours, id, ref, off, shapes, pick, onPick }) {
   const axes = off[ref];
   const ids = Object.keys(axes);
-  // Every other structure: those with instances get their directions binned; a mask has one direction per object.
+  // Every other structure: those with instances, and masks whose voxels the report counts by direction, get their directions binned;
+  // any other has one direction per object.
   const others = R.structures.filter(s => s.name !== ref && s.name !== R.mask && off[s.name]);
   // A structure of a few instances an object (a nucleus) has one direction per object, like a whole one.
   const labelled = new Set(R.instanceStructures.map(x => x.s).filter(x => R.manyInstances(x)));
@@ -65,6 +66,30 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   for (const r of rows) {
     const o = ((per[r.s] ??= {})[r.object_id] ??= { h: new Array(BINS).fill(0), w: 0, c: 0, v: [0, 0, 0] });
     o.h[r.b] += r.w; o.w += r.w; o.c += r.wc; o.v[0] += r.wx; o.v[1] += r.wy; o.v[2] += r.wz;
+  }
+  // A mask's voxels, counted by direction from the object's centre (polar_mask_counts, summed over depth), binned the same way: its
+  // volume spread by direction like the instances of a structure, not one centre per object.
+  const binned = new Set(labelled);
+  if (R.has('polar_mask_counts')) {
+    const ents = await query(`SELECT object_id, entity_name AS s, polar_mask_counts AS c FROM ${R.src} WHERE row_type = 'entity' AND polar_mask_counts IS NOT NULL`);
+    for (const e of ents) {
+      const a = axes[e.object_id];
+      if (!a || e.s === R.mask || e.s === ref) continue;
+      const grid = JSON.parse(e.c), plane = R.dims === 2;
+      const dirs = plane ? grid.map(d => d.reduce((x, y) => x + y, 0)) : grid.flatMap(row => row.map(d => d.reduce((x, y) => x + y, 0)));
+      const G = plane ? dirs.length : grid.length, A = plane ? dirs.length : grid[0].length;
+      const o = ((per[e.s] ??= {})[e.object_id] ??= { h: new Array(BINS).fill(0), w: 0, c: 0, v: [0, 0, 0] });
+      dirs.forEach((v, i) => {
+        if (!v) return;
+        let d;
+        if (plane) { const ang = (i + .5) / G * 2 * Math.PI - Math.PI; d = [Math.cos(ang), Math.sin(ang), 0]; }
+        else { const z = (Math.floor(i / A) + .5) / G * 2 - 1, ang = (i % A + .5) / A * 2 * Math.PI - Math.PI, rr = Math.sqrt(1 - z * z); d = [rr * Math.cos(ang), rr * Math.sin(ang), z]; }
+        const c = Math.max(-1, Math.min(1, d[0] * a.u[0] + d[1] * a.u[1] + d[2] * a.u[2]));
+        const t = R.dims === 3 ? (c + 1) / 2 : 1 - Math.acos(c) / Math.PI;
+        o.h[Math.min(BINS - 1, Math.floor(t * BINS))] += v; o.w += v; o.c += v * c; o.v[0] += v * d[0]; o.v[1] += v * d[1]; o.v[2] += v * d[2];
+      });
+      binned.add(e.s);
+    }
   }
   // The object's own volume over the same bins: the voxels counted in each direction from its centre (polar_shape_counts),
   // each direction placed by its angle to the object's axis. The mean over the objects, each counting once.
@@ -93,15 +118,15 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     }
     if (n) base = sum.map(v => v / n);
   }
-  // Structures with instances first, each with its spread; then the whole structures, one centre each, in a shorter row.
-  const show = [...others.filter(s => labelled.has(s.name) && per[s.name]), ...others.filter(s => !labelled.has(s.name))].slice(0, 8);
+  // Structures with a spread of directions first; then those with one centre each, in a shorter row.
+  const show = [...others.filter(s => binned.has(s.name) && per[s.name]), ...others.filter(s => !binned.has(s.name))].slice(0, 10);
   // The row shown in the drawing: the one picked, else the first.
   const sel = show.find(s => s.name === pick) || show[0];
   // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.
   const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
   const SR = dense ? 11 : 6, G1 = Math.max(1, R.groups.length);
   // A structure with instances: a tall histogram; a whole structure: its V alone, in a short row.
-  const HH = 96, tall = s => labelled.has(s.name), rowOf = s => 22 + (tall(s) ? Math.max(HH + 26, G1 * SR + 40) : Math.max(34, G1 * SR + 30));
+  const HH = 96, tall = s => binned.has(s.name), rowOf = s => 22 + (tall(s) ? Math.max(HH + 26, G1 * SR + 40) : Math.max(34, G1 * SR + 30));
   const top = TOPH + 48;
   let yy = top;
   const ys = show.map(s => { const y = yy; yy += rowOf(s) + 8; return y; });
@@ -173,7 +198,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     ink += `<rect x="${x0}" y="${y + 5}" width="8" height="8" rx="1.5" fill="${colours[name]}"/><text class="name" x="${x0 + 12}" y="${y + 12}">${esc(pretty(name))}</text>`;
     const y0 = y + NH;
     let V, Rv = null;
-    if (labelled.has(name) && per[name]) {
+    if (binned.has(name) && per[name]) {
       const P = per[name];
       // This object filled; each group's objects averaged, each object counting once, as a line.
       // The object's own volume as grey bars behind, which an even spread would follow; each group as a line over them.
@@ -223,6 +248,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>c</b>, One line per group; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.`);
+  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>c</b>, One line per group; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.${[...binned].some(n => !labelled.has(n)) ? ' Masks are counted voxel by voxel, structures with instances by the volume of each instance.' : ''}`);
   return fig;
 }
