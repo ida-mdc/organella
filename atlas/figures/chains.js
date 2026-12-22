@@ -10,16 +10,15 @@ import { scale, axis, chip, groupKey, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query } from '../kit/data.js';
 import { quantile } from '../kit/stats.js';
+import { shade } from '../kit/values.js';
 import { INK, MUTED, pretty, prose, fmt, textHue, fitName } from '../kit/style.js';
 
 const W = 720, H = 380, LW = 270, STEPS = 80, PALE = '#a9a49b';
 // Group sizes, from alone to large; the bars in b and the shading in 3D share them.
 const BINS = [{ lo: 1, hi: 1, name: 'alone' }, { lo: 2, hi: 2, name: '2' }, { lo: 3, hi: 5, name: '3–5' }, { lo: 6, hi: 20, name: '6–20' }, { lo: 21, hi: Infinity, name: 'more than 20' }];
 const binOf = n => BINS.findIndex(b => n >= b.lo && n <= b.hi);
-// From a light tint of the structure's colour through the colour itself to two darker shades, far enough apart to tell in 3D.
-const binColour = (hex, i) => { if (i === 0) return PALE;
-  const c = new THREE.Color(hex), pale = new THREE.Color('#ece8df'), ink = new THREE.Color('#1d232b');
-  return '#' + [null, pale.lerp(c, .5), c, c.clone().lerp(ink, .3), c.clone().lerp(ink, .55)][i].getHexString(); };
+// An instance alone is grey; the network sizes from 2 up take even steps of plasma, the scale of every metric in the atlas.
+const binColour = i => i === 0 ? PALE : shade(i - 1, BINS.length - 1);
 
 export function canShowChains(R) { return R.has('contact_gap') && R.has('contact_label_a') && R.has('instance_entity'); }
 
@@ -57,7 +56,12 @@ export async function chains(host, R, { id, number, colours }) {
       touch.title = `Sets the gap to the longest side of one voxel, ${fmt(data.voxel)} ${R.unit}: two instances that share a voxel face are this far apart.`;
       touch.onclick = () => { range.value = data.voxel * 1.001; range.oninput(); };
     } else touch.disabled = true;
-    fig.controls.append(' within ', range, out, ' ', touch);
+    // The contacts as lines between centres: off unless asked for, since in a dense cell they hide the instances.
+    const lines = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = chosen('chains', 'lines', '0') === '1';
+    box.onchange = () => { choose('chains', 'lines', box.checked ? '1' : null); redraw(); };
+    lines.append(box, ' contacts as lines');
+    fig.controls.append(' within ', range, out, ' ', touch, ' ', lines);
     redraw();
   };
   await draw();
@@ -121,7 +125,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   if (R.mask && shapes[R.mask]) split[R.mask] = shapes[R.mask];
   BINS.forEach((_, i) => { split['b' + i] = { name: 'b' + i, meshes: [], ellipsoids: [], tubes: [], outlines: [] }; });
   for (const kind of ['meshes', 'ellipsoids', 'tubes', 'outlines']) for (const it of shapes[s]?.[kind] || []) split['b' + Math.max(0, binOf(size.get(Number(it.label)) || 1))][kind].push(it);
-  const cols = { ...colours, ...Object.fromEntries(BINS.map((_, i) => ['b' + i, binColour(hue, i)])) };
+  const cols = { ...colours, ...Object.fromEntries(BINS.map((_, i) => ['b' + i, binColour(i)])) };
   const panelH = H - 24;
   if (!fig.p) {
     const v = viewOf(shapes, R.mask, LW / panelH, { dims: R.dims, margin: 1.03 });
@@ -134,7 +138,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
   drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, whole: BINS.map((_, i) => 'b' + i), style: n => n === R.mask ? { opacity: .12 } : {} });
   const seg = { in: [], out: [] };
-  for (const e of mine?.edges || []) {
+  if (chosen('chains', 'lines', '0') === '1') for (const e of mine?.edges || []) {
     if (e.g > gap) break;
     const a = data.centres.get(e.a), b = data.centres.get(e.b);
     if (!a || !b) continue;
@@ -149,7 +153,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
 
   // The key, over the drawing: the size classes, and the lines.
   let ink = `<text class="sub" x="0" y="11">${esc(pretty(s))} in a network of</text>`, kx = 10 + (pretty(s).length + 14) * 4.7;
-  BINS.forEach((b, i) => { ink += `<rect x="${kx}" y="4" width="8" height="8" rx="1.5" fill="${binColour(hue, i)}"/><text class="sub" x="${kx + 11}" y="11">${esc(b.name === 'alone' ? 'one, alone' : b.name)}</text>`; kx += 20 + (b.name === 'alone' ? 10 : b.name.length) * 4.7; });
+  BINS.forEach((b, i) => { ink += `<rect x="${kx}" y="4" width="8" height="8" rx="1.5" fill="${binColour(i)}"/><text class="sub" x="${kx + 11}" y="11">${esc(b.name === 'alone' ? 'one, alone' : b.name)}</text>`; kx += 20 + (b.name === 'alone' ? 10 : b.name.length) * 4.7; });
 
   // a: the share of the instances in the largest network, at each gap.
   const x0 = LW + 44, x1 = W - 8;
@@ -192,7 +196,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
     if (r.mark != null) { const m = GROUP_MARK[r.mark % GROUP_MARK.length]; ink += `<circle cx="${x0 - 22}" cy="${y + 6}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`; }
     if (!r.v) return;
     let x = bx;
-    r.v.forEach((v, i) => { const w = v / 100 * bw; if (w > 0) ink += `<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="12" fill="${binColour(hue, i)}"/>`;
+    r.v.forEach((v, i) => { const w = v / 100 * bw; if (w > 0) ink += `<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="12" fill="${binColour(i)}"/>`;
       if (w > 22) ink += `<text class="tick" x="${(x + w / 2).toFixed(1)}" y="${y + 9}" text-anchor="middle" style="fill:${i >= 3 ? '#fff' : INK}">${Math.round(v)}</text>`; x += w; });
   });
   const ay2 = by0 + rows.length * rowH + 10;
@@ -203,5 +207,5 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   p.draw();
 
   const S = esc(prose(s)), N = esc(noun), V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Contact networks of the ${S}.</b> Two instances are in contact when the centres of their closest ${V}s are at most the set gap apart; “touching” sets the gap to the longest ${V} edge. A network is a set of instances connected through contacts. In the rendering, each instance of ${esc(R.byId[id]?.name || '')} is coloured by the size of its network, and lines connect instances in contact. <b>a</b>, Median over the ${esc(R.noun)}s of each group, with the interquartile range shaded.`);
+  fig.setCaption(`<b>${esc(number)} | Contact networks of the ${S}.</b> Two instances are in contact when the centres of their closest ${V}s are at most the set gap apart; “touching” sets the gap to the longest ${V} edge. A network is a set of instances connected through contacts. In the rendering, each instance of ${esc(R.byId[id]?.name || '')} is coloured by the size of its network; with “contacts as lines”, lines connect instances in contact. <b>a</b>, Median over the ${esc(R.noun)}s of each group, with the interquartile range shaded.`);
 }

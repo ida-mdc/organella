@@ -1,4 +1,4 @@
-// Instances coloured by a measured value: each structure split into fine steps of the value, each step a colour of viridis, with a
+// Instances coloured by a measured value: each structure split into fine steps of the value, each step a colour of plasma, with a
 // key. Used wherever a figure shows a measurement and its 3D at once.
 import * as THREE from 'three';
 import { query } from './data.js';
@@ -8,15 +8,15 @@ import { scale, tickText } from './charts.js';
 
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
-// Viridis (van der Walt and Smith, 2015), the perceptually uniform scale of matplotlib, at ten even steps. It runs from dark violet
-// to yellow-green; its last tenth, a pale yellow that would vanish against the cut cell, is left out.
-const VIRIDIS = ['#440154', '#482878', '#3e4989', '#31688e', '#26828e', '#1f9e89', '#35b779', '#6ece58', '#b5de2b', '#fde725'].map(h => new THREE.Color(h));
+// Plasma (van der Walt and Smith, 2015), a perceptually uniform scale of matplotlib, at ten even steps. It runs from dark blue
+// through magenta to yellow; its last tenth, a pale yellow that would vanish against the cell, is left out.
+const PLASMA = ['#0d0887', '#46039f', '#7201a8', '#9c179e', '#bd3786', '#d8576b', '#ed7953', '#fb9f3a', '#fdca26', '#f0f921'].map(h => new THREE.Color(h));
 const TOP = .9;
 
-/** The colour of a value at t from 0 (lowest) to 1 (highest), on viridis. */
+/** The colour of a value at t from 0 (lowest) to 1 (highest), on plasma. */
 export function ramp(t) {
-  const u = Math.min(1, Math.max(0, t)) * TOP * (VIRIDIS.length - 1), i = Math.min(VIRIDIS.length - 2, Math.floor(u));
-  return '#' + VIRIDIS[i].clone().lerp(VIRIDIS[i + 1], u - i).getHexString();
+  const u = Math.min(1, Math.max(0, t)) * TOP * (PLASMA.length - 1), i = Math.min(PLASMA.length - 2, Math.floor(u));
+  return '#' + PLASMA[i].clone().lerp(PLASMA[i + 1], u - i).getHexString();
 }
 
 /** Step k of n along the scale. */

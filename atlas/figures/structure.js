@@ -87,14 +87,14 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const landmark = R.structures.find(x => x.kind !== 'label' && x.name !== R.mask && x.name !== structure)?.name;
   const rect = { x: 0, y: 40, w: LW, h: H - 44 };
   const view = viewOf(shapes0, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
-  const panel = fig.panel3d(rect, { view, cut: R.dims === 3, slab: view.span * .25 });
+  const panel = fig.panel3d(rect, { view, cut: false });
   // A measurement of the skeleton: every centre line drawn over the see-through instances.
   const skeletal = /length|branches|tortuosity/.test(mcol);
   drawShapes(panel, shapes, { mask: R.mask, colours: { ...colours, ...cls }, dims: R.dims, whole: Object.keys(cls),
-    style: n => own(n) ? (skeletal ? { opacity: .85 } : {}) : n === R.mask ? {} : n === landmark ? { colour: '#b9bcc2' } : { show: false } });
+    style: n => own(n) ? (skeletal ? { opacity: .85 } : {}) : n === R.mask ? { opacity: .12 } : n === landmark ? { colour: '#b9bcc2', opacity: .35 } : { show: false } });
   if (skeletal) drawSkeletons(panel, await skeletonsOf(R, id, structure), view.span * .003);
   const C = r => R.dims === 2 ? [r.instance_centroid_x, r.instance_centroid_y, 0] : [r.instance_centroid_x, r.instance_centroid_y, r.instance_centroid_z];
-  // The letters sit on the picked instances wherever they are, in front of or behind the cut.
+  // The letters sit on the picked instances wherever they are.
   panel.extra = () => picks.map((r, i) => {
     if (r.instance_centroid_x == null || r.object_id !== id) return '';
     const [px, py] = panel.project(C(r));

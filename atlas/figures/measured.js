@@ -304,7 +304,12 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
   // The drawing starts under the title, with room for the labels at its top; the method and the table columns follow below it.
   const DTOP = 44;
   const nrow = Math.ceil(P.length / COLS), rowH = [];
-  for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => (p.method.length + 1 + p.cols.length) * LH + 4)) + 6);
+  // The table columns as small grey chips in monospace, flowing over as many lines as they need.
+  const CH = 12, CHAR = 4.6;
+  P.forEach(p => { let cx = 0, line = 0; p.chips = p.cols.map(t => { const w = t.length * CHAR + 8;
+    if (cx && cx + w > CW - 2 * PAD) { cx = 0; line++; } const c = { t, x: cx, line, w }; cx += w + 4; return c; });
+    p.chipLines = p.cols.length ? line + 1 : 0; });
+  for (let r = 0; r < nrow; r++) rowH.push(DTOP + DH + 14 + Math.max(...P.slice(r * COLS, r * COLS + COLS).map(p => p.method.length * LH + p.chipLines * (CH + 3) + 6)) + 6);
   const rowTop = rowH.reduce((acc, h, i) => (acc.push(i ? acc[i - 1] + rowH[i - 1] + CG : 0), acc), []);
   const fig = new Figure(host, { width: W, height: rowTop[nrow - 1] + rowH[nrow - 1] + 2, number, title: 'Metric overview' });
   const letters = 'abcdefghijklmnop';
@@ -318,12 +323,13 @@ export async function measured(host, R, { number = 'Figure 2', colours }) {
     const fy = y + DTOP + DH + 8;
     svg += `<line x1="${f1(x + PAD)}" x2="${f1(x + CW - PAD)}" y1="${f1(fy)}" y2="${f1(fy)}" stroke="${FAINT}" stroke-width="1"/>`;
     svg += p.method.map((t, i) => `<text class="mmethod" x="${f1(x + PAD)}" y="${f1(fy + 11 + i * LH)}">${esc(t)}</text>`).join('');
-    const cy = fy + 11 + p.method.length * LH + 4;
-    if (p.cols.length) svg += `<text class="mlab" x="${f1(x + PAD)}" y="${f1(cy)}">${p.cols.length > 1 ? 'TABLE COLUMNS' : 'TABLE COLUMN'}</text>`
-      + p.cols.map((t, i) => `<text class="mcol" x="${f1(x + PAD)}" y="${f1(cy + (1 + i) * LH)}">${esc(t)}</text>`).join('');
+    const cy = fy + 6 + p.method.length * LH + 4;
+    svg += p.chips.map(c => { const cx = x + PAD + c.x, ty = cy + c.line * (CH + 3);
+      return `<rect x="${f1(cx)}" y="${f1(ty - 2)}" width="${f1(c.w)}" height="${CH}" rx="2.5" fill="#f1eee8"/>`
+        + `<text class="mcol" x="${f1(cx + 4)}" y="${f1(ty + 7)}">${esc(c.t)}</text>`; }).join('');
   });
   fig.ink(svg);
-  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey.`);
+  fig.setCaption(`<b>${esc(number)} | Metric overview.</b> Each card illustrates one metric on a schematic shape; the measured quantity is shown in black and its reference in grey. Below each drawing, the method is followed by the columns of the report table that hold the metric.`);
   return fig;
 }
 let k0 = 0;

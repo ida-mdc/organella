@@ -1,6 +1,6 @@
 // Within reach of a structure: of the instances of one structure, those that lie within a chosen distance of another, per object
 // and compared between groups.
-//   left   the drawn object, cut open: its instances within the distance in their colour, the others pale, the target in its own
+//   left   the whole drawn object, its outline and the instances beyond the distance see-through: its instances within the distance in their colour, the others pale, the target in its own
 //   a      the share (or number) of instances within each distance: per group, the median over its units and their middle half
 //   b      the same at the chosen distance, one value per unit by group, with the two-sided Mann–Whitney U test between two groups
 import { chosen, choose } from '../kit/state.js';
@@ -111,13 +111,13 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
   const panelH = H - 24;
   if (!fig.p) {
     const v = viewOf(shapes, R.mask, LW / panelH, { dims: R.dims, margin: 1.03 });
-    fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: R.dims === 3, slab: v.span * .16 });
+    fig.p = fig.panel3d({ x: 0, y: 20, w: LW, h: panelH }, { view: v, cut: false });
     fig.p.lights = fig.p.scene.children.slice();
   }
   const p = fig.p;
   p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
   const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
-  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims });
+  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, whole: ['within', 'beyond'], style: n => n === R.mask ? { opacity: .12 } : n === 'beyond' ? { opacity: .2 } : {} });
 
   // The key, over the drawing.
   const lab = `${pretty(s)} within`;

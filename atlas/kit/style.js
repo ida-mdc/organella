@@ -60,7 +60,6 @@ svg .ptitle { font-size: 11px; font-weight: 600; fill: ${INK}; }
 svg .pletter { font-size: 12px; font-weight: 700; fill: ${INK}; }
 svg .fsub { font-size: 10px; fill: ${MUTED}; }
 svg .mmethod { font-size: 9px; fill: #4a515b; }
-svg .mlab { font-size: 7px; letter-spacing: .08em; fill: ${MUTED}; font-weight: 600; }
 svg .mcol { font-family: 'DejaVu Sans Mono', Menlo, Consolas, monospace; font-size: 7.6px; fill: ${INK}; }
 svg .fx { font-family: 'STIX Two Text', 'Times New Roman', Times, serif; font-style: italic; font-size: 10.5px; fill: ${INK}; white-space: pre; }
 `;
