@@ -11,8 +11,7 @@ import * as THREE from 'three';
 import { Figure, esc } from '../kit/figure.js';
 import { scale, axis, GROUP_MARK, groupKey } from '../kit/charts.js';
 import { viewOfPoints } from '../kit/cell.js';
-import { decode, outlineFill } from '../kit/geometry.js';
-import { tilesetLevel, levelMesh } from '../kit/tiles.js';
+import { volumeDrawing } from '../kit/volume.js';
 import { query } from '../kit/data.js';
 import { INK, MUTED, RULE, PAPER, pretty, prose } from '../kit/style.js';
 import { quantile } from '../kit/stats.js';
@@ -113,9 +112,8 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const shown = groups.slice(0, 4).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
   const fw = (W - (shown.length - 1) * 10) / shown.length;
   for (const [k, f] of shown.entries()) {
-    const geo = await R.fileGeometry(f);
     const rect = { x: k * (fw + 10), y: yb + 4, w: fw, h: bH - 22 };
-    await placeMap(fig, rect, R, f, geo, dirs, angle);
+    await placeMap(fig, rect, R, f, await volumeDrawing(R, f, BUDGET), dirs, angle);
     ink += `<text class="sub" x="${rect.x}" y="${rect.y + rect.h + 12}" style="fill:${INK}">${esc(f.group && f.group !== f.name ? `${f.group} · ${f.name}` : f.name)}</text>`;
   }
   fig.ink(ink);
@@ -167,9 +165,7 @@ function rose(cx, cy, r, angles, name, noun) {
 
 /** For every two objects of one file: the distance between their centres and the cosine between their directions. */
 async function agreement(R, objs, dirs) {
-  const c = await query(`SELECT object_id, object_center_x AS x, object_center_y AS y${R.has('object_center_z') ? ', object_center_z AS z' : ''}
-    FROM ${R.src} WHERE row_type = 'object'`);
-  const at = Object.fromEntries(c.map(r => [r.object_id, [r.x, r.y, r.z ?? 0]]));
+  const at = await centres(R);
   const out = [];
   const byFile = {};
   for (const o of objs) (byFile[o.group + '|' + o.file] ??= []).push(o);
@@ -208,20 +204,16 @@ function agreementChart(r, pairs, groups, unit) {
 }
 
 /** One file in place: each object in the colour of its direction with an arrow, or boxes with bars where there are too many. */
-async function placeMap(fig, rect, R, f, geo, dirs, angle) {
+async function placeMap(fig, rect, R, f, drawing, dirs, angle) {
   const objectAt = await centres(R);
-  let pts = [];
-  let L = null, outs = null;
-  if (geo?.tileset) { L = await tilesetLevel(geo.tileset, BUDGET); for (let i = 0; i < L.pos.length; i += 3 * 23) pts.push([L.pos[i], L.pos[i + 1], L.pos[i + 2]]); }
-  else if (geo?.outlines) { outs = geo.outlines.map(o => ({ object: o.object, d: decode(o.bytes, 2) })).filter(o => o.d); for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) pts.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]); }
+  const pts = drawing?.pts || [];
   if (!pts.length) return;
   // Seen from above, as the roses are: z towards the viewer, y down.
   const v = viewOfPoints(pts, rect.w / rect.h, { dims: 2, margin: 1.04 });
   const p = fig.panel3d(rect, { view: { ...v, dir: [0, 0, -1], up: [0, -1, 0] }, cut: false, turn: false });
   const dense = f.objects.length > DENSE;
   const colourOf = id => { const o = R.byId[id]; if (!o) return null; if (!dirs[id] || dense) return new THREE.Color('#dcdad4'); return hueOf(angle(o)); };
-  if (L) p.add(levelMesh(L, i => colourOf(geo.objectOf.get(i)), new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide })));
-  if (outs) for (const o of outs) { const c = colourOf(o.object); if (!c) continue; for (const g of outlineFill(o.d).geos) p.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }))); }
+  drawing.add(p, colourOf);
   const list = f.objects.filter(o => dirs[o.object_id] && objectAt[o.object_id]);
   p.extra = () => {
     let s = '';
@@ -266,6 +258,10 @@ function arrow(x0, y0, x1, y1, colour = INK, width = 1) {
 
 async function centres(R) {
   R._centres ??= query(`SELECT object_id, object_center_x AS x, object_center_y AS y${R.has('object_center_z') ? ', object_center_z AS z' : ''}
-    FROM ${R.src} WHERE row_type = 'object'`).then(rows => Object.fromEntries(rows.map(r => [r.object_id, [r.x, r.y, r.z ?? 0]])));
+    FROM ${R.src} WHERE row_type = 'object'`).then(rows => Object.fromEntries(rows.map(r => {
+      // A centre is measured in the object's own crop; its offset places it in the volume the crop was cut from.
+      const d = R.byId[r.object_id]?.offset || [0, 0, 0];
+      return [r.object_id, [r.x + d[0], r.y + d[1], (r.z ?? 0) + d[2]]];
+    })));
   return R._centres;
 }
