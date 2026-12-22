@@ -208,6 +208,15 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
       // The object's own volume as grey bars behind, which an even spread would follow; each group as a line over them.
       const series = [];
       if (base) series.push({ counts: base, fill: MUTED, opacity: .3 });
+      // Where a file holds many objects, each file's objects averaged as well: thin grey lines in its group's dash, under the groups.
+      if (R.manyPerFile) R.files.forEach(f => {
+        const mine = f.objects.map(o => o.object_id).filter(oid => P[oid]);
+        if (!mine.length) return;
+        const avg = new Array(BINS).fill(0);
+        for (const oid of mine) P[oid].h.forEach((v, b) => { avg[b] += v / P[oid].w / mine.length; });
+        const gk = Math.max(0, R.groups.indexOf(f.group));
+        series.push({ counts: avg, line: '#a9a399', dash: GROUP_MARK[gk % GROUP_MARK.length].dash, weight: .6 });
+      });
       R.groups.forEach((g, i) => {
         const mine = Object.keys(P).filter(oid => R.byId[oid]?.group === g);
         if (!mine.length) return;
@@ -252,6 +261,6 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   fig.ink(ink);
   fig.svg.addEventListener('click', e => { const p = e.target.dataset?.p; if (p && p !== sel?.name) onPick(p); });
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>b</b>, θ is the angle between the direction from the ${esc(R.noun)} centre to the ${esc(prose(ref))} and the direction to each part of a structure. <b>c</b>, One line per group; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.${[...binned].some(n => !labelled.has(n)) ? ` Masks are counted ${R.dims === 2 ? 'pixel by pixel' : 'voxel by voxel'}, structures with instances by the ${R.sizeWord} of each instance.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Polarity towards the ${esc(prose(ref))}.</b> <b>a</b>, Structure of the selected row, coloured by cos θ. <b>b</b>, θ is the angle between the direction from the ${esc(R.noun)} centre to the ${esc(prose(ref))} and the direction to each part of a structure. <b>c</b>, One line per group${R.manyPerFile ? `, and a thin grey line per file` : ''}; grey bars show the ${esc(R.noun)}'s own ${R.dims === 3 ? 'volume' : 'area'}, which corresponds to an even distribution. <b>d</b>, <b>e</b>, V and R as defined in Polarity-JaM (Giese et al., <i>Nat. Commun.</i> 2025). Selecting a row colours that structure in <b>a</b>.${[...binned].some(n => !labelled.has(n)) ? ` Masks are counted ${R.dims === 2 ? 'pixel by pixel' : 'voxel by voxel'}, structures with instances by the ${R.sizeWord} of each instance.` : ''}`);
   return fig;
 }

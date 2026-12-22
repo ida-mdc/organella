@@ -30,6 +30,7 @@ export async function near(host, R, { number, colours }) {
   if (!rowsS.length || !colsT.length) return null;
   const groups = R.groups.length ? R.groups : [''];
   const groupOf = id => Math.max(0, R.groups.indexOf(R.byId[id]?.group));
+  for (const f of R.files) f.ids ??= new Set(f.objects.map(o => o.object_id));
 
   // Each target's distance axis: out to where 99% of every voxel of the objects has fallen; marked when the run capped distances there.
   const axisOf = {};
@@ -101,12 +102,15 @@ export async function near(host, R, { number, colours }) {
       const x = scale(0, hi, x0 + 2, x0 + PW - 2 - (capped ? CW + 6 : 0));
       const ref = pooledShare(base.filter(b => b.t === t), t);
       const lines = groups.map((g, k) => pooledShare(mine.filter(r => groupOf(r.object_id) === k), t));
-      const peak = Math.max(...lines.filter(Boolean).flatMap(l => l.sh), ...(ref?.sh || [0])) || 1, bw = (x(hi) - x(0)) / axisOf[t].n;
+      // Where a file holds many objects, each file's objects pooled: a thin line under the groups', in its group's dash.
+      const fileLines = R.manyPerFile ? R.files.map(f => ({ k: groupOf(f.objects[0]?.object_id), l: pooledShare(mine.filter(r => f.ids.has(r.object_id)), t) })) : [];
+      const peak = Math.max(...lines.filter(Boolean).flatMap(l => l.sh), ...fileLines.filter(f => f.l).flatMap(f => f.l.sh), ...(ref?.sh || [0])) || 1, bw = (x(hi) - x(0)) / axisOf[t].n;
       const path = (sh, close) => { let d = `M${x(0)},${y + h}`; sh.forEach((v, k) => { const yy = y + h - v / peak * h; d += `L${x(0) + k * bw},${yy}L${x(0) + (k + 1) * bw},${yy}`; }); return d + (close ? `L${x(hi)},${y + h}Z` : ''); };
       if (ref) ink += `<path d="${path(ref.sh, true)}" fill="${FAINT}"/>`;
       // The y axis: zero and the tallest bin, as a percentage of the voxels.
       for (const v of [0, peak]) ink += `<line x1="${x0 - 2}" x2="${x0}" y1="${y + h - v / peak * h}" y2="${y + h - v / peak * h}" stroke="${MUTED}" stroke-width=".6"/>`
         + `<text class="tick" x="${x0 + 2}" y="${y + h - v / peak * h + (v ? 7 : -2)}" style="font-size:7px">${v ? `${+(100 * v).toPrecision(2)}%` : ''}</text>`;
+      fileLines.forEach(({ k, l }) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${colours[s]}" stroke-opacity=".45" stroke-width=".6" stroke-dasharray="${GROUP_MARK[k % GROUP_MARK.length].dash}"/>`; });
       lines.forEach((l, k) => { if (l) ink += `<path d="${path(l.sh, false)}" fill="none" stroke="${groups.length > 4 ? GROUP_MARK[k % GROUP_MARK.length].line : colours[s]}" stroke-width="1.3" stroke-dasharray="${GROUP_MARK[k % GROUP_MARK.length].dash}"/>`; });
       ink += axis(x, null, '', { y: y + h, ticks: 3 }) + `<text class="tick" x="${x(hi)}" y="${y + h + 22}" text-anchor="end">distance to ${esc(prose(t))}, ${esc(R.unit)}${esc(capLabel(R))}</text>`;
       if (capped) {
@@ -140,6 +144,6 @@ export async function near(host, R, { number, colours }) {
   fig.ink(ink);
   const capped = Object.values(axisOf).some(a => a.capped);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | ${R.dims === 2 ? 'Pixel' : 'Voxel'} proximity between structures.</b> Each panel shows the distribution of distances from the ${V}s of a structure to one target structure${groups.length > 4 ? ' (a line of its own colour per group)' : groups.length > 1 ? ' (solid and dashed lines: groups)' : ''}, compared with the distribution for all ${V}s of the ${esc(R.noun)}s (grey).${capped ? ' The column right of the dashed line gives the fraction beyond the axis range.' : ''}` + capNote(R));
+  fig.setCaption(`<b>${esc(number)} | ${R.dims === 2 ? 'Pixel' : 'Voxel'} proximity between structures.</b> Each panel shows the distribution of distances from the ${V}s of a structure to one target structure${groups.length > 4 ? ' (a line of its own colour per group)' : groups.length > 1 ? ' (solid and dashed lines: groups)' : ''}, compared with the distribution for all ${V}s of the ${esc(R.noun)}s (grey).${R.manyPerFile ? ` Thin lines pool the ${esc(R.noun)}s of one file each.` : ''}${capped ? ' The column right of the dashed line gives the fraction beyond the axis range.' : ''}` + capNote(R));
   return fig;
 }
