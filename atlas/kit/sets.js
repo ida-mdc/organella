@@ -21,7 +21,7 @@ export const setOf = key => SETS.find(s => s.key === key);
 export const setTitle = s => s.title + (s.sub ? `, ${s.sub}` : '');
 
 // Made-up data in every shape a report can take (tests/synthetic.py, data/synthetic_cases/make.sh); ?cases=<URL> says where they are.
-export const CASES_BASE = '/data/synthetic_cases/reports/';
+export const CASES_BASE = BASE + 'synthetic/';
 export const CASES = [
   { key: 'cells-3d', title: 'Cells, one to a file', sub: 'in a volume', what: 'Two groups of six files, each one cell and its outline.' },
   { key: 'cells-2d', title: 'Cells, one to a file', sub: 'in a section', what: 'The same in a plane: two groups of six sections.' },
