@@ -1,7 +1,7 @@
 // One object drawn into a 3D panel from its geometry file: the object's own outline as a backdrop, every other
 // structure in its hue. Used by every figure, so a cell looks the same wherever it appears.
 import * as THREE from 'three';
-import { decode, ellipsoid, tube, meshGeometry, ellipsoidMesh, segmentTubes, tubeSegments, outlineFill, outlineArea, principal } from './geometry.js';
+import { decode, ellipsoid, tube, meshGeometry, ellipsoidMesh, segmentTubes, tubeSegments, outlineFill, outlineLoops, outlineArea, principal } from './geometry.js';
 import { MUTED } from './style.js';
 import { tilesetLevel } from './tiles.js';
 
@@ -106,6 +106,7 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
   // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
   const filled = s => (s.outlines || []).reduce((a, o) => a + outlineArea(o.d), 0);
   const list = dims === 2 ? Object.values(shapes).map(s => [s, filled(s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]) : Object.values(shapes);
+  const covered = dims === 2 ? coveredInPlane(list.filter(s => style(s.name).show !== false), mask) : new Set();
   for (const [layer, s] of list.entries()) {
     const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown, kept = p => all || panel.behindCut(p);
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };
@@ -122,6 +123,11 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
         const w = Math.max(panel.view.span * .004, 1e-4);
         const line = new THREE.Mesh(segmentTubes(new Float32Array(seg), w), new THREE.MeshBasicMaterial({ color: isMask ? '#8f969e' : new THREE.Color(st.colour).multiplyScalar(.7), depthTest: false }));
         line.renderOrder = isMask ? -9 : 2 * layer + 1; panel.add(line);
+        // A structure hidden under the ones drawn over it shows as its contour in its own colour, above every fill.
+        if (covered.has(s.name)) {
+          const edge = new THREE.Mesh(segmentTubes(new Float32Array(seg), 1.2 * w), new THREE.MeshBasicMaterial({ color: st.colour, depthTest: false }));
+          edge.renderOrder = 1000 + layer; panel.add(edge);
+        }
       }
     } else {
       const few = !all && s.meshes.filter(m => m.rt === 'instance').length <= 3;
@@ -173,6 +179,39 @@ export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), t
     if (pts.length) anchors[s.name] = pts.filter((_, i) => i % Math.ceil(pts.length / 400) === 0);
   }
   return anchors;
+}
+
+/**
+ * The structures of a plane that the ones drawn over them hide almost entirely, such as a fibre that is exactly its axon and its
+ * myelin: each is filled on a small canvas, the structures after it in `list` are cut out of it, and what is left is counted.
+ */
+function coveredInPlane(list, mask, px = 384, left = .05) {
+  const shapes = list.filter(s => s.name !== mask && s.outlines?.length).map(s => ({ name: s.name, loops: s.outlines.map(o => outlineLoops(o.d)) }));
+  if (shapes.length < 2) return new Set();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const sh of shapes) for (const loops of sh.loops) for (const loop of loops) for (const [x, y] of loop) {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  if (!(x1 >= x0)) return new Set();
+  const k = px / Math.max(x1 - x0, y1 - y0, 1e-9);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = px + 2;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  // One path per outline, its holes cut by the even-odd rule.
+  const fill = sh => { for (const loops of sh.loops) { const p = new Path2D();
+    for (const loop of loops) { loop.forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo']((x - x0) * k + 1, (y - y0) * k + 1)); p.closePath(); }
+    g.fill(p, 'evenodd'); } };
+  const count = () => { const d = g.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) n++; return n; };
+  const out = new Set();
+  shapes.forEach((sh, i) => {
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cv.width, cv.height); fill(sh);
+    const own = count();
+    if (!own) return;
+    g.globalCompositeOperation = 'destination-out';
+    for (const later of shapes.slice(i + 1)) fill(later);
+    if (count() < own * left) out.add(sh.name);
+  });
+  return out;
 }
 
 function centreOf(pos) {
