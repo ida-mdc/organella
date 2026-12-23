@@ -103,7 +103,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   // c: how alike two objects of a file point, by how far apart they are.
   const xc = W - cW;
   fig.heading(xc, 0, 'c', `Neighbour alignment`);
-  ink += agreementChart({ x: xc + 22, y: 34, w: cW - 26, h: 120 }, await agreement(R, objs, dirs), groups, R.unit);
+  ink += agreementChart({ x: xc + 30, y: 34, w: cW - 34, h: 120 }, await agreement(R, objs, dirs), groups, R.unit);
   if (groups.length > 1) ink += groupKey(xc, 34 + 120 + 40, groups, { width: cW, down: true });
 
   // d: for each group, its file with the most objects, each object pointing in place.
@@ -120,7 +120,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   await fig.drawAll();
   const dense = R.files.some(f => f.objects.length > DENSE);
   const N = esc(R.noun), S = esc(prose(s));
-  fig.setCaption(`<b>${esc(number)} | ${esc(N.charAt(0).toUpperCase() + N.slice(1))} orientation.</b> <b>a</b>, The arrow points from the centre of the ${N} to its ${S}. <b>b</b>, Rose plots; the arrow gives the mean direction and its length the mean resultant length R. <b>c</b>, Directional similarity of pairs of ${N}s in one file, against their distance. <b>d</b>, ${dense ? `Mean direction of the ${N}s in each box.` : `${N.charAt(0).toUpperCase() + N.slice(1)}s coloured by direction.`}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(N.charAt(0).toUpperCase() + N.slice(1))} orientation.</b> <b>a</b>, The arrow points from the centre of the ${N} to its ${S}. <b>b</b>, Rose plots; the arrow gives the mean direction and its length the mean resultant length R. <b>c</b>, Mean cosine between the directions of two ${N}s in one file, against the distance between their centres: 1 where they point the same way, 0 where their directions are unrelated, −1 where they point opposite ways. <b>d</b>, ${N.charAt(0).toUpperCase() + N.slice(1)}s coloured by their direction${dense ? `; the arrows give the mean direction of the ${N}s in each box, longer where they agree` : ''}.`);
 }
 
 /** The key to direction colours: a ring of them, as seen from above. */
@@ -199,7 +199,7 @@ function agreementChart(r, pairs, groups, unit) {
   });
   s += axis(x, null, `distance between centres, ${unit}`, { y: r.y + r.h + 2, ticks: 3 });
   for (const t of [-1, 0, 1]) s += `<text class="tick" x="${r.x - 3}" y="${y(t) + 3}" text-anchor="end">${t}</text>`;
-  s += `<text class="tick" x="${r.x}" y="${r.y - 4}">how alike they point</text>`;
+  s += `<text class="axis" transform="translate(${r.x - 20},${r.y + r.h / 2}) rotate(-90)" text-anchor="middle">mean cosine of directions</text>`;
   return s;
 }
 
@@ -212,7 +212,7 @@ async function placeMap(fig, rect, R, f, drawing, dirs, angle) {
   const v = viewOfPoints(pts, rect.w / rect.h, { dims: 2, margin: 1.04 });
   const p = fig.panel3d(rect, { view: { ...v, dir: [0, 0, -1], up: [0, -1, 0] }, cut: false, turn: false });
   const dense = f.objects.length > DENSE;
-  const colourOf = id => { const o = R.byId[id]; if (!o) return null; if (!dirs[id] || dense) return new THREE.Color('#dcdad4'); return hueOf(angle(o)); };
+  const colourOf = id => { const o = R.byId[id]; if (!o) return null; if (!dirs[id]) return new THREE.Color('#dcdad4'); return hueOf(angle(o)); };
   drawing.add(p, colourOf);
   const list = f.objects.filter(o => dirs[o.object_id] && objectAt[o.object_id]);
   p.extra = () => {
@@ -226,7 +226,7 @@ async function placeMap(fig, rect, R, f, drawing, dirs, angle) {
       }
       return s;
     }
-    // Boxes about twelve across: a bar along the mean direction of the objects in each, as long as they agree.
+    // Boxes about twelve across: an arrow along the mean direction of the objects in each, as long as they agree.
     const n = 12, cell = Math.max(rect.w, rect.h) / n, bins = {};
     for (const o of list) {
       const [px, py] = p.project(objectAt[o.object_id]), k = `${Math.floor((px - rect.x) / cell)}|${Math.floor((py - rect.y) / cell)}`;
@@ -236,15 +236,14 @@ async function placeMap(fig, rect, R, f, drawing, dirs, angle) {
     for (const b of Object.values(bins)) {
       if (b.n < 3) continue;
       const Rl = Math.hypot(b.c, b.s) / b.n, a = Math.atan2(b.s, b.c), half = cell * .45 * Math.max(.15, Rl), cx = b.x / b.n, cy = b.y / b.n;
-      s += `<line x1="${cx - half * Math.cos(a)}" y1="${cy - half * Math.sin(a)}" x2="${cx + half * Math.cos(a)}" y2="${cy + half * Math.sin(a)}" stroke="${css(hueOf(a))}" stroke-width="3" stroke-linecap="round"/>`
-        + `<circle cx="${cx + half * Math.cos(a)}" cy="${cy + half * Math.sin(a)}" r="1.8" fill="${INK}"/>`;
+      s += arrow(cx - half * Math.cos(a), cy - half * Math.sin(a), cx + half * Math.cos(a), cy + half * Math.sin(a), INK, 1.2, false);
     }
     return s;
   };
 }
 
-/** An arrow from (x0, y0) to (x1, y1), drawn over a pale halo so it reads on any surface; the start a ring, the centre. */
-function arrow(x0, y0, x1, y1, colour = INK, width = 1) {
+/** An arrow from (x0, y0) to (x1, y1), drawn over a pale halo so it reads on any surface; with `ring`, the start is a ring, the centre. */
+function arrow(x0, y0, x1, y1, colour = INK, width = 1, ring = true) {
   const L = Math.hypot(x1 - x0, y1 - y0);
   if (L < 2) return `<circle cx="${x0}" cy="${y0}" r="${1.2 + width * .4}" fill="${colour}" stroke="${INK}" stroke-width=".5"/>`;
   const a = Math.atan2(y1 - y0, x1 - x0), h = Math.min(4 + width * 1.6, L * .5);
@@ -253,7 +252,7 @@ function arrow(x0, y0, x1, y1, colour = INK, width = 1) {
     + `<path d="${head}" fill="${PAPER}" stroke="${PAPER}" stroke-width="2"/>`
     + `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${colour}" stroke-width="${width}"/>`
     + `<path d="${head}" fill="${colour}" stroke="${INK}" stroke-width=".4"/>`
-    + `<circle cx="${x0}" cy="${y0}" r="${1.4 + width * .4}" fill="${PAPER}" stroke="${INK}" stroke-width=".8"/>`;
+    + (ring ? `<circle cx="${x0}" cy="${y0}" r="${1.4 + width * .4}" fill="${PAPER}" stroke="${INK}" stroke-width=".8"/>` : '');
 }
 
 async function centres(R) {
