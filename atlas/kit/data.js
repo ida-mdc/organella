@@ -287,7 +287,8 @@ export class Report {
 
   /** What a caption says when some objects reach the edge of the volume: they are measured like all the others. */
   get cutNote() {
-    return this.objects.some(o => o.cut) ? ` ${this.noun.charAt(0).toUpperCase() + this.noun.slice(1)}s that reach the edge of the image volume are included in all analyses.` : '';
+    const sides = this.dims === 2 ? 2 : 3, whole = this.objects.every(o => o.edgeAxes && o.edgeAxes.length === sides);   // each object is its whole image
+    return this.objects.some(o => o.cut) && !whole ? ` ${this.noun.charAt(0).toUpperCase() + this.noun.slice(1)}s that reach the edge of the image volume are included in all analyses.` : '';
   }
 
   units() {
