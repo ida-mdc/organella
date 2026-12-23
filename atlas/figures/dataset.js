@@ -6,7 +6,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
 import { meshGeometry, outlineFill } from '../kit/geometry.js';
 import { volumeDrawing } from '../kit/volume.js';
-import { INK, MUTED, RULE, pretty, fmt, fitName, textHue } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, fmt, fitName, wrapName, textHue } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { quantile } from '../kit/stats.js';
 import { axis, scale, niceRange, strip } from '../kit/charts.js';
@@ -78,7 +78,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const tw = (W - (cols - 1) * GAP) / cols;
   const raw = drawn.map(d => viewOfPoints(d.pts, 1, { dims: R.dims, margin: 1.02 }));
   const ratio = Math.min(1.1, Math.max(.45, Math.max(...raw.map(v => v.extent[1] / Math.max(1e-9, v.extent[0])))));
-  const th = Math.round(tw * ratio);
+  // A file or two alone would stand page-high: no tile is taller than 420 px.
+  const th = Math.min(420, Math.round(tw * ratio));
   const views = drawn.map(d => viewOfPoints(d.pts, tw / th, { dims: R.dims, margin: 1.03 }));
   const span = Math.max(...views.map(v => v.span));
 
@@ -166,10 +167,13 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   fig.heading(0, yb - 14, 'b', by.length > 1 ? 'Group composition' : 'Composition');
   const inst = R.instanceStructures.filter(x => x.s !== R.mask).slice(0, 5);
   const counts = await instanceCounts(R);
-  const columns = [...(R.manyPerFile ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
+  const oneFileEach = (R.groups.length ? R.groups : [undefined]).every(g => R.files.filter(f => f.group === g).length === 1);
+  const columns = [...(R.manyPerFile && !oneFileEach ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
     ...inst.map(x => [pretty(x.s), g => counts[g]?.[x.s] ?? 0, colours[x.s]])];
   const cw = Math.min(70, (380 - 60) / columns.length), x0 = 60;
-  columns.forEach(([name, , c], j) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(fitName(name, cw - 4, 4.4))}</text>`; });
+  // A head too long for its column takes two lines, the lower one where a short head sits.
+  columns.forEach(([name, , c], j) => { const ls = wrapName(name, cw - 4, 4.4);
+    ls.forEach((t, i) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8 - (ls.length - 1 - i) * 9}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(t)}</text>`; }); });
   by.forEach((g, r) => {
     const y = yb + 24 + r * 18;
     ink += `<text class="lab" x="0" y="${y}" style="font-size:9.5px">${esc(g || 'all')}</text>`;
@@ -229,7 +233,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const plane = R.dims === 2 && R.mask && !many ? ` Each ${esc(R.noun)} is filled${sameSize ? '' : ` from light to dark by its ${esc(R.sizeWord)}`}, with its structures drawn over it in their colours.` : '';
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${plane}${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${plane}${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile && !oneFileEach ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

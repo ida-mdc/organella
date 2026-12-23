@@ -11,7 +11,7 @@ import { ramp, continuousClasses, gradientKey } from '../kit/values.js';
 import { INK, RULE, PAPER, fitName, pretty } from '../kit/style.js';
 import { quantile } from '../kit/stats.js';
 
-const W = 720, AW = 380, BX = AW + 30, ROW = 15, MAX_ROWS = 40;
+const W = 720, AW = 380, BX = AW + 30, MAX_ROWS = 40;
 
 export function canShowVolumes(R) { return R.manyPerFile; }
 
@@ -44,8 +44,12 @@ async function drawFigure(host, R, { number, id, files, metrics, state, redraw }
   let rows = files.slice(0, MAX_ROWS);
   if (!rows.includes(f)) rows = [...rows.slice(0, MAX_ROWS - 1), f];
   // Rows top to bottom, a heading row where a new group starts.
-  const grouped = R.groups.length > 1, ys = [], heads = [];
-  let yy = 34;
+  // Group headings only where a group holds more than one file; otherwise the file's name says it.
+  const grouped = R.groups.length > 1 && R.groups.some(g => files.filter(x => x.group === g).length > 1), ys = [], heads = [];
+  // Rows share the height of the drawing in a, between 15 and 34 px; in a taller row the dots spread up and down so their density shows.
+  const nHeads = grouped ? new Set(rows.map(x => x.group)).size : 0;
+  const ROW = Math.max(15, Math.min(34, Math.floor(260 / (rows.length + nHeads))));
+  let yy = 28 + ROW / 2;
   rows.forEach((x, i) => {
     if (grouped && (i === 0 || x.group !== rows[i - 1].group)) { heads.push({ g: x.group, y: yy + 2 }); yy += ROW; }
     ys.push(yy); yy += ROW;
@@ -55,7 +59,7 @@ async function drawFigure(host, R, { number, id, files, metrics, state, redraw }
   const fig = new Figure(host, { width: W, height: H, number, title: `${N.charAt(0).toUpperCase() + N.slice(1)}s in their volume` });
 
   const fileSel = document.createElement('select');
-  fileSel.innerHTML = files.map(x => `<option value="${esc(x.key)}" ${x === f ? 'selected' : ''}>${esc((R.groups.length > 1 ? x.group + ' · ' : '') + x.name)}</option>`).join('');
+  fileSel.innerHTML = files.map(x => `<option value="${esc(x.key)}" ${x === f ? 'selected' : ''}>${esc((R.groups.length > 1 && x.group !== x.name ? x.group + ' · ' : '') + x.name)}</option>`).join('');
   fileSel.onchange = () => { state.file = fileSel.value; redraw(); };
   const metricSel = document.createElement('select');
   metricSel.innerHTML = metrics.map(x => `<option value="${esc(x.key)}" ${x === m ? 'selected' : ''}>${esc(label(R, x))}</option>`).join('');
@@ -106,14 +110,17 @@ async function drawFigure(host, R, { number, id, files, metrics, state, redraw }
       + `<text class="tick" x="${x0 - 6}" y="${y + 3}" text-anchor="end" data-file="${esc(x.key)}">${x.objects.length}${cut ? ` (${cut})` : ''}</text></g>`;
     ink += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${RULE}" stroke-width=".5"/>`;
     const mine = x.objects.map(o => ({ o, v: m.values[o.object_id] })).filter(d => Number.isFinite(d.v));
-    for (const { o, v } of mine) {
+    const spread = ROW > 18 && mine.length > 30 ? (ROW - 9) / 2 : 0;
+    for (const [k, { o, v }] of mine.entries()) {
       const c = '#' + colourOf(o.object_id).getHexString(), drawn = o.object_id === id;
-      ink += o.cut ? `<circle cx="${X(v)}" cy="${y}" r="2.4" fill="${PAPER}" stroke="${drawn ? INK : c}" stroke-width="1.2"/>`
-        : `<circle cx="${X(v)}" cy="${y}" r="${drawn ? 3.6 : 2.8}" fill="${c}" stroke="${drawn ? INK : 'none'}" stroke-width="1"/>`;
+      // A fixed scatter by position in the list, the same on every draw; the drawn object stays on the line.
+      const yo = drawn ? y : y + spread * (((k * 0.6180339887) % 1) * 2 - 1);
+      ink += o.cut ? `<circle cx="${X(v)}" cy="${yo}" r="2.4" fill="${PAPER}" stroke="${drawn ? INK : c}" stroke-width="1.2"/>`
+        : `<circle cx="${X(v)}" cy="${yo}" r="${drawn ? 3.6 : spread ? 2 : 2.8}" fill="${c}" stroke="${drawn ? INK : 'none'}" stroke-width="1"/>`;
     }
     if (mine.length >= 2) {
       const med = quantile(mine.map(d => d.v).sort((a, b) => a - b), .5);
-      ink += `<line x1="${X(med)}" x2="${X(med)}" y1="${y - 5.5}" y2="${y + 5.5}" stroke="${INK}" stroke-width="1.6"/>`;
+      ink += `<line x1="${X(med)}" x2="${X(med)}" y1="${y - Math.max(5.5, spread + 2)}" y2="${y + Math.max(5.5, spread + 2)}" stroke="${INK}" stroke-width="1.6"/>`;
     }
   });
   const yAxis = ys.at(-1) + 10;

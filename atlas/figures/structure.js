@@ -164,14 +164,17 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   const picks = N === units.length ? units : Array.from({ length: N }, (_, i) => units[Math.round(i / (N - 1) * (units.length - 1))]);
   const lo = units[0].v, hi = units.at(-1).v, t = v => hi > lo ? (v - lo) / (hi - lo) : .5;
   const lettered = N < units.length;
-  const cw = Math.min(230, (W - (N - 1) * 8) / N), GH = Math.max(110, Math.min(200, cw)), sy = 34, rowH = 12;
-  const sh = R.groups.length * rowH + 30, gy = sy + sh + 26, H2 = gy + GH + 30;
+  const cw = Math.min(230, (W - (N - 1) * 8) / N), GH = Math.max(110, Math.min(200, cw)), sy = 44, rowH = 12;
+  const sh = R.groups.length * rowH + 30, gy = sy + sh + 26, H2 = gy + GH + 42;
   const fig = new Figure(host, { width: W, height: H2, number, title: pretty(structure) });
   // Top: a dot per object, a row per group, the drawn ones lettered (all are drawn when there are eight or fewer).
   const st = strip({ x: 90, y: sy, w: W - 100, h: sh }, { values: units.map(u => ({ v: u.v, g: u.g, me: u.id === id })), groups: R.groups.length, rowH, names: R.groups, label: unitLabel(R, mcol, word) });
   let ink = `<text class="ptitle" x="0" y="11">${esc(pretty(word))} of the ${esc(prose(structure))} per ${esc(R.noun)}</text>` + st.svg;
-  R.groups.forEach((g, i) => { ink += `<text class="sub" x="84" y="${sy + 7 + i * rowH}" text-anchor="end">${esc(fitName(g, 80, 4.6))}</text>`; });
-  if (lettered) picks.forEach((u, i) => { ink += `<text class="lab" x="${st.x(u.v)}" y="${sy - 4}" text-anchor="middle" style="font-size:9px">${'abcdefgh'[i]}</text>`; });
+  // Up to four groups the strip leaves its rows unnamed; then they are named here.
+  if (R.groups.length <= 4) R.groups.forEach((g, i) => { ink += `<text class="sub" x="84" y="${sy + 7 + i * rowH}" text-anchor="end">${esc(fitName(g, 80, 4.6))}</text>`; });
+  // Letters too close to the one before step up a line, so none run together.
+  if (lettered) { let prev = -Infinity, up = 0; picks.forEach((u, i) => { const x = st.x(u.v); up = x - prev < 9 ? (up + 1) % 2 : 0; prev = x;
+    ink += `<text class="lab" x="${x}" y="${sy - 4 - up * 10}" text-anchor="middle" style="font-size:9px">${'abcdefgh'[i]}</text>`; }); }
   // Bottom: each drawn object's structure whole, at one scale, in the shade of its value.
   const ps = await inParallel(picks, 4, u => u.id === id ? shapesOf(R, u.id, { structures: [structure] }) : coarseShapesOf(R, u.id, { structures: [structure], budget: 60000 }));
   const x0 = (W - (N * cw + (N - 1) * 8)) / 2;
@@ -185,13 +188,20 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
     const name = R.byId[picks[i].id].name, mk = GROUP_MARK[picks[i].g % GROUP_MARK.length];
     ink += (lettered ? `<text class="lab" x="${r.x + 2}" y="${r.y + 9}">${'abcdefgh'[i]}</text>` : '')
       + `<circle cx="${r.x + 4}" cy="${r.y + GH + 12}" r="2.6" fill="${mk.fill}" stroke="${mk.stroke}" stroke-width=".8"/>`
-      + `<text class="sub" x="${r.x + 10}" y="${r.y + GH + 15}" ${picks[i].id === id ? 'style="font-weight:600;fill:#1d232b"' : ''}>${esc(fitName(name, cw - 12, 4.6))}</text>`;
+      + nameLines(name, r.x + 10, r.y + GH + 15, cw - 12, picks[i].id === id ? 'style="font-weight:600;fill:#1d232b"' : '');
   });
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `Selected ${esc(R.noun)}s` : `All ${esc(R.noun)}s`}, same scale, sorted by value</text>`;
   fig.ink(ink);
   await fig.drawAll();
   fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is circled.${lettered ? ` Eight ${esc(R.noun)}s evenly spaced along the distribution are shown.` : ''}`);
   return fig;
+}
+
+/** An object's name under its drawing: on one line if it fits, otherwise its last two words ("cell 685") on a second line. */
+function nameLines(name, x, y, w, style) {
+  const words = String(name).split(' ');
+  const lines = name.length * 4.6 <= w || words.length < 3 ? [name] : [words.slice(0, -2).join(' '), words.slice(-2).join(' ')];
+  return lines.map((t, k) => `<text class="sub" x="${x}" y="${y + k * 11}" ${style}>${esc(fitName(t, w, 4.6))}</text>`).join('');
 }
 
 /** A measurement's name with its unit: cubed for a volume, squared for an area, none for a ratio or a count. */

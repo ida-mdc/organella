@@ -148,7 +148,9 @@ function buildStrips(host, R, { structure, number, id, panels, colours, shapes }
     const panel = fig.panel3d(rect, { view, cut: false });
     const own = structure === R.mask;
     drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims, whole: [structure], style: n => n === R.mask && !own ? { opacity: .12 } : {} });
-    ink += `<text class="ptitle" x="0" y="11">${esc(pretty(structure))} in ${esc(R.byId[id]?.name || '')}</text>`;
+    // The object itself is named alone ("Cell 5"); a structure in it as "Nucleus in cell 5".
+    const nm = String(R.byId[id]?.name || '');
+    ink += `<text class="ptitle" x="0" y="11">${esc(structure === R.mask ? (nm.startsWith(R.noun + ' ') ? nm.charAt(0).toUpperCase() + nm.slice(1) : `${pretty(structure)} ${nm}`) : `${pretty(structure)} in ${nm}`)}</text>`;
   }
   for (const { p, x, y } of placed) {
     const values = p.rows.map(r => ({ v: r.q[2], g: Math.max(0, R.groups.indexOf(R.byId[r.id]?.group)), me: r.id === id }));
@@ -157,7 +159,7 @@ function buildStrips(host, R, { structure, number, id, panels, colours, shapes }
   }
   fig.ink(ink);
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${shapes ? `The rendering shows the ${named} of ${cell}, which is circled in each panel. ` : ''}Each panel shows one metric of the ${named} per ${esc(R.noun)}${R.groups.length > 1 ? ', with one row per group' : ''}${shapes ? '' : `; ${cell} is circled`}.` + (panels.some(p => p.distance) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${shapes ? `The rendering shows ${structure === R.mask ? cell : `the ${named} of ${cell}`}, which is circled in each panel. ` : ''}Each panel shows one metric of the ${named} per ${esc(R.noun)}${R.groups.length > 1 ? ', with one row per group' : ''}${shapes ? '' : `; ${cell} is circled`}.` + (panels.some(p => p.distance) ? capNote(R) : ''));
   return fig;
 }
 

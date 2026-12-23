@@ -70,7 +70,7 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const aW = 170, cW = 190, bX = aW + 20, bW = W - bX - cW - 20;
   const perRow = Math.min(3, groups.length), roseRows = Math.ceil(groups.length / perRow), rw = bW / perRow;
   const roseR = Math.min(58, rw / 2 - 14), roseH = 2 * roseR + 48;
-  const topH = Math.max(aW, roseRows * roseH + 20, 190);
+  const topH = Math.max(aW, roseRows * roseH + 20, 216 + Math.ceil(groups.length / 2) * 14);
   const mapN = Math.min(4, groups.length), mapW = (W - (mapN - 1) * 10) / mapN;
   const bH = Math.min(300, mapW + 30);
   const H = 18 + topH + 26 + bH + 8;
@@ -104,12 +104,12 @@ async function drawFigure(host, R, { number, colours, s, dirs, choices, onPick }
   const xc = W - cW;
   fig.heading(xc, 0, 'c', `Neighbour alignment`);
   ink += agreementChart({ x: xc + 22, y: 34, w: cW - 26, h: 120 }, await agreement(R, objs, dirs), groups, R.unit);
-  if (groups.length > 1) ink += groupKey(xc, 34 + 120 + 40, groups, { width: cW });
+  if (groups.length > 1) ink += groupKey(xc, 34 + 120 + 52, groups, { width: cW });
 
   // d: for each group, its file with the most objects, each object pointing in place.
   const yb = 18 + topH + 18;
   fig.heading(0, yb - 14, 'd', `Directions in the tissue`);
-  const shown = groups.slice(0, 4).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
+  const shown = groups.slice(0, 6).map(g => R.files.filter(f => f.group === g).sort((a, b) => b.objects.length - a.objects.length)[0]).filter(Boolean);
   const fw = (W - (shown.length - 1) * 10) / shown.length;
   for (const [k, f] of shown.entries()) {
     const rect = { x: k * (fw + 10), y: yb + 4, w: fw, h: bH - 22 };

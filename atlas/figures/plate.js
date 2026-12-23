@@ -10,6 +10,11 @@ import { tilesetLevel, levelMesh } from '../kit/tiles.js';
 import { decode, outlineFill } from '../kit/geometry.js';
 
 const W = 720, COL = 168, GAP = 12;
+// The other objects of the drawn one's file are marked only up to this many; more would cover the box of the whole report.
+const MATES = 40;
+/** Whether the objects sharing id's file are few enough to mark one by one. */
+const marksMates = (R, id) => { const f = R.byId[id]?.object_file, g = R.byId[id]?.group;
+  const n = R.objects.filter(o => o.object_file === f && o.group === g).length; return n > 1 && n <= MATES; };
 
 /** What a callout charts for a structure: where the object sits, and how its instances are spread. */
 export function calloutSpec(R, s) {
@@ -34,9 +39,9 @@ export async function calloutInk(R, s, spec, { x, y, w, h, id, colour }) {
   if (spec.where) {
     const k = spec.percent ? 100 : 1;
     // The objects of the drawn one's file, where it shares one, are marked: the others of its volume.
-    const file = R.byId[id]?.object_file;
+    const file = R.byId[id]?.object_file, mark = marksMates(R, id);
     const vals = R.objects.filter(o => spec.where.values[o.object_id] != null)
-      .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id, mate: o.object_id !== id && o.object_file === file && o.group === R.byId[id]?.group }));
+      .map(o => ({ v: spec.where.values[o.object_id] * k, g: gi[o.group], me: o.object_id === id, mate: mark && o.object_id !== id && o.object_file === file && o.group === R.byId[id]?.group }));
     const st = strip({ x, y: yy, w: w - 4, h: 20 }, { values: vals, groups: split ? R.groups.length : 1, label: spec.whereLabel, colour, rowH: 11 });
     // A clear gap between the two charts, so the lower one's top never meets the upper one's axis label.
     ink += st.svg; yy += st.height + 14;
@@ -96,7 +101,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
     }
   }
   // The keys sit in the bottom right corner, under the right column, clear of the callouts' axes.
-  const mates = R.manyPerFile;
+  const mates = marksMates(R, id);
   if (splitGroups(R)) ink += groupKey(W - COL, H - (mates ? 16 : 2), R.groups, { width: COL });
   // The other objects of the drawn one's file are dark dots in every per-object plot.
   if (mates) ink += `<circle cx="${W - COL + 3}" cy="${H - 5}" r="2.1" fill="${INK}"/><text class="sub" x="${W - COL + 9}" y="${H - 2}">other ${esc(R.noun)}s of the same file</text>`;
@@ -108,11 +113,13 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   }).join('');
   // Where it lies in its file, when the file holds others: the file small in a corner, this object dark, the others pale.
   const file = R.files.find(f => f.objects.some(x => x.object_id === id));
-  if (file && file.objects.length > 1) await inset(fig, { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
+  // In the right column when no callout sits there, else in the lower right corner of the drawing.
+  const rightFree = !sides[1][1].length;
+  if (file && file.objects.length > 1) await inset(fig, rightFree ? { x: W - COL, y: (H - 150) / 2, w: COL, h: 130 } : { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;
-  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the upper plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled${R.manyPerFile ? ` and the other ${esc(R.noun)}s of its file as dark dots` : ''}, and the lower plot shows the distribution over single instances (bars, this ${esc(R.noun)}${R.groups.length > 1 ? '; lines, the groups' : ''}).${R.dims === 3 ? ` The rendering shows a slab through the centre of the ${esc(R.noun)}.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(title)}.</b> ${esc(o.name)} ${!many ? `is the only ${esc(R.noun)} in the report` : typical ? `is the ${esc(R.noun)} closest to the median of all ${esc(R.noun)}s` : `is the ${esc(R.noun)} selected in the sidebar`}. For each structure, the ${shown.some(c => c.spec.sizeCol) ? 'upper ' : ''}plot shows one value per ${esc(R.noun)}, with this ${esc(R.noun)} circled${mates ? ` and the other ${esc(R.noun)}s of its file as dark dots` : ''}${shown.some(c => c.spec.sizeCol) ? `, and the lower plot shows the distribution over single instances (bars, this ${esc(R.noun)}${R.groups.length > 1 ? '; lines, the groups' : ''})` : ''}.${file && file.objects.length > 1 ? ` The inset shows the ${esc(R.noun)} in its file, seen from above.` : ''}${R.dims === 3 ? ` The rendering shows a slab through the centre of the ${esc(R.noun)}.` : ''}`);
   return fig;
 }
 

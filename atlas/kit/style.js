@@ -94,6 +94,15 @@ export function fitName(t, width, charW = 5) {
   return t.slice(0, head) + '…' + t.slice(t.length - (keep - head));
 }
 
+/** A name in at most two lines of `width`: whole words to a line where they fit, a word too long for a line shortened. */
+export function wrapName(t, width, charW = 5) {
+  const words = String(t).split(' '), n = Math.floor(width / charW);
+  if (String(t).length <= n || words.length < 2) return [fitName(t, width, charW)];
+  let k = 1;
+  while (k < words.length - 1 && words.slice(0, k + 1).join(' ').length <= n) k++;
+  return [fitName(words.slice(0, k).join(' '), width, charW), fitName(words.slice(k).join(' '), width, charW)];
+}
+
 /** The words a set of names have in common at their end, by whole parts between _ - . or space; '' if nothing or if dropping it leaves any name empty or two the same. */
 export function commonEnd(names) {
   if (names.length < 2) return '';

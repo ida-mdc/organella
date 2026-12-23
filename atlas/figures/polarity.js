@@ -126,7 +126,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   const sel = show.find(s => s.name === pick) || show[0];
   // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.
   const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
-  const SR = dense ? 11 : 6, G1 = Math.max(1, R.groups.length);
+  const SR = dense || R.groups.length > 1 ? 11 : 6, G1 = Math.max(1, R.groups.length);
   // A structure with instances: a tall histogram; a whole structure: its V alone, in a short row.
   const HH = 96, tall = s => binned.has(s.name), rowOf = s => 22 + (tall(s) ? Math.max(HH + 26, G1 * SR + 40) : Math.max(34, G1 * SR + 30));
   // The group key may need more than one line; the rows start under it.

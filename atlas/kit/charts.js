@@ -147,7 +147,8 @@ export function strip(r, { values, groups = 1, log = false, label = '', lo, hi, 
   // Past four groups the marks repeat, so each row is named, in a margin taken from the left of the strip.
   let named = '';
   if (names && rows > 4) {
-    const LB = 36;
+    // As wide as the longest name needs, up to a third of the strip.
+    const LB = Math.round(Math.min(r.w / 3, Math.max(30, 8 + 4.4 * Math.max(...names.slice(0, rows).map(n => String(n ?? '').length)))));
     for (let g = 0; g < rows; g++) named += `<text class="tick" x="${r.x + LB - 4}" y="${r.y + 4 + g * rowH + 2.5}" text-anchor="end">${esc(fitName(String(names[g] ?? ''), LB - 4, 4.4))}</text>`;
     r = { ...r, x: r.x + LB, w: r.w - LB };
   }

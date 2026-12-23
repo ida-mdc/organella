@@ -4,7 +4,7 @@ import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
 import { GROUP_MARK } from '../kit/charts.js';
 import { coarseShapesOf, viewOf, drawShapes, pointsOf, pooled as inParallel } from '../kit/cell.js';
-import { INK, RULE, pretty, prose, fmt, fitName, textHue } from '../kit/style.js';
+import { INK, RULE, pretty, prose, fmt, fitName, wrapName, textHue } from '../kit/style.js';
 import { cellTerritories } from './where.js';
 
 const W = 720, GAP = 6, MAXROWS = 8, MAXTILE = 110;
@@ -39,19 +39,21 @@ function evenly(ids, values, n) {
 async function build(host, R, { number, colours, typical, by }) {
   const sortM = R.metrics.find(m => m.key === by);
   const groups = R.groups.length ? R.groups : [undefined];
-  const per = Math.max(2, Math.min(6, Math.floor(MAXROWS / groups.length)));
+  // Columns: every structure the object holds on its own, then the territories of its structures around its axis.
+  const parts = R.structures.filter(s => s.name !== R.mask).map(s => s.name);
+  const terr = R.mask ? await cellTerritories(R, colours) : null;
+  // A narrow column on the left names each object; the pictures follow, one per column. With few columns, several objects share a line.
+  const LEFT = 112, ncol = parts.length + (terr ? 1 : 0), tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
+  const BW = LEFT + ncol * tile + (ncol - 1) * GAP + 24, perLine = Math.max(1, Math.floor((W + 24) / BW));
+  const lines = Math.max(1, Math.floor(MAXROWS / groups.length));
+  const per = Math.max(2, Math.min(6 * perLine, lines * perLine));
   const rows = groups.map(g => ({ g, ids: evenly(R.objects.filter(o => o.group === g).map(o => o.object_id), sortM.values, per) }));
   const nIn = g => R.objects.filter(o => o.group === g).length;
 
-  // Columns: every structure the object holds on its own, its outline faint behind it, largest first, then the territories of its structures around
-  // its axis, as in the spatial distribution figure.
-  const parts = R.structures.filter(s => s.name !== R.mask).map(s => s.name);
-  const terr = R.mask ? await cellTerritories(R, colours) : null;
-  // A narrow column on the left names each object; the pictures follow, one per column.
-  const LEFT = 112, ncol = parts.length + (terr ? 1 : 0), tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
-  const HEAD = 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, ROWGAP = 14, RH = tile + BELOW + ROWGAP;
-  const colX = c => LEFT + c * (tile + GAP);
-  const H = HEAD + rows.reduce((s, r) => s + GH + r.ids.length * RH, 0);
+  const HEAD = parts.some(s => pretty(s).length * 6 > tile + GAP - 2 && pretty(s).includes(' ')) ? 29 : 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, ROWGAP = 14, RH = tile + BELOW + ROWGAP;
+  let ox = 0;
+  const colX = c => ox + LEFT + c * (tile + GAP);
+  const H = HEAD + rows.reduce((s, r) => s + GH + Math.ceil(r.ids.length / perLine) * RH, 0);
   const fig = new Figure(host, { width: W, height: H, number, title: `Overview of all ${R.noun}s` });
 
   const ids = rows.flatMap(r => r.ids);
@@ -62,8 +64,12 @@ async function build(host, R, { number, colours, typical, by }) {
 
   let ink = '';
   // Column heads: the object, then each structure in its colour.
-  parts.forEach((s, c) => { ink += `<text class="lab" x="${colX(c)}" y="12" style="fill:${textHue(colours[s])}">${esc(fitName(pretty(s), tile, 6))}</text>`; });
-  if (terr) ink += `<text class="lab" x="${colX(parts.length) + 4}" y="12">Territories</text>`;
+  for (let b = 0; b < perLine; b++) {
+    ox = b * BW;
+    parts.forEach((s, c) => { const ls = wrapName(pretty(s), tile + GAP - 2, 6);
+      ls.forEach((t, i) => { ink += `<text class="lab" x="${colX(c)}" y="${HEAD - 6 - (ls.length - 1 - i) * 11}" style="fill:${textHue(colours[s])}">${esc(t)}</text>`; }); });
+    if (terr) ink += `<text class="lab" x="${colX(parts.length) + 4}" y="${HEAD - 6}">Territories</text>`;
+  }
 
   let y = HEAD, k = 0;
   for (const { g, ids: gIds } of rows) {
@@ -77,20 +83,24 @@ async function build(host, R, { number, colours, typical, by }) {
         + `<text class="sub" x="${W}" y="${y + 13}" text-anchor="end">${esc(more)}</text>`;
       y += GH;
     }
-    for (const id of gIds) {
-      const o = R.byId[id], ty = y;
+    for (const [j, id] of gIds.entries()) {
+      const o = R.byId[id], ty = y + Math.floor(j / perLine) * RH;
+      ox = (j % perLine) * BW;
       // Left: its name, its value on the sorting measurement, and whether it is the typical one or cut by the edge.
       const v = sortM.values[id], value = Number.isFinite(v) ? `${fmt(sortM.word === 'share' ? 100 * v : v)}${sortM.word === 'share' ? '%' : unitOf(sortM.label)}` : 'none';
-      ink += `<text class="lab" x="0" y="${ty + 14}" style="font-size:10px">${esc(fitName(o.name, LEFT - 6, 5.6))}</text>`
-        + `<text class="sub" x="0" y="${ty + 26}">${esc(fitName(`${sortM.structure === R.mask ? '' : pretty(sortM.structure) + ' '}${sortM.label.replace(/,.*$/, '')} ${value}`, LEFT - 6, 4.6))}</text>`
-        + [id === typical ? 'typical' : '', o.cut ? `at the edge (${o.edge})` : ''].filter(Boolean).map((t, i) => `<text class="sub" x="0" y="${ty + 38 + 11 * i}">${t}</text>`).join('');
+      // The name on one line if it fits, else its last two words ("cell 1098") on a second.
+      const words = String(o.name).split(' '), two = o.name.length * 5.6 > LEFT - 6 && words.length >= 3;
+      const nm = two ? [words.slice(0, -2).join(' '), words.slice(-2).join(' ')] : [o.name], dy = two ? 12 : 0;
+      ink += nm.map((t, i) => `<text class="lab" x="${ox}" y="${ty + 14 + 12 * i}" style="font-size:10px">${esc(fitName(t, LEFT - 6, 5.6))}</text>`).join('')
+        + `<text class="sub" x="${ox}" y="${ty + 26 + dy}">${esc(fitName(`${sortM.structure === R.mask ? '' : pretty(sortM.structure) + ' '}${sortM.label.replace(/,.*$/, '')} ${value}`, LEFT - 6, 4.6))}</text>`
+        + [id === typical ? 'typical' : '', o.cut ? `at the edge (${o.edge})` : ''].filter(Boolean).map((t, i) => `<text class="sub" x="${ox}" y="${ty + 38 + dy + 11 * i}">${t}</text>`).join('');
       const size = o.size;
       // Each structure alone in the same view, the outline faint behind it.
       parts.forEach((s, c) => {
         const x = colX(c);
         const p = fig.panel3d({ x, y: ty, w: tile, h: tile }, { view: { ...views[k], span }, cut: false, turn: false, bar: k === 0 && c === 0 });
         drawShapes(p, shapes[k], { mask: R.mask, colours, dims: R.dims, whole: Object.keys(shapes[k]), small: true,
-          style: n => n === R.mask ? { opacity: .07 } : n === s ? {} : { show: false } });
+          style: n => n === R.mask ? { opacity: .16 } : n === s ? {} : { show: false } });
         const e = R.entities.find(e => e.object_id === id && e.entity_name === s);
         const share = (e?.[sizeCol] ?? 0) / (size || Infinity), count = e?.instance_count;
         // A structure too small to see at this scale (under a thousandth of the object) is ringed where each piece of it lies.
@@ -115,13 +125,14 @@ async function build(host, R, { number, colours, typical, by }) {
         const x = colX(parts.length), r = (tile + BELOW) / 2 * .86, cx = R.dims === 3 ? x + 6 : x + tile / 2, cy = ty + (tile + BELOW) / 2;
         ink += terr.draw(id, cx, cy, r);
       }
-      y += RH; k++;
+      k++;
     }
+    y += Math.ceil(gIds.length / perLine) * RH;
   }
   fig.ink(ink);
   await fig.drawAll();
   const N = R.noun, some = rows.some(r => nIn(r.g) > r.ids.length);
-  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> One row per ${esc(N)}, ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. Each column shows one structure, all at the same scale. Under each drawing are the number of instances, where a structure has several, and the share of the ${esc(N)} that the structure takes up.${terr ? ` The last column shows the territories of the structures in that ${esc(N)}, as in the spatial distribution figure: the ${esc(N)} is rotated to place the ${esc(prose(terr.ref))} on the vertical axis above its centre, each region contains the densest half of a structure, and the dashed grey line shows that region for an even distribution.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | Overview of all ${esc(N)}s.</b> ${perLine > 1 ? `${esc(N.charAt(0).toUpperCase() + N.slice(1))}s are` : `One row per ${esc(N)},`} ${some ? 'sampled evenly along' : 'sorted by'} the metric selected in the menu. Each column shows one structure, all at the same scale. Under each drawing are the number of instances, where a structure has several, and the share of the ${esc(N)} that the structure takes up.${terr ? ` The last column shows the territories of the structures in that ${esc(N)}, as in the spatial distribution figure: the ${esc(N)} is rotated to place the ${esc(prose(terr.ref))} on the vertical axis above its centre, each region contains the densest half of a structure, and the dashed grey line shows that region for an even distribution.` : ''}`);
   return fig;
 }
 

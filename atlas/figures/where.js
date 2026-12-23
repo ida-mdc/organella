@@ -107,7 +107,13 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
   const perRow = terr.length <= 4 ? terr.length : Math.ceil(terr.length / 2), tRows = perRow ? Math.ceil(terr.length / perRow) : 0;
   const disc = Math.min(200, (W - 160) / Math.max(1, perRow) - 30);
   // A row of three steps that explain the territories, then the discs with the key beside them.
-  const bH = !terr.length ? 0 : 26 + 2 * 46 + 96 + tRows * (disc + 60) + (disc < 120 ? 10 : 0);
+  // The key to the territories: a heading, a swatch per structure and the even spread, wrapped onto more lines where one is not enough.
+  const keyItems = [{ head: true, w: 132 }, ...placed.map(st => ({ st, w: 24 + pretty(st).length * 5.2 })), { even: true, w: 190 }];
+  const keyLines = [[]];
+  let used = 0;
+  for (const it of keyItems) { if (used + it.w > W && keyLines.at(-1).length) { keyLines.push([]); used = 0; } keyLines.at(-1).push(it); used += it.w; }
+  const keyExtra = (keyLines.length - 1) * 14;
+  const bH = !terr.length ? 0 : 26 + 2 * 46 + 96 + tRows * (disc + 60) + (disc < 120 ? 10 : 0) + keyExtra;
   const H = aH + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Spatial distribution of structures' });
   if (R.manyPerFile) fig.toggle('where', 'perfile', 'a line per file');
@@ -201,7 +207,7 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
     });
 
     // A disc per group, each with the even spread for comparison.
-    const yd = sy + stepH + (disc < 120 ? 10 : 0);
+    const yd = sy + stepH + (disc < 120 ? 10 : 0) + keyExtra;
     terr.forEach((g, gi) => {
       const cx = 16 + (gi % perRow) * (disc + 40) + (half ? disc * .2 : disc / 2), cy = yd + Math.floor(gi / perRow) * (disc + 60) + disc / 2, r = disc / 2 * .82;
       const f = frame(cx, cy, r);
@@ -217,11 +223,16 @@ function drawFigure(host, R, { number, colours, rows, structures, groups, axes, 
       ink += `<text class="lab" x="${half ? cx + r / 2 : cx}" y="${cy + r + 26}" text-anchor="middle">${esc(g || `all ${R.noun}s`)}</text>`;
     });
     // Which colour is which, in a row right above the discs.
-    let lx = 0;
-    const ly = yd - 8;
-    ink += `<text class="sub" x="${lx}" y="${ly + 1}" style="font-weight:600">Territories of each group:</text>`; lx += 132;
-    for (const st of placed) { ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[st]}" fill-opacity=".35" stroke="${colours[st]}"/><text class="sub" x="${lx + 13}" y="${ly + 1}">${esc(pretty(st))}</text>`; lx += 24 + pretty(st).length * 5.2; }
-    ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="sub" x="${lx + 13}" y="${ly + 1}">the densest half of an even spread</text>`;
+    keyLines.forEach((line, k) => {
+      let lx = 0;
+      const ly = yd - 8 - keyExtra + k * 14;
+      for (const it of line) {
+        if (it.head) ink += `<text class="sub" x="${lx}" y="${ly + 1}" style="font-weight:600">Territories of each group:</text>`;
+        else if (it.even) ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="none" stroke="${MUTED}" stroke-dasharray="2 1.5"/><text class="sub" x="${lx + 13}" y="${ly + 1}">the densest half of an even spread</text>`;
+        else ink += `<rect x="${lx}" y="${ly - 7}" width="9" height="9" fill="${colours[it.st]}" fill-opacity=".35" stroke="${colours[it.st]}"/><text class="sub" x="${lx + 13}" y="${ly + 1}">${esc(pretty(it.st))}</text>`;
+        lx += it.w;
+      }
+    });
   }
   fig.ink(ink);
   fig.drawAll();

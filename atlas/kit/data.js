@@ -126,10 +126,10 @@ export class Report {
       const id = String(o.object_id);
       if (f && filesIn[o.group].size === 1 && id.startsWith(f + '_')) o.name = `${this.noun} ${id.slice(f.length + 1)}`;
     }
-    // A name that more than one group uses (field_1_2 in control and in treated) carries its group in front.
+    // Where a name is used in more than one group (field_1_2 in control and in treated), every name carries its group in front, so all read alike.
     const seen = {};
     for (const o of this.objects) (seen[o.name] ??= new Set()).add(o.group);
-    for (const o of this.objects) if (seen[o.name].size > 1) o.name = `${o.group} ${o.name}`;
+    if (this.objects.some(o => seen[o.name].size > 1)) for (const o of this.objects) o.name = `${o.group} ${o.name}`;
     // The files read, in group order: each with its objects. A file of one object is that object.
     this.files = [];
     const fileOf = {};
@@ -194,7 +194,8 @@ export class Report {
     const add = (key, structure, label, word, rows, field) => {
       const values = {};
       for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
-      if (Object.keys(values).length >= 2) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
+      // A measurement with one value for every object (each cell's only nucleus has no nearest neighbour) says nothing and is left out.
+      if (Object.keys(values).length >= 2 && new Set(Object.values(values)).size > 1) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
     // The object itself, as its mask measures it: its size and its shape.
@@ -249,9 +250,9 @@ export class Report {
 
   /** The object nearest the middle on every measurement at once, as ranked among these objects only. */
   typical(ids = this.objects.map(o => o.object_id)) {
-    // A small piece of an object is not a fair example: only objects at least half the size of the largest compete.
-    const big = Math.max(...ids.map(i => this.byId[i]?.size || 0));
-    if (big > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= big / 2);
+    // A small piece of an object is not a fair example: only objects at least half the median size compete.
+    const sizes = ids.map(i => this.byId[i]?.size || 0).sort((x, y) => x - y), mid = sizes[Math.floor(sizes.length / 2)] || 0;
+    if (mid > 0) ids = ids.filter(i => (this.byId[i]?.size || 0) >= mid / 2);
     // Nor is one cut off by the edge of the image, while any whole one is left.
     if (ids.some(i => !this.byId[i]?.cut)) ids = ids.filter(i => !this.byId[i]?.cut);
     const R = this.ranks(new Set(ids));

@@ -5,7 +5,7 @@
 //   b      the same at the chosen distance, one value per unit by group, with the two-sided Mann–Whitney U test between two groups
 import { chosen, choose } from '../kit/state.js';
 import { Figure, esc } from '../kit/figure.js';
-import { scale, axis, strip, stripWords, chip, groupKey, groupKeyLines, GROUP_MARK } from '../kit/charts.js';
+import { scale, niceRange, axis, strip, stripWords, chip, groupKey, groupKeyLines, GROUP_MARK } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
 import { q, query, capNote, capLabel } from '../kit/data.js';
 import { mannWhitney, pText, quantile } from '../kit/stats.js';
@@ -22,8 +22,12 @@ export function canShowConnected(R) { return R.has('distance_target') && pairsOf
 export async function connected(host, R, { id, number, colours }) {
   const pairs = pairsOf(R);
   if (!pairs.length) return null;
-  const sources = [...new Set(pairs.map(p => p.s))];
-  const targetsOf = x => pairs.filter(p => p.s === x).map(p => p.t);
+  // By default the pair that lies closest, by the median over the objects of their median distance: the one where proximity has something to show.
+  const near = ({ s, t }) => { const m = R.metrics.find(x => x.key === `dist:${s}:${t}`); const v = m ? Object.values(m.values).sort((a, b) => a - b) : [];
+    return v.length ? v[Math.floor(v.length / 2)] : Infinity; };
+  const best = pairs.slice().sort((a, b) => near(a) - near(b))[0];
+  const sources = [...new Set([best.s, ...pairs.map(p => p.s)])];
+  const targetsOf = x => { const ts = pairs.filter(p => p.s === x).map(p => p.t); return x === best.s ? [best.t, ...ts.filter(y => y !== best.t)] : ts; };
   let s = sources.includes(chosen('connected', 'of')) ? chosen('connected', 'of') : sources[0];
   let t = targetsOf(s).includes(chosen('connected', 'to')) ? chosen('connected', 'to') : targetsOf(s)[0];
   let as = chosen('connected', 'as') === 'number' ? 'number' : 'share';
@@ -138,7 +142,9 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
     return xs.map(d => { const v = mine.map(u => value(u.d, d)).sort((a, b) => a - b);
       return v.length ? [quantile(v, .25), quantile(v, .5), quantile(v, .75)] : null; });
   });
-  const ymax = as === 'number' ? Math.max(1, ...curves.flat().filter(Boolean).map(c => c[2])) : 100;
+  // The axis runs to the highest upper quartile, rounded up; a share never past 100%.
+  const top = Math.max(...curves.flat().filter(Boolean).map(c => c[2]), 0);
+  const ymax = as === 'number' ? Math.max(1, niceRange(0, top || 1).hi) : Math.min(100, niceRange(0, Math.max(top, 1)).hi);
   const X = scale(0, data.top, x0 + 4, x1), Y = scale(0, ymax, ay + ah, ay);
   const word = as === 'number' ? 'Number' : 'Share';
   ink += `<text class="pletter" x="${x0 - 30}" y="${ay - 12}">a</text><text class="ptitle" x="${x0 - 18}" y="${ay - 12}">${word} of ${esc(prose(s))} within distance of the ${esc(prose(t))}</text>`;
