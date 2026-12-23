@@ -81,6 +81,9 @@ async function build() {
   const only = P.get('only');
   const known = setOf(reportParam) && setTitle(setOf(reportParam));
   // What the report holds, in a line: how many objects, in which groups, how many structures, in how many dimensions.
+  // The report's description: a paragraph per blank-line block, with its web addresses as links.
+  const describe = text => text.trim().split(/\n\s*\n/).filter(Boolean).map(block => `<p class="about">${
+    esc(block.replace(/\s*\n\s*/g, ' ')).replace(/https?:\/\/[^\s<]+[^\s<.,;:)]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>`).join('');
   const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   const count = (n, noun) => `${n < words.length ? words[n] : n} ${n === 1 ? noun : noun + 's'}`;
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -88,7 +91,7 @@ async function build() {
   const holds = cap(`${count(R.objects.length, R.noun)}${groups}; ${count(R.structures.filter(s => s.name !== R.mask).length, 'structure')}, in ${R.dims}D.`);
   mast.innerHTML = `<div class="kicker">${esc(setOf(reportParam)?.source || 'Organella atlas')}</div><h1>${esc(known || pretty(R.name))}</h1>`
     + `<p class="holds">${holds}</p>` + factsLine(R)
-    + (R.meta.organella_description ? `<p>${esc(R.meta.organella_description)}</p>` : '')
+    + describe(R.meta.organella_description || '')
     + `<div class="chips">${R.structures.map(s => `<span><i style="background:${colours[s.name]}"></i>${pretty(s.name)}</span>`).join('')}</div>`;
 
   // What groups are compared by, when files hold many objects: the files, or the objects.
