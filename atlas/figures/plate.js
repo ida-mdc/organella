@@ -82,9 +82,16 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const seenAt = panel.seenAt();
   let ink = '';
   const leaders = [];
+  // The inset of the object in its file goes in the right column: alone there when no callout is, else under its callouts when they leave room.
+  const file = R.files.find(f => f.objects.some(x => x.object_id === id));
+  const wantInset = !!file && file.objects.length > 1;
+  const totalR = sides[1][1].reduce((a, c) => a + heightOf(c), 0), roomR = H - 34 - totalR;
+  let insetAt = null;
+  if (wantInset && !sides[1][1].length) insetAt = { x: W - COL, y: (H - 150) / 2, w: COL, h: 130 };
+  else if (wantInset && roomR >= 130) insetAt = { x: W - COL, y: totalR + 4, w: COL, h: Math.min(130, roomR - 34) };
   for (const [side, list] of sides) {
     const x0 = side === 'l' ? 0 : W - COL, total = list.reduce((a, c) => a + heightOf(c), 0);
-    let y = Math.max(0, (H - 34 - total) / 2);
+    let y = side === 'r' && insetAt && list.length ? 0 : Math.max(0, (H - 34 - total) / 2);
     for (const c of list) {
       const h = heightOf(c);
       ink += await calloutInk(R, c.s, c.spec, { x: x0, y, w: COL, h: h - 20, id, colour: colours[c.s.name] });
@@ -112,10 +119,8 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
     return `<path d="${start} L${px},${py}" fill="none" stroke="${INK}" stroke-width=".6"/><circle cx="${px}" cy="${py}" r="1.6" fill="${INK}"/>`;
   }).join('');
   // Where it lies in its file, when the file holds others: the file small in a corner, this object dark, the others pale.
-  const file = R.files.find(f => f.objects.some(x => x.object_id === id));
-  // In the right column when no callout sits there, else in the lower right corner of the drawing.
-  const rightFree = !sides[1][1].length;
-  if (file && file.objects.length > 1) await inset(fig, rightFree ? { x: W - COL, y: (H - 150) / 2, w: COL, h: 130 } : { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
+  // Where the right column has no room, in the lower right corner of the drawing.
+  if (wantInset) await inset(fig, insetAt || { x: rect.x + rect.w - 130, y: rect.y + rect.h - 112, w: 130, h: 98 }, R, file, id);
   fig.svg.addEventListener('click', e => { const s = e.target.dataset?.s; if (s) onPick(s); });
   panel.draw(); fig.paint();
   const many = R.objects.length > 1;

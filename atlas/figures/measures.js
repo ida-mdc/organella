@@ -173,7 +173,7 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
     ? [...R.groups.map((g, i) => ({ key: 'g:' + g, label: R.groups.length > 1 ? g : `every ${R.noun}`, g: i, group: g })), { key: id, label: R.byId[id]?.name, g: R.groups.indexOf(R.byId[id]?.group), me: true, gap: true }]
     : order.map((o, k) => ({ key: o.object_id, label: o.name, g: R.groups.length > 1 ? R.groups.indexOf(o.group) : 0, me: o.object_id === id,
       gap: k > 0 && o.group !== order[k - 1].group }));
-  const n = rowsOf.length, rowH = n <= 12 ? 9 : n <= 24 ? 7 : 4, gapH = 5;
+  const n = rowsOf.length, rowH = n <= 6 ? 13 : n <= 12 ? 11 : n <= 24 ? 8 : 4, gapH = 5;
   let yy = 0;
   for (const r of rowsOf) { if (r.gap) yy += gapH; r.dy = yy + rowH / 2; yy += rowH; }
   const bodyH = yy, panelH = 16 + bodyH + 26;

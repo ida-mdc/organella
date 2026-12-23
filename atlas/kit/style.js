@@ -97,10 +97,36 @@ export function fitName(t, width, charW = 5) {
 /** A name in at most two lines of `width`: whole words to a line where they fit, a word too long for a line shortened. */
 export function wrapName(t, width, charW = 5) {
   const words = String(t).split(' '), n = Math.floor(width / charW);
-  if (String(t).length <= n || words.length < 2) return [fitName(t, width, charW)];
+  if (String(t).length <= n) return [String(t)];
+  // One word too long: hyphenated across the two lines, if that fits.
+  if (words.length < 2) {
+    // Broken where a syllable may end, nearest the middle: between two consonants that do not start a syllable together (mitochon-drion),
+    // or after a vowel before a single consonant (micro-tubules); else at the middle.
+    const w = String(t), vowel = c => /[aeiouy]/i.test(c), letter = c => /[a-z]/i.test(c), cut = [];
+    const onset = (a, b) => b === 'h' || (/[bcdfgkpt]/.test(a) && /[rl]/.test(b));
+    for (let i = 3; i <= w.length - 3; i++) {
+      const a = w[i - 1].toLowerCase(), b = w[i].toLowerCase(), c = w[i + 1].toLowerCase();
+      if (letter(a) && letter(b) && !vowel(a) && !vowel(b) && !onset(a, b)) cut.push(i);
+      else if (vowel(a) && letter(b) && !vowel(b) && vowel(c)) cut.push(i);
+    }
+    const fits = cut.filter(i => i + 1 <= n && w.length - i <= n).sort((a, b) => Math.abs(a - w.length / 2) - Math.abs(b - w.length / 2));
+    const h = fits[0] ?? Math.ceil(w.length / 2);
+    return h + 1 <= n && w.length - h <= n ? [w.slice(0, h) + '-', w.slice(h)] : [fitName(w, width, charW)];
+  }
   let k = 1;
   while (k < words.length - 1 && words.slice(0, k + 1).join(' ').length <= n) k++;
   return [fitName(words.slice(0, k).join(' '), width, charW), fitName(words.slice(k).join(' '), width, charW)];
+}
+
+/** An identifier ("ko_914-4-nucB-m3-M3500x") in at most two lines of `width`, broken after a _ - . or space near its middle; shortened only if still too long. */
+export function splitId(t, width, charW = 5) {
+  t = String(t);
+  const n = Math.floor(width / charW);
+  if (t.length <= n) return [t];
+  const cuts = [...t.matchAll(/[_\-. ]/g)].map(m => m.index + 1).filter(i => i > 0 && i < t.length);
+  const best = cuts.sort((a, b) => Math.abs(a - t.length / 2) - Math.abs(b - t.length / 2))[0];
+  if (!best) return [fitName(t, width, charW)];
+  return [fitName(t.slice(0, best), width, charW), fitName(t.slice(best), width, charW)];
 }
 
 /** The words a set of names have in common at their end, by whole parts between _ - . or space; '' if nothing or if dropping it leaves any name empty or two the same. */

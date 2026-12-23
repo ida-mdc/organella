@@ -23,9 +23,10 @@ export async function connected(host, R, { id, number, colours }) {
   const pairs = pairsOf(R);
   if (!pairs.length) return null;
   // By default the pair that lies closest, by the median over the objects of their median distance: the one where proximity has something to show.
+  // A pair at distance 0 in most objects is one structure inside the other (an axon in its fibre): it has nothing to show and goes last.
   const near = ({ s, t }) => { const m = R.metrics.find(x => x.key === `dist:${s}:${t}`); const v = m ? Object.values(m.values).sort((a, b) => a - b) : [];
-    return v.length ? v[Math.floor(v.length / 2)] : Infinity; };
-  const best = pairs.slice().sort((a, b) => near(a) - near(b))[0];
+    const mid = v.length ? v[Math.floor(v.length / 2)] : Infinity; return mid > 0 ? mid : Infinity; };
+  const best = pairs.slice().sort((a, b) => (near(a) - near(b)) || 0)[0];
   const sources = [...new Set([best.s, ...pairs.map(p => p.s)])];
   const targetsOf = x => { const ts = pairs.filter(p => p.s === x).map(p => p.t); return x === best.s ? [best.t, ...ts.filter(y => y !== best.t)] : ts; };
   let s = sources.includes(chosen('connected', 'of')) ? chosen('connected', 'of') : sources[0];
@@ -38,10 +39,15 @@ export async function connected(host, R, { id, number, colours }) {
     wrap.innerHTML = '';
     const data = await load(R, s, t);
     // The figure opens at the touching distance, one voxel, when the report gives the voxel size.
-    let within = Math.min(data.top, +chosen('connected', 'within', 0) || (data.voxel ? data.voxel * 1.001 : data.top / 5));
+    // Where fewer than 2% of the instances touch the target, it opens instead at the median distance of all of them.
+    const touchAt = data.voxel ? data.voxel * 1.001 : data.top / 5;
+    const pooled = Object.values(data.by).flat().sort((a, b) => a - b);
+    const atTouch = !pooled.length || countUpTo(pooled, touchAt) / pooled.length >= .02;
+    const opening = atTouch ? touchAt : Math.min(data.top, quantile(pooled.filter(Number.isFinite), .5) || touchAt);
+    let within = Math.min(data.top, +chosen('connected', 'within', 0) || opening);
     const shapes = await shapesOf(R, id, { structures: [R.mask, s, t].filter(Boolean) });
     const fig = new Figure(wrap, { width: W, height: heightOf(R), number, title: 'Instance proximity to structures' });
-    const redraw = () => paint(fig, R, { s, t, data, within, as, shapes, colours, id, number });
+    const redraw = () => paint(fig, R, { s, t, data, within, as, shapes, colours, id, number, atTouch });
     const sel = (options, value, onPick) => {
       const e = document.createElement('select');
       e.innerHTML = options.map(([v, n]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -97,7 +103,7 @@ async function load(R, s, t) {
 
 const countUpTo = (v, d) => { let lo = 0, hi = v.length; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] <= d) lo = m + 1; else hi = m; } return lo; };
 
-function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) {
+function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number, atTouch = true }) {
   const groups = R.groups.length > 1 ? R.groups : [R.groups[0]];
   const noun = R.by === 'file' ? 'file' : R.noun;
   // A unit's instances pooled: an object's own, or a file's from all its objects.
@@ -181,5 +187,5 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number }) 
 
   const S = esc(prose(s)), T = esc(prose(t)), N = esc(noun);
   const V = R.dims === 2 ? 'pixel' : 'voxel';
-  fig.setCaption(`<b>${esc(number)} | Proximity of the ${esc(prose(s))} to the ${T}.</b> An instance counts as within distance when its closest ${V} lies at most the set distance from the ${T}. The initial distance is the longest ${V} edge, at which two ${V}s share ${R.dims === 2 ? 'an edge' : 'a face'}, so the figure opens with the instances in contact with the ${T}. <b>a</b>, Median over the ${esc(R.noun)}s of each group${groups.length <= 4 ? ', with the interquartile range shaded' : ''}. <b>b</b>, The value at the set distance, one per ${esc(R.noun)}${R.groups.length === 2 ? '; two-sided Mann–Whitney U test' : ''}.` + capNote(R));
+  fig.setCaption(`<b>${esc(number)} | Proximity of the ${esc(prose(s))} to the ${T}.</b> An instance counts as within distance when its closest ${V} lies at most the set distance from the ${T}. ${atTouch ? `The initial distance is the longest ${V} edge, at which two ${V}s share ${R.dims === 2 ? 'an edge' : 'a face'}, so the figure opens with the instances in contact with the ${T}.` : `Fewer than 2% of the ${esc(prose(s))} touch the ${T}, so the figure opens at the median distance of all of them; “touching” sets the distance to the longest ${V} edge.`} <b>a</b>, Median over the ${esc(R.noun)}s of each group${groups.length <= 4 ? ', with the interquartile range shaded' : ''}. <b>b</b>, The value at the set distance, one per ${esc(R.noun)}${R.groups.length === 2 ? '; two-sided Mann–Whitney U test' : ''}.` + capNote(R));
 }

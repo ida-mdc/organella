@@ -8,7 +8,7 @@ import { capNote } from '../kit/data.js';
 import { Figure, esc } from '../kit/figure.js';
 import { strip, chip, GROUP_MARK, scale, BOXED } from '../kit/charts.js';
 import { shapesOf, viewOf, drawShapes } from '../kit/cell.js';
-import { INK, MUTED, RULE, PAPER, pretty, fmt, fitName } from '../kit/style.js';
+import { INK, MUTED, RULE, PAPER, pretty, fmt, fitName, wrapName } from '../kit/style.js';
 import { kruskal, holm, pText, quantile } from '../kit/stats.js';
 
 const W = 720;
@@ -102,7 +102,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
     rows.forEach((d, k) => {
       const y = y0 + k * rowH, st = d.m.structure, on = st === focus;
       if (on) s += `<rect x="${x0 - 4}" y="${y - 4}" width="${W + 4}" height="${rowH - 2}" fill="#efece5"/>`;
-      s += chip(x0, y + 6, colours[st], pretty(st), { cls: 'name' }) + `<text class="sub" x="${x0 + 11}" y="${y + 17}">${esc(label(R, d))}</text>`;
+      s += chip(x0, y + 6, colours[st], pretty(st), { cls: 'name' }) + wrapName(label(R, d), labW - 14, 5.2).map((t, i) => `<text class="sub" x="${x0 + 11}" y="${y + 17 + 10 * i}">${esc(t)}</text>`).join('');
       const vals = [];
       R.units().forEach(u => { const gi = R.groups.indexOf(u.group), v = R.unitValue(d.m, u); if (gi >= 0 && v != null) vals.push({ v: v * (d.m.word === 'share' ? 100 : 1), g: gi, me: u.objects.some(i => ids.includes(i)) }); });
       s += strip({ x: sx, y: y - 2, w: sw, h: G * 8 }, { values: vals, groups: G, rowH: 8, names: R.groups }).svg;
@@ -159,7 +159,7 @@ export async function groupsMatrix(host, R, { number, colours, all = false, onAl
     const y = head + k * rh, pooled = d.per.flat().sort((a, b) => a - b);
     const mid = quantile(pooled, .5), spread = (quantile(pooled, .75) - quantile(pooled, .25)) || 1;
     s += chip(0, y + 9, colours[d.m.structure], pretty(d.m.structure), { cls: 'name' })
-      + `<text class="sub" x="${11}" y="${y + 19}">${esc(fitName(label(R, d), labW - 16, 4.5))}</text>`;
+      + `<text class="sub" x="${11}" y="${y + 19}">${esc(fitName(label(R, d), labW - 16, 5.2))}</text>`;
     d.per.forEach((v, i) => {
       const med = quantile(v.slice().sort((a, b) => a - b), .5), z = (med - mid) / spread;
       s += `<rect x="${mx + i * cw + .5}" y="${y + 1}" width="${cw - 1}" height="${rh - 3}" fill="${shiftColour(z)}" stroke="${RULE}" stroke-width=".5"><title>${esc(R.groups[i])}: median ${fmt(med)}</title></rect>`;

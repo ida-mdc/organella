@@ -196,7 +196,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   if (mine) rows.push({ name: R.byId[id]?.name || 'this one', me: true, v: shares([mine]) });
   rows.forEach((r, j) => {
     const y = by0 + j * rowH + (r.me ? 6 : 0);
-    ink += `<text class="${r.me ? 'name' : 'tick'}" x="${bx - 6}" y="${y + 9}" text-anchor="end">${esc(fitName(r.name, 70, 4.8))}</text>`;
+    ink += `<text class="${r.me ? 'name' : 'tick'}" x="${bx - 6}" y="${y + 9}" text-anchor="end">${esc(fitName(r.name, r.mark != null ? 84 : 100, 4.6))}</text>`;
     if (r.mark != null) { const m = GROUP_MARK[r.mark % GROUP_MARK.length]; ink += `<circle cx="${x0 - 22}" cy="${y + 6}" r="3" fill="${m.fill}" stroke="${m.stroke}" stroke-width=".9"/>`; }
     if (!r.v) return;
     let x = bx;

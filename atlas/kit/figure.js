@@ -180,11 +180,11 @@ function save(blob, name) {
  * centre facing the reader, wherever they turn: everything is shown, and every surface is cut open by that plane.
  */
 export class Panel3D {
-  constructor(fig, rect, { view, cut = false, slab = 0, bar = true, turn = true, enlarge = false } = {}) {
+  constructor(fig, rect, { view, cut = false, slab = 0, bar = true, barAt = null, turn = true, enlarge = false } = {}) {
     this.enlargeable = enlarge;
     this.fig = fig; this.r = rect; this.scene = new THREE.Scene(); this.labels = []; this.overlay = '';
     // slab: how deep the section behind the cut is, in µm; 0 keeps everything behind it.
-    this.cut = cut; this.slab = slab; this.bar = bar;
+    this.cut = cut; this.slab = slab; this.bar = bar; this.barAt = barAt;
     // What lies outside the section: built with the rest, shown once the reader turns the panel.
     this.outside = []; this.turned = false; this.mats = [];
     this.canvas = document.createElement('canvas');
@@ -293,7 +293,7 @@ export class Panel3D {
 
   inkOverlay() {
     let s = '';
-    if (this.bar) s += scaleBar(this.r, this.pxPerUm);
+    if (this.bar) s += scaleBar(this.r, this.pxPerUm, this.barAt);
     const leaders = [], texts = [];
     for (const L of this.labels) {
       const at = typeof L.at === 'function' ? L.at() : L.at;

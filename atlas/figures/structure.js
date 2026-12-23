@@ -64,6 +64,13 @@ function drawSkeletons(p, lines, radius) {
 async function build(host, R, { structure, number, colours, id, mcol }) {
   const word = INSTANCE_METRICS[mcol], fig = new Figure(host, { width: W, height: H, number, title: pretty(structure) });
   const all = (await R.instances(structure, [mcol])).filter(r => Number.isFinite(r[mcol]));
+  // An object with fewer than three of these instances has little to show: the most typical object that holds at least three is drawn instead.
+  if (all.filter(r => r.object_id === id).length < 3) {
+    const n = {};
+    for (const r of all) n[r.object_id] = (n[r.object_id] || 0) + 1;
+    const holders = [...new Set(all.map(r => r.object_id))].filter(k => n[k] >= 3);
+    if (holders.length) id = R.typical(holders) || holders[0];
+  }
   const mine = all.filter(r => r.object_id === id).sort((a, b) => a[mcol] - b[mcol]), from = mine;
   // Sizes are drawn on a log axis. Zero values (an instance of one voxel has no length) cannot sit on it and are left out of the chart.
   // A log axis only where the values are positive and spread over more than a factor of four, as the colour scale.

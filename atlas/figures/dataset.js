@@ -6,7 +6,7 @@ import { Figure, esc } from '../kit/figure.js';
 import { coarseShapesOf, pointsOf, viewOfPoints, drawShapes, pooled as inParallel } from '../kit/cell.js';
 import { meshGeometry, outlineFill } from '../kit/geometry.js';
 import { volumeDrawing } from '../kit/volume.js';
-import { INK, MUTED, RULE, pretty, fmt, fitName, wrapName, textHue } from '../kit/style.js';
+import { INK, MUTED, RULE, pretty, fmt, fitName, wrapName, splitId, textHue } from '../kit/style.js';
 import { packByGroup, rowTops, groupHeading, bestCols } from '../kit/layout.js';
 import { quantile } from '../kit/stats.js';
 import { axis, scale, niceRange, strip } from '../kit/charts.js';
@@ -86,7 +86,11 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   // Group headings sit over their files; a file's tile carries its name and how many objects it holds.
   const sides = R.dims === 2 ? 2 : 3;
   const anyEdge = !R.manyPerFile && R.objects.some(o => o.cut) && !R.objects.every(o => o.edgeAxes && o.edgeAxes.length === sides);
-  const below = R.manyPerFile ? 40 : anyEdge ? 30 : 18, head = R.groups.length > 1 ? 16 : 0;
+  // A name too long for its tile takes a second line.
+  const nameOf = d => R.manyPerFile ? d.f.name : d.f.objects[0].name, extra = drawn.some(d => splitId(nameOf(d), tw, 5).length > 1) ? 10 : 0;
+  // A flat image fills its tile, so its scale bar goes under the names, in a line of its own.
+  const barLine = R.dims === 2 ? 14 : 0;
+  const below = (R.manyPerFile ? 40 : anyEdge ? 30 : 18) + extra + barLine, head = R.groups.length > 1 ? 16 : 0;
   // Groups in order, each starting a row only where it does not fit in what is left of the current one.
   const slots = byGroup ? packByGroup(drawn, cols, d => d.f.group).map(s => ({ ...s, d: s.item }))
     : drawn.map((d, k) => ({ d, col: k % cols, row: Math.floor(k / cols), first: k === 0 || d.f.group !== drawn[k - 1].f.group, group: d.f.group }));
@@ -97,17 +101,18 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const lower = R.groups.length ? Math.max(1, R.groups.length) : 1;
   // Under the table in b, the size of every object, a row per group, when the objects have one.
   const sized = R.objects.filter(o => Number.isFinite(o.size));
-  const sizeH = sized.length > 1 ? 44 + lower * 14 + 24 : 0;
+  // All of one size (micrographs cut to one frame), the sizes say nothing and are not plotted.
+  const sizeH = sized.length > 1 && !sameSize ? 44 + lower * 14 + 24 : 0;
   const bH = Math.max(40 + lower * 18 + 52, 40 + lower * 18 + sizeH + 10);
   const H = 18 + aH + 12 + bH;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Dataset overview' });
   fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Files, with their structures'
-    : R.manyPerFile ? `Files, ${R.noun}s shaded by ${R.sizeWord}` : `${Object.keys(left).length ? R.noun.charAt(0).toUpperCase() + R.noun.slice(1) : 'All ' + R.noun}s, sorted by size`);
+    : R.manyPerFile ? `Files, ${R.noun}s shaded by ${R.sizeWord}` : `${Object.keys(left).length ? R.noun.charAt(0).toUpperCase() + R.noun.slice(1) : 'All ' + R.noun}s${sameSize ? '' : ', sorted by size'}`);
   let ink = '';
 
   slots.forEach(({ d, col, row, first }, k) => {
     const x = col * (tw + GAP), y = 18 + rowTop[row] + headed(row);
-    const p = fig.panel3d({ x, y, w: tw, h: th }, { view: { ...views[k], span }, cut: false, bar: k === 0, enlarge: true });
+    const p = fig.panel3d({ x, y, w: tw, h: th }, { view: { ...views[k], span }, cut: false, bar: k === 0, barAt: barLine ? [x, y + th + below - 10] : null, enlarge: true });
     const mat = () => new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, side: THREE.DoubleSide });
     if (d.kind === 'volume') {
       d.vd.add(p, id => shade(R.byId[id]), { span });
@@ -137,13 +142,13 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
       ink += groupHeading(slots, slots[k], x, y - 6, tw, GAP, more);
     }
     const fitText = t => fitName(t, tw, 5);
-    const label = R.manyPerFile ? d.f.name : d.f.objects[0].name;
-    ink += `<text class="sub" x="${x}" y="${y + th + 11}" style="fill:${INK}">${esc(fitName(label, tw, 5))}</text>`;
+    splitId(nameOf(d), tw, 5).forEach((t, i) => { ink += `<text class="sub" x="${x}" y="${y + th + 11 + 10 * i}" style="fill:${INK}">${esc(t)}</text>`; });
+    const ty = y + th + extra;
     if (R.manyPerFile) {
       const cut = d.f.objects.filter(o => o.cut).length;
-      ink += `<text class="sub" x="${x}" y="${y + th + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s`))}</text>`;
-      if (cut) ink += `<text class="sub" x="${x}" y="${y + th + 32}">${esc(fitText(`${cut.toLocaleString('en')} at the edge`))}</text>`;
-    } else if (anyEdge && d.f.objects[0].cut) ink += edgeMark(x, y + th + 15, d.f.objects[0].edgeAxes, R.dims);
+      ink += `<text class="sub" x="${x}" y="${ty + 22}">${esc(fitText(`${d.f.objects.length.toLocaleString('en')} ${R.noun}s`))}</text>`;
+      if (cut) ink += `<text class="sub" x="${x}" y="${ty + 32}">${esc(fitText(`${cut.toLocaleString('en')} at the edge`))}</text>`;
+    } else if (anyEdge && d.f.objects[0].cut) ink += edgeMark(x, ty + 15, d.f.objects[0].edgeAxes, R.dims);
   });
 
   // The key to the shading, in one line at the top right: the smallest size, the ramp, the largest size and its unit.
@@ -170,7 +175,9 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const oneFileEach = (R.groups.length ? R.groups : [undefined]).every(g => R.files.filter(f => f.group === g).length === 1);
   const columns = [...(R.manyPerFile && !oneFileEach ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
     ...inst.map(x => [pretty(x.s), g => counts[g]?.[x.s] ?? 0, colours[x.s]])];
-  const cw = Math.min(70, (380 - 60) / columns.length), x0 = 60;
+  // Group names take the room their longest one needs, between 60 and 120 px.
+  const GL = Math.round(Math.min(120, Math.max(60, 8 + 5.6 * Math.max(...by.map(g => String(g || 'all').length)))));
+  const cw = Math.min(70, (380 - GL) / columns.length), x0 = GL;
   // A head too long for its column takes two lines, the lower one where a short head sits.
   columns.forEach(([name, , c], j) => { const ls = wrapName(name, cw - 4, 4.4);
     ls.forEach((t, i) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8 - (ls.length - 1 - i) * 9}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(t)}</text>`; }); });
@@ -208,22 +215,22 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
     const full = niceRange(0, 100 * Math.max(...totals, 1e-9), false, 4).hi / 100;
     by.forEach((g, r) => {
       const y = yb + 24 + r * 18;
-      let bx = xc + 56;
+      let bx = xc + GL;
       ink += `<text class="lab" x="${xc}" y="${y}" style="font-size:9.5px">${esc(g || 'all')}</text>`;
       for (const x of shares) {
-        const w = (wc - 100) * med(g, x.m) / full;
+        const w = (wc - GL - 44) * med(g, x.m) / full;
         if (w > 0) ink += `<rect x="${bx}" y="${y - 7}" width="${w}" height="8" fill="${colours[x.s.name]}"/>`;
         bx += w;
       }
     });
     // An axis in percent of the object, under the bars.
     const ya = yb + 24 + (by.length - 1) * 18 + 6;
-    ink += axis(scale(0, 100 * full, xc + 56, xc + 56 + (wc - 100)), ya, `median share of the ${R.noun}, %`, { ticks: 4 });
+    ink += axis(scale(0, 100 * full, xc + GL, xc + wc - 44), ya, `median share of the ${R.noun}, %`, { ticks: 4 });
     // Which colour is which structure.
-    let lx = xc + 56, ly = ya + 26;
+    let lx = xc + GL, ly = ya + 26;
     for (const x of shares) {
       const t = pretty(x.s.name), w = 12 + t.length * 4.8;
-      if (lx + w > W) { lx = xc + 56; ly += 12; }
+      if (lx + w > W) { lx = xc + GL; ly += 12; }
       ink += `<rect x="${lx}" y="${ly}" width="7" height="7" fill="${colours[x.s.name]}"/><text class="tick" x="${lx + 10}" y="${ly + 6}">${esc(t)}</text>`;
       lx += w + 8;
     }
@@ -233,7 +240,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const plane = R.dims === 2 && R.mask && !many ? ` Each ${esc(R.noun)} is filled${sameSize ? '' : ` from light to dark by its ${esc(R.sizeWord)}`}, with its structures drawn over it in their colours.` : '';
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? '; for each group, a sample of files evenly spaced over the size range is shown' : ''}.${plane}${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile && !oneFileEach ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? `; for each group, a sample of files ${sameSize ? 'is shown' : 'evenly spaced over the size range is shown'}` : ''}.${plane}${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile && !oneFileEach ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;

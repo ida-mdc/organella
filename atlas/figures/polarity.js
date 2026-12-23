@@ -121,7 +121,9 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     if (n) base = sum.map(v => v / n);
   }
   // Structures with a spread of directions first; then those with one centre each, in a shorter row.
-  const show = [...others.filter(s => binned.has(s.name) && per[s.name]), ...others.filter(s => !binned.has(s.name))].slice(0, 10);
+  // A whole structure is shown only where at least two objects hold it alongside the reference.
+  const centred = s => Object.keys(off[s.name] || {}).filter(oid => axes[oid]).length >= 2;
+  const show = [...others.filter(s => binned.has(s.name) && per[s.name]), ...others.filter(s => !binned.has(s.name) && centred(s))].slice(0, 10);
   // The row shown in the drawing: the one picked, else the first.
   const sel = show.find(s => s.name === pick) || show[0];
   // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.

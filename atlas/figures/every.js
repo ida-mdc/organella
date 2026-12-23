@@ -50,7 +50,7 @@ async function build(host, R, { number, colours, typical, by }) {
   const rows = groups.map(g => ({ g, ids: evenly(R.objects.filter(o => o.group === g).map(o => o.object_id), sortM.values, per) }));
   const nIn = g => R.objects.filter(o => o.group === g).length;
 
-  const HEAD = parts.some(s => pretty(s).length * 6 > tile + GAP - 2 && pretty(s).includes(' ')) ? 29 : 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, ROWGAP = 14, RH = tile + BELOW + ROWGAP;
+  const HEAD = parts.some(s => wrapName(pretty(s), tile + GAP - 2, 6).length > 1) ? 29 : 18, GH = groups.length > 1 ? 20 : 0, BELOW = 14, ROWGAP = 14, RH = tile + BELOW + ROWGAP;
   let ox = 0;
   const colX = c => ox + LEFT + c * (tile + GAP);
   const H = HEAD + rows.reduce((s, r) => s + GH + Math.ceil(r.ids.length / perLine) * RH, 0);

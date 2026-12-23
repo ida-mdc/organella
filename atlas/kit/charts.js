@@ -272,11 +272,7 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
       svg += `<path${s.cls ? ` class="${s.cls}"` : ''} d="${d}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
     }
   });
-  for (const m of marks) {
-    const mx = Math.max(r.x + 2, Math.min(x(m.v), r.x + r.w - 2));
-    svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
-      + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
-  }
+  svg += markLines(marks, x, r, base, H);
   svg += axis(x, base, label, { y: base, ticks: Math.max(3, Math.round(r.w / 75)) });
   if (ylabel) {
     // Round percentages up to the tallest bar.
@@ -292,6 +288,20 @@ export function hist(r, { series, log = false, label = '', lo, hi, bins = 28, ma
 }
 
 let smoothIds = 0;
+/** The lettered marks of a histogram: a dotted line each, and the letters of marks closer than 8 px together in one label ("a, b"). */
+function markLines(marks, x, r, base, H) {
+  const at = marks.map(m => ({ t: m.t, mx: Math.max(r.x + 2, Math.min(x(m.v), r.x + r.w - 2)) })).sort((a, b) => a.mx - b.mx);
+  let svg = '';
+  for (const m of at) svg += `<line x1="${m.mx}" x2="${m.mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`;
+  const runs = [];
+  for (const m of at) { const last = runs.at(-1); if (last && m.mx - last.at(-1).mx < 8) last.push(m); else runs.push([m]); }
+  for (const run of runs) {
+    const mx = run.reduce((t, m) => t + m.mx, 0) / run.length, t = esc(run.map(m => m.t).join(', '));
+    svg += `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${t}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${t}</text>`;
+  }
+  return svg;
+}
+
 /** The smooth form of hist: a density curve per series, filled ones with a gradient, on the same axis and marks. */
 function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor }) {
   const n = 160, dens = series.map(s => smoothDensity(s.values || [], x, n, floor));
@@ -312,11 +322,7 @@ function smoothHist(r, { series, x, H, base, marks, label, ylabel, YW, floor }) 
     }
     if (s.line) svg += `<path d="M${pts}" fill="none" stroke="${s.line}" stroke-width="${s.weight ?? 1}" stroke-dasharray="${s.dash || ''}"/>`;
   });
-  for (const m of marks) {
-    const mx = Math.max(r.x + 2, Math.min(x(m.v), r.x + r.w - 2));
-    svg += `<line x1="${mx}" x2="${mx}" y1="${base}" y2="${base - H - 2}" stroke="${INK}" stroke-width=".6" stroke-dasharray="1.5 1.5"/>`
-      + `<text class="lab halo" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text><text class="lab" x="${mx}" y="${r.y + 2}" text-anchor="middle" style="font-size:9px">${esc(m.t)}</text>`;
-  }
+  svg += markLines(marks, x, r, base, H);
   svg += axis(x, base, label, { y: base, ticks: Math.max(3, Math.round(r.w / 75)) });
   if (ylabel) svg += `<line x1="${r.x}" x2="${r.x}" y1="${base}" y2="${base - H}" stroke="${RULE}" stroke-width=".8"/>`
     + `<text class="axis" transform="translate(${r.x - YW + 10},${base - H / 2}) rotate(-90)" text-anchor="middle">${esc(ylabel)}</text>`;
