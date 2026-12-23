@@ -41,7 +41,9 @@ async function build(host, R, { number, colours, typical, by }) {
   const groups = R.groups.length ? R.groups : [undefined];
   // Columns: every structure the object holds on its own, then the territories of its structures around its axis.
   const parts = R.structures.filter(s => s.name !== R.mask).map(s => s.name);
-  const terr = R.mask ? await cellTerritories(R, colours) : null;
+  const terrAll = R.mask ? await cellTerritories(R, colours) : null;
+  // The column is left out when no object has a region to draw.
+  const terr = terrAll && R.objects.some(o => terrAll.has(o.object_id)) ? terrAll : null;
   // A narrow column on the left names each object; the pictures follow, one per column. With few columns, several objects share a line.
   const LEFT = 112, ncol = parts.length + (terr ? 1 : 0), tile = Math.min(MAXTILE, (W - LEFT - (ncol - 1) * GAP) / ncol);
   const BW = LEFT + ncol * tile + (ncol - 1) * GAP + 24, perLine = Math.max(1, Math.floor((W + 24) / BW));

@@ -361,9 +361,15 @@ export async function cellTerritories(R, colours) {
   const placed = structures.filter(s => s !== ref);
   if (!ref || !placed.length) return null;
   const half = R.dims === 3, even = density(evenGrid(R.dims));
+  // The objects with at least one placed structure of four or more points (eight once mirrored), counted in one pass.
+  const n = {}, drawable = new Set();
+  for (const o of rows) if (o.out != null && placed.includes(o.s) && axes[ref]?.[o.object_id]) {
+    const k = o.object_id + '|' + o.s; n[k] = (n[k] || 0) + (half ? 2 : 1); if (n[k] >= 8) drawable.add(o.object_id);
+  }
   return {
     ref, placed,
-    has: id => !!axes[ref]?.[id],
+    // An object has territories where it has an axis and at least one structure with enough instances to draw a region.
+    has: id => !!axes[ref]?.[id] && !!drawable.has(id),
     draw(id, cx, cy, r) {
       const f = discFrame(cx, cy, r, half);
       let s = f.open + region(even, cx, cy, r, MUTED, true);

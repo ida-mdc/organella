@@ -170,8 +170,11 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   // Pooled by group when asked, and always when there are too many objects for a row each.
   const byGroup = (!isMask && mode === 'group') || R.objects.length > 24;
   const order = R.objects.slice().sort((a, b) => R.groups.indexOf(a.group) - R.groups.indexOf(b.group));
+  // The drawn object gets its own row under the groups only where it holds the structure.
+  const holds = panels.some(p => p.rows.some(r => r.id === id));
   const rowsOf = byGroup
-    ? [...R.groups.map((g, i) => ({ key: 'g:' + g, label: R.groups.length > 1 ? g : `every ${R.noun}`, g: i, group: g })), { key: id, label: R.byId[id]?.name, g: R.groups.indexOf(R.byId[id]?.group), me: true, gap: true }]
+    ? [...R.groups.map((g, i) => ({ key: 'g:' + g, label: R.groups.length > 1 ? g : `every ${R.noun}`, g: i, group: g })),
+      ...(holds ? [{ key: id, label: R.byId[id]?.name, g: R.groups.indexOf(R.byId[id]?.group), me: true, gap: true }] : [])]
     : order.map((o, k) => ({ key: o.object_id, label: o.name, g: R.groups.length > 1 ? R.groups.indexOf(o.group) : 0, me: o.object_id === id,
       gap: k > 0 && o.group !== order[k - 1].group }));
   const n = rowsOf.length, rowH = n <= 6 ? 13 : n <= 12 ? 11 : n <= 24 ? 8 : 4, gapH = 5;
@@ -222,6 +225,6 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   }
   fig.ink(ink + placed.map(pl => pl.hit || '').join(''));
   const named = esc(prose(structure)), cell = esc(R.byId[id]?.name || '');
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${isMask ? `Each panel shows one metric of the ${named} per ${esc(R.noun)}.` : `Each panel shows one metric over the instances of the ${named}, with ${byGroup ? `one row per group and one for ${cell}` : `one row per ${esc(R.noun)}`}. Selecting a panel shows that metric in the instance figure of the ${named}.`}` + (panels.some(p => p.distance) ? capNote(R) : ''));
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${isMask ? `Each panel shows one metric of the ${named} per ${esc(R.noun)}.` : `Each panel shows one metric over the instances of the ${named}, with ${byGroup ? (holds ? `one row per group and one for ${cell}` : 'one row per group') : `one row per ${esc(R.noun)}`}. Selecting a panel shows that metric in the instance figure of the ${named}.`}` + (panels.some(p => p.distance) ? capNote(R) : ''));
   return fig;
 }

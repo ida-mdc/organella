@@ -124,8 +124,10 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   // A whole structure is shown only where at least two objects hold it alongside the reference.
   const centred = s => Object.keys(off[s.name] || {}).filter(oid => axes[oid]).length >= 2;
   const show = [...others.filter(s => binned.has(s.name) && per[s.name]), ...others.filter(s => !binned.has(s.name) && centred(s))].slice(0, 10);
-  // The row shown in the drawing: the one picked, else the first.
-  const sel = show.find(s => s.name === pick) || show[0];
+  // The row shown in the drawing: the one picked, else the first the drawn object holds, else the one most objects hold.
+  const held = s => Object.keys(per[s.name] || {}).length;
+  const sel = show.find(s => s.name === pick) || show.find(s => per[s.name]?.[id])
+    || show.slice().sort((a, b) => held(b) - held(a))[0];
   // Many objects to a group: the dot rows are taller, so overlapping dots can step aside.
   const dense = Math.max(1, ...R.groups.map(g => R.objects.filter(o => o.group === g).length), R.groups.length ? 0 : R.objects.length) > 12;
   const SR = dense || R.groups.length > 1 ? 11 : 6, G1 = Math.max(1, R.groups.length);
