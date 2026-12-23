@@ -55,7 +55,7 @@ jobs:
           VIRTUAL_ENV=$PWD/.venv uv pip install -e '.[test]'
 
       - name: Check the page reads a report and draws every section
-        run: .venv/bin/python -m pytest -q tests/test_viewer.py
+        run: .venv/bin/python -m pytest -q tests/viewer
 
       - name: Publish the pages, this version's and every released one's
         run: .venv/bin/python tools/build_site.py _site
