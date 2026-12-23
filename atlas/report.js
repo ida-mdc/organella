@@ -86,7 +86,8 @@ async function build() {
   mast.innerHTML = `<div class="kicker">${esc(setOf(reportParam)?.source || 'Organella atlas')}</div><h1>${esc(known || pretty(R.name))}</h1>`
     + `<p class="holds">${holds}</p>` + factsLine(R)
     + describe(R.meta.organella_description || '')
-    + `<div class="chips">${R.structures.map(s => `<span><i style="background:${colours[s.name]}"></i>${pretty(s.name)}</span>`).join('')}</div>`;
+    + `<div class="chips">${R.structures.map(s => `<span><i style="background:${colours[s.name]}"></i>${pretty(s.name)}</span>`).join('')}</div>`
+    + (only && !P.get('print') ? partOf(only) : '');
 
   // What groups are compared by, when files hold many objects: the files, or the objects.
   if (P.get('by') === 'object' || P.get('by') === 'file') R.by = P.get('by');
@@ -187,7 +188,8 @@ async function build() {
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
       if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; return; }
       slots[k].replaceWith(host);
-      const text = /^[sm]:/.test(k) ? (k === firstOfStructures ? story('structures', R) : '') : story(k, R);
+      // The story leads from one figure to the next, so a page of chosen figures goes without it.
+      const text = only ? '' : /^[sm]:/.test(k) ? (k === firstOfStructures ? story('structures', R) : '') : story(k, R);
       if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
       if (decodeURIComponent(location.hash) === '#fig-' + k) host.scrollIntoView();
@@ -199,6 +201,14 @@ async function build() {
 }
 
 build().catch(err => { console.error(err); mast.innerHTML += `<p class="error">${err.message}</p>`; window.__ready = true; window.__debug = String(err.stack); });
+
+/** On a page of chosen figures: that they are part of the report, with a link to the whole report at the first of them. */
+function partOf(only) {
+  const keys = only.split(','), p = new URLSearchParams(location.search);
+  p.delete('only');
+  return `<p class="partof">${keys.length === 1 ? 'One figure' : 'Some figures'} of this report. `
+    + `<a href="?${esc(p.toString())}#fig-${esc(encodeURIComponent(keys[0]))}">Read the whole report</a></p>`;
+}
 
 /** Which object the figures are drawn on: the typical one unless another is picked. */
 function cellPicker(R, current, typical) {
