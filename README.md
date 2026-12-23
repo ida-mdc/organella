@@ -13,8 +13,8 @@ Drop a local report on it. Nothing is uploaded; the page runs in your browser.
 
 ### Example report: seven mouse β cells, from Müller et al.
 
-- **[As figures (atlas)](https://ida-mdc.github.io/organella/atlas/report.html?report=betacells_20261222)**: the report laid out as paper figures.
-- **[In the viewer](https://ida-mdc.github.io/organella/?data=https%3A%2F%2Fhifis-storage.desy.de%2FHelmholtz%2FHIP%2Fcollaborations%2FOrganella%2Freports%2Fbetacells_20261222.parquet)**: the same report, section by section.
+- **[As figures (atlas)](https://ida-mdc.github.io/organella/atlas/report.html?report=betacells)**: the report laid out as paper figures.
+- **[In the viewer](https://ida-mdc.github.io/organella/?data=https%3A%2F%2Fhifis-storage.desy.de%2FHelmholtz%2FHIP%2Fcollaborations%2FOrganella%2Freports%2F20261222%2Fbetacells.parquet)**: the same report, section by section.
 - [The earlier report](https://ida-mdc.github.io/organella/v0.3.0/?data=https%3A%2F%2Fdcache-doma-door01.desy.de%2FHelmholtz%2FHIP%2Fcollaborations%2FOrganella%2Freports%2Fmueller-betacells.parquet), in the page of the release that made it.
 
 FIB-SEM, seven cells grouped in two conditions (stimulated with low and high glucose) and
