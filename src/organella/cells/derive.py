@@ -86,12 +86,14 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
     """
     ratio = np.array(work_voxel, float) / np.array(coarse_voxel, float)       # coarse voxels per fine one
     cells: list[Cell] = []
-    for number in range(1, int(labels.max()) + 1):
-        found = labels == number
-        if not found.any():
+    # Each label is looked for only in its own bounding box, so a large volume with many labels is read once per label box, not whole.
+    for number, box in enumerate(ndi.find_objects(labels), start=1):
+        if box is None:
             continue
-        where = np.argwhere(found)
-        low, high = where.min(0), where.max(0) + 1
+        found_box = labels[box] == number
+        where = np.argwhere(found_box)
+        low = where.min(0) + [b.start for b in box]
+        high = where.max(0) + 1 + [b.start for b in box]
         edge = "".join(a for a, lo, hi, n in zip("zyx", low, high, labels.shape, strict=True) if lo == 0 or hi == n)
         if drop_edge and edge:
             continue
@@ -102,7 +104,7 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
             window.append(slice(start, stop))
             at = np.floor((np.arange(start, stop) + 0.5) * ratio[axis]).astype(int)
             picks.append(np.clip(at, low[axis], high[axis] - 1) - low[axis])
-        coarse = found[tuple(slice(int(lo), int(hi)) for lo, hi in zip(low, high, strict=True))]
+        coarse = found_box[tuple(slice(int(lo - b.start), int(hi - b.start)) for lo, hi, b in zip(low, high, box, strict=True))]
         # Working voxels per coarse voxel, for the volume.
         weights = [np.bincount(pick, minlength=n) for pick, n in zip(picks, coarse.shape, strict=True)]
         voxels = float(np.einsum("ijk,i,j,k->", coarse.astype(np.float64), *weights)) if coarse.ndim == 3 else \
