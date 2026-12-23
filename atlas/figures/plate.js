@@ -133,15 +133,21 @@ async function inset(fig, r, R, file, id) {
   const geo = await R.fileGeometry(file);
   if (!geo) return;
   const DARK = new THREE.Color('#3d4a57'), PALE = new THREE.Color('#dcd8cf');
-  const pts = [];
+  const pts = [], mine = [];
   let add;
   if (geo.tileset) {
     const L = await tilesetLevel(geo.tileset, 150000);
     for (let i = 0; i < L.pos.length; i += 3 * 31) pts.push([L.pos[i], L.pos[i + 1], L.pos[i + 2]]);
-    add = p => p.add(levelMesh(L, k => geo.objectOf.get(k) === id ? DARK : PALE, new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide })));
+    for (let k = 0; k < L.ids.length; k++) if (geo.objectOf.get(L.ids[k]) === id) mine.push([L.pos[3 * k], L.pos[3 * k + 1], L.pos[3 * k + 2]]);
+    add = p => {
+      p.add(levelMesh(L, k => geo.objectOf.get(k) === id ? DARK : PALE, new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide })));
+      // The object once more over everything, so one deep inside the file still shows.
+      const over = p.add(levelMesh(L, k => geo.objectOf.get(k) === id ? DARK : null, new THREE.MeshBasicMaterial({ depthTest: false, side: THREE.DoubleSide })));
+      over.renderOrder = 10;
+    };
   } else if (geo.outlines) {
     const outs = geo.outlines.map(o => ({ object: o.object, d: decode(o.bytes, 2) })).filter(o => o.d);
-    for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) pts.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]);
+    for (const o of outs) for (let i = 0; i < o.d.pos.length; i += 9) (o.object === id ? [pts, mine] : [pts]).forEach(a => a.push([o.d.pos[i], o.d.pos[i + 1], o.d.pos[i + 2]]));
     add = p => { for (const o of outs) for (const g of outlineFill(o.d).geos) p.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.object === id ? DARK : PALE, side: THREE.DoubleSide }))); };
   }
   if (!pts.length) return;
@@ -150,6 +156,13 @@ async function inset(fig, r, R, file, id) {
   // Opaque, so the drawing under the corner does not show through.
   p.scene.background = new THREE.Color('#fbfaf7');
   add(p);
+  // A ring around the object, so it is found at a glance however small it is in its file.
+  if (mine.length) p.extra = () => {
+    const q = mine.map(x => p.project(x)), xs = q.map(a => a[0]), ys = q.map(a => a[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const rr = Math.max(6, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 + 4);
+    return `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="#1d232b" stroke-width="1.2"/>`;
+  };
   fig.ink(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#d9d6cf" stroke-width=".8"/>`
     + `<text class="tick" x="${r.x + r.w}" y="${r.y + r.h + 9}" text-anchor="end">in its file, ${esc(file.name)}, seen from above</text>`);
   p.draw();
