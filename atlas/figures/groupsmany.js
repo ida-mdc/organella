@@ -62,7 +62,7 @@ const topOf = rows => [.05, .1, .2, .5, 1].find(t => t >= Math.max(0, ...rows.ma
 function effect(x, y, w, d, top = 1) {
   if (!d.test) return '';
   const bx = scale(0, top, x, x + w);
-  return `<line x1="${bx(0)}" x2="${bx(1)}" y1="${y}" y2="${y}" stroke="${RULE}"/>`
+  return `<line x1="${bx(0)}" x2="${bx(top)}" y1="${y}" y2="${y}" stroke="${RULE}"/>`
     + `<rect x="${bx(0)}" y="${y - 3}" width="${Math.max(.8, bx(Math.min(top, d.test.eps2)) - bx(0))}" height="6" fill="${INK}"/>`
     + (pText(d.test) ? `<text class="tick" x="${x + w}" y="${y + 13}" text-anchor="end">${pText(d.test)}</text>` : '');
 }
