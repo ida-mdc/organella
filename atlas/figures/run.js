@@ -37,6 +37,29 @@ export function runTable(host, R, { number, colours, typical }) {
   const head = `<tr>${groups ? '<th class="l">group</th>' : ''}<th class="l">${esc(R.noun)}</th>${files ? '<th class="l">file</th>' : ''}`
     + (voxels.length > 1 ? `<th>voxel, ${esc(R.unit)}</th>` : '') + `<th>image size, ${R.dims === 2 ? 'pixels' : 'voxels'}</th>` + (sized ? `<th>${esc(R.sizeWord)}, ${esc(R.unit)}${R.dims === 3 ? '³' : '²'}</th>` : '')
     + R.structures.filter(s => s.name !== R.mask).map(s => `<th><i style="background:${colours[s.name]}"></i>${esc(pretty(s.name))}</th>`).join('') + (timed ? '<th>time</th>' : '') + '</tr>';
+  const failed = R.failed.length ? `<h4>Not processed</h4><div class="scroll"><table><tr><th class="l">${esc(R.noun)}</th><th class="l">why</th></tr>`
+    + R.failed.map(o => `<tr><td class="m">${esc(o.object_id)}</td><td class="m">${esc(o.object_error)}</td></tr>`).join('') + '</table></div>' : '';
+  // With hundreds of objects a row each is too long to read: then one row per file, its objects counted and their instances summed.
+  const PER_FILE = 300;
+  if (objs.length > PER_FILE && files) {
+    const byFile = new Map();
+    for (const o of objs) { const k = o.group + '|' + fileOf(o); if (!byFile.has(k)) byFile.set(k, []); byFile.get(k).push(o); }
+    const med = v => { const a = v.filter(Number.isFinite).sort((p, q) => p - q); return a.length ? a[Math.floor(a.length / 2)] : null; };
+    const headF = `<tr>${groups ? '<th class="l">group</th>' : ''}<th class="l">file</th><th>${esc(R.noun)}s</th><th>image size, ${R.dims === 2 ? 'pixels' : 'voxels'}</th>`
+      + (sized ? `<th>median ${esc(R.sizeWord)}, ${esc(R.unit)}${R.dims === 3 ? '³' : '²'}</th>` : '')
+      + R.structures.filter(s => s.name !== R.mask).map(s => `<th><i style="background:${colours[s.name]}"></i>${esc(pretty(s.name))}</th>`).join('') + (timed ? '<th>time</th>' : '') + '</tr>';
+    const bodyF = [...byFile.values()].map(os => {
+      const o = os[0], me = os.some(x => x.object_id === typical) ? ' class="me"' : '';
+      return `<tr${me}>${groups ? `<td class="m">${esc(o.group)}</td>` : ''}<td class="m">${esc(fileOf(o))}</td><td>${os.length.toLocaleString('en')}</td><td>${extent(o)}</td>`
+        + (sized ? `<td>${sig(med(os.map(x => x.size)))}</td>` : '')
+        + R.structures.filter(s => s.name !== R.mask).map(s => {
+          const es = os.map(x => present[x.object_id + '|' + s.name]).filter(Boolean);
+          if (!es.length) return '<td><span class="miss">–</span></td>';
+          return `<td>${es[0].entity_kind === 'label' ? es.reduce((t, e) => t + (e.instance_count || 0), 0).toLocaleString('en') : '✓'}</td>`;
+        }).join('') + (timed ? `<td>${duration(os.reduce((t, x) => t + (secs[x.object_id] || 0), 0))}</td>` : '') + '</tr>';
+    }).join('');
+    return finish(headF, bodyF, `Each row is one file, and gives the number of ${esc(R.noun)}s in it, the size of its image${sized ? ` and the median ${esc(R.sizeWord)} of its ${esc(R.noun)}s` : ''}. For each structure, the row gives the number of instances in all its ${esc(R.noun)}s together, a tick for a structure measured as a whole, or a dash where the structure is missing. The file that holds the ${esc(R.noun)} the figures are drawn on is shaded${timed ? '; the time is the sum over its ' + esc(R.noun) + 's' : ''}.`);
+  }
   const body = objs.map(o => {
     const me = o.object_id === typical ? ' class="me"' : '';
     return `<tr${me}>${groups ? `<td class="m">${esc(o.group)}</td>` : ''}<td class="m">${esc(o.name)}</td>${files ? `<td class="m">${esc(fileOf(o))}</td>` : ''}`
@@ -46,15 +69,17 @@ export function runTable(host, R, { number, colours, typical }) {
         return `<td>${!e ? '<span class="miss">–</span>' : e.instance_count != null && e.entity_kind === 'label' ? e.instance_count.toLocaleString('en') : '✓'}</td>`;
       }).join('') + (timed ? `<td>${duration(secs[o.object_id])}</td>` : '') + '</tr>';
   }).join('');
-  const failed = R.failed.length ? `<h4>Not processed</h4><div class="scroll"><table><tr><th class="l">${esc(R.noun)}</th><th class="l">why</th></tr>`
-    + R.failed.map(o => `<tr><td class="m">${esc(o.object_id)}</td><td class="m">${esc(o.object_error)}</td></tr>`).join('') + '</table></div>' : '';
 
+  return finish(head, body, `Each row is one ${esc(R.noun)}${files ? ' with the file it lies in' : ''}, and gives the size of the image it lies in${sized ? ` and its own ${esc(R.sizeWord)}` : ''}. For each structure, the row gives the number of instances, a tick for a structure measured as a whole, or a dash where the structure is missing. The ${esc(R.noun)} that the figures are drawn on is shaded.`);
+
+  function finish(head, body, says) {
   const el = document.createElement('section');
   el.className = 'fig table';
   el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">Run parameters</span></header>
     <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     <div class="scroll tall"><table>${head + body}</table></div>${failed}
-    <figcaption><b><span class="fnum">${esc(number)}</span>.</b> What the run read. Each row is one ${esc(R.noun)}${files ? ' with the file it lies in' : ''}, and gives the size of the image it lies in${sized ? ` and its own ${esc(R.sizeWord)}` : ''}. For each structure, the row gives the number of instances, a tick for a structure measured as a whole, or a dash where the structure is missing. The ${esc(R.noun)} that the figures are drawn on is shaded.</figcaption>`;
+    <figcaption><b><span class="fnum">${esc(number)}</span>.</b> What the run read. ${says}</figcaption>`;
   host.appendChild(el);
   return el;
+  }
 }

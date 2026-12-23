@@ -95,9 +95,11 @@ export function fitName(t, width, charW = 5) {
 }
 
 /** A name in at most two lines of `width`: whole words to a line where they fit, a word too long for a line shortened. */
-export function wrapName(t, width, charW = 5) {
+export function wrapName(t, width, charW = 5, lines = 2) {
   const words = String(t).split(' '), n = Math.floor(width / charW);
   if (String(t).length <= n) return [String(t)];
+  // With a third line allowed, a first word too long for one line is hyphenated over two, the rest below.
+  if (lines >= 3 && words.length > 1 && words[0].length > n) return [...wrapName(words[0], width, charW), fitName(words.slice(1).join(' '), width, charW)];
   // One word too long: hyphenated across the two lines, if that fits.
   if (words.length < 2) {
     // Broken where a syllable may end, nearest the middle: between two consonants that do not start a syllable together (mitochon-drion),

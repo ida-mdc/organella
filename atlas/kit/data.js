@@ -194,8 +194,9 @@ export class Report {
     const add = (key, structure, label, word, rows, field) => {
       const values = {};
       for (const r of rows) if (r[field] != null && Number.isFinite(r[field])) values[r.object_id] = r[field];
-      // A measurement with one value for every object (each cell's only nucleus has no nearest neighbour) says nothing and is left out.
-      if (Object.keys(values).length >= 2 && new Set(Object.values(values)).size > 1) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
+      // A measurement with one value for nearly every object (a distance at its cap in all but a few cells, say) says nothing and is left out.
+      const all = Object.values(values), most = Math.max(0, ...Object.values(all.reduce((c, v) => (c[v] = (c[v] || 0) + 1, c), {})));
+      if (all.length >= 2 && most < .95 * all.length) M.push({ key, structure, label: withUnit(label, field, this.unit), word, values });
     };
     const size = this.dims === 2 ? 'total_area' : 'total_volume';
     // The object itself, as its mask measures it: its size and its shape.

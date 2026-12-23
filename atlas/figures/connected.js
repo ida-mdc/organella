@@ -175,7 +175,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number, at
   ink += `<text class="pletter" x="${x0 - 30}" y="${by0 - 12}">b</text><text class="ptitle" x="${x0 - 18}" y="${by0 - 12}">${word} within ${esc(fmt(within))} ${esc(R.unit)} per ${esc(noun)}</text>`;
   const vals = units.map(u => ({ v: value(u.d, within), g: u.g, me: u.objects.includes(id) }));
   ink += strip({ x: x0, y: by0, w: x1 - x0, h: groups.length * rowH }, { values: vals, groups: groups.length, rowH, colour: colours[s], names: R.groups,
-    lo: 0, label: as === 'number' ? `instances per ${noun}` : '% of instances' }).svg;
+    lo: 0, hi: as === 'number' ? undefined : 100, label: as === 'number' ? `instances per ${noun}` : '% of instances' }).svg;
   if (R.groups.length === 2) {
     const pt = pText(mannWhitney(vals.filter(d => d.g === 0).map(d => d.v), vals.filter(d => d.g === 1).map(d => d.v)));
     if (pt) ink += `<text class="tick" x="${x1}" y="${by0 - 12}" text-anchor="end">${esc(pt.replace(/^[*ns]+ · /, ""))}</text>`;

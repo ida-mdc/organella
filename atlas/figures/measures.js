@@ -23,9 +23,10 @@ export function canShowMeasures(R, s) {
 export async function measures(host, R, { structure, number, colours, id, by = null, onPick = null }) {
   const isMask = !R.instanceStructures.some(x => x.s === structure);
   const panels = isMask ? await maskPanels(R, structure) : await instancePanels(R, structure);
-  // A measurement with one value everywhere (a distance that is always the cap, say) has nothing to show.
+  // A measurement with one value everywhere (a distance that is always the cap, say) has nothing to show; the middle half of
+  // every object is enough to tell, so a few instances off the cap do not keep it.
   for (let i = panels.length - 1; i >= 0; i--) {
-    const v = panels[i].rows.flatMap(r => r.q).filter(Number.isFinite);
+    const v = panels[i].rows.flatMap(r => [r.q[1], r.q[3]]).filter(Number.isFinite);
     if (!v.length || Math.max(...v) - Math.min(...v) <= 1e-9 * Math.max(1, Math.abs(v[0]))) panels.splice(i, 1);
   }
   if (!panels.length) return null;
@@ -177,6 +178,9 @@ function build(host, R, { structure, number, colours, id, panels, mode, isMask }
   let yy = 0;
   for (const r of rowsOf) { if (r.gap) yy += gapH; r.dy = yy + rowH / 2; yy += rowH; }
   const bodyH = yy, panelH = 16 + bodyH + 26;
+  // The name column is as wide as the longest name it shows, between 78 and 150 px.
+  const shown = rowsOf.filter(r => n <= 24 || r.me || r.group != null).map(r => String(r.label ?? ''));
+  const LAB = Math.round(Math.min(150, Math.max(78, 14 + 5.4 * Math.max(0, ...shown.map(t => t.length)))));
   const cw = (W - LAB - GAP * (COLS - 1)) / COLS;
 
   // Panels flow in reading order; a new part starts a new line under its own heading.

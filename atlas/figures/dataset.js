@@ -104,7 +104,17 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   // All of one size (micrographs cut to one frame), the sizes say nothing and are not plotted.
   const sizeH = sized.length > 1 && !sameSize ? 44 + lower * 14 + 24 : 0;
   const bH = Math.max(40 + lower * 18 + 52, 40 + lower * 18 + sizeH + 10);
-  const H = 18 + aH + 12 + bH;
+  // The heads of the composition table: a head too long for its column wraps, on up to three lines; three push the table down.
+  const by = R.groups.length ? R.groups : [''];
+  const inst = R.instanceStructures.filter(x => x.s !== R.mask).slice(0, 5);
+  const oneFileEach = (R.groups.length ? R.groups : [undefined]).every(g => R.files.filter(f => f.group === g).length === 1);
+  const headNames = [...(R.manyPerFile && !oneFileEach ? ['files'] : []), `${R.noun}s`, ...inst.map(x => pretty(x.s))];
+  // Group names take the room their longest one needs, between 60 and 120 px.
+  const GL = Math.round(Math.min(120, Math.max(60, 8 + 5.6 * Math.max(...by.map(g => String(g || 'all').length)))));
+  const cw = Math.min(70, (380 - GL) / headNames.length);
+  const heads = headNames.map(n => wrapName(n, cw - 4, 4.4, 3));
+  const headX = Math.max(...heads.map(h => h.length)) > 2 ? 9 : 0;
+  const H = 18 + aH + 12 + bH + headX;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Dataset overview' });
   fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Files, with their structures'
     : R.manyPerFile ? `Files, ${R.noun}s shaded by ${R.sizeWord}` : `${Object.keys(left).length ? R.noun.charAt(0).toUpperCase() + R.noun.slice(1) : 'All ' + R.noun}s${sameSize ? '' : ', sorted by size'}`);
@@ -167,19 +177,14 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   if (anyEdge) ink += edgeMark(W - 168, ey, 'x', R.dims) + `<text class="tick" x="${W - 168 + 22 + (R.dims === 2 ? 2 : 3) * 11 + 3}" y="${ey + 7}">filled: the ${esc(R.noun)} reaches that side</text>`;
 
   // b: what each group holds, as a table whose numbers carry a bar of their size within the column.
-  const by = R.groups.length ? R.groups : [''];
-  const yb = 18 + aH + 24;
-  fig.heading(0, yb - 14, 'b', by.length > 1 ? 'Group composition' : 'Composition');
-  const inst = R.instanceStructures.filter(x => x.s !== R.mask).slice(0, 5);
+  const yb = 18 + aH + 24 + headX;
+  fig.heading(0, yb - 14 - headX, 'b', by.length > 1 ? 'Group composition' : 'Composition');
   const counts = await instanceCounts(R);
-  const oneFileEach = (R.groups.length ? R.groups : [undefined]).every(g => R.files.filter(f => f.group === g).length === 1);
   const columns = [...(R.manyPerFile && !oneFileEach ? [['files', g => R.files.filter(f => f.group === g).length, INK]] : []), [`${R.noun}s`, g => R.objects.filter(o => o.group === g).length, INK],
     ...inst.map(x => [pretty(x.s), g => counts[g]?.[x.s] ?? 0, colours[x.s]])];
-  // Group names take the room their longest one needs, between 60 and 120 px.
-  const GL = Math.round(Math.min(120, Math.max(60, 8 + 5.6 * Math.max(...by.map(g => String(g || 'all').length)))));
-  const cw = Math.min(70, (380 - GL) / columns.length), x0 = GL;
+  const x0 = GL;
   // A head too long for its column takes two lines, the lower one where a short head sits.
-  columns.forEach(([name, , c], j) => { const ls = wrapName(name, cw - 4, 4.4);
+  columns.forEach(([, , c], j) => { const ls = heads[j];
     ls.forEach((t, i) => { ink += `<text class="tick" x="${x0 + j * cw}" y="${yb + 8 - (ls.length - 1 - i) * 9}" style="fill:${c === INK ? MUTED : textHue(c)}">${esc(t)}</text>`; }); });
   by.forEach((g, r) => {
     const y = yb + 24 + r * 18;
@@ -208,7 +213,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const shares = R.structures.filter(s => s.name !== R.mask).map(s => ({ s, m: R.metrics.find(m => m.key === `share:${s.name}`) })).filter(x => x.m);
   if (shares.length && R.mask) {
     const xc = 400, wc = W - xc;
-    fig.heading(xc, yb - 14, 'c', `Structure fraction per ${R.noun}`);
+    fig.heading(xc, yb - 14 - headX, 'c', `Structure fraction per ${R.noun}`);
     const med = (g, m) => { const v = R.objects.filter(o => o.group === g).map(o => m.values[o.object_id]).filter(Number.isFinite).sort((a, b) => a - b); return v.length ? quantile(v, .5) : 0; };
     const totals = by.map(g => shares.reduce((a, x) => a + med(g, x.m), 0));
     // The axis runs to a round share at or above the largest total, so it ends on a labelled tick.
