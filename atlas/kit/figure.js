@@ -476,6 +476,8 @@ export function scaleBar(r, pxPerUm, at = null, unit = screen.unit) {
   const want = r.w * .22 / pxPerUm, p = 10 ** Math.floor(Math.log10(want));
   const um = [1, 2, 5].map(k => k * p).filter(v => v <= want).pop() || p;
   const px = um * pxPerUm, [x, y] = at || [r.x + 3, r.y + r.h - 3];
-  return `<line x1="${x}" x2="${x + px}" y1="${y}" y2="${y}" stroke="${INK}" stroke-width="1.5"/>`
+  // Inside a drawing the bar sits on a pale ground, so a structure under it does not hide it.
+  const label = length(um, unit), ground = at ? '' : `<rect x="${x - 3}" y="${y - 8}" width="${px + 10 + 5.2 * label.length}" height="14" rx="2" fill="#fff" fill-opacity=".85"/>`;
+  return ground + `<line x1="${x}" x2="${x + px}" y1="${y}" y2="${y}" stroke="${INK}" stroke-width="1.5"/>`
     + `<text class="axis halo" x="${x + px + 4}" y="${y + 3}">${length(um, unit)}</text><text class="axis" x="${x + px + 4}" y="${y + 3}">${length(um, unit)}</text>`;
 }

@@ -143,10 +143,11 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
   if (R.manyPerFile) fig.toggle('polarity', 'perfile', 'a line per file');
 
   // Left: the object, the reference in its colour, the axis drawn from the centre to it.
-  const rect = { x: 0, y: 20, w: LW, h: TOPH - 70 };
+  const rect = { x: 0, y: 20, w: LW, h: TOPH - 84 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
   // The object whole and see-through, only the reference solid inside it: the axis is the point of the drawing.
-  const panel = fig.panel3d(rect, { view });
+  // The scale bar sits under the drawing, so a cell that fills its panel does not run over it.
+  const panel = fig.panel3d(rect, { view, barAt: [rect.x + 3, rect.y + rect.h + 9] });
   // The structure of the picked row, each instance shaded by how far towards the reference it lies.
   let drawn = shapes, cols = colours;
   if (sel && labelled.has(sel.name)) {
