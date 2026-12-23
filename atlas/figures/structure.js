@@ -97,7 +97,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
   const panel = fig.panel3d(rect, { view, cut: false });
   // A measurement of the skeleton: every centre line drawn over the see-through instances.
   const skeletal = /length|branches|tortuosity/.test(mcol);
-  drawShapes(panel, shapes, { mask: R.mask, colours: { ...colours, ...cls }, dims: R.dims, whole: Object.keys(cls),
+  drawShapes(panel, shapes, { mask: R.mask, colours: { ...colours, ...cls }, dims: R.dims, order: R.order, whole: Object.keys(cls),
     style: n => own(n) ? (skeletal ? { opacity: .85 } : {}) : n === R.mask ? { opacity: .12 } : n === landmark ? { colour: '#b9bcc2', opacity: .35 } : { show: false } });
   if (skeletal) drawSkeletons(panel, await skeletonsOf(R, id, structure), view.span * .003);
   const C = r => R.dims === 2 ? [r.instance_centroid_x, r.instance_centroid_y, 0] : [r.instance_centroid_x, r.instance_centroid_y, r.instance_centroid_z];
@@ -144,7 +144,7 @@ async function build(host, R, { structure, number, colours, id, mcol }) {
     const one = splitByValue(s, structure, () => picks[i][mcol], classes);
     // A structure with skeletons: the surface see-through and its centre line on top, tips and forks marked.
     const skel = skelOf.get(picks[i].label);
-    drawShapes(p, one.shapes, { mask: null, colours: one.colours, dims: R.dims, style: () => skel ? { opacity: .7 } : {} });
+    drawShapes(p, one.shapes, { mask: null, colours: one.colours, dims: R.dims, order: R.order, style: () => skel ? { opacity: .7 } : {} });
     if (skel) drawSkeletons(p, [skel], span * .008);
     ink += `<text class="lab" x="${r.x + 2}" y="${r.y + 9}">${LETTERS[i]}</text>`;
   });
@@ -191,7 +191,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
     if (!views[i]) return;
     const r = { x: x0 + i * (cw + 8), y: gy, w: cw, h: GH };
     const p = fig.panel3d(r, { view: { ...views[i], span }, bar: i === 0 });
-    drawShapes(p, s, { mask: null, colours: { [structure]: ramp(t(picks[i].v)) }, dims: R.dims });
+    drawShapes(p, s, { mask: null, colours: { [structure]: ramp(t(picks[i].v)) }, dims: R.dims, order: R.order });
     const name = R.byId[picks[i].id].name, mk = GROUP_MARK[picks[i].g % GROUP_MARK.length];
     ink += (lettered ? `<text class="lab" x="${r.x + 2}" y="${r.y + 9}">${'abcdefgh'[i]}</text>` : '')
       + `<circle cx="${r.x + 4}" cy="${r.y + GH + 12}" r="2.6" fill="${mk.fill}" stroke="${mk.stroke}" stroke-width=".8"/>`

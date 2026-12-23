@@ -132,7 +132,7 @@ function paint(fig, R, { s, t, data, within, as, shapes, colours, id, number, at
   const p = fig.p;
   p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
   const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
-  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, whole: ['within', 'beyond'], style: n => n === R.mask ? { opacity: .12 } : n === 'beyond' ? { opacity: .2 } : {} });
+  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, order: R.order, whole: ['within', 'beyond'], style: n => n === R.mask ? { opacity: .12 } : n === 'beyond' ? { opacity: .2 } : {} });
 
   // The key, over the drawing.
   const lab = `${pretty(s)} within`;

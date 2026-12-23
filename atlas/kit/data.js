@@ -171,6 +171,8 @@ export class Report {
       n.total += e.total_volume ?? e.total_area ?? e.volume ?? e.area ?? 0;
     }
     this.structures = Object.values(names).sort((a, b) => b.total - a.total);
+    // The order structures are stacked in wherever they are drawn in a plane: largest over the whole report first.
+    this.order = this.structures.map(x => x.name);
     this.instMetrics = this.pick(Object.keys(INSTANCE_METRICS));
     this.instanceStructures = this.has('instance_entity')
       ? (await query(`SELECT instance_entity AS s, COUNT(*) AS n FROM ${this.src} WHERE row_type = 'instance' GROUP BY 1 ORDER BY 2 DESC`))

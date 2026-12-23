@@ -101,7 +101,7 @@ async function build(host, R, { number, colours, typical, by }) {
       parts.forEach((s, c) => {
         const x = colX(c);
         const p = fig.panel3d({ x, y: ty, w: tile, h: tile }, { view: { ...views[k], span }, cut: false, turn: false, bar: k === 0 && c === 0 });
-        drawShapes(p, shapes[k], { mask: R.mask, colours, dims: R.dims, whole: Object.keys(shapes[k]), small: true,
+        drawShapes(p, shapes[k], { mask: R.mask, colours, dims: R.dims, order: R.order, whole: Object.keys(shapes[k]), small: true,
           style: n => n === R.mask ? { opacity: .16 } : n === s ? {} : { show: false } });
         const e = R.entities.find(e => e.object_id === id && e.entity_name === s);
         const share = (e?.[sizeCol] ?? 0) / (size || Infinity), count = e?.instance_count;

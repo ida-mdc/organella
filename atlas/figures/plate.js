@@ -71,7 +71,7 @@ export async function plate(host, R, { id, number = 'Figure 1', colours, onPick 
   const rect = { x: COL + GAP, y: 4, w: W - 2 * (COL + GAP), h: H - 8 };
   const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
   const panel = fig.panel3d(rect, { view, cut: R.dims === 3, slab: view.span * .16 });
-  const anchors = drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims });
+  const anchors = drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims, order: R.order });
 
   // Sides by where each structure is drawn, evened out; top to bottom by the same.
   const mid = p => { const q = p.map(a => panel.project(a)); return [q.reduce((s, v) => s + v[0], 0) / q.length, q.reduce((s, v) => s + v[1], 0) / q.length]; };

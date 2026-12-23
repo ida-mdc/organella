@@ -148,7 +148,7 @@ function buildStrips(host, R, { structure, number, id, panels, colours, shapes }
     const view = viewOf(shapes, R.mask, rect.w / rect.h, { dims: R.dims, margin: 1.03 });
     const panel = fig.panel3d(rect, { view, cut: false });
     const own = structure === R.mask;
-    drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims, whole: [structure], style: n => n === R.mask && !own ? { opacity: .12 } : {} });
+    drawShapes(panel, shapes, { mask: R.mask, colours, dims: R.dims, order: R.order, whole: [structure], style: n => n === R.mask && !own ? { opacity: .12 } : {} });
     // The object itself is named alone ("Cell 5"); a structure in it as "Nucleus in cell 5".
     const nm = String(R.byId[id]?.name || '');
     ink += `<text class="ptitle" x="0" y="11">${esc(structure === R.mask ? (nm.startsWith(R.noun + ' ') ? nm.charAt(0).toUpperCase() + nm.slice(1) : `${pretty(structure)} ${nm}`) : `${pretty(structure)} in ${nm}`)}</text>`;

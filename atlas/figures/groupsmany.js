@@ -116,7 +116,7 @@ export async function groupsAll(host, R, { number, colours, all = false, onAll }
   const redraw = () => {
     panels.forEach((p, i) => {
       p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
-      drawShapes(p, shapes[i], { mask: R.mask, colours, dims: R.dims,
+      drawShapes(p, shapes[i], { mask: R.mask, colours, dims: R.dims, order: R.order,
         style: nm => !focus || nm === focus || nm === R.mask ? {} : nm === landmark ? { colour: '#bab4a9' } : { show: false } });
       p.draw();
     });

@@ -101,11 +101,13 @@ export function viewOfPoints(pts, aspect = 1, { margin = 1.06, dims = 3 } = {}) 
  */
 // whole: the names of structures whose every instance is drawn, wherever it lies; the section applies to the rest.
 // small: a picture a few lines tall, whose ellipsoids and tubes need no more than a few faces each.
-export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [], small = false }) {
+export function drawShapes(panel, shapes, { mask, colours, style = () => ({}), tubeRadius = null, dims = 3, whole = [], small = false, order = [] }) {
   const anchors = {};
-  // In a plane, structures that fill more are laid down first so smaller ones are drawn over them.
+  // In a plane, structures are laid down in `order` (the report's, largest overall first), so every drawing of a report stacks them
+  // alike; shapes not named there (groups made for one figure) come after, the ones that fill more here first.
   const filled = s => (s.outlines || []).reduce((a, o) => a + outlineArea(o.d), 0);
-  const list = dims === 2 ? Object.values(shapes).map(s => [s, filled(s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]) : Object.values(shapes);
+  const rank = s => { const i = order.indexOf(s.name); return i < 0 ? order.length : i; };
+  const list = dims === 2 ? Object.values(shapes).map(s => [s, rank(s), filled(s)]).sort((a, b) => a[1] - b[1] || b[2] - a[2]).map(x => x[0]) : Object.values(shapes);
   for (const [layer, s] of list.entries()) {
     const all = whole.includes(s.name), shown = p => all || panel.inSection(p), behind = shown, kept = p => all || panel.behindCut(p);
     const st = { colour: colours[s.name] || MUTED, opacity: 1, show: true, ...style(s.name) };

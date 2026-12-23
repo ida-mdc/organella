@@ -134,12 +134,13 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
           // Without an object mask, the largest structure (cells in a volume) is drawn see-through, so what it holds shows.
           style: name => name === (R.mask || R.structures[0]?.name) ? { opacity: .3 } : {} });
       } else for (const s of Object.values(d.shapes)) {
-        // In a plane the object is filled in its size shade and what it holds is drawn over it, each in its colour.
+        // In a plane the object is filled in its size shade and what it holds is drawn over it, each in its colour, stacked in the
+        // report's order (largest overall first), as in every other drawing.
         const own = s.name === R.mask, c = own ? (sameSize ? new THREE.Color(RULE) : shade(o)) : new THREE.Color(colours[s.name] || MUTED);
         if (R.dims === 2) {
           for (const ol of s.outlines) for (const g of outlineFill(ol.d).geos) {
             const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, depthTest: false }));
-            mesh.renderOrder = own ? 0 : 1;
+            mesh.renderOrder = own ? 0 : 1 + R.order.indexOf(s.name);
             p.add(mesh);
           }
           continue;

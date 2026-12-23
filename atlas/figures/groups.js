@@ -133,7 +133,7 @@ async function build(host, R, { number = 'Figure 3', colours, a = null, b = null
       // The structure in focus, shaded by the measurement; the largest other single structure stays as a grey landmark; the rest are left out.
       const sh = painted ? painted.panels[i].shapes : shapes[i], cols = painted ? painted.panels[i].colours : colours;
       const own = n => n === focus || n.startsWith(focus + '\u0000');
-      drawShapes(p, sh, { mask: R.mask, colours: cols, dims: R.dims,
+      drawShapes(p, sh, { mask: R.mask, colours: cols, dims: R.dims, order: R.order,
         style: n => !focus || own(n) || n === R.mask ? {} : n === landmark ? { colour: '#bab4a9' } : { show: false } });
       if (turned) p.setTurned(true);
       p.draw();

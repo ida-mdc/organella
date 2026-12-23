@@ -159,7 +159,7 @@ async function build(host, R, { number, colours, id, ref, off, shapes, pick, onP
     drawn = split.shapes; cols = { ...colours, ...split.colours };
   }
   const mine = n => sel && (n === sel.name || n.startsWith(sel.name + '\u0000'));
-  drawShapes(panel, drawn, { mask: R.mask, colours: cols, dims: R.dims, style: n => n === ref ? {} : mine(n) ? {} : n === R.mask ? { opacity: .14 } : { show: false } });
+  drawShapes(panel, drawn, { mask: R.mask, colours: cols, dims: R.dims, order: R.order, style: n => n === ref ? {} : mine(n) ? {} : n === R.mask ? { opacity: .14 } : { show: false } });
   const o = R.byId[id], a = axes[id];
   if (a && o.object_center_x != null) {
     const c = [o.object_center_x, o.object_center_y, o.object_center_z ?? 0];

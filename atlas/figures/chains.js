@@ -139,7 +139,7 @@ function paint(fig, R, { s, id, colours, data, gap, shapes, number }) {
   const p = fig.p;
   p.scene.children.slice().forEach(c => { if (!p.lights.includes(c)) p.scene.remove(c); });
   const turned = p.turned; p.setTurned(false); p.outside = []; p.mats = [];
-  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, whole: BINS.map((_, i) => 'b' + i), style: n => n === R.mask ? { opacity: .12 } : {} });
+  drawShapes(p, split, { mask: R.mask, colours: cols, dims: R.dims, order: R.order, whole: BINS.map((_, i) => 'b' + i), style: n => n === R.mask ? { opacity: .12 } : {} });
   const seg = { in: [], out: [] };
   if (chosen('chains', 'lines', '0') === '1') for (const e of mine?.edges || []) {
     if (e.g > gap) break;
