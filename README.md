@@ -94,23 +94,6 @@ treated/object_d
   mask:pm                  4/4
 ```
 
-## Words used
-
-|  |  |
-| --- | --- |
-| **object** | One measured thing: a folder of images, usually one cell. `--object-noun cell` renames it in the report. |
-| **structure** | One segmented kind of thing in an object, named by its file (`mito`, `nucleus`, `pm`). Option and column names say *entity* (`--entities`, `entity_name`) for the same thing. |
-| **label** / **mask** | A *label* image gives every instance its own value; a *mask* is one region, 0 or 1. |
-| **instance** | One labelled item of a structure: one mitochondrion. Masks have none. |
-| **object mask** | The mask that outlines the object (`--object-mask pm`). With one, everything is clipped to it, distances to it read as depth, and polarity is measured from its centroid. Without one, the object is everything segmented, and nothing is clipped. |
-| **unit** | What every length in a report is in: µm when the voxel size comes from the files, otherwise whatever `--unit` says it was given in (nothing is converted). Areas are the unit squared and volumes its cube. The report's footer records it (`organella_unit`); column names carry none, so `volume` is in unit³. |
-| **reach** | How far a distance to another structure is exact (`--reach`, optional). A farther instance reads as exactly the reach and is flagged `distance_beyond_reach`; without a reach every distance is exact and the whole object is one block. |
-| **baseline** | The same distance, taken at every voxel of the object. It shows what "close" means when a structure can sit anywhere. |
-
-## What a run cost
-
-The report's footer (`organella_processing_stats`, key `resources`) records the wall and CPU time of the run, the peak memory of its largest process, the cores and memory of the machine, the seconds of each step, and the versions. The page prints them at the bottom. Merged reports add the runs up: the longest wall time, the CPU time and step times summed, the largest peak. Peak memory covers this machine's processes, not a `--scheduler` cluster's workers.
-
 ## Versions
 
 A report opens in the viewer of the Organella version that made it. Every release keeps its own viewer online.
