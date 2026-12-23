@@ -23,9 +23,11 @@ export async function connected(host, R, { id, number, colours }) {
   const pairs = pairsOf(R);
   if (!pairs.length) return null;
   // By default the pair that lies closest, by the median over the objects of their median distance: the one where proximity has something to show.
-  // A pair at distance 0 in most objects is one structure inside the other (an axon in its fibre): it has nothing to show and goes last.
+  // A pair at distance 0 in most objects is one structure inside or against the other (an axon in its fibre): it has nothing to show and goes last.
+  // Within two voxel edges counts as at distance 0: the structures share their boundary.
+  const o0 = R.objects[0] || {}, edge = 2 * Math.max(0, ...[o0.pixel_size_x, o0.pixel_size_y, o0.pixel_size_z].filter(Number.isFinite));
   const near = ({ s, t }) => { const m = R.metrics.find(x => x.key === `dist:${s}:${t}`); const v = m ? Object.values(m.values).sort((a, b) => a - b) : [];
-    const mid = v.length ? v[Math.floor(v.length / 2)] : Infinity; return mid > 0 ? mid : Infinity; };
+    const mid = v.length ? v[Math.floor(v.length / 2)] : Infinity; return mid > edge ? mid : Infinity; };
   const best = pairs.slice().sort((a, b) => (near(a) - near(b)) || 0)[0];
   const sources = [...new Set([best.s, ...pairs.map(p => p.s)])];
   const targetsOf = x => { const ts = pairs.filter(p => p.s === x).map(p => p.t); return x === best.s ? [best.t, ...ts.filter(y => y !== best.t)] : ts; };

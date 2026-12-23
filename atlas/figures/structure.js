@@ -200,7 +200,7 @@ async function buildWhole(host, R, { structure, number, colours, id, mcol }) {
   ink += `<text class="ptitle" x="0" y="${gy - 10}">${lettered ? `Selected ${esc(R.noun)}s` : `All ${esc(R.noun)}s`}, same scale, sorted by value</text>`;
   fig.ink(ink);
   await fig.drawAll();
-  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${esc(R.byId[id].name)} is circled.${lettered ? ` Eight ${esc(R.noun)}s evenly spaced along the distribution are shown.` : ''}`);
+  fig.setCaption(`<b>${esc(number)} | ${esc(pretty(structure))}: metrics per ${esc(R.noun)}.</b> ${units.some(u => u.id === id) ? `${esc(R.byId[id].name)} is circled.` : `${esc(R.byId[id].name)} holds no ${esc(prose(structure))}.`}${lettered ? ` Eight ${esc(R.noun)}s evenly spaced along the distribution are shown.` : ''}`);
   return fig;
 }
 

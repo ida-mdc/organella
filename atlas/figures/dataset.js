@@ -113,7 +113,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const GL = Math.round(Math.min(120, Math.max(60, 8 + 5.6 * Math.max(...by.map(g => String(g || 'all').length)))));
   const cw = Math.min(70, (380 - GL) / headNames.length);
   const heads = headNames.map(n => wrapName(n, cw - 4, 4.4, 3));
-  const headX = Math.max(...heads.map(h => h.length)) > 2 ? 9 : 0;
+  const headX = (Math.max(...heads.map(h => h.length)) - 1) * 9;
   const H = 18 + aH + 12 + bH + headX;
   const fig = new Figure(host, { width: W, height: H, number, title: 'Dataset overview' });
   fig.heading(0, 0, 'a', !R.mask && !R.manyPerFile ? 'Files, with their structures'

@@ -115,6 +115,12 @@ export function wrapName(t, width, charW = 5, lines = 2) {
     const h = fits[0] ?? Math.ceil(w.length / 2);
     return h + 1 <= n && w.length - h <= n ? [w.slice(0, h) + '-', w.slice(h)] : [fitName(w, width, charW)];
   }
+  // Words packed greedily, when they then fit on the lines allowed.
+  if (lines >= 3 && words.every(w => w.length <= n)) {
+    const out = [''];
+    for (const w of words) { const t = out[out.length - 1]; if (t && (t + ' ' + w).length > n) out.push(w); else out[out.length - 1] = t ? t + ' ' + w : w; }
+    if (out.length <= lines) return out;
+  }
   let k = 1;
   while (k < words.length - 1 && words.slice(0, k + 1).join(' ').length <= n) k++;
   return [fitName(words.slice(0, k).join(' '), width, charW), fitName(words.slice(k).join(' '), width, charW)];
