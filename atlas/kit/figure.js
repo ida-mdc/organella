@@ -2,8 +2,28 @@
 // Every 3D panel is drawn by one shared WebGL renderer and copied into a canvas of its own, so a page may hold
 // any number of them, each can be turned on its own, and exporting is copying canvases at a higher scale.
 import * as THREE from 'three';
-import { chosen, choose } from './state.js';
+import { chosen, choose, reloadWith } from './state.js';
 import { INK, MUTED, PAPER, FONT, CSS, length, pretty } from './style.js';
+
+/**
+ * The button beside the export buttons: on the whole report, Permalink opens the page with this figure alone (&only=<figure>), an address
+ * to share that loads only what the figure needs; on a page of one figure, All figures goes back to the whole report at this figure.
+ * Not on a page made for print.
+ */
+const pageParams = () => new URLSearchParams(location.search);
+export function permalink() {
+  const P = pageParams();
+  if (P.get('print')) return '';
+  return P.get('only') ? '<button data-x="link" title="The whole report, at this figure">All figures</button>'
+    : '<button data-x="link" title="This figure alone, under the dataset\'s title and description: an address to share">Permalink</button>';
+}
+/** Go to the figure (or table) that holds el alone, or back from it to the whole report; the figure's key is its host's id, fig-<key>. */
+export function openAlone(el) {
+  const k = el.closest('[id^="fig-"]')?.id.slice(4);
+  if (!k) return;
+  history.replaceState(null, '', '#fig-' + k);
+  reloadWith({ only: pageParams().get('only') ? null : k });
+}
 
 let shared = null;
 function renderer() {
@@ -76,7 +96,7 @@ export class Figure {
     this.el = document.createElement('figure');
     this.el.className = 'fig';
     this.el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">${esc(title)}</span>
-      <span class="fcontrols"></span><span class="fexport"><button data-x="png">PNG</button><button data-x="svg">SVG</button><button data-x="cap" title="Copy the caption as it goes into a paper, with the figure's number and title">Caption</button></span></header>
+      <span class="fcontrols"></span><span class="fexport"><button data-x="png">PNG</button><button data-x="svg">SVG</button>${permalink()}</span></header>
       <div class="page" style="width:${width}px;height:${height}px"><svg class="ink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"></svg></div>
       <figcaption></figcaption>`;
     host.appendChild(this.el);
@@ -87,7 +107,7 @@ export class Figure {
     this.setCaption(caption);
     this.el.querySelector('.fexport').addEventListener('click', e => {
       const x = e.target.dataset.x; if (!x) return;
-      if (x === 'cap') { navigator.clipboard?.writeText(this.paperCaption()); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Caption'; }, 1200); return; }
+      if (x === 'link') { openAlone(this.el); return; }
       (x === 'png' ? this.downloadPNG() : this.downloadSVG());
     });
   }
@@ -103,11 +123,6 @@ export class Figure {
     const num = this.el.querySelector('.fnum').textContent;
     this.el.querySelector('figcaption').innerHTML = `<b class="chead"><span class="fnum">${esc(num)}</span> | ${esc(this.title)}.</b> `
       + `<span class="cbody">${m ? html.slice(m[0].length) : html || ''}</span>`;
-  }
-  /** The caption as it goes into a paper: the figure's current number and its title in bold, then the caption, as plain text. */
-  paperCaption() {
-    const num = this.el.querySelector('.fnum').textContent, body = this.el.querySelector('figcaption .cbody').textContent.trim();
-    return `${num} | ${this.title}. ${body}`;
   }
   setHeight(h) { this.h = h; this.page.style.height = h + 'px'; this.svg.setAttribute('height', h); this.svg.setAttribute('viewBox', `0 0 ${this.w} ${h}`); }
 

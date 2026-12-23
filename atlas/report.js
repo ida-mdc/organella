@@ -187,7 +187,6 @@ async function build() {
       // A figure with nothing to draw for this report leaves no trace, in the page or the contents.
       if (result === null) { slots[k].remove(); [...toc.querySelectorAll('a')].find(x => x.dataset.k === k)?.remove(); delete numberOf[k]; return; }
       slots[k].replaceWith(host);
-      aloneButton(host, k, only);
       const text = /^[sm]:/.test(k) ? (k === firstOfStructures ? story('structures', R) : '') : story(k, R);
       if (text) { const p = document.createElement('p'); p.className = 'story'; p.textContent = text; host.before(p); }
       // A link to one figure lands on it once it is drawn.
@@ -200,20 +199,6 @@ async function build() {
 }
 
 build().catch(err => { console.error(err); mast.innerHTML += `<p class="error">${err.message}</p>`; window.__ready = true; window.__debug = String(err.stack); });
-
-/**
- * A button beside the export buttons: on the whole report it opens the page with this figure alone (&only=<figure>), an address
- * to share that loads only what the figure needs; on a page of one figure it goes back to the whole report, at this figure.
- */
-function aloneButton(host, k, only) {
-  const bar = host.querySelector('.fexport');
-  if (!bar || P.get('print')) return;
-  const b = document.createElement('button');
-  b.textContent = only ? 'All figures' : 'Alone';
-  b.title = only ? 'The whole report, at this figure' : 'This figure alone, with the dataset title and description: an address to share';
-  b.onclick = () => { history.replaceState(null, '', '#fig-' + k); reloadWith({ only: only ? null : k }); };
-  bar.appendChild(b);
-}
 
 /** Which object the figures are drawn on: the typical one unless another is picked. */
 function cellPicker(R, current, typical) {

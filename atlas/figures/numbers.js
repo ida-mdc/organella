@@ -1,6 +1,6 @@
 // Every number: each measurement of each object as a table, a row per measurement grouped by structure and a column
 // per object, with the object nearest the middle marked. The same table downloads as CSV; the report itself is linked.
-import { esc } from '../kit/figure.js';
+import { esc, permalink, openAlone } from '../kit/figure.js';
 import { pretty } from '../kit/style.js';
 import { fiveOf } from '../kit/stats.js';
 
@@ -45,12 +45,13 @@ export function numbers(host, R, { number, colours, typical }) {
     body += `<tr><td class="m">${esc(label(m))}</td>${cols.map(c => `<td class="${c.me ? 'me' : ''}">${cell(m, c)}</td>`).join('')}</tr>`;
   }
   el.innerHTML = `<header><span class="fnum">${esc(number)}</span><span class="ftitle">Measurement table</span>
-      <span class="fexport"><button data-x="csv">CSV</button><a class="btn" href="${esc(R.url)}" download>Report</a></span></header>
+      <span class="fexport"><button data-x="csv">CSV</button><a class="btn" href="${esc(R.url)}" download>Report</a>${permalink()}</span></header>
     <div class="scroll"><table class="${many ? 'pooled' : ''}">${head}${body}</table></div>
     <figcaption><b><span class="fnum">${esc(number)}</span>.</b> ${many
       ? `Each measurement of the ${esc(R.noun)}s, sorted by structure. For each ${groups ? 'group' : 'report'}, the table gives the median over its ${esc(R.noun)}s and, in small type, the range of the middle half of them. The number under each heading is the number of ${esc(R.noun)}s it holds. For measurements of single instances, the median is first taken within each ${esc(R.noun)}. The CSV file has a column for every ${esc(R.noun)}.`
       : `Each measurement of each ${esc(R.noun)}, sorted by structure. For measurements of single instances, the value is the median over the instances in that ${esc(R.noun)}. The ${esc(R.noun)} that the figures are drawn on is shaded.`}
     The link leads to the report file that every figure is read from, which has one row per ${esc(R.noun)}, structure, instance, distance and contact.${esc(R.cutNote)}</figcaption>`;
+  el.querySelector('[data-x=link]')?.addEventListener('click', () => openAlone(el));
   el.querySelector('[data-x=csv]').onclick = () => {
     const rows = [['structure', 'measurement', ...objs.map(o => o.object_id)], ...metrics.map(m => [m.structure, label(m), ...objs.map(o => val(m, o.object_id) ?? '')])];
     const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\n');
