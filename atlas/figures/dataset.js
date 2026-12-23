@@ -36,7 +36,7 @@ export async function dataset(host, R, opts) {
   await draw();
 }
 
-async function build(host, R, { number = 'Figure 1', colours, all }) {
+async function build(host, R, { number = 'Figure 1', colours, all, drawn: typical = null }) {
   // A file per object: each group's objects from small to large, so the panel reads as the spread of sizes.
   let files = R.manyPerFile ? R.files
     : R.groups.length ? R.groups.flatMap(g => R.files.filter(f => f.group === g).sort((a, b) => (a.objects[0]?.size ?? 0) - (b.objects[0]?.size ?? 0)))
@@ -49,7 +49,11 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
       const fs = files.filter(f => g === undefined || f.group === g);
       if (fs.length <= per) return fs;
       left[g] = fs.length - per;
-      return Array.from({ length: per }, (_, k) => fs[Math.round(k * (fs.length - 1) / Math.max(1, per - 1))]);
+      const at = Array.from({ length: per }, (_, k) => Math.round(k * (fs.length - 1) / Math.max(1, per - 1)));
+      // The file of the object the other figures draw is always among them, in place of the pick nearest it.
+      const mine = fs.findIndex(f => f.objects.some(o => o.object_id === typical));
+      if (mine >= 0 && !at.includes(mine)) at[at.reduce((b, v, i) => Math.abs(v - mine) < Math.abs(at[b] - mine) ? i : b, 0)] = mine;
+      return at.sort((a, b) => a - b).map(i => fs[i]);
     });
   }
   // Each object's place among all of them by size, 0 to 1.
@@ -153,7 +157,8 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
       ink += groupHeading(slots, slots[k], x, y - 6, tw, GAP, more);
     }
     const fitText = t => fitName(t, tw, 5);
-    splitId(nameOf(d), tw, 5).forEach((t, i) => { ink += `<text class="sub" x="${x}" y="${y + th + 11 + 10 * i}" style="fill:${INK}">${esc(t)}</text>`; });
+    const isDrawn = d.f?.objects.some(o => o.object_id === typical);
+    splitId(nameOf(d), tw, 5).forEach((t, i) => { ink += `<text class="sub" x="${x}" y="${y + th + 11 + 10 * i}" style="fill:${INK}${isDrawn ? ';font-weight:600' : ''}">${esc(t)}</text>`; });
     const ty = y + th + extra;
     if (R.manyPerFile) {
       const cut = d.f.objects.filter(o => o.cut).length;
@@ -246,7 +251,7 @@ async function build(host, R, { number = 'Figure 1', colours, all }) {
   const many = R.manyPerFile;
   const plane = R.dims === 2 && R.mask && !many ? ` Each ${esc(R.noun)} is filled${sameSize ? '' : ` from light to dark by its ${esc(R.sizeWord)}`}, with its structures drawn over it in their colours.` : '';
   const some = Object.keys(left).length ? `A sample of the files of each group, spread evenly (each group says how many more files it holds)` : '';
-  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? `; for each group, a sample of files ${sameSize ? 'is shown' : 'evenly spaced over the size range is shown'}` : ''}.${plane}${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile && !oneFileEach ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
+  fig.setCaption(`<b>${esc(number)} | Dataset overview.</b> <b>a</b>, All files at the same scale${R.groups.length > 1 ? ', grouped by condition' : ''}${some ? `; for each group, a sample of files ${sameSize ? 'is shown' : 'evenly spaced over the size range is shown'}, with the file of the ${esc(R.noun)} drawn in the other figures named in bold` : ''}.${plane}${anyEdge ? ` The boxes x, y${R.dims === 3 ? ' and z' : ''} under a ${esc(R.noun)} are filled where at least 1% of its cross-section lies on the first or last plane of the image volume along that axis.` : ''} <b>b</b>, Number of ${R.manyPerFile && !oneFileEach ? 'files, ' : ''}${esc(R.noun)}s and instances per structure${by.length > 1 ? ' in each group' : ''}.${shares.length && R.mask ? ` <b>c</b>, Median share of the ${esc(R.noun)} taken up by each structure${by.length > 1 ? ' in each group' : ''}; the medians are stacked and need not add up to a whole ${esc(R.noun)}.` : ''}${sizeH ? ` <b>${shares.length && R.mask ? 'd' : 'c'}</b>, ${esc(R.sizeWord.charAt(0).toUpperCase() + R.sizeWord.slice(1))} of each ${esc(R.noun)}.` : ''}` + R.cutNote);
   // How many files there are to show, where not all of them are drawn at first.
   fig.more = total > FIRST * Math.max(1, R.groups.length) ? total : 0;
   return fig;
