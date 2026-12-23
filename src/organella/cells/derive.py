@@ -90,10 +90,9 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
     for number, box in enumerate(ndi.find_objects(labels), start=1):
         if box is None:
             continue
-        found_box = labels[box] == number
-        where = np.argwhere(found_box)
-        low = where.min(0) + [b.start for b in box]
-        high = where.max(0) + 1 + [b.start for b in box]
+        found_box = labels[box] == number       # find_objects gives the tight box, so it is the cell's own
+        low = np.array([b.start for b in box])
+        high = np.array([b.stop for b in box])
         edge = "".join(a for a, lo, hi, n in zip("zyx", low, high, labels.shape, strict=True) if lo == 0 or hi == n)
         if drop_edge and edge:
             continue
@@ -104,11 +103,13 @@ def cells_at_scale(labels: np.ndarray, coarse_voxel: Sequence[float], work_voxel
             window.append(slice(start, stop))
             at = np.floor((np.arange(start, stop) + 0.5) * ratio[axis]).astype(int)
             picks.append(np.clip(at, low[axis], high[axis] - 1) - low[axis])
-        coarse = found_box[tuple(slice(int(lo - b.start), int(hi - b.start)) for lo, hi, b in zip(low, high, box, strict=True))]
+        coarse = found_box
         # Working voxels per coarse voxel, for the volume.
         weights = [np.bincount(pick, minlength=n) for pick, n in zip(picks, coarse.shape, strict=True)]
-        voxels = float(np.einsum("ijk,i,j,k->", coarse.astype(np.float64), *weights)) if coarse.ndim == 3 else \
-            float(np.einsum("ij,i,j->", coarse.astype(np.float64), *weights))
+        # A plane at a time, so a large cell is never copied whole as floats.
+        planes = coarse if coarse.ndim == 3 else coarse[None]
+        first = weights[0] if coarse.ndim == 3 else np.ones(1)
+        voxels = float(sum(w * (weights[-2] @ plane.astype(np.float64) @ weights[-1]) for w, plane in zip(first, planes, strict=True)))
         cells.append(Cell(number, tuple(window), coarse, tuple(picks), edge, voxels * float(np.prod(work_voxel))))
     return cells
 
