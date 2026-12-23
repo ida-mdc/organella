@@ -114,7 +114,8 @@ jobs:
       # one of them failing must not cancel the rest.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS only on a release tag: its runners are often unavailable, and a run waiting for one never finishes.
+        os: ${{ startsWith(github.ref, 'refs/tags/v') && fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     # One shell for all three, so there is one script here to read, not three.
     # Windows runners provide bash, and every path below is written the way it accepts.
