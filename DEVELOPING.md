@@ -59,9 +59,11 @@ src/organella/
   viewer/       build.py and server.py: they assemble the report page from viewer/ and serve it
   cli/          the commands; options.py holds the options they share, group.py loads each command when it is used
 viewer/         the report page's sources (src/, styles/, assets/, index.html); see below. viewer/checks/ holds the node checks the viewer tests run
+atlas/          the report as paper figures (report.html, report.js, kit/, figures/); see below
 tests/          the folders mirror src/organella; conftest.py, synthetic.py and the end-to-end and real-data tests are at the top
 tools/import_graph.py   the import rule below, checked by tests/test_layers.py
-examples/       the synthetic demo only; the public datasets, cluster scripts and landing pages are in the organella-examples repository
+examples/       the synthetic demo only; the public datasets, cluster scripts and the landing page are in the organella-examples repository,
+                and the paper is its own repository
 ```
 
 Dependencies point inward, layer by layer:
@@ -176,13 +178,22 @@ The files are plain scripts joined in the order of `load-order.txt`. `build.py` 
   again, save `after.json`, and run `snapshot.mjs --compare before.json after.json`. `--png DIR` also saves a screenshot per step.
 - `chrome.mjs` is the headless Chrome driver the browser checks share.
 
+## The atlas
+
+`atlas/report.html` draws a report as numbered figures; `organella view report.parquet --atlas` opens it. `atlas/kit/` holds what the
+figures share (reading the report, statistics, charts, 3D panels, colours, the story text), and `atlas/figures/` one file per figure.
+`atlas/tools/serve.py` serves a folder with range requests, which the meshes need; `atlas/tools/shot.mjs` renders the page in headless
+Chrome to a PNG and reports figures that failed (`OUT=`, `FIGS=1`, `SHOT=WxH@scale`).
+
 ## Releasing
 
 1. Set `__version__` in `src/organella/__init__.py`. Every report footer carries it.
 2. `rm -rf dist && uv build`. The wheel is under 1 MB and holds `organella/viewer/source/index.html`; the sdist is a few MB, not
    tens (`ls -la dist`). `node_modules` in it means `exclude` in `pyproject.toml` is broken.
 3. Smoke test the wheel: `uvx --isolated --from dist/organella-X.Y.Z-py3-none-any.whl organella --help`.
-4. Commit and tag `vX.Y.Z`. The maintainer pushes the tag.
+4. Commit and tag `vX.Y.Z` on `main`, then push the commit and the tag.
 5. `release.yml` runs on the tag: it checks the tag equals `__version__`, runs the suite on Python 3.12, builds, checks
-   the wheel holds the page, and publishes to PyPI by trusted publishing.
-6. `deploy-pages.yml` republishes the page and the synthetic example reports from `main`.
+   the wheel holds the page, and publishes to PyPI by trusted publishing. The publish job waits for approval of the `pypi`
+   environment: approve it under Actions, "Review deployments", or nothing reaches PyPI.
+6. `deploy-pages.yml` runs on the tag too (`tools/build_site.py`): the page and the atlas of this version at `/` and `/atlas/`, and a
+   frozen copy of every tagged version at `/v<version>/`, listed in `versions.html`.
