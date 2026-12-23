@@ -32,12 +32,6 @@ const BASE = P.get('base') || DEFAULT_BASE;
 const reportParam = P.get('report') || SETS[0].key;
 const url = /[/.]/.test(reportParam) ? reportParam : BASE + reportParam + '.parquet';
 
-const pick = document.getElementById('pick');
-pick.innerHTML = SETS.map(s => `<option value="${s.key}" ${s.key === reportParam ? 'selected' : ''}>${esc(setTitle(s))}</option>`).join('')
-  + (setOf(reportParam) ? '' : `<option selected>${esc(reportParam.split('/').pop())}</option>`);
-const go = r => { const p = new URLSearchParams(location.search); p.set('report', r); p.delete('object'); p.delete('structure'); location.search = p; };
-pick.onchange = () => go(pick.value);
-document.getElementById('url').onkeydown = e => { if (e.key === 'Enter' && e.target.value) go(e.target.value.trim()); };
 if (P.get('print')) document.body.classList.add('print');
 
 // Figures are laid out at print size and shown larger, up to about 970 px, so a caption as wide as its figure still reads.
@@ -174,7 +168,7 @@ async function build() {
     const number = numberOf[k];
     let result;
     try {
-      if (k === 'dataset') await dataset(host, R, { number, colours });
+      if (k === 'dataset') await dataset(host, R, { number, colours, drawn: typical });
       else if (k === 'volumes') result = await volumes(host, R, { number, id: typical });
       else if (k === 'cell') await plate(host, R, { id: typical, number, colours, onPick: jump });
       else if (k === 'measured') await measured(host, R, { id: typical, number, colours });
